@@ -41,8 +41,12 @@ export async function POST(
       throw new DomainError(400, "session_completed", "Cannot add closings to a completed session.");
     }
 
-    if (body.reason === "PRICE_CHANGE" && !body.newPricePerLiter) {
-      throw new DomainError(400, "missing_price", "A new price per liter is required when reason is PRICE_CHANGE.");
+    if (body.reason === "PRICE_CHANGE") {
+      throw new DomainError(
+        400,
+        "price_change_disabled",
+        "Mid-session price change closings are no longer supported. Close with End of Day and update prices from the station prices screen before the next dipping session.",
+      );
     }
 
     const tankCapacity = session.tank.capacity?.toNumber?.() ?? Number(session.tank.capacity);
@@ -101,18 +105,6 @@ export async function POST(
         await tx.dippingSession.update({
           where: { id: session.id },
           data: { status: "COMPLETED", completedAt: new Date() },
-        });
-      }
-
-      // If price change, add to price controls
-      if (body.reason === "PRICE_CHANGE" && body.newPricePerLiter) {
-        await tx.priceControl.create({
-          data: {
-            tenantId: actor.tenantId,
-            stationId,
-            productType: session.tank.productType,
-            pricePerLiter: body.newPricePerLiter,
-          },
         });
       }
 

@@ -65,7 +65,7 @@ import {
   DataTableColumnHeader,
   type DataTableFilterField,
 } from "@/components/tables";
-import { cn } from "@/lib/utils";
+import { cn, formatTimeOnly } from "@/lib/utils";
 import {
   resolveStationCostPerLiter,
   sortAllocationsNewestFirst,
@@ -132,6 +132,7 @@ export interface DayAuditRow {
   rank: number;
   id: string;
   date: string;
+  createdAt?: string;
   stationId: string;
   stationName: string;
   productType: string;
@@ -382,6 +383,7 @@ export function SalesPnlManager({
         sn: index + 1,
         id: log.id,
         date: log.logDate,
+        createdAt: log.createdAt,
         stationId: log.stationId,
         stationName: log.station?.name || "Station",
         productType: log.productType,
@@ -464,11 +466,15 @@ export function SalesPnlManager({
         accessorKey: "date",
         header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
         meta: { label: "Date" },
-        cell: ({ row }) => (
-          <span className="font-medium whitespace-nowrap">
-            {format(new Date(row.original.date), "LLL dd, yyyy")}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const time = formatTimeOnly(row.original.createdAt || row.original.date);
+          return (
+            <span className="whitespace-nowrap font-medium">
+              {format(new Date(row.original.date), "LLL dd, yyyy")}
+              {time ? `, ${time}` : ""}
+            </span>
+          );
+        },
       },
       {
         accessorKey: "stationName",
@@ -1003,15 +1009,17 @@ export function SalesPnlManager({
           </div>
         </div>
 
-        <DataTable
-          columns={columns}
-          data={dayAuditRows}
-          tableId="station-sales-pnl"
-          filterFields={filterFields}
-          searchPlaceholder="Search station, date..."
-          emptyMessage="No sales records found matching the active filters."
-          hideDateFilter
-        />
+        <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+          <DataTable
+            columns={columns}
+            data={dayAuditRows}
+            tableId="station-sales-pnl"
+            filterFields={filterFields}
+            searchPlaceholder="Search station, date..."
+            emptyMessage="No sales records found matching the active filters."
+            hideDateFilter
+          />
+        </div>
       </div>
 
       {/* Slide-over Drawer: Itemized Expense Breakdown */}

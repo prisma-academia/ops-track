@@ -326,16 +326,10 @@ export function SalesReportsManager({
         cell: ({ row }) => {
           const time = row.original.createdAt ? formatTimeOnly(row.original.createdAt) : null;
           return (
-            <div className="flex flex-col">
-              <span className="text-foreground">
-                {formatHumanReadableDateOnly(row.original.logDate)}
-              </span>
-              {time && (
-                <span className="text-[11px] text-muted-foreground">
-                  {time}
-                </span>
-              )}
-            </div>
+            <span className="whitespace-nowrap text-foreground">
+              {formatHumanReadableDateOnly(row.original.logDate)}
+              {time ? `, ${time}` : ""}
+            </span>
           );
         },
       },
@@ -658,16 +652,18 @@ export function SalesReportsManager({
 
       <TableInsightCards leftStats={leftStats} chartStats={chartStats} breakdownTitle="Status Breakdown" />
 
-      <DataTable
-        columns={columns}
-        data={groupedSales}
-        tableId="station-sales-reports"
-        filterFields={filterFields}
-        searchPlaceholder="Search station, product..."
-        toolbarActions={filterSheet}
-        rowHref={(row) => `/admin/station/sales-reports/${row.id}`}
-        emptyMessage="No sales reports found for the selected filters."
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={groupedSales}
+          tableId="station-sales-reports"
+          filterFields={filterFields}
+          searchPlaceholder="Search station, product..."
+          toolbarActions={filterSheet}
+          rowHref={(row) => `/admin/station/sales-reports/${row.id}`}
+          emptyMessage="No sales reports found for the selected filters."
+        />
+      </div>
     </div>
   );
 }

@@ -600,15 +600,17 @@ export function DippingsManager({
 
       <TableInsightCards stats={insightStats} />
 
-      <DataTable
-        columns={columns}
-        data={filteredRows}
-        tableId="station-dippings"
-        filterFields={filterFields}
-        searchPlaceholder="Search station, tank, product..."
-        toolbarActions={filterSheet}
-        emptyMessage="No dipping records found for the selected filters."
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={filteredRows}
+          tableId="station-dippings"
+          filterFields={filterFields}
+          searchPlaceholder="Search station, tank, product..."
+          toolbarActions={filterSheet}
+          emptyMessage="No dipping records found for the selected filters."
+        />
+      </div>
 
       <DippingCorrectDialog
         context={correctContext}

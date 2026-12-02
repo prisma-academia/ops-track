@@ -546,15 +546,17 @@ export function StockMovementsManager({
 
       <TableInsightCards stats={insightStats} />
 
-      <DataTable
-        columns={columns}
-        data={filteredRows}
-        tableId="station-stock-movements"
-        filterFields={filterFields}
-        searchPlaceholder="Search station, tank, product..."
-        toolbarActions={filterSheet}
-        emptyMessage="No stock movements found for the selected filters."
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={filteredRows}
+          tableId="station-stock-movements"
+          filterFields={filterFields}
+          searchPlaceholder="Search station, tank, product..."
+          toolbarActions={filterSheet}
+          emptyMessage="No stock movements found for the selected filters."
+        />
+      </div>
     </div>
   );
 }

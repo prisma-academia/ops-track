@@ -59,8 +59,8 @@ export default async function PricesPage() {
   return (
     <div className="space-y-6">
       <DataTableToolbar
-        title="Fuel Prices Management"
-        description="Monitor fuel prices across all stations."
+        title="Price Control"
+        description="Monitor fuel prices across all stations. Open a station to see its price history."
         createHref="/admin/station/prices/update"
         createLabel="Update Prices"
       />

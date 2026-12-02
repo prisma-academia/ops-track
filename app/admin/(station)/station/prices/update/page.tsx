@@ -44,7 +44,6 @@ export default async function UpdatePricesPage() {
 
   const serializedStations = JSON.parse(JSON.stringify(stations));
   const serializedPrices = JSON.parse(JSON.stringify(currentPrices));
-  const serializedAllPrices = JSON.parse(JSON.stringify(allPrices));
 
   return (
     <div className="space-y-6">
@@ -55,14 +54,13 @@ export default async function UpdatePricesPage() {
           </Link>
         </Button>
         <DataTableToolbar
-          title="Update Fuel Prices"
+          title="Update Price Control"
           description="Set new fuel prices for your selected stations."
         />
       </div>
       <UpdatePricesManager
         stations={serializedStations}
         currentPrices={serializedPrices}
-        allPrices={serializedAllPrices}
       />
     </div>
   );

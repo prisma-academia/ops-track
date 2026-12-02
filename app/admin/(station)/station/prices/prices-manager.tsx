@@ -1,18 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { format, formatDistanceToNow } from "date-fns"
+import { useMemo } from "react"
+import { formatDistanceToNow } from "date-fns"
 import type { ProductType } from "@/lib/generated/prisma/client"
 
 import { ColumnDef } from "@tanstack/react-table"
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  ChevronDown,
-} from "lucide-react"
-
-// ── Types ────────────────────────────────────────────────────────────────────
+import { DataTable } from "@/components/data-table"
+import { formatNaira, PriceSparkline, PriceTrend, StationPriceAvatar } from "./price-visuals"
 
 type Station = {
   id: string
@@ -32,70 +27,40 @@ type PriceControlRow = {
   effectiveFrom: string
 }
 
+type FuelSnapshot = { price: number; lastUpdate: string; date: Date; series: number[] }
+
 type MappedStation = Station & {
   fuels: {
-    PMS?: { price: number; lastUpdate: string; date: Date }
-    AGO?: { price: number; lastUpdate: string; date: Date }
-    DPK?: { price: number; lastUpdate: string; date: Date }
-    LPG?: { price: number; lastUpdate: string; date: Date }
+    PMS?: FuelSnapshot
+    AGO?: FuelSnapshot
+    DPK?: FuelSnapshot
+    LPG?: FuelSnapshot
   }
 }
 
 const FUEL_TYPES = ["PMS", "AGO", "DPK", "LPG"] as const
 
-// ── Price Cell ───────────────────────────────────────────────────────────────
-
-function PriceCell({ product }: { product?: { price: number } }) {
-  if (!product) return <span className="text-muted-foreground text-sm">—</span>
-  return (
-    <span className="font-mono text-sm tabular-nums">
-      ₦{product.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-    </span>
-  )
+function chronologicalSeries(records: PriceControlRow[]) {
+  return [...records]
+    .reverse()
+    .slice(-12)
+    .map((record) => Number(record.pricePerLiter))
 }
 
-// ── Station History Row ──────────────────────────────────────────────────────
-
-import { DataTable } from "@/components/data-table"
-
-type HistoricalPriceRecord = PriceControlRow & { fuelType: string }
-
-const historyColumns: ColumnDef<HistoricalPriceRecord>[] = [
-  {
-    accessorKey: "fuelType",
-    header: "Product",
-    cell: ({ row }) => <Badge variant="secondary">{row.original.fuelType}</Badge>,
-  },
-  {
-    accessorKey: "pricePerLiter",
-    header: "Price",
-    cell: ({ row }) => (
-      <span className="font-mono text-sm tabular-nums">
-        ₦{Number(row.original.pricePerLiter).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-      </span>
-    ),
-  },
-  {
-    accessorKey: "effectiveFrom",
-    header: "Effective From",
-    cell: ({ row }) => (
-      <span className="text-sm text-muted-foreground">
-        {format(new Date(row.original.effectiveFrom), "MMM d, yyyy 'at' h:mm a")}
-      </span>
-    ),
-  },
-  {
-    id: "timeAgo",
-    header: "Time Ago",
-    cell: ({ row }) => (
-      <span className="text-sm text-muted-foreground">
-        {formatDistanceToNow(new Date(row.original.effectiveFrom), { addSuffix: true })}
-      </span>
-    ),
-  },
-]
-
-// ── Main Component ───────────────────────────────────────────────────────────
+function PriceCell({ product, sparkId }: { product?: FuelSnapshot; sparkId: string }) {
+  if (!product) return <span className="text-muted-foreground text-sm">—</span>
+  return (
+    <div className="flex items-center gap-2 min-w-[132px]">
+      <div className="flex items-center gap-1">
+        <span className="font-mono text-sm tabular-nums">{formatNaira(product.price)}</span>
+        <PriceTrend values={product.series} />
+      </div>
+      <div className="w-16 shrink-0">
+        <PriceSparkline id={sparkId} values={product.series} />
+      </div>
+    </div>
+  )
+}
 
 export function PricesManager({
   stations,
@@ -106,147 +71,68 @@ export function PricesManager({
   currentPrices: PriceControlRow[]
   allPrices: PriceControlRow[]
 }) {
-  const [expandedStations, setExpandedStations] = useState<Record<string, boolean>>({})
-
-  // Build price history index: stationId → productType → PriceControlRow[]
   const priceHistoryIndex = useMemo(() => {
     const index: Record<string, Record<string, PriceControlRow[]>> = {}
-    for (const p of allPrices) {
-      if (!index[p.stationId]) index[p.stationId] = {}
-      if (!index[p.stationId][p.productType]) index[p.stationId][p.productType] = []
-      index[p.stationId][p.productType].push(p)
+    for (const price of allPrices) {
+      if (!index[price.stationId]) index[price.stationId] = {}
+      if (!index[price.stationId][price.productType]) index[price.stationId][price.productType] = []
+      index[price.stationId][price.productType].push(price)
     }
     return index
   }, [allPrices])
 
-  // Map stations data to include current active fuels
   const stationsData = useMemo<MappedStation[]>(() => {
     return stations.map((station) => {
       const fuels: MappedStation["fuels"] = {}
-      const stationPrices = currentPrices.filter((p) => p.stationId === station.id)
+      const stationPrices = currentPrices.filter((price) => price.stationId === station.id)
+      const history = priceHistoryIndex[station.id] ?? {}
 
-      for (const p of stationPrices) {
-        fuels[p.productType] = {
-          price: Number(p.pricePerLiter),
-          date: new Date(p.effectiveFrom),
-          lastUpdate: formatDistanceToNow(new Date(p.effectiveFrom), { addSuffix: true }),
+      for (const price of stationPrices) {
+        fuels[price.productType] = {
+          price: Number(price.pricePerLiter),
+          date: new Date(price.effectiveFrom),
+          lastUpdate: formatDistanceToNow(new Date(price.effectiveFrom), { addSuffix: true }),
+          series: chronologicalSeries(history[price.productType] ?? [price]),
         }
       }
       return { ...station, fuels }
     })
-  }, [stations, currentPrices])
+  }, [stations, currentPrices, priceHistoryIndex])
 
-  const toggleStationExpanded = (stationId: string) => {
-    setExpandedStations((prev) => ({ ...prev, [stationId]: !prev[stationId] }))
-  }
-
-  // Build history data for a station
-  const getHistoryData = (stationId: string): HistoricalPriceRecord[] => {
-    const historyByProduct = priceHistoryIndex[stationId] ?? {}
-    const allHistorical: HistoricalPriceRecord[] = []
-    FUEL_TYPES.forEach((fuelType) => {
-      const records = historyByProduct[fuelType] ?? []
-      const historical = records.slice(1, 11)
-      historical.forEach((record) => {
-        allHistorical.push({ ...record, fuelType })
-      })
-    })
-    allHistorical.sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())
-    return allHistorical
-  }
-
-  // Table columns
   const columns = useMemo<ColumnDef<MappedStation>[]>(
     () => [
       {
         accessorKey: "name",
         header: "Station",
-        cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <div className="flex flex-col">
-              <span className="font-medium">{row.original.name}</span>
-              <span className="text-xs text-muted-foreground font-mono">
-                {row.original.code}
-              </span>
-            </div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: "lga",
-        header: "LGA",
-        cell: ({ row }) => (
-          <Badge variant="outline">{row.original.lga || "—"}</Badge>
-        ),
-      },
-      {
-        id: "pms",
-        header: "PMS",
-        cell: ({ row }) => <PriceCell product={row.original.fuels.PMS} />,
-      },
-      {
-        id: "ago",
-        header: "AGO",
-        cell: ({ row }) => <PriceCell product={row.original.fuels.AGO} />,
-      },
-      {
-        id: "dpk",
-        header: "DPK",
-        cell: ({ row }) => <PriceCell product={row.original.fuels.DPK} />,
-      },
-      {
-        id: "lpg",
-        header: "LPG",
-        cell: ({ row }) => <PriceCell product={row.original.fuels.LPG} />,
-      },
-      {
-        id: "expand",
-        header: "",
         cell: ({ row }) => {
-          const stationHistory = priceHistoryIndex[row.original.id] ?? {}
-          const hasHistory = Object.values(stationHistory).some((h) => h.length > 1)
-          if (!hasHistory) return null
+          const place = [row.original.state, row.original.lga].filter(Boolean).join(" - ") || "—"
           return (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                toggleStationExpanded(row.original.id)
-              }}
-            >
-              <ChevronDown
-                className={`size-4 transition-transform ${
-                  expandedStations[row.original.id] ? "rotate-180" : ""
-                }`}
-              />
-            </Button>
+            <div className="flex items-center gap-3 py-1 w-[280px] max-w-[280px]">
+              <StationPriceAvatar name={row.original.name} />
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <p className="truncate font-medium" title={row.original.name}>
+                  {row.original.name}
+                </p>
+                <p className="truncate text-xs text-muted-foreground" title={place}>
+                  {place}
+                </p>
+              </div>
+            </div>
           )
         },
-        enableSorting: false,
-        enableHiding: false,
       },
+      ...FUEL_TYPES.map(
+        (fuelType): ColumnDef<MappedStation> => ({
+          id: fuelType.toLowerCase(),
+          header: fuelType,
+          cell: ({ row }) => (
+            <PriceCell product={row.original.fuels[fuelType]} sparkId={`${row.original.id}-${fuelType}`} />
+          ),
+        }),
+      ),
     ],
-    [expandedStations, priceHistoryIndex]
+    [],
   )
-
-  // Custom row renderer to inject history below expanded rows
-  const renderExpandedRow = (row: MappedStation) => {
-    if (!expandedStations[row.id]) return null
-    const historyData = getHistoryData(row.id)
-    if (historyData.length === 0) return null
-    return (
-      <div className="px-8 py-6 bg-muted/5 border-b">
-        <DataTable
-          columns={historyColumns}
-          data={historyData}
-          title={`Price Change History — ${row.name}`}
-          pageSize={10}
-          empty="No price change history available."
-        />
-      </div>
-    )
-  }
 
   return (
     <DataTable
@@ -256,10 +142,7 @@ export function PricesManager({
       searchPlaceholder="Search stations..."
       pageSize={15}
       empty="No stations match your search."
-      getRowClassName={(row) =>
-        expandedStations[row.id] ? "bg-muted/10" : ""
-      }
-      renderSubRow={renderExpandedRow}
+      rowHref={(row) => `/admin/station/prices/${row.id}`}
     />
   )
 }

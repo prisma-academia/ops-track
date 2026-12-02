@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { format, formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
@@ -17,15 +17,10 @@ import {
   useReactTable,
 } from "@tanstack/react-table"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-} from "@/components/ui/input-group"
 import { FormattedNumberInput as NumberInput } from "@/components/ui/formatted-number-input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -47,25 +42,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import {
-  ChevronDown,
-  Edit,
-  Fuel,
-  History,
-  Save,
-  Search,
-  Store,
-  X,
-  CalendarIcon,
-} from "lucide-react"
+import { Fuel, Save, Search, Store } from "lucide-react"
+import { StationPriceAvatar } from "../price-visuals"
 import SpinnerEllipsis from "@/components/spinner-ellipsis"
-import { Calendar } from "@/components/ui/calendar"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import { cn } from "@/lib/utils"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -115,103 +94,18 @@ function PriceCell({ product }: { product?: { price: number } }) {
   )
 }
 
-// ── Station History Row ──────────────────────────────────────────────────────
-
-function StationHistoryRow({
-  station,
-  historyByProduct,
-}: {
-  station: MappedStation
-  historyByProduct: Record<string, PriceControlRow[]>
-}) {
-  const hasHistory = Object.values(historyByProduct).some((h) => h.length > 1)
-
-  if (!hasHistory) {
-    return (
-      <TableRow>
-        <TableCell colSpan={99} className="px-12 py-4">
-          <p className="text-sm text-muted-foreground">
-            No price change history available for this station.
-          </p>
-        </TableCell>
-      </TableRow>
-    )
-  }
-
-  return (
-    <TableRow>
-      <TableCell colSpan={99} className="p-0">
-        <div className="px-12 py-4">
-          <div className="flex items-center gap-2 mb-3">
-            <History className="size-4 text-muted-foreground" />
-            <span className="text-sm font-medium">
-              Price Change History — {station.name}
-            </span>
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-xs">Product</TableHead>
-                <TableHead className="text-xs">Price</TableHead>
-                <TableHead className="text-xs">Effective From</TableHead>
-                <TableHead className="text-xs">Time Ago</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {FUEL_TYPES.flatMap((fuelType) => {
-                const records = historyByProduct[fuelType] ?? []
-                // Skip the first record (current price), show up to 10 historical
-                const historical = records.slice(1, 11)
-                if (historical.length === 0) return []
-                return historical.map((record) => (
-                  <TableRow key={record.id}>
-                    <TableCell>
-                      <Badge variant="secondary">{fuelType}</Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm tabular-nums">
-                      ₦
-                      {Number(record.pricePerLiter).toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {format(
-                        new Date(record.effectiveFrom),
-                        "MMM d, yyyy 'at' h:mm a"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {formatDistanceToNow(new Date(record.effectiveFrom), {
-                        addSuffix: true,
-                      })}
-                    </TableCell>
-                  </TableRow>
-                ))
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </TableCell>
-    </TableRow>
-  )
-}
-
 // ── Main Component ───────────────────────────────────────────────────────────
 
 export function UpdatePricesManager({
   stations,
   currentPrices,
-  allPrices,
 }: {
   stations: Station[]
   currentPrices: PriceControlRow[]
-  allPrices: PriceControlRow[]
 }) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
-  const [expandedStations, setExpandedStations] = useState<Record<string, boolean>>({})
 
   const [editingPrices, setEditingPrices] = useState<{
     PMS: string
@@ -228,17 +122,6 @@ export function UpdatePricesManager({
   const [selectedStations, setSelectedStations] = useState<RowSelectionState>({})
   const [effectiveDateTime, setEffectiveDateTime] = useState<string>("")
   const [searchQuery, setSearchQuery] = useState("")
-
-  // Build price history index: stationId → productType → PriceControlRow[]
-  const priceHistoryIndex = useMemo(() => {
-    const index: Record<string, Record<string, PriceControlRow[]>> = {}
-    for (const p of allPrices) {
-      if (!index[p.stationId]) index[p.stationId] = {}
-      if (!index[p.stationId][p.productType]) index[p.stationId][p.productType] = []
-      index[p.stationId][p.productType].push(p)
-    }
-    return index
-  }, [allPrices])
 
   // Map stations data to include current active fuels
   const stationsData = useMemo<MappedStation[]>(() => {
@@ -276,13 +159,6 @@ export function UpdatePricesManager({
       FUEL_TYPES.map((ft) => [ft, counts[ft] ? sums[ft] / counts[ft] : 0])
     ) as Record<string, number>
   }, [stationsData])
-
-  const handleCancel = () => {
-    setEditingPrices({ PMS: "", AGO: "", DPK: "", LPG: "" })
-    setSelectedStations({})
-    setEffectiveDateTime("")
-    setShowConfirmDialog(false)
-  }
 
   const updatePrice = (fuelType: keyof typeof editingPrices, value: string) => {
     setEditingPrices((prev) => ({ ...prev, [fuelType]: value }))
@@ -353,10 +229,6 @@ export function UpdatePricesManager({
     )
   }, [searchQuery, stationsData])
 
-  const toggleStationExpanded = (stationId: string) => {
-    setExpandedStations((prev) => ({ ...prev, [stationId]: !prev[stationId] }))
-  }
-
   // Table columns
   const columns = useMemo<ColumnDef<MappedStation>[]>(
     () => [
@@ -389,6 +261,7 @@ export function UpdatePricesManager({
         header: "Station",
         cell: ({ row }) => (
           <div className="flex items-center gap-3">
+            <StationPriceAvatar name={row.original.name} />
             <div className="flex flex-col">
               <span className="font-medium">{row.original.name}</span>
               <span className="text-xs text-muted-foreground font-mono">
@@ -418,32 +291,8 @@ export function UpdatePricesManager({
         header: "LPG",
         cell: ({ row }) => <PriceCell product={row.original.fuels.LPG} />,
       },
-      {
-        id: "expand",
-        header: "",
-        cell: ({ row }) => {
-          const stationHistory = priceHistoryIndex[row.original.id] ?? {}
-          const hasHistory = Object.values(stationHistory).some((h) => h.length > 1)
-          if (!hasHistory) return null
-          return (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => toggleStationExpanded(row.original.id)}
-            >
-              <ChevronDown
-                className={`size-4 transition-transform ${
-                  expandedStations[row.original.id] ? "rotate-180" : ""
-                }`}
-              />
-            </Button>
-          )
-        },
-        enableSorting: false,
-        enableHiding: false,
-      },
     ],
-    [expandedStations, priceHistoryIndex]
+    []
   )
 
   const table = useReactTable({
@@ -466,79 +315,67 @@ export function UpdatePricesManager({
   })
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* ── Left Column: Form & Date Time ───────────────────────────── */}
-      <div className="lg:col-span-1 space-y-6">
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Fuel className="size-5" />
-              Update Prices
-            </CardTitle>
-            <CardDescription>
-              Enter new prices and select stations to apply.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-4">
-              {FUEL_TYPES.map((ft) => (
-                <div key={ft} className="space-y-2">
-                  <Label htmlFor={`price-${ft}`}>{FUEL_LABELS[ft]}</Label>
-                  <NumberInput
-                    id={`price-${ft}`}
-                    placeholder={
-                      averages[ft]
-                        ? `Current avg: ${averages[ft].toFixed(2)}`
-                        : "0.00"
-                    }
-                    value={editingPrices[ft]}
-                    onChange={(e: any) => updatePrice(ft, e.target.value)}
-                    prefixText="₦"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <Separator />
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Fuel className="size-5" />
+            Update Prices
+          </CardTitle>
+          <CardDescription>
+            Enter new prices, then select the stations below to apply them.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6 xl:items-end">
+            {FUEL_TYPES.map((ft) => (
+              <div key={ft} className="space-y-2">
+                <Label htmlFor={`price-${ft}`}>{FUEL_LABELS[ft]}</Label>
+                <NumberInput
+                  id={`price-${ft}`}
+                  placeholder={
+                    averages[ft]
+                      ? `Avg ${averages[ft].toFixed(2)}`
+                      : "0.00"
+                  }
+                  value={editingPrices[ft]}
+                  onChange={(e: any) => updatePrice(ft, e.target.value)}
+                  prefixText="₦"
+                />
+              </div>
+            ))}
 
             <div className="space-y-2">
-              <Label>Effective Date & Time</Label>
+              <Label htmlFor="effective-at">Effective Date & Time</Label>
               <Input
+                id="effective-at"
                 type="datetime-local"
                 value={effectiveDateTime}
                 onChange={(e) => setEffectiveDateTime(e.target.value)}
                 className="w-full"
               />
-              <p className="text-xs text-muted-foreground">
-                Leave blank to apply immediately.
-              </p>
             </div>
 
-            <Button onClick={initiateSave} disabled={isSubmitting} className="w-full gap-2">
-              {isSubmitting ? (
-                <>
-                  <SpinnerEllipsis />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="size-4" />
-                  <span>Apply Prices</span>
-                </>
-              )}
-            </Button>
-            {selectedStationIds.length > 0 && (
-              <p className="text-sm text-center text-muted-foreground">
-                <strong>{selectedStationIds.length}</strong> station(s) selected
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            <div className="space-y-2">
+              <Button onClick={initiateSave} disabled={isSubmitting} className="w-full gap-2">
+                {isSubmitting ? (
+                  <>
+                    <SpinnerEllipsis />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="size-4" />
+                    <span>Apply Prices</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* ── Right Column: Stations Table ──────────────────────────────── */}
-      <div className="lg:col-span-2 space-y-6">
-        <Card>
+      <Card>
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -582,27 +419,19 @@ export function UpdatePricesManager({
             <TableBody>
               {table.getRowModel().rows?.length ? (
                 table.getRowModel().rows.map((row) => (
-                  <Fragment key={row.id}>
-                    <TableRow
-                      data-state={row.getIsSelected() && "selected"}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id}>
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                    {expandedStations[row.original.id] && (
-                      <StationHistoryRow
-                        key={`${row.id}-history`}
-                        station={row.original}
-                        historyByProduct={priceHistoryIndex[row.original.id] ?? {}}
-                      />
-                    )}
-                  </Fragment>
+                  <TableRow
+                    key={row.id}
+                    data-state={row.getIsSelected() && "selected"}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext()
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
                 ))
               ) : (
                 <TableRow>
@@ -666,7 +495,6 @@ export function UpdatePricesManager({
           )}
         </CardContent>
       </Card>
-      </div>
 
       {/* ── Confirmation Dialog ────────────────────────────────────────── */}
       <AlertDialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>

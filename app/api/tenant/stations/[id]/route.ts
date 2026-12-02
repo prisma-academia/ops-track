@@ -8,7 +8,6 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { computeStationLedger, computeStationOverpayment } from "@/lib/sales/payments";
 
 const UpdateStationSchema = z.object({
-  code: z.string().min(2).max(50).optional(),
   name: z.string().min(2).max(100).optional(),
   location: z.string().max(255).optional().nullable(),
   state: z.string().max(100).optional().nullable(),
@@ -91,20 +90,6 @@ export async function PATCH(
       throw new DomainError(404, "not_found", "Station not found.");
     }
 
-    if (body.code && body.code.toUpperCase() !== existing.code) {
-      const codeDuplicate = await prisma.station.findUnique({
-        where: {
-          tenantId_code: {
-            tenantId: actor.tenantId,
-            code: body.code.toUpperCase(),
-          },
-        },
-      });
-      if (codeDuplicate) {
-        throw new DomainError(409, "code_taken", "Station code is already in use for this tenant.");
-      }
-    }
-
     // Verify staff belongs to tenant and has STATION module enabled
     if (body.staffUserIds && body.staffUserIds.length > 0) {
       const validStaffCount = await prisma.tenantUser.count({
@@ -129,7 +114,6 @@ export async function PATCH(
     const station = await prisma.station.update({
       where: { id },
       data: {
-        code: body.code ? body.code.toUpperCase() : undefined,
         name: body.name,
         location: body.location,
         state: body.state,

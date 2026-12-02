@@ -15,7 +15,6 @@ export default function ExpensesLoading() {
           "Payment Method",
           "Recorded By",
           "Status",
-          "Date",
         ]}
         rows={8}
       />

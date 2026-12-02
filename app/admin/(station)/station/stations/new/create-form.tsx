@@ -36,7 +36,6 @@ import { StationManagersSelector } from "@/components/station-managers-selector"
 
 const Schema = z.object({
   organizationId: z.string().min(1, "Please select an organization"),
-  code: z.string().min(2).max(50),
   name: z.string().min(2).max(100),
   state: z.string().min(2, "Please select a state"),
   lga: z.string().min(2, "Please select an LGA"),
@@ -54,12 +53,10 @@ type Values = z.infer<typeof Schema>;
 
 export function CreateStationForm({
   users,
-  existingStations = [],
   organizations = [],
   defaultOrgId,
 }: {
   users: { id: string; email: string; firstName: string | null; lastName: string | null; phone?: string | null; permissions?: string[] }[];
-  existingStations?: { code: string; state: string | null }[];
   organizations?: { id: string; name: string; type: string }[];
   defaultOrgId?: string;
 }) {
@@ -74,7 +71,6 @@ export function CreateStationForm({
     defaultValues: {
       organizationId: defaultOrgId || "",
       name: "",
-      code: "",
       state: "",
       lga: "",
       ward: "",
@@ -97,35 +93,6 @@ export function CreateStationForm({
   const selectedState = watch("state");
   const selectedLga = watch("lga");
   const selectedWard = watch("ward");
-  const watchName = watch("name");
-  
-  const [hasManuallyEditedCode, setHasManuallyEditedCode] = useState(false);
-
-  useEffect(() => {
-    if (selectedState && !hasManuallyEditedCode) {
-      const statePrefixMap: Record<string, string> = {
-        "Abia": "ABI", "Adamawa": "ADA", "Akwa Ibom": "AKW", "Anambra": "ANA",
-        "Bauchi": "BAU", "Bayelsa": "BAY", "Benue": "BEN", "Borno": "BOR",
-        "Cross River": "CRS", "Delta": "DEL", "Ebonyi": "EBO", "Edo": "EDO",
-        "Ekiti": "EKI", "Enugu": "ENU", "Federal Capital Territory": "FCT", "FCT": "FCT",
-        "Gombe": "GOM", "Imo": "IMO", "Jigawa": "JIG", "Kaduna": "KDN",
-        "Kano": "KAN", "Katsina": "KAT", "Kebbi": "KEB", "Kogi": "KOG",
-        "Kwara": "KWA", "Lagos": "LAG", "Nasarawa": "NAS", "Niger": "NIG",
-        "Ogun": "OGU", "Ondo": "OND", "Osun": "OSU", "Oyo": "OYO",
-        "Plateau": "PLA", "Rivers": "RIV", "Sokoto": "SOK", "Taraba": "TAR",
-        "Yobe": "YOB", "Zamfara": "ZAM"
-      };
-
-      const prefix = statePrefixMap[selectedState] || selectedState.substring(0, 3).toUpperCase();
-      
-      const stationsInState = existingStations.filter(s => s.state === selectedState);
-      const nextNumber = stationsInState.length + 1;
-      const formattedNumber = nextNumber.toString().padStart(3, "0");
-
-      setValue("code", `STN-${prefix}-${formattedNumber}`, { shouldValidate: true });
-    }
-  }, [selectedState, setValue, hasManuallyEditedCode, existingStations]);
-
   useEffect(() => {
     setValue("lga", "", { shouldValidate: false });
     setValue("ward", "", { shouldValidate: false });
@@ -212,6 +179,64 @@ export function CreateStationForm({
             {/* Organization Select (Hidden, done behind the scenes) */}
             <input type="hidden" {...register("organizationId")} />
 
+            <div className="space-y-2">
+              <Label>Station Photo</Label>
+              {imagePreview ? (
+                <div className="relative rounded-lg border border-border overflow-hidden bg-muted">
+                  <img src={imagePreview} alt="Station preview" className="h-36 w-full object-cover" />
+                  <div className="absolute top-2 right-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      className="h-7 text-xs px-2 shadow"
+                      onClick={() => {
+                        setImagePreview(null);
+                        setValue("imageUrl", null);
+                      }}
+                    >
+                      <Trash2 className="size-3.5 mr-1" /> Remove
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center h-32 border-2 border-dashed border-stone-300 dark:border-stone-700 rounded-lg cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900/50 transition-colors p-4">
+                  {uploadingImage ? (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <SpinnerEllipsis />
+                      <span>Uploading photo...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <UploadCloud className="size-6 text-muted-foreground mb-1" />
+                      <span className="text-xs font-medium text-foreground">Upload station photo</span>
+                      <span className="text-[10px] text-muted-foreground mt-0.5">PNG, JPG, WebP up to 10MB</span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingImage}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        setUploadingImage(true);
+                        const url = await uploadClientFile(file);
+                        setImagePreview(url);
+                        setValue("imageUrl", url, { shouldValidate: true });
+                      } catch (err: any) {
+                        setError(err.message || "Failed to upload image.");
+                      } finally {
+                        setUploadingImage(false);
+                      }
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+
             {/* Station Name - Full Width */}
             <div className="space-y-2">
               <Label htmlFor="name" className={formState.errors.name ? "text-destructive" : ""}>Station Name*</Label>
@@ -224,25 +249,7 @@ export function CreateStationForm({
               {formState.errors.name && <p className="text-xs text-destructive">{formState.errors.name.message as string}</p>}
             </div>
 
-            {/* State and Station Code - Same Row */}
-            <div className="grid grid-cols-2 gap-4">
-
-              {/* Station Code */}
-              <div className="space-y-2">
-                <Label htmlFor="code" className={formState.errors.code ? "text-destructive" : ""}>Station Code*</Label>
-                <Input 
-                  id="code" 
-                  placeholder="e.g. AP-LAG-01" 
-                  {...register("code", {
-                    onChange: () => setHasManuallyEditedCode(true)
-                  })}
-                  className={formState.errors.code ? "border-destructive" : ""}
-                />
-                {formState.errors.code && <p className="text-xs text-destructive">{formState.errors.code.message}</p>}
-              </div>
-
-                {/* State */}
-              <div className="space-y-2">
+            <div className="space-y-2">
                 <Label htmlFor="state" className={formState.errors.state ? "text-destructive" : ""}>State*</Label>
                 <Popover open={openStateSelect} onOpenChange={setOpenStateSelect}>
                   <PopoverTrigger asChild>
@@ -282,7 +289,6 @@ export function CreateStationForm({
                 </Popover>
                 <input type="hidden" {...register("state")} />
                 {formState.errors.state && <p className="text-xs text-destructive">{formState.errors.state.message}</p>}
-              </div>
             </div>
 
             {/* LGA and Ward - Same Row */}
@@ -408,70 +414,6 @@ export function CreateStationForm({
           </CardContent>
         </Card>
 
-        {/* Station Photo */}
-        <Card className="lg:col-span-1 border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-950/60 backdrop-blur-xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
-              Station Photo
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {imagePreview ? (
-              <div className="relative rounded-lg border border-border overflow-hidden bg-muted">
-                <img src={imagePreview} alt="Station preview" className="h-36 w-full object-cover" />
-                <div className="absolute top-2 right-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    className="h-7 text-xs px-2 shadow"
-                    onClick={() => {
-                      setImagePreview(null);
-                      setValue("imageUrl", null);
-                    }}
-                  >
-                    <Trash2 className="size-3.5 mr-1" /> Remove
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center justify-center h-32 border-2 border-dashed border-stone-300 dark:border-stone-700 rounded-lg cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900/50 transition-colors p-4">
-                {uploadingImage ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <SpinnerEllipsis />
-                    <span>Uploading photo...</span>
-                  </div>
-                ) : (
-                  <>
-                    <UploadCloud className="size-6 text-muted-foreground mb-1" />
-                    <span className="text-xs font-medium text-foreground">Upload station photo</span>
-                    <span className="text-[10px] text-muted-foreground mt-0.5">PNG, JPG, WebP up to 10MB</span>
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  disabled={uploadingImage}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      setUploadingImage(true);
-                      const url = await uploadClientFile(file);
-                      setImagePreview(url);
-                      setValue("imageUrl", url, { shouldValidate: true });
-                    } catch (err: any) {
-                      setError(err.message || "Failed to upload image.");
-                    } finally {
-                      setUploadingImage(false);
-                    }
-                  }}
-                />
-              </label>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}

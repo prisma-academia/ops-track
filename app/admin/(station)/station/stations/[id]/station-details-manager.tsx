@@ -13,17 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { FormField, TextInput } from "@/components/form-field";
-import { Input } from "@/components/ui/input";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command,
-  CommandInput,
-  CommandList,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -47,7 +37,6 @@ import {
   Droplet,
   Cloud,
   Pencil,
-  ChevronsUpDown,
   Check,
   ArrowLeft,
   ArrowRight,
@@ -56,15 +45,10 @@ import {
   CheckCircle2,
   CircleAlert,
   Landmark,
-  UploadCloud,
-  Trash2,
   Image as ImageIcon,
 } from "lucide-react";
-import { uploadClientFile } from "@/lib/client-upload";
 import { AssetTank } from "@/components/asset-tank";
 import SpinnerEllipsis from "@/components/spinner-ellipsis";
-import nigerianLocations from "@/constant/nigerian-locations.json";
-import { StationManagersSelector } from "@/components/station-managers-selector";
 import { RemainingVolumeBadge } from "@/components/remaining-volume-badge";
 
 const optionalReading = z.preprocess((value) => {
@@ -113,19 +97,6 @@ const AddPumpSchema = z.object({
   nozzles: z.array(z.object({ name: z.string().min(1) })).min(1),
 });
 
-const EditStationSchema = z.object({
-  name: z.string().min(2, "Station name must be at least 2 characters"),
-  code: z.string().min(2, "Station code must be at least 2 characters"),
-  state: z.string().min(2, "Please select a state"),
-  lga: z.string().min(2, "Please select an LGA"),
-  ward: z.string().min(2, "Please select a ward"),
-  location: z.string().optional().nullable(),
-  latitude: z.number().nullable().optional(),
-  longitude: z.number().nullable().optional(),
-  altitude: z.number().nullable().optional(),
-  imageUrl: z.string().optional().nullable(),
-});
-
 const PRODUCT_ICONS: Record<string, React.ReactNode> = {
   PMS: <Flame size={16} className="text-rose-500" />,
   AGO: <Droplet size={16} className="text-amber-500" />,
@@ -167,12 +138,10 @@ const StatusBadge = ({ status }: { status: string }) => {
 
 export function StationDetailsManager({
   station,
-  users,
   canEditTank = true,
   initialLedger,
 }: {
   station: any;
-  users: any[];
   canEditTank?: boolean;
   initialLedger?: {
     expectedRevenue: number;
@@ -188,8 +157,6 @@ export function StationDetailsManager({
   const [activeDialog, setActiveDialog] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [nozzleCount, setNozzleCount] = useState<number>(1);
-  const [selectedManagerIds, setSelectedManagerIds] = useState<string[]>([]);
-  const [isAssigningManager, setIsAssigningManager] = useState(false);
 
   const [recentSales, setRecentSales] = useState<any[]>([]);
   const [recentExpenses, setRecentExpenses] = useState<any[]>([]);
@@ -213,53 +180,6 @@ export function StationDetailsManager({
     resolver: zodResolver(AddPumpSchema),
     defaultValues: { name: "", tankId: "", nozzles: [{ name: "Nozzle A" }] },
   });
-
-  const editStationForm = useForm({
-    resolver: zodResolver(EditStationSchema),
-    defaultValues: {
-      name: station.name || "",
-      code: station.code || "",
-      state: station.state || "",
-      lga: station.lga || "",
-      ward: station.ward || "",
-      location: station.location || "",
-      latitude: station.latitude != null ? Number(station.latitude) : null,
-      longitude: station.longitude != null ? Number(station.longitude) : null,
-      altitude: station.altitude != null ? Number(station.altitude) : null,
-      imageUrl: station.imageUrl || "",
-    }
-  });
-
-  const [stationImagePreview, setStationImagePreview] = useState<string | null>(station.imageUrl || null);
-  const [uploadingImage, setUploadingImage] = useState(false);
-
-  const [openStateSelect, setOpenStateSelect] = useState(false);
-  const [openLgaSelect, setOpenLgaSelect] = useState(false);
-  const [openWardSelect, setOpenWardSelect] = useState(false);
-
-  const selectedState = editStationForm.watch("state");
-  const selectedLga = editStationForm.watch("lga");
-  const selectedWard = editStationForm.watch("ward");
-
-  const availableLgas = selectedState
-    ? nigerianLocations.find((loc) => loc.state === selectedState)?.lgas || []
-    : [];
-
-  const availableWards = selectedLga
-    ? availableLgas.find((l) => l.name === selectedLga)?.wards || []
-    : [];
-
-  const handleWardSelect = (wardName: string) => {
-    editStationForm.setValue("ward", wardName, { shouldValidate: true });
-    const wardObj = availableWards.find((w) => w.name === wardName);
-    if (wardObj) {
-      editStationForm.setValue("latitude", wardObj.latitude);
-      editStationForm.setValue("longitude", wardObj.longitude);
-    } else {
-      editStationForm.setValue("latitude", null);
-      editStationForm.setValue("longitude", null);
-    }
-  };
 
   const handleNozzleCountChange = (count: number) => {
     setNozzleCount(count);
@@ -295,7 +215,6 @@ export function StationDetailsManager({
     setActiveDialog(null);
     setApiError(null);
     setNozzleCount(1);
-    setIsAssigningManager(false);
     setEditingTank(null);
     tankForm.reset({ name: "", productType: "PMS" as any, capacity: "" as any, currentLiters: "" as any, waterLevel: null, temperature: null });
     editTankForm.reset({ name: "", productType: "PMS" as any, capacity: "" as any, currentLiters: "" as any, waterLevel: null, temperature: null });
@@ -303,50 +222,6 @@ export function StationDetailsManager({
     router.refresh();
   };
 
-  const handleAssignManager = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setApiError(null);
-    setIsAssigningManager(true);
-    const res = await apiPatch(`/api/tenant/stations/${station.id}`, {
-      staffUserIds: selectedManagerIds,
-    });
-    if (res.error) {
-      setApiError(res.error.message);
-    } else {
-      closeDialog();
-    }
-  };
-
-  const handleEditStation = editStationForm.handleSubmit(async (values) => {
-    setApiError(null);
-    const res = await apiPatch(`/api/tenant/stations/${station.id}`, {
-      ...values,
-      staffUserIds: selectedManagerIds,
-    });
-    if (res.error) {
-      setApiError(res.error.message);
-    } else {
-      closeDialog();
-    }
-  });
-
-  const openEditStation = () => {
-    setSelectedManagerIds(Array.isArray(station.staff) ? station.staff.map((s: any) => s.id) : []);
-    editStationForm.reset({
-      name: station.name || "",
-      code: station.code || "",
-      state: station.state || "",
-      lga: station.lga || "",
-      ward: station.ward || "",
-      location: station.location || "",
-      latitude: station.latitude != null ? Number(station.latitude) : null,
-      longitude: station.longitude != null ? Number(station.longitude) : null,
-      altitude: station.altitude != null ? Number(station.altitude) : null,
-      imageUrl: station.imageUrl || "",
-    });
-    setStationImagePreview(station.imageUrl || null);
-    setActiveDialog("edit-station");
-  };
 
   const handleEditTank = editTankForm.handleSubmit(async (values) => {
     if (!editingTank || !canEditTank) return;
@@ -529,9 +404,11 @@ export function StationDetailsManager({
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
-          <Button variant="outline" onClick={openEditStation} className="shrink-0 gap-2">
-            <Pencil className="h-4 w-4" />
-            Edit Station
+          <Button variant="outline" asChild className="shrink-0 gap-2">
+            <Link href={`/admin/station/stations/${station.id}/edit`}>
+              <Pencil className="h-4 w-4" />
+              Edit Station
+            </Link>
           </Button>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -996,281 +873,6 @@ export function StationDetailsManager({
           </div>
         )}
       </div>
-
-      {/* Edit Station & Assign Manager Dialog */}
-      {activeDialog === "edit-station" && (
-        <Dialog open={true} onOpenChange={closeDialog}>
-          <DialogContent className="sm:max-w-4xl">
-            <DialogHeader>
-              <DialogTitle>Edit Station & Management</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleEditStation} className="pt-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                
-                {/* Left Column: Station Details */}
-                <div className="space-y-4">
-                  <h3 className="text-sm font-semibold border-b pb-2 mb-4">Station Details</h3>
-                  
-                  {/* Station Name - Full Width */}
-                  <FormField label="Station Name" htmlFor="s_name" error={editStationForm.formState.errors.name?.message}>
-                    <Input id="s_name" {...editStationForm.register("name")} />
-                  </FormField>
-
-                  {/* State and Station Code - Same Row */}
-                  <div className="grid grid-cols-2 gap-4">   
-                    {/* Station Code */}
-                    <FormField label="Station Code" htmlFor="s_code" error={editStationForm.formState.errors.code?.message}>
-                      <Input id="s_code" {...editStationForm.register("code")} />
-                    </FormField>
-                    {/* State */}
-                    
-                    <FormField label="State" htmlFor="s_state" error={editStationForm.formState.errors.state?.message}>
-                      <Popover open={openStateSelect} onOpenChange={setOpenStateSelect}>
-                        <PopoverTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            id="s_state"
-                            className="w-full justify-between font-normal bg-background text-foreground"
-                          >
-                            <span className="truncate">{selectedState || "Select State"}</span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                          <Command>
-                            <CommandInput placeholder="Search state..." />
-                            <CommandList className="max-h-[200px] overflow-y-auto">
-                              <CommandEmpty>No state found.</CommandEmpty>
-                              <CommandGroup>
-                                {nigerianLocations.map((loc) => (
-                                  <CommandItem
-                                    key={loc.state}
-                                    value={loc.state.toLowerCase()}
-                                    onSelect={() => {
-                                      editStationForm.setValue("state", loc.state, { shouldValidate: true });
-                                      editStationForm.setValue("lga", "");
-                                      editStationForm.setValue("ward", "");
-                                      editStationForm.setValue("latitude", null);
-                                      editStationForm.setValue("longitude", null);
-                                      setOpenStateSelect(false);
-                                    }}
-                                  >
-                                    {loc.state}
-                                  </CommandItem>
-                                ))}
-                              </CommandGroup>
-                            </CommandList>
-                          </Command>
-                        </PopoverContent>
-                      </Popover>
-                      <input type="hidden" {...editStationForm.register("state")} />
-                    </FormField>
-                  </div>
-
-                  {/* LGA and Ward - Same Row */}
-                  <div className="grid grid-cols-2 gap-4">
-                    {/* LGA */}
-                    <FormField label="LGA" htmlFor="s_lga" error={editStationForm.formState.errors.lga?.message}>
-                      <Popover open={openLgaSelect} onOpenChange={setOpenLgaSelect}>
-                        <PopoverTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            id="s_lga"
-                            disabled={!selectedState}
-                            className="w-full justify-between font-normal bg-background text-foreground"
-                          >
-                            <span className="truncate">{selectedLga || "Select LGA"}</span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                          <Command>
-                            <CommandInput placeholder="Search LGA..." />
-                            <CommandList className="max-h-[200px] overflow-y-auto">
-                              <CommandEmpty>No LGA found.</CommandEmpty>
-                              <CommandGroup>
-                                {availableLgas.map((lga: any) => (
-                                  <CommandItem
-                                    key={lga.name}
-                                    value={lga.name.toLowerCase()}
-                                    onSelect={() => {
-                                      editStationForm.setValue("lga", lga.name, { shouldValidate: true });
-                                      editStationForm.setValue("ward", "");
-                                      editStationForm.setValue("latitude", null);
-                                      editStationForm.setValue("longitude", null);
-                                      setOpenLgaSelect(false);
-                                    }}
-                                  >
-                                    {lga.name}
-                                  </CommandItem>
-                                ))}
-                              </CommandGroup>
-                            </CommandList>
-                          </Command>
-                        </PopoverContent>
-                      </Popover>
-                      <input type="hidden" {...editStationForm.register("lga")} />
-                    </FormField>
-
-                    {/* Ward */}
-                    <FormField label="Ward" htmlFor="s_ward" error={editStationForm.formState.errors.ward?.message}>
-                      <Popover open={openWardSelect} onOpenChange={setOpenWardSelect}>
-                        <PopoverTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            id="s_ward"
-                            disabled={!selectedLga}
-                            className="w-full justify-between font-normal bg-background text-foreground"
-                          >
-                            <span className="truncate">{selectedWard || "Select Ward"}</span>
-                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                          <Command>
-                            <CommandInput placeholder="Search ward..." />
-                            <CommandList className="max-h-[200px] overflow-y-auto">
-                              <CommandEmpty>No ward found.</CommandEmpty>
-                              <CommandGroup>
-                                {availableWards.map((ward: any) => (
-                                  <CommandItem
-                                    key={ward.name}
-                                    value={ward.name.toLowerCase()}
-                                    onSelect={() => {
-                                      handleWardSelect(ward.name);
-                                      setOpenWardSelect(false);
-                                    }}
-                                  >
-                                    {ward.name}
-                                  </CommandItem>
-                                ))}
-                              </CommandGroup>
-                            </CommandList>
-                          </Command>
-                        </PopoverContent>
-                      </Popover>
-                      <input type="hidden" {...editStationForm.register("ward")} />
-                    </FormField>
-                  </div>
-
-                  <FormField label="Location / Address" htmlFor="s_location" error={editStationForm.formState.errors.location?.message}>
-                    <Input id="s_location" {...editStationForm.register("location")} />
-                  </FormField>
-                </div>
-
-                {/* Right Column: Manager Assignment */}
-                <div className="space-y-4">
-                  <StationManagersSelector
-                    users={users}
-                    value={selectedManagerIds}
-                    onChange={(ids) => setSelectedManagerIds(ids)}
-                  />
-
-                  {/* Station Photo Upload */}
-                  <div className="space-y-2 pt-2">
-                    <label className="text-sm font-medium">Station Photo</label>
-                    {stationImagePreview ? (
-                      <div className="relative rounded-lg border border-border overflow-hidden bg-muted">
-                        <img
-                          src={stationImagePreview}
-                          alt="Station preview"
-                          className="h-32 w-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                          <label className="cursor-pointer bg-white text-stone-900 text-xs font-medium px-2.5 py-1.5 rounded-md hover:bg-stone-100 flex items-center gap-1 shadow">
-                            <UploadCloud className="size-3.5" />
-                            <span>Change</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={uploadingImage}
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                try {
-                                  setUploadingImage(true);
-                                  const url = await uploadClientFile(file);
-                                  setStationImagePreview(url);
-                                  editStationForm.setValue("imageUrl", url, { shouldValidate: true });
-                                } catch (err: any) {
-                                  setApiError(err.message || "Failed to upload image.");
-                                } finally {
-                                  setUploadingImage(false);
-                                }
-                              }}
-                            />
-                          </label>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="destructive"
-                            className="h-7 text-xs px-2"
-                            onClick={() => {
-                              setStationImagePreview(null);
-                              editStationForm.setValue("imageUrl", null, { shouldValidate: true });
-                            }}
-                          >
-                            <Trash2 className="size-3.5 mr-1" /> Remove
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <label className="flex flex-col items-center justify-center h-28 border-2 border-dashed border-stone-300 dark:border-stone-700 rounded-lg cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900/50 transition-colors p-4">
-                        {uploadingImage ? (
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <SpinnerEllipsis />
-                            <span>Uploading photo...</span>
-                          </div>
-                        ) : (
-                          <>
-                            <UploadCloud className="size-6 text-muted-foreground mb-1" />
-                            <span className="text-xs font-medium text-foreground">Upload station photo</span>
-                            <span className="text-[10px] text-muted-foreground mt-0.5">PNG, JPG, WebP up to 10MB</span>
-                          </>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          disabled={uploadingImage}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            try {
-                              setUploadingImage(true);
-                              const url = await uploadClientFile(file);
-                              setStationImagePreview(url);
-                              editStationForm.setValue("imageUrl", url, { shouldValidate: true });
-                            } catch (err: any) {
-                              setApiError(err.message || "Failed to upload image.");
-                            } finally {
-                              setUploadingImage(false);
-                            }
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-              </div>
-
-              {apiError && <p className="text-xs text-red-600 mt-4">{apiError}</p>}
-
-              <DialogFooter className="mt-6">
-                <Button type="button" variant="outline" onClick={closeDialog} disabled={editStationForm.formState.isSubmitting}>Cancel</Button>
-                <Button type="submit" disabled={editStationForm.formState.isSubmitting} className="gap-2">
-                  {editStationForm.formState.isSubmitting ? <><SpinnerEllipsis /><span>Saving...</span></> : "Save Changes"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {/* Add Tank Dialog */}
       {activeDialog === "add-tank" && (

@@ -24,14 +24,6 @@ export default async function NewStationPage() {
     orderBy: { email: "asc" },
   });
 
-  const stations = await prisma.station.findMany({
-    where: { tenantId: actor.tenantId },
-    select: {
-      code: true,
-      state: true,
-    }
-  });
-
   const organizations = await prisma.organization.findMany({
     where: {
       tenantId: actor.tenantId,
@@ -76,7 +68,6 @@ export default async function NewStationPage() {
     <div className="space-y-6">
       <CreateStationForm 
         users={users} 
-        existingStations={stations} 
         organizations={organizations} 
         defaultOrgId={defaultOrgId}
       />

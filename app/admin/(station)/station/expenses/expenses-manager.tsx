@@ -277,13 +277,6 @@ export function ExpensesManager({
       },
     },
     {
-      accessorKey: "createdAt",
-      header: "Date",
-      cell: ({ row }) => (
-        <span>{formatHumanReadableDate(row.original.createdAt)}</span>
-      ),
-    },
-    {
       accessorKey: "category",
       header: "Category",
       cell: ({ row }) => {
@@ -350,7 +343,7 @@ export function ExpensesManager({
         const amount = Number(row.original.amount);
         return (
           <div className="text-right font-bold text-foreground font-mono">
-            {amount.toLocaleString()}
+            ₦{amount.toLocaleString()}
           </div>
         );
       },

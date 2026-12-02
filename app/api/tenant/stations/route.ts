@@ -9,9 +9,70 @@ import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageM
 import { stationIncludeQuery, formatStationRows } from "@/lib/station-format";
 import { resolveActiveOrgId, assertOrgAccess } from "@/lib/auth/org-scope";
 import { assertTenantCapacity } from "@/lib/tenant/capacity";
+import { Prisma } from "@/lib/generated/prisma/client";
+
+const STATE_PREFIX: Record<string, string> = {
+  Abia: "ABI",
+  Adamawa: "ADA",
+  "Akwa Ibom": "AKW",
+  Anambra: "ANA",
+  Bauchi: "BAU",
+  Bayelsa: "BAY",
+  Benue: "BEN",
+  Borno: "BOR",
+  "Cross River": "CRS",
+  Delta: "DEL",
+  Ebonyi: "EBO",
+  Edo: "EDO",
+  Ekiti: "EKI",
+  Enugu: "ENU",
+  "Federal Capital Territory": "FCT",
+  FCT: "FCT",
+  Gombe: "GOM",
+  Imo: "IMO",
+  Jigawa: "JIG",
+  Kaduna: "KDN",
+  Kano: "KAN",
+  Katsina: "KAT",
+  Kebbi: "KEB",
+  Kogi: "KOG",
+  Kwara: "KWA",
+  Lagos: "LAG",
+  Nasarawa: "NAS",
+  Niger: "NIG",
+  Ogun: "OGU",
+  Ondo: "OND",
+  Osun: "OSU",
+  Oyo: "OYO",
+  Plateau: "PLA",
+  Rivers: "RIV",
+  Sokoto: "SOK",
+  Taraba: "TAR",
+  Yobe: "YOB",
+  Zamfara: "ZAM",
+};
+
+function stationCodePrefix(state?: string | null) {
+  const key = state?.trim() ?? "";
+  const prefix = STATE_PREFIX[key] || (key ? key.slice(0, 3).toUpperCase() : "GEN");
+  return `STN-${prefix}-`;
+}
+
+async function allocateStationCode(tenantId: string, state?: string | null) {
+  const prefix = stationCodePrefix(state);
+  const existing = await prisma.station.findMany({
+    where: { tenantId, code: { startsWith: prefix } },
+    select: { code: true },
+  });
+  let max = 0;
+  for (const row of existing) {
+    const sequence = Number(row.code.slice(prefix.length));
+    if (Number.isInteger(sequence) && sequence > max) max = sequence;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
 
 const CreateStationSchema = z.object({
-  code: z.string().min(2).max(50),
   name: z.string().min(2).max(100),
   location: z.string().max(255).optional().nullable(),
   state: z.string().max(100).optional().nullable(),
@@ -131,20 +192,6 @@ export async function POST(request: Request) {
       throw new DomainError(404, "org_not_found", "Organization not found.");
     }
 
-    // Verify code uniqueness in this tenant
-    const existing = await prisma.station.findUnique({
-      where: {
-        tenantId_code: {
-          tenantId: actor.tenantId,
-          code: body.code.toUpperCase(),
-        },
-      },
-    });
-
-    if (existing) {
-      throw new DomainError(409, "code_taken", "Station code is already in use for this tenant.");
-    }
-
     // Verify staff belongs to tenant and has STATION module enabled
     if (body.staffUserIds && body.staffUserIds.length > 0) {
       const validStaffCount = await prisma.tenantUser.count({
@@ -166,35 +213,49 @@ export async function POST(request: Request) {
       ? body.staffUserIds.map((id) => ({ id }))
       : [];
 
-    const station = await prisma.station.create({
-      data: {
-        tenantId: actor.tenantId,
-        organizationId: body.organizationId,
-        code: body.code.toUpperCase(),
-        name: body.name,
-        location: body.location ?? null,
-        state: body.state ?? null,
-        lga: body.lga ?? null,
-        ward: body.ward ?? null,
-        latitude: body.latitude ?? null,
-        longitude: body.longitude ?? null,
-        altitude: body.altitude ?? null,
-        imageUrl: body.imageUrl ?? null,
-        staff: {
-          connect: staffConnect,
-        },
-      },
-      include: {
-        staff: {
-          select: {
-            id: true,
-            email: true,
-            firstName: true,
-            lastName: true,
+    let station: Awaited<ReturnType<typeof prisma.station.create>> | null = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = await allocateStationCode(actor.tenantId, body.state);
+      try {
+        station = await prisma.station.create({
+          data: {
+            tenantId: actor.tenantId,
+            organizationId: body.organizationId,
+            code,
+            name: body.name,
+            location: body.location ?? null,
+            state: body.state ?? null,
+            lga: body.lga ?? null,
+            ward: body.ward ?? null,
+            latitude: body.latitude ?? null,
+            longitude: body.longitude ?? null,
+            altitude: body.altitude ?? null,
+            imageUrl: body.imageUrl ?? null,
+            staff: {
+              connect: staffConnect,
+            },
           },
-        },
-      },
-    });
+          include: {
+            staff: {
+              select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+          },
+        });
+        break;
+      } catch (error) {
+        const taken =
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+        if (!taken || attempt === 4) throw error;
+      }
+    }
+    if (!station) {
+      throw new DomainError(409, "code_taken", "Could not assign a unique station code.");
+    }
 
     await audit({
       actorType: "TENANT_USER",

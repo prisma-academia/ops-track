@@ -123,26 +123,6 @@ export default async function StationDetailPage({
     station.tanks = repairedTanks;
   }
 
-  const staffIds = station.staff.map((s) => s.id);
-  const users = await prisma.tenantUser.findMany({
-    where: {
-      tenantId: actor.tenantId,
-      status: "ACTIVE",
-      OR: [
-        { activeModules: { has: "STATION" as const } },
-        ...(staffIds.length > 0 ? [{ id: { in: staffIds } }] : []),
-      ],
-    },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-    },
-    orderBy: { email: "asc" },
-  });
-
   const [ledgerSummary] = await Promise.all([
     computeStationLedger(id, actor.tenantId),
   ]);
@@ -152,7 +132,6 @@ export default async function StationDetailPage({
   return (
     <StationDetailsManager
       station={serializedStation}
-      users={users}
       canEditTank={canEditTank}
       initialLedger={ledgerSummary}
     />

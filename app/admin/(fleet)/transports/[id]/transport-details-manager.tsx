@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Truck, AlertTriangle, CheckCircle, CheckCircle2, Clock, Droplets, FileText, Link2, ChevronsUpDown, Printer, Check, Trash2, XCircle, Scale } from "lucide-react";
+import { ArrowLeft, Truck, AlertTriangle, CheckCircle, CheckCircle2, Clock, Droplets, FileText, Link2, ChevronsUpDown, Printer, Check, Trash2, XCircle, Scale, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn, formatDestination } from "@/lib/utils";
 import SpinnerEllipsis from "@/components/spinner-ellipsis";
@@ -61,6 +61,8 @@ export function TransportDetailsManager({
   const [openIncidentDialog, setOpenIncidentDialog] = useState(false);
   const [openLinkOrderDialog, setOpenLinkOrderDialog] = useState(false);
   const [openFinalizeDialog, setOpenFinalizeDialog] = useState(false);
+  const [openReopenDialog, setOpenReopenDialog] = useState(false);
+  const [isReopening, setIsReopening] = useState(false);
   const [openOrderSelect, setOpenOrderSelect] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState(transport.orderId || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -478,10 +480,10 @@ export function TransportDetailsManager({
     const closingAsLoss = isCompleteLoadLoss;
 
     const confirmMessage = closingAsLoss
-      ? "Close this trip as a complete loss? This cannot be undone."
+      ? "Close this trip as a complete loss? You can reopen a completed trip later to correct selling prices, then finalize again."
       : shortageChargeText
-        ? `${shortageChargeText} Mark this transport as completed? This cannot be undone.`
-        : "Mark this transport as completed? This cannot be undone.";
+        ? `${shortageChargeText} Mark this transport as completed? You can reopen the trip afterward if corrections are needed.`
+        : "Mark this transport as completed? You can reopen the trip later to correct selling prices, then finalize again.";
     if (!window.confirm(confirmMessage)) return;
 
     setIsFinalizing(true);
@@ -509,6 +511,32 @@ export function TransportDetailsManager({
       setError(err instanceof Error ? err.message : "An unexpected error occurred while finalizing.");
     }
   };
+
+  const handleReopenTransport = async () => {
+    setIsReopening(true);
+    setError(null);
+    try {
+      const res = await apiPatch(`/api/tenant/fleet/transports/${transport.id}`, {
+        status: "IN_TRANSIT",
+      });
+      if (res.error) {
+        setError(res.error.message);
+        toast.error(res.error.message || "Failed to reopen transport.");
+      } else {
+        setOpenReopenDialog(false);
+        toast.success("Transport reopened. You can edit selling prices on linked sales, then finalize again.");
+        router.refresh();
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setIsReopening(false);
+    }
+  };
+
+  const canReopenTransport = transport.status === "COMPLETED";
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -543,6 +571,12 @@ export function TransportDetailsManager({
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {canReopenTransport && (
+            <Button variant="outline" onClick={() => setOpenReopenDialog(true)}>
+              <RotateCcw className="h-4 w-4 mr-2" />
+              Reopen transport
+            </Button>
+          )}
           {canFinalize && (
             isAwaitingStationReception ? (
               <TooltipProvider>
@@ -1238,6 +1272,38 @@ export function TransportDetailsManager({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={openReopenDialog} onOpenChange={setOpenReopenDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reopen transport?</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2">
+              <span className="block">
+                This sets the trip back to <span className="font-medium text-foreground">In transit</span> so you can
+                correct selling prices on linked sales. Payments, volumes, and waybills are not removed.
+              </span>
+              <span className="block">
+                After fixing prices on each sale, finalize this transport again when you are done.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {error && openReopenDialog ? (
+            <p className="text-sm text-destructive px-1">{error}</p>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isReopening}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isReopening}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleReopenTransport();
+              }}
+            >
+              {isReopening ? <SpinnerEllipsis /> : "Reopen transport"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Finalize Transport Dialog */}
       <Dialog

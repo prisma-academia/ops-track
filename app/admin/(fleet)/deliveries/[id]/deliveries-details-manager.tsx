@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -44,7 +44,6 @@ import {
   MinusCircle,
   TrendingDown,
   TrendingUp,
-  ArrowRight,
   Wallet,
   Lock,
   ChevronsUpDown,
@@ -54,6 +53,7 @@ import {
   CheckCircle2,
   FileText,
   MoreVertical,
+  Tag,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -115,7 +115,13 @@ export function SalesDetailsManager({
   const router = useRouter();
 
   const [openEditDialog, setOpenEditDialog] = useState(false);
+  const [openSellingPriceDialog, setOpenSellingPriceDialog] = useState(false);
+  const [sellingPriceAmount, setSellingPriceAmount] = useState(
+    delivery.amountPerLiter?.toString() || ""
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingSellingPrice, setIsSavingSellingPrice] = useState(false);
+  const [sellingPriceError, setSellingPriceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [openStationSelect, setOpenStationSelect] = useState(false);
@@ -167,6 +173,7 @@ export function SalesDetailsManager({
   const unreceived = litersReceived !== null ? Math.max(0, litersDespatched - litersReceived) : 0;
   const effectiveShortage = Math.max(0, unreceived - litersReturned);
   const amountPerLiter = Number(delivery.amountPerLiter || 0);
+  const orderPurchasePricePerLitre = Number(delivery.transport?.order?.pricePerLitre || 0);
   const purchaseRate =
     Number(delivery.transport?.order?.pricePerLitre || 0) +
     Number(delivery.transport?.order?.loadingCostPerLitre || 0);
@@ -253,6 +260,36 @@ export function SalesDetailsManager({
     () => (pnlBreakdownRow ? [pnlBreakdownRow] : []),
     [pnlBreakdownRow]
   );
+
+  const handleEditSellingPrice = async () => {
+    if (isTransportFinalized) {
+      setSellingPriceError(
+        "Reopen the transport from the trip page before correcting the selling price."
+      );
+      return;
+    }
+    const price = Number(sellingPriceAmount);
+    if (!sellingPriceAmount || Number.isNaN(price) || price <= 0) {
+      setSellingPriceError("Enter a selling price greater than zero.");
+      return;
+    }
+
+    setIsSavingSellingPrice(true);
+    setSellingPriceError(null);
+    const res = await apiPatch(`/api/tenant/fleet/deliveries/${delivery.id}`, {
+      amountPerLiter: price,
+      sellingPriceOnly: true,
+    });
+    setIsSavingSellingPrice(false);
+
+    if (res.error) {
+      setSellingPriceError(res.error.message);
+    } else {
+      setOpenSellingPriceDialog(false);
+      toast.success("Selling price updated.");
+      router.refresh();
+    }
+  };
 
   const handleEditSale = async () => {
     if (isTransportFinalized) {
@@ -500,14 +537,6 @@ export function SalesDetailsManager({
           </div>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
-          {orderId && (
-            <Button variant="outline" size="sm" asChild>
-              <Link href={`/admin/fleet-pnl-report/${orderId}`}>
-                Full P&amp;L report
-                <ArrowRight className="size-3.5 ml-1.5" />
-              </Link>
-            </Button>
-          )}
           {isTransportFinalized && (
             <Badge variant="outline" className="h-9 px-3 gap-1.5 bg-muted/40 text-muted-foreground border-dashed">
               <Lock className="size-3.5 text-muted-foreground" />
@@ -521,16 +550,28 @@ export function SalesDetailsManager({
                 <MoreVertical className="size-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-56">
               {!isTransportFinalized ? (
-                <DropdownMenuItem onClick={() => setOpenEditDialog(true)}>
-                  <Pencil className="w-4 h-4 mr-2 text-muted-foreground" />
-                  <span>Edit Delivery</span>
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setSellingPriceAmount(delivery.amountPerLiter?.toString() || "");
+                      setSellingPriceError(null);
+                      setOpenSellingPriceDialog(true);
+                    }}
+                  >
+                    <Tag className="w-4 h-4 mr-2 text-muted-foreground" />
+                    <span>Edit selling price</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setOpenEditDialog(true)}>
+                    <Pencil className="w-4 h-4 mr-2 text-muted-foreground" />
+                    <span>Edit Delivery</span>
+                  </DropdownMenuItem>
+                </>
               ) : (
                 <DropdownMenuItem disabled className="opacity-50 cursor-not-allowed">
                   <Lock className="w-4 h-4 mr-2 text-muted-foreground" />
-                  <span>Edit Delivery (Locked)</span>
+                  <span>Edits locked — reopen transport</span>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem asChild>
@@ -554,7 +595,8 @@ export function SalesDetailsManager({
         <Alert className="border-border/60 bg-muted/40 text-foreground py-2.5">
           <Lock className="h-4 w-4 text-muted-foreground shrink-0" />
           <AlertTitle className="text-xs font-semibold mb-0">
-            Transport Finalized ({delivery.transport?.status}) — This delivery is locked from edits.
+            Transport finalized ({delivery.transport?.status}) — Reopen the trip to correct the selling price,
+            then finalize again.
           </AlertTitle>
         </Alert>
       )}
@@ -827,22 +869,24 @@ export function SalesDetailsManager({
       </div>
 
       {pnlBreakdownRow && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold tracking-tight">Cost &amp; Revenue Breakdown</h2>
-            <p className="text-sm text-muted-foreground">
+        <Card className="shadow-xs border-border/40 bg-card">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg font-semibold tracking-tight">Cost &amp; Revenue Breakdown</CardTitle>
+            <CardDescription>
               {fmtQty(pnlBreakdownRow.litersDespatched ?? pnlBreakdownRow.litersOrdered)} {volumeUnit} despatched
-            </p>
-          </div>
-          <DataTable
-            columns={columns}
-            data={breakdownRows}
-            tableId="delivery-pnl-breakdown-v3"
-            hideSearch
-            hideDateFilter
-            emptyMessage="No breakdown data available for this delivery."
-          />
-        </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <DataTable
+              columns={columns}
+              data={breakdownRows}
+              tableId="delivery-pnl-breakdown-v3"
+              hideSearch
+              hideDateFilter
+              emptyMessage="No breakdown data available for this delivery."
+            />
+          </CardContent>
+        </Card>
       )}
 
       <div className="space-y-4">
@@ -884,6 +928,65 @@ export function SalesDetailsManager({
           </Table>
         </div>
       </div>
+
+      <Dialog
+        open={openSellingPriceDialog && !isTransportFinalized}
+        onOpenChange={(open: boolean) => {
+          if (!isSavingSellingPrice && !isTransportFinalized) {
+            setOpenSellingPriceDialog(open);
+            if (!open) setSellingPriceError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Tag className="size-5 text-primary" />
+              Edit selling price
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Order purchase price (reference)
+              </p>
+              <p className="font-mono font-semibold text-foreground">
+                {orderPurchasePricePerLitre > 0
+                  ? `${fmtMoneyLocal(orderPurchasePricePerLitre)}/${volumeUnit}`
+                  : "—"}
+              </p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Selling price should not match purchase cost unless that is intentional.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sellingPriceAmount">
+                Selling price per {volumeUnit === "KG" ? "KG" : "litre"} (₦)
+              </Label>
+              <FormattedNumberInput
+                id="sellingPriceAmount"
+                min="0"
+                value={sellingPriceAmount}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSellingPriceAmount(e.target.value)}
+                prefixText="₦"
+              />
+            </div>
+            {sellingPriceError ? <p className="text-sm text-destructive">{sellingPriceError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setOpenSellingPriceDialog(false)}
+              disabled={isSavingSellingPrice}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleEditSellingPrice} disabled={isSavingSellingPrice}>
+              {isSavingSellingPrice ? <SpinnerEllipsis /> : "Save selling price"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={openEditDialog && !isTransportFinalized}

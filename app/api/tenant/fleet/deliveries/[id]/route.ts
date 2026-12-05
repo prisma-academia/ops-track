@@ -19,7 +19,26 @@ const UpdateSaleSchema = z.object({
   transportCost: z.number().min(0).optional(),
   litersReturned: z.number().min(0).optional(),
   shortageDeducted: z.boolean().optional(),
+  sellingPriceOnly: z.boolean().optional(),
 });
+
+function saleStatusFromPayments(args: {
+  paymentReceived: number;
+  totalExpectedAmount: number;
+  transportCostBorneBy: string | null;
+  transportCost: unknown;
+}): "UNPAID" | "PART_PAID" | "CLEARED" {
+  const transportFee =
+    args.transportCostBorneBy === "CLIENT" ? Number(args.transportCost || 0) : 0;
+  const totalSaleAmount = args.totalExpectedAmount + transportFee;
+  if (args.paymentReceived >= totalSaleAmount && totalSaleAmount > 0) {
+    return "CLEARED";
+  }
+  if (args.paymentReceived > 0) {
+    return "PART_PAID";
+  }
+  return "UNPAID";
+}
 
 export async function GET(
   _request: Request,
@@ -123,6 +142,58 @@ export async function PATCH(
         "invalid_state",
         "Cannot edit sales delivery because the transport is finalized and marked as completed."
       );
+    }
+
+    if (body.sellingPriceOnly) {
+      if (body.amountPerLiter === undefined) {
+        throw new DomainError(400, "invalid_input", "Selling price (amountPerLiter) is required.");
+      }
+
+      const litersDespatched = Number(existing.litersDespatched);
+      const litersReceived =
+        existing.litersReceived !== null ? Number(existing.litersReceived) : null;
+      const effectiveVolume = litersReceived !== null ? litersReceived : litersDespatched;
+      const totalExpectedAmount = effectiveVolume * body.amountPerLiter;
+      const paymentReceived = Number(existing.paymentReceived);
+      const newStatus = saleStatusFromPayments({
+        paymentReceived,
+        totalExpectedAmount,
+        transportCostBorneBy: existing.transportCostBorneBy,
+        transportCost: existing.transportCost,
+      });
+
+      const Delivery = await prisma.delivery.update({
+        where: { id },
+        data: {
+          amountPerLiter: body.amountPerLiter,
+          totalExpectedAmount,
+          status: newStatus,
+        },
+      });
+
+      await audit({
+        module: "FLEET",
+        actorType: "TENANT_USER",
+        actorId: actor.userId,
+        action: "Delivery.updateSellingPrice",
+        tenantId: actor.tenantId,
+        targetType: "Delivery",
+        targetId: Delivery.id,
+        before: {
+          amountPerLiter: existing.amountPerLiter?.toString(),
+          totalExpectedAmount: existing.totalExpectedAmount?.toString(),
+          status: existing.status,
+        } as object,
+        after: {
+          amountPerLiter: Delivery.amountPerLiter?.toString(),
+          totalExpectedAmount: Delivery.totalExpectedAmount.toString(),
+          status: Delivery.status,
+        } as object,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+
+      return ok({ Delivery });
     }
 
     const isAlreadyReceived = existing.litersReceived !== null;

@@ -128,6 +128,17 @@ export default async function PaymentsPage({
             },
           },
         },
+        expense: {
+          select: {
+            payeeUser: {
+              select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
       skip,

@@ -1,8 +1,11 @@
+import { PageLoadingSignal } from "@/components/page-loading-signal";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function FleetOverviewLoading() {
   return (
+    <>
+      <PageLoadingSignal />
     <section className="grid gap-3 md:grid-cols-2 space-y-3">
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:col-span-full md:grid-cols-4">
@@ -88,5 +91,6 @@ export default function FleetOverviewLoading() {
         </CardContent>
       </Card>
     </section>
+  </>
   );
 }

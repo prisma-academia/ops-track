@@ -21,6 +21,7 @@ export async function GET(request: Request) {
       transports,
       sales,
       stations,
+      stationBankAssignments,
       bankAccounts,
       tenant,
     ] = await Promise.all([
@@ -81,7 +82,39 @@ export async function GET(request: Request) {
         },
         include: { customer: true, station: true },
       }),
-      prisma.station.findMany({ where: { tenantId: actor.tenantId } }),
+      prisma.station.findMany({
+        where: { tenantId: actor.tenantId },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          staff: {
+            where: { status: "ACTIVE" },
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+            },
+            orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+          },
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.stationBankAccount.findMany({
+        where: { tenantId: actor.tenantId, isActive: true },
+        select: {
+          stationId: true,
+          bankAccount: {
+            select: {
+              id: true,
+              bankName: true,
+              accountName: true,
+              accountNumber: true,
+            },
+          },
+        },
+      }),
       prisma.bankAccount.findMany({
         where: { tenantId: actor.tenantId, scope: "FLEET", isActive: true },
       }),
@@ -119,6 +152,7 @@ export async function GET(request: Request) {
       transports,
       sales,
       stations,
+      stationBankAssignments,
       bankAccounts,
       originToDepotFee: settings.originToDepotFee,
     });

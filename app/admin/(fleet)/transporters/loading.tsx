@@ -1,9 +1,12 @@
+import { PageLoadingSignal } from "@/components/page-loading-signal";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { TableSkeleton } from "@/components/table-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function TransportersLoading() {
   return (
+    <>
+      <PageLoadingSignal />
     <div className="space-y-6">
       <DataTableToolbar
         title="Transporters"
@@ -23,5 +26,6 @@ export default function TransportersLoading() {
         rows={8}
       />
     </div>
+  </>
   );
 }

@@ -55,16 +55,23 @@ export async function PATCH(
       });
 
       if (body.status === "APPROVED") {
-        await FinanceService.recordExpensePayment(tx as any, {
-          tenantId: actor.tenantId,
-          expenseId: updated.id,
-          context: updated.context,
-          stationId: updated.stationId,
-          truckId: updated.truckId,
-          amount: updated.amount,
-          bankAccountId: body.bankAccountId,
-          description: `Fleet Expense Payment: ${updated.description}`,
+        const existingLedger = await tx.transaction.findFirst({
+          where: { expenseId: updated.id },
         });
+        if (!existingLedger) {
+          await FinanceService.recordExpensePayment(tx as any, {
+            tenantId: actor.tenantId,
+            expenseId: updated.id,
+            context: updated.context,
+            expenseCategory: updated.category,
+            stationId: updated.stationId,
+            truckId: updated.truckId,
+            amount: updated.amount,
+            bankAccountId: body.bankAccountId,
+            paymentMethod: updated.paymentMethod,
+            description: `Fleet Expense Payment: ${updated.description}`,
+          });
+        }
       }
 
       return updated;

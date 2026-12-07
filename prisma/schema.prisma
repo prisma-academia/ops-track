@@ -330,6 +330,7 @@ model TenantUser {
   reconciledShifts        ShiftLog[]       @relation("ReconciledShifts")
   recordedExpenses        Expense[]        @relation("ExpenseRecordedBy")
   approvedExpenses        Expense[]        @relation("ExpenseApprovedBy")
+  payrollReceived         Expense[]        @relation("ExpensePayee")
   recordedWaybillDippings WaybillDipping[]
   dipCorrections          DipCorrection[]
   stockMovements          StockMovement[]
@@ -792,6 +793,7 @@ enum ExpenseCategory {
   UTILITIES
   STATIONERY
   OTHER
+  SALARY
 }
 
 enum PaymentMethod {
@@ -1315,6 +1317,9 @@ model Expense {
   approvedById String?
   approvedBy   TenantUser? @relation("ExpenseApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
 
+  payeeUserId String?
+  payeeUser   TenantUser? @relation("ExpensePayee", fields: [payeeUserId], references: [id], onDelete: SetNull)
+
   createdAt    DateTime      @default(now())
   transactions Transaction[]
 
@@ -1322,6 +1327,7 @@ model Expense {
   @@index([stationId])
   @@index([recordedById])
   @@index([approvedById])
+  @@index([payeeUserId])
   @@map("expenses")
 }
 

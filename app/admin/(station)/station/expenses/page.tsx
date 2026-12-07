@@ -56,7 +56,9 @@ export default async function ExpensesPage(props: {
     context: "STATION",
     ...(statusParam && statusParam !== "ALL" ? { status: statusParam } : {}),
     ...(stationId ? { stationId } : {}),
-    ...(category && category !== "ALL" ? { category } : {}),
+    ...(category && category !== "ALL"
+      ? { category }
+      : { category: { not: "SALARY" } }),
     ...(paymentMethod && paymentMethod !== "ALL" ? { paymentMethod } : {}),
     ...(Object.keys(amount).length > 0 ? { amount } : {}),
     ...(Object.keys(createdAt).length > 0 ? { createdAt } : {}),
@@ -95,6 +97,14 @@ export default async function ExpensesPage(props: {
           },
         },
         approvedBy: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+        payeeUser: {
           select: {
             id: true,
             email: true,

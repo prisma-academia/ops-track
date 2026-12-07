@@ -8,7 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 
 const CreateFleetExpenseSchema = z.object({
-  category: z.enum(["FUEL_FOR_GEN", "MAINTENANCE", "UTILITIES", "STATIONERY", "OTHER", "SALARY"]),
+  category: z.enum(["FUEL_FOR_GEN", "MAINTENANCE", "UTILITIES", "STATIONERY", "OTHER"]),
   paymentMethod: z.enum(["CASH", "POS", "BANK_TRANSFER", "CHEQUE"]),
   amount: z.coerce.number().positive(),
   description: z.string().min(1),

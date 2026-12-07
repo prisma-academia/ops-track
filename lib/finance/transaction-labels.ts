@@ -38,6 +38,13 @@ const SUPPLIER_PAYMENT_CATEGORIES = new Set(["SUPPLIER_PAYMENT", "PRODUCT_SUPPLY
 
 export function resolveTransactionCounterpartyName(transaction: {
   category?: string | null;
+  expense?: {
+    payeeUser?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
   supplier?: { name: string } | null;
   customer?: { name: string } | null;
   station?: { name: string; code?: string | null } | null;
@@ -68,6 +75,11 @@ export function resolveTransactionCounterpartyName(transaction: {
   description?: string | null;
   paymentPurpose?: string | null;
 }): string | null {
+  if (transaction.category === "SALARY_PAYMENT" && transaction.expense?.payeeUser) {
+    const u = transaction.expense.payeeUser;
+    const name = [u.firstName, u.lastName].filter(Boolean).join(" ").trim();
+    return name || u.email;
+  }
   if (transaction.category && SUPPLIER_PAYMENT_CATEGORIES.has(transaction.category)) {
     if (transaction.supplier?.name) return transaction.supplier.name;
     if (transaction.order?.supplier) return transaction.order.supplier;

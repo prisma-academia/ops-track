@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { getLandingPartnerLogos } from "@/lib/landing/partner-logos";
 
 export default async function Root() {
-  const [trucks, stations, transports, tanks, partnerLogos] = await Promise.all([
+  const [trucks, stations, transports, tanks, clientLogos] = await Promise.all([
     prisma.truck.count(),
     prisma.station.count(),
     prisma.transport.count(),
@@ -14,7 +14,7 @@ export default async function Root() {
   return (
     <LandingPage
       stats={{ trucks, stations, transports, tanks }}
-      partnerLogos={partnerLogos}
+      clientLogos={clientLogos}
     />
   );
 }

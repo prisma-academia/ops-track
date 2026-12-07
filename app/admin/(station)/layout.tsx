@@ -42,8 +42,6 @@ const NAV: NavItemConfig[] = [
   // },
   { href: "/admin/station/stations", key: "stations", title: "Stations", module: "stations" as ModuleKey, icon: "FuelStationIcon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
   { href: "/admin/station/waybills", key: "waybills", title: "Waybills", module: "operations" as ModuleKey, icon: "TruckDeliveryIcon", permission: PERMISSIONS.TENANT_WAYBILLS_READ.key },
-  { href: "/admin/station/expenses", key: "expenses", title: "Expenses", module: "operations" as ModuleKey, icon: "ReceiptDollarIcon", permission: PERMISSIONS.TENANT_EXPENSES_READ.key },
-  { href: "/admin/station/payroll", key: "payroll", title: "Payroll", module: "operations" as ModuleKey, icon: "Wallet01Icon", permission: PERMISSIONS.TENANT_EXPENSES_READ.key },
   { href: "/admin/station/prices", key: "prices", title: "Price Control", module: "operations" as ModuleKey, icon: "AnalyticsUpIcon", permission: PERMISSIONS.TENANT_PRICES_READ.key },
   {
     key: "reports",
@@ -69,7 +67,18 @@ const NAV: NavItemConfig[] = [
       { href: "/admin/station/activity", key: "activity", title: "Activity", module: "operations" as ModuleKey, icon: "Activity01Icon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
     ],
   },
-  { href: "/admin/station/bank-accounts", key: "bankAccounts", title: "Bank Accounts", module: "operations" as ModuleKey, icon: "BankIcon", permission: PERMISSIONS.TENANT_BANK_ACCOUNTS_READ.key },
+  {
+    key: "finance",
+    title: "Finance",
+    module: "operations" as ModuleKey,
+    icon: "Wallet02Icon",
+    permission: null,
+    children: [
+      { href: "/admin/station/expenses", key: "expenses", title: "Expenses", module: "operations" as ModuleKey, icon: "ReceiptDollarIcon", permission: PERMISSIONS.TENANT_EXPENSES_READ.key },
+      { href: "/admin/station/payroll", key: "payroll", title: "Payroll", module: "operations" as ModuleKey, icon: "Wallet01Icon", permission: PERMISSIONS.TENANT_EXPENSES_READ.key },
+      { href: "/admin/station/bank-accounts", key: "bankAccounts", title: "Bank Accounts", module: "operations" as ModuleKey, icon: "BankIcon", permission: PERMISSIONS.TENANT_BANK_ACCOUNTS_READ.key },
+    ],
+  },
   {
     key: "alertsAndNotifications",
     title: "Alert & Notification",

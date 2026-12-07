@@ -1,25 +1,26 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Wallet01Icon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon } from "@hugeicons/core-free-icons";
+import { Wallet01Icon, Settings02Icon, Calendar03Icon } from "@hugeicons/core-free-icons";
 import {
   Check,
   ChevronsUpDown,
-  Eye,
   Loader2,
   Plus,
-  User,
-  ArrowRight,
+  Settings,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -41,19 +42,24 @@ import {
 } from "@/components/ui/popover";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
 import { DataTable } from "@/components/data-table";
-import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
-import { TableInsightCards, type TableInsightStat } from "@/components/tables";
-import { usePaginatedQuery } from "@/hooks/use-paginated-query";
-import { apiPost } from "@/lib/client/api";
-import { cn, formatHumanReadableDate } from "@/lib/utils";
+import { apiPatch, apiPost } from "@/lib/client/api";
+import { formatHumanReadableDate } from "@/lib/utils";
+import type { PayrollSettings } from "@/lib/payroll/settings";
+import type { PayrollPeriodRow } from "@/lib/payroll/periods";
+import {
+  PAYMENT_METHOD_MAP,
+  PayrollPeriodAvatar,
+  fmtMoney,
+  periodKindBadge,
+  personLabel,
+} from "./payroll-shared";
 
 type PayrollUser = {
   id: string;
@@ -62,127 +68,42 @@ type PayrollUser = {
   lastName: string | null;
 };
 
-type PayrollStation = { id: string; name: string; code: string };
-
-type PayrollRow = {
+type StationWithStaff = {
   id: string;
-  stationId: string;
-  amount: number;
-  description: string;
-  paymentMethod: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
-  createdAt: string;
-  station: PayrollStation;
-  payeeUser: PayrollUser | null;
-  recordedBy: PayrollUser | null;
-  approvedBy: PayrollUser | null;
-  bankAccount: { bankName: string; accountNumber: string } | null;
+  name: string;
+  code: string;
+  staff: PayrollUser[];
 };
 
-type StationWithStaff = PayrollStation & { staff: PayrollUser[] };
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type DueRow = {
-  userId: string;
-  email: string;
-  firstName: string | null;
-  lastName: string | null;
-  stationId: string;
-  stationName: string;
-  stationCode: string;
-};
-
-const PAYMENT_METHOD_MAP: Record<string, string> = {
-  CASH: "Cash",
-  POS: "POS",
-  BANK_TRANSFER: "Bank Transfer",
-  CHEQUE: "Cheque",
-  DEPOSIT: "Deposit",
-};
-
-function personLabel(user: PayrollUser | null | undefined) {
-  if (!user) return "—";
-  const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
-  return name || user.email;
-}
-
-function fmtMoney(n: number) {
-  return `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function statusBadge(status: PayrollRow["status"]) {
-  switch (status) {
-    case "APPROVED":
-      return (
-        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400">
-          Paid
-        </Badge>
-      );
-    case "REJECTED":
-      return (
-        <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200">
-          Rejected
-        </Badge>
-      );
-    default:
-      return (
-        <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-          Pending
-        </Badge>
-      );
-  }
+function periodStaffHref(period: PayrollPeriodRow) {
+  return `/admin/station/payroll/${encodeURIComponent(period.id)}`;
 }
 
 export function PayrollManager({
-  initialRows,
-  initialMeta,
-  upcoming,
-  recent,
-  dueThisMonth,
+  periods,
+  payrollConfig,
   stations,
   bankAccounts,
-  insightStats,
-  pendingCount,
-  paidThisMonthCount,
-  monthLabel,
   canWrite,
 }: {
-  initialRows: PayrollRow[];
-  initialMeta: Record<string, unknown>;
-  upcoming: PayrollRow[];
-  recent: PayrollRow[];
-  dueThisMonth: DueRow[];
+  periods: PayrollPeriodRow[];
+  payrollConfig: PayrollSettings;
   stations: StationWithStaff[];
   bankAccounts: { id: string; bankName: string; accountName: string; accountNumber: string }[];
-  insightStats: TableInsightStat[];
-  pendingCount: number;
-  paidThisMonthCount: number;
-  monthLabel: string;
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
-  const appliedFilters: Record<string, string> = {};
-  if (searchParams.has("stationId")) appliedFilters.stationId = searchParams.get("stationId")!;
-  if (searchParams.has("status")) appliedFilters.status = searchParams.get("status")!;
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configForm, setConfigForm] = useState<PayrollSettings>(payrollConfig);
+  const [configSaving, setConfigSaving] = useState(false);
 
-  const { data: rows, meta, isLoading, setPage, setPageSize, setInitialData } = usePaginatedQuery<PayrollRow>({
-    baseUrl: "/api/tenant/payroll",
-    syncWithUrl: true,
-    additionalParams: appliedFilters,
-  });
-
-  useEffect(() => {
-    setInitialData(initialRows, initialMeta);
-  }, [initialRows, initialMeta, setInitialData]);
-
-  const [activeDialog, setActiveDialog] = useState<"create" | "details" | null>(null);
-  const [selected, setSelected] = useState<PayrollRow | null>(null);
-  const [approvingId, setApprovingId] = useState<string | null>(null);
-
+  const [createOpen, setCreateOpen] = useState(false);
   const [createStationId, setCreateStationId] = useState(stations[0]?.id ?? "");
   const [createPayeeId, setCreatePayeeId] = useState("");
-  const [createPaymentMethod, setCreatePaymentMethod] = useState("BANK_TRANSFER");
+  const [createPaymentMethod, setCreatePaymentMethod] = useState(payrollConfig.defaultPaymentMethod);
   const [createBankId, setCreateBankId] = useState("");
   const [createAmount, setCreateAmount] = useState("");
   const [createDescription, setCreateDescription] = useState("");
@@ -192,52 +113,129 @@ export function PayrollManager({
   const [openPayee, setOpenPayee] = useState(false);
   const [openBank, setOpenBank] = useState(false);
 
+  const allStaff = useMemo(() => {
+    const map = new Map<string, PayrollUser & { stationName: string }>();
+    for (const s of stations) {
+      for (const u of s.staff) {
+        if (!map.has(u.id)) {
+          map.set(u.id, { ...u, stationName: s.name });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => personLabel(a).localeCompare(personLabel(b)));
+  }, [stations]);
+
   const selectedStation = stations.find((s) => s.id === createStationId);
   const stationStaff = selectedStation?.staff ?? [];
 
-  const openCreate = (prefill?: { stationId: string; payeeUserId: string }) => {
-    setCreateError(null);
-    if (prefill) {
-      setCreateStationId(prefill.stationId);
-      setCreatePayeeId(prefill.payeeUserId);
-    }
-    setActiveDialog("create");
-  };
+  const upcoming = periods.find((p) => p.kind === "UPCOMING");
+  const recentPeriods = periods.filter((p) => p.kind === "RECENT");
+  const tableRows = useMemo(
+    () => (upcoming ? [upcoming, ...recentPeriods] : recentPeriods),
+    [upcoming, recentPeriods],
+  );
 
-  const closeDialog = () => {
-    setActiveDialog(null);
-    setSelected(null);
-    setCreateError(null);
-    setCreateAmount("");
-    setCreateDescription("");
-    setCreatePayeeId("");
-    setCreateBankId("");
+  const columns: ColumnDef<PayrollPeriodRow>[] = [
+    {
+      accessorKey: "label",
+      header: "Period",
+      cell: ({ row }) => (
+        <div className="flex items-center gap-3 min-w-0">
+          <PayrollPeriodAvatar period={row.original} />
+          <div className="min-w-0">
+            <p className="font-medium">{row.original.label}</p>
+            <p className="text-xs text-muted-foreground">
+              Pay date {formatHumanReadableDate(row.original.payDate)}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "kind",
+      header: "Type",
+      cell: ({ row }) => periodKindBadge(row.original.kind),
+    },
+    {
+      id: "daysUntil",
+      header: "Countdown",
+      cell: ({ row }) =>
+        row.original.kind === "UPCOMING" && row.original.daysUntil !== null ? (
+          <span className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+            {row.original.daysUntil} day{row.original.daysUntil === 1 ? "" : "s"}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "staff",
+      header: "Staff",
+      cell: ({ row }) => (
+        <div className="text-sm">
+          <span className="font-medium">{row.original.paidCount}</span>
+          <span className="text-muted-foreground"> paid · </span>
+          <span className="font-medium">{row.original.pendingCount}</span>
+          <span className="text-muted-foreground"> pending · </span>
+          <span className="font-medium">{row.original.notRecordedCount}</span>
+          <span className="text-muted-foreground"> open</span>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "totalDisbursed",
+      header: () => <div className="text-right">Disbursed</div>,
+      cell: ({ row }) => (
+        <div className="text-right font-mono font-semibold">
+          {fmtMoney(row.original.totalDisbursed)}
+        </div>
+      ),
+    },
+    {
+      id: "action",
+      header: "",
+      cell: ({ row }) => (
+        <Button variant="outline" size="sm" className="gap-1.5" asChild>
+          <Link href={periodStaffHref(row.original)} onClick={(e) => e.stopPropagation()}>
+            <Users className="size-3.5" />
+            Staff list
+          </Link>
+        </Button>
+      ),
+    },
+  ];
+
+  const saveConfig = async () => {
+    setConfigSaving(true);
+    try {
+      const res = await apiPatch<{ payroll: PayrollSettings }>("/api/tenant/payroll/config", configForm);
+      if (res.error) {
+        toast.error(res.error.message || "Could not save settings.");
+        return;
+      }
+      toast.success("Payroll configuration saved.");
+      setConfigOpen(false);
+      router.refresh();
+    } finally {
+      setConfigSaving(false);
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError(null);
     const amt = parseFloat(createAmount.replace(/,/g, ""));
-    if (!createStationId || !createPayeeId) {
-      setCreateError("Station and payee are required.");
-      return;
-    }
-    if (isNaN(amt) || amt <= 0) {
-      setCreateError("Enter a valid amount.");
-      return;
-    }
-    if (!createDescription.trim()) {
-      setCreateError("Add a short note (e.g. March salary).");
+    if (!createStationId || !createPayeeId || isNaN(amt) || amt <= 0 || !createDescription.trim()) {
+      setCreateError("Complete all required fields.");
       return;
     }
     if (createPaymentMethod !== "CASH" && !createBankId) {
-      setCreateError("Select a bank account for this payment method.");
+      setCreateError("Select a bank account.");
       return;
     }
-
     setIsSubmitting(true);
     try {
-      const res = await apiPost<PayrollRow>("/api/tenant/payroll", {
+      const res = await apiPost("/api/tenant/payroll", {
         stationId: createStationId,
         payeeUserId: createPayeeId,
         paymentMethod: createPaymentMethod,
@@ -246,114 +244,25 @@ export function PayrollManager({
         bankAccountId: createPaymentMethod === "CASH" ? null : createBankId,
       });
       if (res.error) {
-        setCreateError(res.error.message || "Could not record payroll.");
+        setCreateError(res.error.message || "Failed to record payroll.");
         return;
       }
       toast.success("Payroll recorded — pending approval.");
-      closeDialog();
+      setCreateOpen(false);
       router.refresh();
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleApprove = async (id: string, status: "APPROVED" | "REJECTED") => {
-    setApprovingId(id);
-    try {
-      const res = await apiPost(`/api/tenant/expenses/${id}/approve`, { status });
-      if (res.error) {
-        toast.error(res.error.message || "Action failed.");
-        return;
-      }
-      toast.success(status === "APPROVED" ? "Payroll approved and paid out." : "Payroll rejected.");
-      closeDialog();
-      router.refresh();
-    } finally {
-      setApprovingId(null);
-    }
+  const toggleIncludedUser = (userId: string, checked: boolean) => {
+    setConfigForm((prev) => {
+      const set = new Set(prev.includedUserIds);
+      if (checked) set.add(userId);
+      else set.delete(userId);
+      return { ...prev, includedUserIds: Array.from(set) };
+    });
   };
-
-  const columns: ColumnDef<PayrollRow>[] = [
-    {
-      id: "payee",
-      header: "Payee",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <div className="size-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-            <User className="size-4 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-medium truncate">{personLabel(row.original.payeeUser)}</p>
-            <p className="text-xs text-muted-foreground truncate">{row.original.payeeUser?.email}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: "station",
-      header: "Station",
-      cell: ({ row }) => (
-        <div>
-          <p className="font-medium">{row.original.station?.name}</p>
-          <p className="text-xs text-muted-foreground font-mono">{row.original.station?.code}</p>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "amount",
-      header: () => <div className="text-right">Amount</div>,
-      cell: ({ row }) => (
-        <div className="text-right font-mono font-semibold">{fmtMoney(Number(row.original.amount))}</div>
-      ),
-    },
-    {
-      accessorKey: "paymentMethod",
-      header: "Method",
-      cell: ({ row }) => (
-        <Badge variant="outline">
-          {PAYMENT_METHOD_MAP[row.original.paymentMethod] || row.original.paymentMethod}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => statusBadge(row.original.status),
-    },
-    {
-      accessorKey: "createdAt",
-      header: "Recorded",
-      cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {formatHumanReadableDate(row.original.createdAt)}
-        </span>
-      ),
-    },
-    {
-      id: "actions",
-      header: () => <div className="text-center">Action</div>,
-      cell: ({ row }) => (
-        <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full h-8"
-            onClick={() => {
-              setSelected(row.original);
-              setActiveDialog("details");
-            }}
-          >
-            <Eye className="size-3.5 mr-1" />
-            View
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
-  const current = selected
-    ? rows.find((r) => r.id === selected.id) || selected
-    : null;
 
   return (
     <div className="space-y-6">
@@ -364,423 +273,327 @@ export function PayrollManager({
               <HugeiconsIcon icon={Wallet01Icon} size={24} strokeWidth={2} />
             </span>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Payroll</h1>
+              <h1 className="text-2xl font-bold tracking-tight">Payroll</h1>
               <p className="text-sm text-muted-foreground mt-1 max-w-xl">
-                Plan station salary payouts, track pending approvals, and review what was paid — without mixing
-                payroll into general expenses.
+                One upcoming cycle with a day countdown, recent periods, and staff lists driven by your schedule
+                configuration.
               </p>
-              <div className="flex flex-wrap gap-2 mt-3">
-                <Badge variant="secondary" className="font-normal gap-1">
+              {upcoming && (
+                <Badge variant="outline" className="mt-3 font-normal gap-1">
                   <HugeiconsIcon icon={Calendar03Icon} size={14} strokeWidth={2} />
-                  {monthLabel}
+                  Next pay in {upcoming.daysUntil} day{upcoming.daysUntil === 1 ? "" : "s"}
                 </Badge>
-                <Badge variant="outline" className="font-normal">
-                  {paidThisMonthCount} paid · {pendingCount} pending
-                </Badge>
-              </div>
+              )}
             </div>
           </div>
-          {canWrite && (
-            <Button size="lg" className="shrink-0 gap-2 shadow-sm" onClick={() => openCreate()}>
-              <Plus className="size-4" />
-              Record payroll
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {canWrite && (
+              <>
+                <Button variant="outline" className="gap-2" onClick={() => { setConfigForm(payrollConfig); setConfigOpen(true); }}>
+                  <Settings className="size-4" />
+                  Configuration
+                </Button>
+                <Button className="gap-2" onClick={() => setCreateOpen(true)}>
+                  <Plus className="size-4" />
+                  Record payroll
+                </Button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-
-      <TableInsightCards stats={insightStats} breakdownTitle="Payroll overview" />
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="rounded-2xl border-amber-500/15 lg:col-span-1">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <HugeiconsIcon icon={Clock01Icon} size={18} className="text-amber-600" strokeWidth={2} />
-              <CardTitle className="text-base">Upcoming</CardTitle>
-            </div>
-            <CardDescription>Pending approval before funds leave the account.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {upcoming.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">No pending payroll right now.</p>
-            ) : (
-              upcoming.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="w-full text-left rounded-xl border border-border/60 p-3 hover:bg-muted/40 transition-colors"
-                  onClick={() => {
-                    setSelected(item);
-                    setActiveDialog("details");
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-sm truncate">{personLabel(item.payeeUser)}</span>
-                    <span className="font-mono text-sm font-semibold shrink-0">
-                      {fmtMoney(Number(item.amount))}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1 truncate">
-                    {item.station?.name} · {formatHumanReadableDate(item.createdAt)}
-                  </p>
-                </button>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl border-emerald-500/15 lg:col-span-1">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={18} className="text-emerald-600" strokeWidth={2} />
-              <CardTitle className="text-base">Recent payments</CardTitle>
-            </div>
-            <CardDescription>Latest approved salary disbursements.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {recent.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">No approved payroll yet.</p>
-            ) : (
-              recent.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-border/40 bg-muted/20 p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-sm truncate">{personLabel(item.payeeUser)}</span>
-                    <span className="font-mono text-sm text-emerald-700 dark:text-emerald-400 font-semibold">
-                      {fmtMoney(Number(item.amount))}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {item.station?.name} · {formatHumanReadableDate(item.createdAt)}
-                  </p>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl border-indigo-500/15 lg:col-span-1">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Due this month</CardTitle>
-            <CardDescription>
-              Staff on station rosters with no payroll logged for {monthLabel}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {dueThisMonth.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">Everyone on roster is covered.</p>
-            ) : (
-              dueThisMonth.slice(0, 12).map((d) => (
-                <div
-                  key={`${d.stationId}-${d.userId}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-indigo-500/25 p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {[d.firstName, d.lastName].filter(Boolean).join(" ") || d.email}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {d.stationName} ({d.stationCode})
-                    </p>
-                  </div>
-                  {canWrite && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="shrink-0 h-8 gap-1 text-indigo-600"
-                      onClick={() =>
-                        openCreate({ stationId: d.stationId, payeeUserId: d.userId })
-                      }
-                    >
-                      Record
-                      <ArrowRight className="size-3" />
-                    </Button>
-                  )}
-                </div>
-              ))
-            )}
-            {dueThisMonth.length > 12 && (
-              <p className="text-xs text-center text-muted-foreground pt-1">
-                +{dueThisMonth.length - 12} more staff
-              </p>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
       <DataTable
         columns={columns}
-        data={rows}
-        isLoading={isLoading}
-        serverPagination={{
-          ...meta,
-          onPageChange: setPage,
-          onPageSizeChange: setPageSize,
-        }}
-        title="Payroll register"
-        description="Full history of salary entries across your organization."
-        filterColumnId="payee"
-        searchPlaceholder="Search payee or station…"
-        headerAction={
-          canWrite ? (
-            <Button onClick={() => openCreate()} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Record payroll
-            </Button>
-          ) : undefined
-        }
-        filterNode={
-          <DataTableFilterDrawer
-            filters={[
-              {
-                type: "combobox",
-                paramName: "stationId",
-                label: "Station",
-                options: stations.map((s) => ({ value: s.id, label: s.name })),
-              },
-              {
-                type: "select",
-                paramName: "status",
-                label: "Status",
-                options: [
-                  { value: "ALL", label: "All" },
-                  { value: "PENDING", label: "Pending" },
-                  { value: "APPROVED", label: "Paid" },
-                  { value: "REJECTED", label: "Rejected" },
-                ],
-              },
-            ]}
-          />
-        }
+        data={tableRows}
+        title="Payroll schedule"
+        description="Open a period to see who is paid, pending, or not yet recorded."
+        filterColumnId="label"
+        searchPlaceholder="Search period…"
+        rowHref={(row) => periodStaffHref(row)}
       />
 
-      {activeDialog === "create" && (
-        <Dialog open onOpenChange={closeDialog}>
-          <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Record payroll</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleCreate} className="space-y-4">
-              {createError && (
-                <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{createError}</p>
-              )}
+      <Dialog open={configOpen} onOpenChange={setConfigOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <HugeiconsIcon icon={Settings02Icon} size={20} />
+              Payroll configuration
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label>When — frequency</Label>
+              <Select
+                value={configForm.frequency}
+                onValueChange={(v) =>
+                  setConfigForm((p) => ({ ...p, frequency: v as PayrollSettings["frequency"] }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MONTHLY">Monthly</SelectItem>
+                  <SelectItem value="BIWEEKLY">Biweekly</SelectItem>
+                  <SelectItem value="WEEKLY">Weekly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {configForm.frequency === "MONTHLY" && (
               <div className="space-y-1.5">
-                <Label>Station *</Label>
-                <Popover open={openStation} onOpenChange={setOpenStation}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-between font-normal">
-                      {selectedStation?.name || "Select station"}
-                      <ChevronsUpDown className="size-4 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Search…" />
-                      <CommandList>
-                        <CommandGroup>
-                          {stations.map((s) => (
-                            <CommandItem
-                              key={s.id}
-                              value={`${s.name} ${s.code}`}
-                              onSelect={() => {
-                                setCreateStationId(s.id);
-                                setCreatePayeeId("");
-                                setOpenStation(false);
-                              }}
-                            >
-                              {s.name} ({s.code})
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Payee *</Label>
-                <Popover open={openPayee} onOpenChange={setOpenPayee}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="w-full justify-between font-normal"
-                      disabled={!createStationId || stationStaff.length === 0}
-                    >
-                      {stationStaff.find((u) => u.id === createPayeeId)
-                        ? personLabel(stationStaff.find((u) => u.id === createPayeeId))
-                        : "Select staff"}
-                      <ChevronsUpDown className="size-4 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                    <Command>
-                      <CommandList>
-                        <CommandGroup>
-                          {stationStaff.map((u) => (
-                            <CommandItem
-                              key={u.id}
-                              onSelect={() => {
-                                setCreatePayeeId(u.id);
-                                setOpenPayee(false);
-                              }}
-                            >
-                              {personLabel(u)}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Amount *</Label>
-                  <FormattedNumberInput
-                    value={createAmount}
-                    onChange={(e) => setCreateAmount(e.target.value)}
-                    prefixText="₦"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Method *</Label>
-                  <Select value={createPaymentMethod} onValueChange={setCreatePaymentMethod}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(PAYMENT_METHOD_MAP).map(([v, l]) => (
-                        <SelectItem key={v} value={v}>
-                          {l}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              {createPaymentMethod !== "CASH" && (
-                <div className="space-y-1.5">
-                  <Label>Bank account *</Label>
-                  <Popover open={openBank} onOpenChange={setOpenBank}>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full justify-between font-normal">
-                        {bankAccounts.find((b) => b.id === createBankId)?.bankName || "Select account"}
-                        <ChevronsUpDown className="size-4 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                      <Command>
-                        <CommandList>
-                          <CommandGroup>
-                            {bankAccounts.map((b) => (
-                              <CommandItem
-                                key={b.id}
-                                onSelect={() => {
-                                  setCreateBankId(b.id);
-                                  setOpenBank(false);
-                                }}
-                              >
-                                {b.bankName} · {b.accountNumber}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <Label>Note *</Label>
-                <Textarea
-                  value={createDescription}
-                  onChange={(e) => setCreateDescription(e.target.value)}
-                  placeholder="e.g. Salary for March 2026"
-                  rows={3}
+                <Label>When — day of month (1–28)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={28}
+                  value={configForm.payDayOfMonth}
+                  onChange={(e) =>
+                    setConfigForm((p) => ({
+                      ...p,
+                      payDayOfMonth: Math.min(28, Math.max(1, Number(e.target.value) || 1)),
+                    }))
+                  }
                 />
               </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={closeDialog}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : "Save as pending"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
+            )}
+            {(configForm.frequency === "WEEKLY" || configForm.frequency === "BIWEEKLY") && (
+              <div className="space-y-1.5">
+                <Label>When — weekday</Label>
+                <Select
+                  value={String(configForm.payWeekday)}
+                  onValueChange={(v) => setConfigForm((p) => ({ ...p, payWeekday: Number(v) }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEEKDAYS.map((name, i) => (
+                      <SelectItem key={name} value={String(i)}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>How — default payment method</Label>
+              <Select
+                value={configForm.defaultPaymentMethod}
+                onValueChange={(v) =>
+                  setConfigForm((p) => ({
+                    ...p,
+                    defaultPaymentMethod: v as PayrollSettings["defaultPaymentMethod"],
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PAYMENT_METHOD_MAP).map(([v, l]) => (
+                    <SelectItem key={v} value={v}>
+                      {l}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Who is on payroll</Label>
+              <Select
+                value={configForm.who}
+                onValueChange={(v) =>
+                  setConfigForm((p) => ({ ...p, who: v as PayrollSettings["who"] }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL_STATION_STAFF">All station staff (active)</SelectItem>
+                  <SelectItem value="SELECTED_USERS">Selected staff only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {configForm.who === "SELECTED_USERS" && (
+              <div className="rounded-xl border max-h-48 overflow-y-auto p-3 space-y-2">
+                {allStaff.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No active staff on stations.</p>
+                ) : (
+                  allStaff.map((u) => (
+                    <label key={u.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                      <Checkbox
+                        checked={configForm.includedUserIds.includes(u.id)}
+                        onCheckedChange={(c) => toggleIncludedUser(u.id, c === true)}
+                      />
+                      <span className="truncate">
+                        {personLabel(u)}{" "}
+                        <span className="text-muted-foreground">({u.stationName})</span>
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfigOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={saveConfig} disabled={configSaving}>
+              {configSaving ? <Loader2 className="size-4 animate-spin" /> : "Save configuration"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {activeDialog === "details" && current && (
-        <Dialog open onOpenChange={closeDialog}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Payroll details</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="rounded-2xl bg-muted/30 border p-4 space-y-3">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Payee</p>
-                    <p className="font-semibold">{personLabel(current.payeeUser)}</p>
-                  </div>
-                  {statusBadge(current.status)}
-                </div>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Station</p>
-                    <p className="font-medium">{current.station?.name}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Amount</p>
-                    <p className="font-mono font-bold">{fmtMoney(Number(current.amount))}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Method</p>
-                    <p>{PAYMENT_METHOD_MAP[current.paymentMethod]}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Recorded</p>
-                    <p>{formatHumanReadableDate(current.createdAt)}</p>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Note</p>
-                  <p className="text-sm mt-0.5">{current.description}</p>
-                </div>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Record payroll</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreate} className="space-y-4">
+            {createError && (
+              <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{createError}</p>
+            )}
+            <div className="space-y-1.5">
+              <Label>Station *</Label>
+              <Popover open={openStation} onOpenChange={setOpenStation}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between font-normal">
+                    {selectedStation?.name || "Select station"}
+                    <ChevronsUpDown className="size-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <Command>
+                    <CommandList>
+                      <CommandGroup>
+                        {stations.map((s) => (
+                          <CommandItem
+                            key={s.id}
+                            onSelect={() => {
+                              setCreateStationId(s.id);
+                              setCreatePayeeId("");
+                              setOpenStation(false);
+                            }}
+                          >
+                            {s.name} ({s.code})
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Payee *</Label>
+              <Popover open={openPayee} onOpenChange={setOpenPayee}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between font-normal" disabled={!createStationId}>
+                    {stationStaff.find((u) => u.id === createPayeeId)
+                      ? personLabel(stationStaff.find((u) => u.id === createPayeeId)!)
+                      : "Select staff"}
+                    <ChevronsUpDown className="size-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <Command>
+                    <CommandList>
+                      <CommandGroup>
+                        {stationStaff.map((u) => (
+                          <CommandItem
+                            key={u.id}
+                            onSelect={() => {
+                              setCreatePayeeId(u.id);
+                              setOpenPayee(false);
+                            }}
+                          >
+                            {personLabel(u)}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Amount *</Label>
+                <FormattedNumberInput value={createAmount} onChange={(e) => setCreateAmount(e.target.value)} prefixText="₦" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Method *</Label>
+                <Select
+                  value={createPaymentMethod}
+                  onValueChange={(v) =>
+                    setCreatePaymentMethod(v as PayrollSettings["defaultPaymentMethod"])
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(PAYMENT_METHOD_MAP).map(([v, l]) => (
+                      <SelectItem key={v} value={v}>
+                        {l}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
-            <DialogFooter className="gap-2 sm:justify-between">
-              {canWrite && current.status === "PENDING" && (
-                <div className="flex gap-2">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={approvingId === current.id}
-                    onClick={() => handleApprove(current.id, "REJECTED")}
-                  >
-                    Reject
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700"
-                    disabled={approvingId === current.id}
-                    onClick={() => handleApprove(current.id, "APPROVED")}
-                  >
-                    Approve & pay
-                  </Button>
-                </div>
-              )}
-              <Button variant="outline" onClick={closeDialog}>
-                Close
+            {createPaymentMethod !== "CASH" && (
+              <div className="space-y-1.5">
+                <Label>Bank account *</Label>
+                <Popover open={openBank} onOpenChange={setOpenBank}>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" className="w-full justify-between font-normal">
+                      {bankAccounts.find((b) => b.id === createBankId)?.bankName || "Select account"}
+                      <ChevronsUpDown className="size-4 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                    <Command>
+                      <CommandList>
+                        <CommandGroup>
+                          {bankAccounts.map((b) => (
+                            <CommandItem
+                              key={b.id}
+                              onSelect={() => {
+                                setCreateBankId(b.id);
+                                setOpenBank(false);
+                              }}
+                            >
+                              {b.bankName} · {b.accountNumber}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Note *</Label>
+              <Textarea value={createDescription} onChange={(e) => setCreateDescription(e.target.value)} rows={3} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : "Save as pending"}
               </Button>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

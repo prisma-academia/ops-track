@@ -1,5 +1,5 @@
 import { LANDING_PEOPLE } from "@/components/landing-page/people";
-import BrandSlider, { BrandList } from "@/components/landing-page/testimonials/brand-slider";
+import Testimonials, { type SuccessStoryLogo } from "@/components/testimonials";
 import Testimonial01Inner, { Testimonial } from "@/components/landing-page/testimonials/testimonial";
 
 const defaultTestimonials: Testimonial[] = [
@@ -24,14 +24,14 @@ const defaultTestimonials: Testimonial[] = [
 ];
 
 export default function Testimonial01({
-    partnerLogos,
+    clientLogos = [],
 }: {
-    partnerLogos: BrandList[];
+    clientLogos?: SuccessStoryLogo[];
 }) {
     return (
         <>
             <Testimonial01Inner testimonials={defaultTestimonials} />
-            <BrandSlider brandList={partnerLogos} />
+            <Testimonials logos={clientLogos} />
         </>
     );
 }

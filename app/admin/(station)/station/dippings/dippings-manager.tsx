@@ -3,6 +3,8 @@
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Filter } from "lucide-react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Settings02Icon } from "@hugeicons/core-free-icons";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -338,7 +340,7 @@ export function DippingsManager({
         ? [
             {
               id: "actions",
-              header: () => <span className="sr-only">Actions</span>,
+              header: () => <span className="text-xs font-medium">Action</span>,
               enableHiding: false,
               enableSorting: false,
               cell: ({ row }: { row: { original: DippingRow } }) => {
@@ -347,15 +349,17 @@ export function DippingsManager({
                 return (
                   <Button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
+                    variant="default"
+                    size="icon"
+                    className="size-8"
+                    aria-label="Correct dipping"
+                    title="Correct dipping"
                     onClick={() => {
                       setCorrectContext(ctx);
                       setCorrectOpen(true);
                     }}
                   >
-                    Correct
+                    <HugeiconsIcon icon={Settings02Icon} className="size-4" />
                   </Button>
                 );
               },

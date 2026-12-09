@@ -27,6 +27,8 @@ export interface SalesOverviewChartCardProps {
   title?: string;
   chartData: SalesOverviewChartPoint[];
   showLoss?: boolean;
+  /** Legend/tooltip label for the third bar series (defaults to "Loss"). */
+  lossLabel?: string;
 }
 
 /** Composed chart card (bars + profit line). Shared by the Fleet and Station dashboards. */
@@ -34,7 +36,9 @@ export function SalesOverviewChartCard({
   title = "Sales Overview",
   chartData,
   showLoss = true,
+  lossLabel = "Loss",
 }: SalesOverviewChartCardProps) {
+  const config = { ...chartConfig, loss: { ...chartConfig.loss, label: lossLabel } } satisfies ChartConfig;
   const data = chartData.map((point) => ({
     name: point.name,
     earning: point.earning,
@@ -56,7 +60,7 @@ export function SalesOverviewChartCard({
           className="min-h-[320px] w-full flex-1"
           xDataKey="name"
           data={data}
-          config={chartConfig}
+          config={config}
           barGap={4}
           curveType="monotone"
         >

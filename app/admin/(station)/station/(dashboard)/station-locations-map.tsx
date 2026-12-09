@@ -23,7 +23,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   FuelStationIcon,
-  MapsLocation01Icon,
   TankerTruckIcon,
   Wallet01Icon,
   AlertCircleIcon,
@@ -566,38 +565,6 @@ export default function StationLocationsMap({
                   <Button asChild size="sm" className="mt-4 w-full rounded-full font-bold">
                     <Link href={`/admin/station/stations/${selectedStation.id}`}>Open station record</Link>
                   </Button>
-                </div>
-
-                {/* Station list */}
-                <div className="border-t border-border">
-                  <p className="flex items-center gap-2 px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    <HugeiconsIcon icon={MapsLocation01Icon} size={14} strokeWidth={2} />
-                    All stations ({stations.length})
-                  </p>
-                  <ul className="max-h-40 overflow-y-auto px-2 pb-2">
-                    {stations.map((station) => {
-                      const stock = stockOf(station)
-                      const active = station.id === selectedStationId
-                      return (
-                        <li key={station.id}>
-                          <button
-                            type="button"
-                            onClick={() => focusStation(station)}
-                            className={cn(
-                              "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted",
-                              active && "bg-muted",
-                            )}
-                          >
-                            <span className={cn("size-2.5 shrink-0 rounded-full", HEALTH_STYLES[stock.health].dot)} />
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{station.name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                              {stock.pct !== null ? `${stock.pct.toFixed(0)}%` : "-"}
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
                 </div>
               </>
             ) : (

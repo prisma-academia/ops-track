@@ -15,8 +15,8 @@ const chartConfig = {
   revenue: {
     label: "Sales",
     colors: {
-      light: ["#bae6fd", "#38bdf8", "#0284c7", "#0c4a6e"],
-      dark: ["#0c4a6e", "#0369a1", "#0ea5e9", "#bae6fd"],
+      light: ["#c8f3e8", "#5fd4bb", "#18a58c", "#0b6b5b"],
+      dark: ["#0b3d35", "#0f7a68", "#2dc4a8", "#b6f2e4"],
     },
   },
 } satisfies ChartConfig

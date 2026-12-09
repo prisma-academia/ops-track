@@ -29,7 +29,7 @@ const Hero02Page = ({
       <main className="-mt-20 overflow-x-clip">
         <HeroSection stats={stats} />
         <Feature01 />
-        <Features />
+        <Features stats={stats} />
         <Testimonial01 clientLogos={clientLogos} />
         <div id="pricing">
           <Pricing />

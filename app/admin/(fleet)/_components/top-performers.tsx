@@ -41,7 +41,7 @@ export function TopPerformers({ data }: { data: FleetOverviewData }) {
         contentClassName="min-h-[24rem]"
       >
         <TabsContent value="suppliers" className="mt-0">
-          <PerformanceList data={mappedSuppliers} iconUrl="/assets/icons/fuel-station.png" />
+          <PerformanceList data={mappedSuppliers} iconUrl="/assets/icons/supplier.png" />
         </TabsContent>
         <TabsContent value="transporters" className="mt-0">
           <PerformanceList data={mappedTransporters} iconUrl="/assets/icons/gas-truck.png" />
@@ -50,7 +50,7 @@ export function TopPerformers({ data }: { data: FleetOverviewData }) {
           <StationPerformanceList data={data.stationPerformance} />
         </TabsContent>
         <TabsContent value="clients" className="mt-0">
-          <PerformanceList data={mappedClients} iconUrl="/assets/icons/gps.png" />
+          <PerformanceList data={mappedClients} iconUrl="/assets/icons/oil-cleint.png" />
         </TabsContent>
       </DashboardCard>
     </Tabs>

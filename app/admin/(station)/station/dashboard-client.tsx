@@ -140,8 +140,9 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
       <div className="grid gap-6 lg:grid-cols-3 items-stretch">
         <RevealItem standalone delay={0.3} className="lg:col-span-2 h-full">
           <SalesOverviewChartCard
-            title="Sales Overview"
+            title="Revenue, Costs & Profit"
             chartData={salesChartData}
+            lossLabel="Fuel Cost"
           />
         </RevealItem>
         <RevealItem standalone delay={0.38} className="h-full">

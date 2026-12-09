@@ -47,6 +47,7 @@
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "dotenv": "^17.4.2",
+    "echarts": "^6.1.0",
     "embla-carousel-react": "^8.6.0",
     "expo-server-sdk": "^6.1.0",
     "googleapis": "^181.0.0",

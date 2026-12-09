@@ -14,7 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { RevealGroup, RevealItem } from "@/components/motion/reveal"
 import { SalesOverviewChartCard, type SalesOverviewChartPoint } from "@/components/charts/sales-overview"
-import { SegmentBreakdownChartCard, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
+import { SegmentBreakdownChartCard, buildSalesStats, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
 
 export type TopStatMetric = {
   value: number;
@@ -136,11 +136,6 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
           <SalesOverviewChartCard
             title="Sales Overview"
             chartData={salesChartData}
-            revenue={topStats.totalRevenue.value}
-            expense={topStats.totalExpenses.value}
-            loss={topStats.totalFuelCost.value}
-            lossLabel="Fuel Cost"
-            profit={topStats.netProfit.value}
           />
         </RevealItem>
         <RevealItem standalone delay={0.38}>
@@ -148,6 +143,13 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
             title="Volume by Product"
             segments={volumeSegments}
             unitSuffix="L"
+            stats={buildSalesStats({
+              revenue: topStats.totalRevenue.value,
+              profit: topStats.netProfit.value,
+              expense: topStats.totalExpenses.value,
+              loss: topStats.totalFuelCost.value,
+              lossLabel: "Fuel Cost",
+            })}
           />
         </RevealItem>
       </div>

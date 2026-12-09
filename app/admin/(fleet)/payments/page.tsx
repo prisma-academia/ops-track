@@ -3,19 +3,9 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { PaymentsTable } from "./table";
+import { PaymentsInsights } from "./payments-insights";
 import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { ArrowDownLeft, ArrowUpRight, TrendingUp, Activity } from "lucide-react";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { LogPaymentModal } from "@/components/fleet/payments/log-payment-modal";
-import { cn, formatShortCurrency } from "@/lib/utils";
 import { fleetLedgerWhere, STATION_LEDGER_CATEGORIES } from "@/lib/finance/fleet-ledger";
 import {
   formatTransactionCategoryLabel,
@@ -55,15 +45,36 @@ export default async function PaymentsPage({
   }
 
   // Aggregates: fleet ledger only (exclude station retail sales / station expenses)
-  const allTransactions = await prisma.transaction.findMany({
-    where: fleetBase,
-    select: { type: true, amount: true },
-  });
-
-  const totalInflow = allTransactions.filter(t => t.type === "INFLOW").reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOutflow = allTransactions.filter(t => t.type === "OUTFLOW").reduce((sum, t) => sum + Number(t.amount), 0);
-  const netBalance = totalInflow - totalOutflow;
-  const totalTransactionsCount = allTransactions.length;
+  const [byType, byCategory] = await Promise.all([
+    prisma.transaction.groupBy({
+      by: ["type"],
+      where: fleetBase,
+      _sum: { amount: true },
+      _count: { _all: true },
+    }),
+    prisma.transaction.groupBy({
+      by: ["category"],
+      where: fleetBase,
+      _sum: { amount: true },
+      _count: { _all: true },
+    }),
+  ]);
+  const flow = (t: "INFLOW" | "OUTFLOW") => {
+    const row = byType.find((r) => r.type === t);
+    return { count: row?._count._all ?? 0, amount: Number(row?._sum.amount ?? 0) };
+  };
+  const insights = {
+    inflow: flow("INFLOW"),
+    outflow: flow("OUTFLOW"),
+    categories: byCategory
+      .map((r) => ({
+        category: r.category as string,
+        amount: Number(r._sum.amount ?? 0),
+        count: r._count._all,
+      }))
+      .filter((r) => r.amount > 0)
+      .sort((x, y) => y.amount - x.amount),
+  };
 
   // Get distinct categories for filter options
   const categories = await prisma.transaction.findMany({
@@ -169,41 +180,6 @@ export default async function PaymentsPage({
 
   const totalPages = Math.ceil(totalCount / take);
 
-  const statCards = [
-    {
-      title: "Net Balance",
-      value: `${netBalance >= 0 ? "+" : "-"}${formatShortCurrency(Math.abs(netBalance))}`,
-      fullValue: `${netBalance >= 0 ? "+" : "-"}₦${Math.abs(netBalance).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      icon: Activity,
-      valueColor: netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400",
-      iconColor: netBalance >= 0 ? "text-emerald-600" : "text-rose-600",
-    },
-    {
-      title: "Total Inflow",
-      value: formatShortCurrency(totalInflow),
-      fullValue: `₦${totalInflow.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      icon: ArrowDownLeft,
-      valueColor: "text-emerald-600 dark:text-emerald-400",
-      iconColor: "text-emerald-600",
-    },
-    {
-      title: "Total Outflow",
-      value: formatShortCurrency(totalOutflow),
-      fullValue: `₦${totalOutflow.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      icon: ArrowUpRight,
-      valueColor: "text-rose-600 dark:text-rose-400",
-      iconColor: "text-rose-600",
-    },
-    {
-      title: "Transactions",
-      value: totalTransactionsCount.toLocaleString(),
-      fullValue: null,
-      icon: TrendingUp,
-      valueColor: "",
-      iconColor: "text-teal-600",
-    },
-  ];
-
   return (
     <div className="space-y-6">
       <DataTableToolbar
@@ -212,67 +188,7 @@ export default async function PaymentsPage({
         action={<LogPaymentModal />}
       />
 
-      {/* Stats Cards */}
-      <TooltipProvider delayDuration={200}>
-        <Card className="p-0 shadow-xs border-border/40">
-          <CardContent className="flex items-center w-full lg:flex-nowrap flex-wrap px-0">
-            {statCards.map((item, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "w-full md:flex-1 min-w-[150px] border-border",
-                  index === statCards.length - 1 ? "border-b-0" : "border-b",
-                  "md:border-b-0",
-                  index === statCards.length - 1 ? "md:border-e-0" : "md:border-e"
-                )}
-              >
-                {item.fullValue ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="p-4 flex items-start justify-between cursor-default hover:bg-muted/30 transition-colors h-full">
-                        <div className="flex flex-col gap-2">
-                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                          <div>
-                            <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                              {item.value}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                          <item.icon
-                            size={14}
-                            className={cn("text-muted-foreground", item.iconColor)}
-                          />
-                        </div>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent className="font-mono text-sm tracking-tight px-3 py-1.5">
-                      {item.fullValue}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <div className="p-4 flex items-start justify-between h-full">
-                    <div className="flex flex-col gap-2">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                      <div>
-                        <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                          {item.value}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                      <item.icon
-                        size={14}
-                        className={cn("text-muted-foreground", item.iconColor)}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </TooltipProvider>
+      <PaymentsInsights data={insights} />
 
       {/* Table Section */}
       <PaymentsTable

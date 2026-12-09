@@ -1,5 +1,9 @@
+"use client"
+
+import { useState } from "react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import type { FleetOverviewData } from "../types"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { AnimatedTabsList } from "@/components/dashboards/animated-tabs"
 import { DashboardCard } from "@/components/dashboards/dashboard-card"
 import { PerformanceList } from "./performance-list"
 import { StationPerformanceList } from "./station-performance-list"
@@ -26,33 +30,49 @@ export function TopPerformers({ data }: { data: FleetOverviewData }) {
     amount: c.amount,
   }))
 
+  const [tab, setTab] = useState("suppliers")
+  const reduce = useReducedMotion()
+
+  const content =
+    tab === "suppliers" ? (
+      <PerformanceList data={mappedSuppliers} iconUrl="/assets/icons/supplier.png" />
+    ) : tab === "transporters" ? (
+      <PerformanceList data={mappedTransporters} iconUrl="/assets/icons/gas-truck.png" />
+    ) : tab === "stations" ? (
+      <StationPerformanceList data={data.stationPerformance} />
+    ) : (
+      <PerformanceList data={mappedClients} iconUrl="/assets/icons/oil-cleint.png" />
+    )
+
   return (
-    <Tabs defaultValue="suppliers" className="w-full">
-      <DashboardCard
-        title="Top Performers"
-        action={
-          <TabsList className="grid grid-cols-4">
-            <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
-            <TabsTrigger value="transporters">Transporters</TabsTrigger>
-            <TabsTrigger value="stations">Stations</TabsTrigger>
-            <TabsTrigger value="clients">B2B Clients</TabsTrigger>
-          </TabsList>
-        }
-        contentClassName="min-h-[24rem]"
-      >
-        <TabsContent value="suppliers" className="mt-0">
-          <PerformanceList data={mappedSuppliers} iconUrl="/assets/icons/supplier.png" />
-        </TabsContent>
-        <TabsContent value="transporters" className="mt-0">
-          <PerformanceList data={mappedTransporters} iconUrl="/assets/icons/gas-truck.png" />
-        </TabsContent>
-        <TabsContent value="stations" className="mt-0">
-          <StationPerformanceList data={data.stationPerformance} />
-        </TabsContent>
-        <TabsContent value="clients" className="mt-0">
-          <PerformanceList data={mappedClients} iconUrl="/assets/icons/oil-cleint.png" />
-        </TabsContent>
-      </DashboardCard>
-    </Tabs>
+    <DashboardCard
+      title="Top Performers"
+      action={
+        <AnimatedTabsList
+          size="sm"
+          value={tab}
+          onValueChange={setTab}
+          tabs={[
+            { value: "suppliers", label: "Suppliers" },
+            { value: "transporters", label: "Transporters" },
+            { value: "stations", label: "Stations" },
+            { value: "clients", label: "B2B Clients" },
+          ]}
+        />
+      }
+      contentClassName="min-h-[24rem]"
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tab}
+          initial={reduce ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: 0.2 }}
+        >
+          {content}
+        </motion.div>
+      </AnimatePresence>
+    </DashboardCard>
   )
 }

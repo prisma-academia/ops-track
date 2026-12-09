@@ -2,7 +2,6 @@ import { requireTenantPage } from "@/lib/auth/page-guards"
 import { PERMISSIONS } from "@/lib/auth/permissions"
 import { parseOverviewPeriod } from "@/lib/overview-period"
 import { prisma } from "@/lib/db/client"
-import { format } from "date-fns"
 import { getDefaultFleetSalesDateRange } from "@/lib/fleet/delivery-sales-metrics"
 
 import { getFleetOverviewData } from "../_data/fleet-overview"
@@ -16,7 +15,7 @@ import SalesOverviewChart from "@/components/charts/sales-overview"
 import EarningReportChart from "@/components/charts/earn-report"
 import { PerformersSection } from "../_components/performers-section"
 import { DashboardDateRangeFilter } from "@/components/dashboards/dashboard-date-range-filter"
-import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card"
+import { DashboardGreeting } from "@/components/dashboards/dashboard-greeting"
 
 export default async function FleetOverviewPage({
   searchParams,
@@ -63,21 +62,11 @@ export default async function FleetOverviewPage({
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <CardTitle className="text-xl font-bold tracking-tight">
-              Hi, Welcome back! {userName}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">
-              {format(new Date(), "EEEE, MMMM d, yyyy")}
-            </p>
-          </div>
-          <CardAction className="flex items-center gap-2">
-            <DashboardDateRangeFilter />
-          </CardAction>
-        </CardHeader>
-      </Card>
+      <DashboardGreeting
+        firstName={user?.firstName?.trim() || userName}
+        subtitle="Here is how your fleet, orders and payments are doing."
+        actions={<DashboardDateRangeFilter />}
+      />
 
       <AnimatedTabs
         tabs={[

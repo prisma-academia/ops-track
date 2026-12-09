@@ -5,12 +5,6 @@ import { format, subDays, subMonths } from "date-fns"
 import { Suspense } from "react"
 // import { PERMISSIONS } from "@/lib/auth/permissions"
 
-import {
-  Card,
-  CardAction,
-  CardHeader,
-  CardTitle
-} from "@/components/ui/card"
 import { reconcileNegativeTanks } from "@/lib/inventory/tank-balance"
 import {
   aggregateStationPnl,
@@ -19,6 +13,7 @@ import {
 import { DashboardClient, MonthlyData, TopStats } from "../dashboard-client"
 import { DashboardContentSkeleton } from "../dashboard-content-skeleton"
 import { DashboardDateRangeFilter } from "@/components/dashboards/dashboard-date-range-filter"
+import { DashboardGreeting } from "@/components/dashboards/dashboard-greeting"
 import StationLocationsMap from "./station-locations-map-loader"
 import { AnimatedTabs } from "@/components/dashboards/animated-tabs"
 import { DashboardSquare01Icon, MapsLocation01Icon } from "@hugeicons/core-free-icons"
@@ -81,21 +76,11 @@ export default async function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4">
-          <div>
-            <CardTitle className="text-xl font-bold tracking-tight">
-              Hi, Welcome back! {userName}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">
-              {format(new Date(), "EEEE, MMMM d, yyyy")}
-            </p>
-          </div>
-          <CardAction className="flex items-center gap-2">
-            <DashboardDateRangeFilter />
-          </CardAction>
-        </CardHeader>
-      </Card>
+      <DashboardGreeting
+        firstName={user?.firstName?.trim() || userName}
+        subtitle="Here is how your stations are performing and what needs attention."
+        actions={<DashboardDateRangeFilter />}
+      />
 
       <Suspense 
         key={`${fromDate.toISOString()}-${toDate.toISOString()}`} 

@@ -75,10 +75,12 @@ export function SegmentBreakdownChartCard({
         ...SEGMENT_COLORS[index % SEGMENT_COLORS.length],
       }));
 
-  const chartData = slices.map((item) => ({ name: item.label, value: item.value }));
+  // Chart keys become CSS variable names, so they must not contain spaces
+  // (e.g. "Fuel Cost" would silently lose its colour). Use safe keys + labels.
+  const chartData = slices.map((item, index) => ({ name: `slice-${index}`, label: item.label, value: item.value }));
 
-  const chartConfig = slices.reduce((acc, item) => {
-    acc[item.label] = { label: item.label, colors: { light: [item.light], dark: [item.dark] } };
+  const chartConfig = slices.reduce((acc, item, index) => {
+    acc[`slice-${index}`] = { label: item.label, colors: { light: [item.light], dark: [item.dark] } };
     return acc;
   }, {} as ChartConfig);
 

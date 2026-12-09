@@ -23,6 +23,7 @@
   "menuAccent": "subtle",
   "registries": {
     "@mapcn": "https://mapcn.dev/r/{name}.json",
-    "@calmui": "https://calmui.dev/r/{name}.json"
+    "@calmui": "https://calmui.dev/r/{name}.json",
+    "@evilcharts": "https://evilcharts.com/r/{name}.json"
   }
 }

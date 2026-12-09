@@ -12,6 +12,7 @@ import {
   Analytics01Icon,
   AlertCircleIcon,
 } from "@hugeicons/core-free-icons"
+import { RevealGroup, RevealItem } from "@/components/motion/reveal"
 import { SalesOverviewChartCard, type SalesOverviewChartPoint } from "@/components/charts/sales-overview"
 import { SegmentBreakdownChartCard, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
 
@@ -112,24 +113,26 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
   return (
     <div className="space-y-6">
       {/* Top Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <RevealGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {statsCardsData.map((item, index) => (
-          <DashboardOverviewCardV3
-            key={index}
-            data={{
-              formattedValue: item.formattedValue,
-              percentageChange: item.percentageChange,
-            }}
-            title={item.title}
-            icon={item.icon}
-            period={period}
-          />
+          <RevealItem key={index}>
+            <DashboardOverviewCardV3
+              data={{
+                formattedValue: item.formattedValue,
+                percentageChange: item.percentageChange,
+              }}
+              title={item.title}
+              icon={item.icon}
+              period={period}
+              className="h-full"
+            />
+          </RevealItem>
         ))}
-      </div>
+      </RevealGroup>
 
       {/* Cards Stats Row 2: Charts */}
       <div className="grid gap-6 lg:grid-cols-3 items-start">
-        <div className="lg:col-span-2">
+        <RevealItem standalone delay={0.3} className="lg:col-span-2">
           <SalesOverviewChartCard
             title="Sales Overview"
             chartData={salesChartData}
@@ -139,14 +142,14 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
             lossLabel="Fuel Cost"
             profit={topStats.netProfit.value}
           />
-        </div>
-        <div>
+        </RevealItem>
+        <RevealItem standalone delay={0.38}>
           <SegmentBreakdownChartCard
             title="Volume by Product"
             segments={volumeSegments}
             unitSuffix="L"
           />
-        </div>
+        </RevealItem>
       </div>
     </div>
   )

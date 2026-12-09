@@ -1,23 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { Label, Pie, PieChart } from "recharts";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  ChartConfig,
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart";
+import { EvilPieChart } from "@/components/evilcharts/charts/recharts-pie-chart";
+import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
 import { cn } from "@/lib/utils";
 import type { FleetOverviewData } from "@/app/admin/(fleet)/types";
 
 const SEGMENT_COLORS = [
-  { fill: "var(--color-blue-500)", border: "bg-blue-500" },
-  { fill: "var(--color-sky-400)", border: "bg-sky-400" },
-  { fill: "rgba(56, 189, 248, 0.5)", border: "bg-sky-400/50" },
-  { fill: "rgba(56, 189, 248, 0.2)", border: "bg-sky-400/20" },
+  { light: "#3b82f6", dark: "#60a5fa" },
+  { light: "#10b981", dark: "#34d399" },
+  { light: "#f59e0b", dark: "#fbbf24" },
+  { light: "#8b5cf6", dark: "#a78bfa" },
+  { light: "#ef4444", dark: "#f87171" },
+  { light: "#06b6d4", dark: "#22d3ee" },
 ];
 
 export interface SegmentBreakdownPoint {
@@ -41,30 +38,23 @@ export function SegmentBreakdownChartCard({
   segments,
   unitSuffix = "",
 }: SegmentBreakdownChartCardProps) {
-  const chartData = segments.map((item, index) => ({
-    browser: item.label,
-    visitors: item.value,
-    fill: SEGMENT_COLORS[index % SEGMENT_COLORS.length].fill,
-  }));
+  const chartData = segments.map((item) => ({ name: item.label, value: item.value }));
 
   const chartConfig = segments.reduce((acc, item, index) => {
-    acc[item.label] = {
-      label: item.label,
-      color: SEGMENT_COLORS[index % SEGMENT_COLORS.length].fill,
-    };
+    const c = SEGMENT_COLORS[index % SEGMENT_COLORS.length];
+    acc[item.label] = { label: item.label, colors: { light: [c.light], dark: [c.dark] } };
     return acc;
-  }, {
-    visitors: { label: "Total" },
-  } as ChartConfig);
+  }, {} as ChartConfig);
 
-  const total = React.useMemo(() => {
-    return chartData.reduce((acc, curr) => acc + curr.visitors, 0);
-  }, [chartData]);
+  const total = React.useMemo(
+    () => chartData.reduce((acc, curr) => acc + curr.value, 0),
+    [chartData],
+  );
 
   const breakdown = segments.map((item, index) => ({
     id: index,
     label: item.label,
-    borderColor: SEGMENT_COLORS[index % SEGMENT_COLORS.length].border,
+    color: SEGMENT_COLORS[index % SEGMENT_COLORS.length].light,
     value: item.value,
   }));
 
@@ -76,61 +66,30 @@ export function SegmentBreakdownChartCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col justify-between gap-2 flex-1 px-6">
-        <ChartContainer
-          config={chartConfig}
-          className="aspect-square max-h-[200px]"
-        >
-          <PieChart>
-            <ChartTooltip
-              cursor={false}
-              content={<ChartTooltipContent hideLabel />}
-            />
-            <Pie
-              data={chartData}
-              dataKey="visitors"
-              nameKey="browser"
-              innerRadius={65}
-              strokeWidth={60}
-            >
-              <Label
-                content={({ viewBox }) => {
-                  if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                    return (
-                      <text
-                        x={viewBox.cx}
-                        y={viewBox.cy}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                      >
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy || 0) - 10}
-                          className="fill-muted-foreground text-sm"
-                        >
-                          Total
-                        </tspan>
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy || 0) + 15}
-                          className="fill-foreground text-lg font-medium"
-                        >
-                          {total.toLocaleString()}
-                        </tspan>
-                      </text>
-                    );
-                  }
-                }}
-              />
-            </Pie>
-          </PieChart>
-        </ChartContainer>
+        <div className="relative mx-auto h-[220px] w-full max-w-[260px]">
+          <EvilPieChart
+            className="h-full w-full"
+            data={chartData}
+            dataKey="value"
+            nameKey="name"
+            config={chartConfig}
+          >
+            <EvilPieChart.Tooltip />
+            <EvilPieChart.Pie innerRadius="62%" outerRadius="92%" cornerRadius={6} paddingAngle={3} isClickable />
+          </EvilPieChart>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-xs text-muted-foreground">Total</span>
+            <span className="text-lg font-semibold tabular-nums">{total.toLocaleString()}</span>
+          </div>
+        </div>
         <div className="flex flex-col gap-3">
           {breakdown.map((item) => (
             <div key={item.id} className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div
-                  className={cn(item.borderColor, "w-1 h-4 rounded-full")}
-                ></div>
+                  className="w-1 h-4 rounded-full"
+                  style={{ backgroundColor: item.color }}
+                />
                 <h6 className={cn("text-sm font-medium leading-tight")}>
                   {item.label}
                 </h6>

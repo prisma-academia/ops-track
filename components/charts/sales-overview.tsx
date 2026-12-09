@@ -2,15 +2,10 @@
 
 import * as React from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
+import { EvilComposedChart } from "@/components/evilcharts/charts/recharts-composed-chart";
+import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, formatShortCurrency } from "@/lib/utils";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { FleetOverviewData } from "@/app/admin/(fleet)/types";
 
 const formatYAxisNumber = (value: number) => formatShortCurrency(value);
@@ -23,22 +18,10 @@ const formatFullCurrency = (value: number) => {
 };
 
 const chartConfig = {
-  expense: {
-    label: "Expense",
-    color: "#eab308",
-  },
-  loss: {
-    label: "Loss",
-    color: "#ef4444",
-  },
-  profit: {
-    label: "Profit",
-    color: "var(--color-sky-400)",
-  },
-  earning: {
-    label: "Revenue",
-    color: "rgba(56, 189, 248, 0.5)",
-  },
+  earning: { label: "Revenue", colors: { light: ["#38bdf8", "#0ea5e9"], dark: ["#7dd3fc", "#38bdf8"] } },
+  expense: { label: "Expense", colors: { light: ["#eab308"], dark: ["#facc15"] } },
+  loss: { label: "Loss", colors: { light: ["#ef4444"], dark: ["#f87171"] } },
+  profit: { label: "Profit", colors: { light: ["#10b981"], dark: ["#34d399"] } },
 } satisfies ChartConfig;
 
 export interface SalesOverviewChartPoint {
@@ -188,71 +171,27 @@ export function SalesOverviewChartCard({
         </div>
       </CardHeader>
       <CardContent className="px-6">
-        <ChartContainer config={chartConfig} className="h-[280px] w-full">
-          <BarChart accessibilityLayer data={stackedData}>
-            <CartesianGrid
-              vertical={false}
-              strokeDasharray="3 3"
-              stroke="rgba(144, 164, 174, 0.3)"
-            />
-            <XAxis
-              dataKey="name"
-              tickLine={false}
-              tickMargin={10}
-              axisLine={false}
-              fontSize={12}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tickMargin={10}
-              fontSize={12}
-              tickFormatter={formatYAxisNumber}
-            />
-            <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-            <Bar
-              dataKey="earning"
-              fill="var(--color-earning)"
-              radius={[4, 4, 0, 0]}
-              barSize={16}
-              opacity={hoveredCategory === null || hoveredCategory === "earning" ? 1 : 0.15}
-            />
-            <Bar
-              dataKey="expense"
-              stackId="costs"
-              fill={
-                expenseTone === "outflow"
-                  ? expenseStyles.chartColor
-                  : "var(--color-expense)"
-              }
-              radius={[0, 0, 4, 4]}
-              barSize={16}
-              opacity={
-                hoveredCategory === null || hoveredCategory === "expense"
-                  ? 1
-                  : 0.15
-              }
-            />
-            {showLoss && (
-              <Bar
-                dataKey="loss"
-                stackId="costs"
-                fill="var(--color-loss)"
-                radius={[0, 0, 0, 0]}
-                barSize={16}
-                opacity={hoveredCategory === null || hoveredCategory === "loss" ? 1 : 0.15}
-              />
-            )}
-            <Bar
-              dataKey="profit"
-              stackId="costs"
-              fill="var(--color-profit)"
-              radius={[4, 4, 0, 0]}
-              barSize={16}
-              opacity={hoveredCategory === null || hoveredCategory === "profit" ? 1 : 0.15}
-            />
-          </BarChart>
-        </ChartContainer>
+        <EvilComposedChart
+          className="h-[300px] w-full"
+          xDataKey="name"
+          data={stackedData}
+          config={chartConfig}
+          barGap={4}
+          curveType="monotone"
+        >
+          <EvilComposedChart.Grid />
+          <EvilComposedChart.XAxis dataKey="name" />
+          <EvilComposedChart.YAxis tickFormatter={formatYAxisNumber} />
+          <EvilComposedChart.Legend isClickable />
+          <EvilComposedChart.Tooltip />
+          <EvilComposedChart.Bar dataKey="earning" variant="gradient" isClickable />
+          <EvilComposedChart.Bar dataKey="expense" variant="gradient" isClickable />
+          {showLoss && <EvilComposedChart.Bar dataKey="loss" variant="gradient" isClickable />}
+          <EvilComposedChart.Line dataKey="profit" glow isClickable>
+            <EvilComposedChart.ActiveDot variant="colored-border" />
+            <EvilComposedChart.Dot variant="default" />
+          </EvilComposedChart.Line>
+        </EvilComposedChart>
       </CardContent>
     </Card>
   );

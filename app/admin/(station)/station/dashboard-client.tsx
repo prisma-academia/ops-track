@@ -137,16 +137,16 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
       </RevealGroup>
 
       {/* Cards Stats Row 2: Charts */}
-      <div className="grid gap-6 lg:grid-cols-3 items-start">
-        <RevealItem standalone delay={0.3} className="lg:col-span-2">
+      <div className="grid gap-6 lg:grid-cols-3 items-stretch">
+        <RevealItem standalone delay={0.3} className="lg:col-span-2 h-full">
           <SalesOverviewChartCard
             title="Sales Overview"
             chartData={salesChartData}
           />
         </RevealItem>
-        <RevealItem standalone delay={0.38}>
+        <RevealItem standalone delay={0.38} className="h-full">
           <SegmentBreakdownChartCard
-            title="Volume by Product"
+            title="Revenue Breakdown"
             segments={volumeSegments}
             unitSuffix="L"
             stats={buildSalesStats({
@@ -162,10 +162,10 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
 
       {/* Row 3: sales heatmap (left) + peak sales time (right) */}
       <div className="grid gap-6 lg:grid-cols-3 items-stretch">
-        <RevealItem standalone delay={0.46} className="lg:col-span-2">
+        <RevealItem standalone delay={0.46} className="lg:col-span-2 h-full">
           <SalesHeatmapCard data={heatmapData} from={heatmapFrom} to={heatmapTo} />
         </RevealItem>
-        <RevealItem standalone delay={0.54}>
+        <RevealItem standalone delay={0.54} className="h-full">
           <TimeOfDaySalesCard data={timeOfDay} />
         </RevealItem>
       </div>

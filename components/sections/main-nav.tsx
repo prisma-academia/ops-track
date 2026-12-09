@@ -93,6 +93,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 
@@ -329,6 +330,19 @@ export function NavMain({ items }: { items: NavItem[] }) {
   );
 }
 
+/** Shared-layout pill that slides between nav items when the active one changes. */
+function NavActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.span
+      layoutId={layoutId}
+      aria-hidden
+      className={cn("pointer-events-none absolute inset-0 -z-10 rounded-full", className)}
+      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+    />
+  );
+}
+
 function NavIconBadge({
   icon: Icon,
   isActive = false,
@@ -423,10 +437,11 @@ function NavMainItem({
                     setIsOpen(!isOpen);
                   }}
                   className={cn(
-                    "rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer gap-2.5",
-                    isParentActive ? "bg-primary! text-primary-foreground!" : ""
+                    "relative isolate rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer gap-2.5 active:scale-[0.98] data-active:bg-transparent!",
+                    isParentActive ? "text-primary-foreground!" : ""
                   )}
                 >
+                  {isParentActive && <NavActivePill layoutId="nav-main-pill" className="bg-primary shadow-sm" />}
                   <NavIconBadge icon={Icon} isActive={isParentActive} />
                   <span>{item.title}</span>
                   <ChevronRight
@@ -475,11 +490,12 @@ function NavMainItem({
                 setActiveChild(null);
               }}
               className={cn(
-                "rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer",
-                isParentActive ? "bg-primary! text-primary-foreground!" : ""
+                "relative isolate rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer active:scale-[0.98] data-active:bg-transparent!",
+                isParentActive ? "text-primary-foreground!" : ""
               )}
             >
               <Link href={item.href || "#"} className="flex items-center gap-2.5">
+                {isParentActive && <NavActivePill layoutId="nav-main-pill" className="bg-primary shadow-sm" />}
                 <NavIconBadge icon={Icon} isActive={isParentActive} />
                 <span>{item.title}</span>
               </Link>
@@ -560,8 +576,8 @@ function NavMainSubItem({
           asChild
           id={`nav-sub-button-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
           className={cn(
-            "w-full rounded-full py-5 h-10 transition-colors",
-            isSubActive ? "bg-muted! text-foreground!" : ""
+            "relative isolate w-full rounded-full py-5 h-10 transition-colors active:scale-[0.98] data-active:bg-transparent!",
+            isSubActive ? "text-foreground!" : ""
           )}
           isActive={isSubActive}
           onClick={() => {
@@ -570,6 +586,7 @@ function NavMainSubItem({
           }}
         >
           <Link href={item.href || "#"} className="flex items-center w-full px-2 gap-2.5">
+            {isSubActive && <NavActivePill layoutId="nav-sub-pill" className="bg-muted" />}
             <NavIconBadge icon={Icon} isActive={isSubActive} isSubItem />
             <span>{item.title}</span>
           </Link>

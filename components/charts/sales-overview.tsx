@@ -51,9 +51,9 @@ export function SalesOverviewChartCard({
       <CardHeader className="px-6">
         <CardTitle className="text-lg font-medium">{title}</CardTitle>
       </CardHeader>
-      <CardContent className="px-6">
+      <CardContent className="flex flex-1 flex-col px-6">
         <EvilComposedChart
-          className="h-[340px] w-full"
+          className="min-h-[320px] w-full flex-1"
           xDataKey="name"
           data={data}
           config={chartConfig}

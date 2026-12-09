@@ -182,7 +182,7 @@ export default function EarningReportChart({ data }: { data: FleetOverviewData }
 
   return (
     <SegmentBreakdownChartCard
-      title="Volume by Product"
+      title="Revenue Breakdown"
       segments={segments}
       unitSuffix="L"
       stats={buildSalesStats({

@@ -14,6 +14,8 @@ import {
 } from "@hugeicons/core-free-icons"
 import { RevealGroup, RevealItem } from "@/components/motion/reveal"
 import { SalesOverviewChartCard, type SalesOverviewChartPoint } from "@/components/charts/sales-overview"
+import { SalesHeatmapCard } from "@/components/charts/sales-heatmap"
+import { TimeOfDaySalesCard, type TimeOfDaySales } from "@/components/charts/time-of-day-sales"
 import { SegmentBreakdownChartCard, buildSalesStats, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
 
 export type TopStatMetric = {
@@ -50,6 +52,10 @@ interface DashboardClientProps {
   monthlyData: MonthlyData[];
   productVolumeTotals: ProductVolumeTotals;
   period?: string;
+  heatmapData: { date: string; value: number }[];
+  heatmapFrom: string;
+  heatmapTo: string;
+  timeOfDay: TimeOfDaySales;
 }
 
 function formatCurrency(value: number) {
@@ -62,7 +68,7 @@ function formatCurrency(value: number) {
   return '₦' + value.toLocaleString();
 }
 
-export function DashboardClient({ topStats, monthlyData, productVolumeTotals, period = "Last 30 days" }: DashboardClientProps) {
+export function DashboardClient({ topStats, monthlyData, productVolumeTotals, period = "Last 30 days", heatmapData, heatmapFrom, heatmapTo, timeOfDay }: DashboardClientProps) {
   const statsCardsData = [
     {
       title: "Total Stations",
@@ -151,6 +157,16 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
               lossLabel: "Fuel Cost",
             })}
           />
+        </RevealItem>
+      </div>
+
+      {/* Row 3: sales heatmap (left) + peak sales time (right) */}
+      <div className="grid gap-6 lg:grid-cols-3 items-stretch">
+        <RevealItem standalone delay={0.46} className="lg:col-span-2">
+          <SalesHeatmapCard data={heatmapData} from={heatmapFrom} to={heatmapTo} />
+        </RevealItem>
+        <RevealItem standalone delay={0.54}>
+          <TimeOfDaySalesCard data={timeOfDay} />
         </RevealItem>
       </div>
     </div>

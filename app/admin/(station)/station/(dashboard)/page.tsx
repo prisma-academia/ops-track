@@ -1,7 +1,7 @@
 import { resolveActiveOrgId } from "@/lib/auth/org-scope"
 import { requireTenantPage } from "@/lib/auth/page-guards"
 import { prisma } from "@/lib/db/client"
-import { format, subDays } from "date-fns"
+import { format, subDays, subMonths } from "date-fns"
 import { Suspense } from "react"
 // import { PERMISSIONS } from "@/lib/auth/permissions"
 
@@ -20,6 +20,23 @@ import { DashboardClient, MonthlyData, TopStats } from "../dashboard-client"
 import { DashboardContentSkeleton } from "../dashboard-content-skeleton"
 import { DashboardDateRangeFilter } from "@/components/dashboards/dashboard-date-range-filter"
 import StationLocationsMap from "./station-locations-map-loader"
+import { AnimatedTabs } from "@/components/dashboards/animated-tabs"
+import { DashboardSquare01Icon, MapsLocation01Icon } from "@hugeicons/core-free-icons"
+import type { TimeOfDaySales } from "@/components/charts/time-of-day-sales"
+
+const BUSINESS_TZ = "Africa/Lagos"
+
+function bucketForHour(hour: number): keyof TimeOfDaySales {
+  if (hour >= 5 && hour < 12) return "morning"
+  if (hour >= 12 && hour < 17) return "afternoon"
+  if (hour >= 17 && hour < 21) return "evening"
+  return "night"
+}
+
+function hourInBusinessTz(date: Date): number {
+  const h = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: BUSINESS_TZ }).format(date)
+  return Number(h)
+}
 
 function calcChange(curr: number, prev: number): number {
   if (prev === 0) return curr > 0 ? 1 : 0
@@ -191,6 +208,7 @@ async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate
         litersSold: true,
         pricePerLiter: true,
         logDate: true,
+        createdAt: true,
       },
     }),
     prisma.salesLog.findMany({
@@ -229,6 +247,27 @@ async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate
       },
     }),
   ]);
+
+  // Heatmap: daily sales over the 6 months ending at the selected end date.
+  const heatTo = toDate;
+  const heatFrom = subMonths(toDate, 6);
+  heatFrom.setHours(0, 0, 0, 0);
+  const heatSales = await prisma.salesLog.findMany({
+    where: { ...salesWhere, logDate: { gte: heatFrom, lte: heatTo } },
+    select: { logDate: true, litersSold: true, pricePerLiter: true },
+  });
+  const heatByDay = new Map<string, number>();
+  for (const log of heatSales) {
+    const key = format(log.logDate, "yyyy-MM-dd");
+    heatByDay.set(key, (heatByDay.get(key) ?? 0) + Number(log.litersSold) * Number(log.pricePerLiter));
+  }
+  const heatmapData = [...heatByDay.entries()].map(([date, value]) => ({ date, value: Math.round(value) }));
+
+  // Time of day: revenue by hour the sale was recorded.
+  const timeOfDay: TimeOfDaySales = { morning: 0, afternoon: 0, evening: 0, night: 0 };
+  for (const log of salesData) {
+    timeOfDay[bucketForHour(hourInBusinessTz(log.createdAt))] += Number(log.litersSold) * Number(log.pricePerLiter);
+  }
 
   const currentPnl = aggregateStationPnl(salesData, expensesDataList, waybillAllocations);
   const prevPnl = aggregateStationPnl(prevSalesData, prevExpensesDataList, waybillAllocations);
@@ -370,16 +409,32 @@ async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate
   const periodLabel = isApproxMonth ? "Last 30 days" : `${format(fromDate, "MMM d")} - ${format(toDate, "MMM d, yyyy")}`;
 
   return (
-    <>
-      {/* Main Interactive Dashboard Charts & Stats */}
-      <DashboardClient 
-        topStats={topStats}
-        monthlyData={monthlyData}
-        productVolumeTotals={currentPnl.productVolumeTotals}
-        period={periodLabel}
-      />
-
-      <StationLocationsMap stations={mapStations} />
-    </>
+    <AnimatedTabs
+      tabs={[
+        {
+          value: "overview",
+          label: "Overview",
+          icon: DashboardSquare01Icon,
+          content: (
+            <DashboardClient
+              topStats={topStats}
+              monthlyData={monthlyData}
+              productVolumeTotals={currentPnl.productVolumeTotals}
+              period={periodLabel}
+              heatmapData={heatmapData}
+              heatmapFrom={format(heatFrom, "yyyy-MM-dd")}
+              heatmapTo={format(heatTo, "yyyy-MM-dd")}
+              timeOfDay={timeOfDay}
+            />
+          ),
+        },
+        {
+          value: "map",
+          label: "Map view",
+          icon: MapsLocation01Icon,
+          content: <StationLocationsMap stations={mapStations} />,
+        },
+      ]}
+    />
   )
 }

@@ -5,7 +5,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
 import { TankerTruckIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ShoppingCart } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -311,8 +310,8 @@ const columns: ColumnDef<OrderRow>[] = [
           : depot || supplier || row.original.productType;
       return (
         <div className="flex items-center gap-3 py-1 min-w-0 max-w-[200px] sm:max-w-[250px]">
-          <div className="size-9 flex items-center justify-center shrink-0 text-primary">
-            <ShoppingCart className="w-5 h-5" strokeWidth={1.75} />
+          <div className="size-10 flex items-center justify-center shrink-0 rounded-md border">
+            <img src="/assets/icons/supplier.png" alt="" className="size-full object-contain p-1.5" />
           </div>
           <div className="flex flex-col min-w-0 overflow-hidden">
             <span className="font-semibold text-foreground truncate" title={ref}>

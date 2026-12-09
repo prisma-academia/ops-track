@@ -5,7 +5,19 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { apiGet, apiPost } from "@/lib/client/api"
-import { Bell, Check, Info, Moon, Search, Sun } from "lucide-react"
+import { Bell, Check, Info, MessageSquare, Moon, Search, Sun } from "lucide-react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Fragment } from "react"
 import { useTheme } from "next-themes"
 import { useEffect, useState } from "react"
 
@@ -38,6 +50,67 @@ function timeAgo(value: string) {
   if (hours < 24) return `${hours}h ago`
   const days = Math.floor(hours / 24)
   return days === 1 ? "Yesterday" : `${days}d ago`
+}
+
+type Crumb = { label: string; href: string }
+
+const ID_SEGMENT = /^([0-9a-f]{8}-[0-9a-f]{4}-|c[a-z0-9]{20,}|\d+$)/i
+
+function titleCase(segment: string) {
+  return decodeURIComponent(segment)
+    .replace(/[-_]+/g, " ")
+    .replace(/\w/g, (c) => c.toUpperCase())
+}
+
+/** Breadcrumb trail derived from the URL: Home / Section / ... / Page. */
+function buildCrumbs(pathname: string): Crumb[] {
+  const segments = pathname.split("/").filter(Boolean)
+  if (segments[0] === "admin") segments.shift()
+  const isStation = segments[0] === "station"
+  const baseHref = isStation ? "/admin/station" : "/admin"
+  const rest = isStation ? segments.slice(1) : segments
+  const crumbs: Crumb[] = [{ label: "Home", href: baseHref }]
+  let href = baseHref
+  rest.forEach((segment) => {
+    href += `/${segment}`
+    crumbs.push({ label: ID_SEGMENT.test(segment) ? "Details" : titleCase(segment), href })
+  })
+  return crumbs
+}
+
+function HeaderBreadcrumb() {
+  const pathname = usePathname()
+  const crumbs = buildCrumbs(pathname || "/")
+  // Collapse the middle once the trail gets long: Home / … / Parent / Page
+  const collapsed = crumbs.length > 4
+  const visible = collapsed ? [crumbs[0], null, ...crumbs.slice(-2)] : crumbs
+  return (
+    <Breadcrumb className="hidden min-w-0 md:block">
+      <BreadcrumbList className="flex-nowrap">
+        {visible.map((crumb, index) => {
+          const isLast = index === visible.length - 1
+          return (
+            <Fragment key={crumb ? crumb.href : "ellipsis"}>
+              <BreadcrumbItem className="min-w-0">
+                {crumb === null ? (
+                  <BreadcrumbEllipsis />
+                ) : isLast ? (
+                  <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink asChild>
+                    <Link href={crumb.href} className="truncate">
+                      {crumb.label}
+                    </Link>
+                  </BreadcrumbLink>
+                )}
+              </BreadcrumbItem>
+              {!isLast && <BreadcrumbSeparator />}
+            </Fragment>
+          )
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
 }
 
 const headerCircleButtonClass =
@@ -98,14 +171,18 @@ export default function HeaderV2({
   return (
     <header className="bg-card/95 backdrop-blur sticky top-0 z-50 w-full">
       <div className="relative flex h-18 items-center justify-between border-b gap-4 px-4 sm:px-8">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <SidebarTrigger className="cursor-pointer shrink-0"/>
+          <HeaderBreadcrumb />
+        </div>
+
+        <div className="flex items-center gap-3">
           {onSearchClick && (
             <button
               type="button"
               onClick={onSearchClick}
               aria-label="Search pages"
-              className="absolute left-1/2 flex h-9 w-88 -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground sm:w-86"
+              className="hidden h-9 w-56 items-center md:flex gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground lg:flex lg:w-72"
             >
               <Search className="size-4 shrink-0" />
               <span className="flex-1 truncate text-left">Search pages...</span>
@@ -114,9 +191,29 @@ export default function HeaderV2({
               </kbd>
             </button>
           )}
-        </div>
+          {onSearchClick && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-lg"
+              onClick={onSearchClick}
+              aria-label="Search pages"
+              className={`${headerCircleButtonClass} text-foreground md:hidden`}
+            >
+              <Search className="h-5 w-5" />
+            </Button>
+          )}
+          {/* Messages (placeholder, no action yet) */}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-lg"
+            className={`${headerCircleButtonClass} relative text-foreground`}
+          >
+            <MessageSquare className="h-5 w-5" />
+            <span className="sr-only">Messages</span>
+          </Button>
 
-        <div className="flex items-center gap-3">
           {/* Notifications Sheet */}
           <Sheet>
             <SheetTrigger asChild>

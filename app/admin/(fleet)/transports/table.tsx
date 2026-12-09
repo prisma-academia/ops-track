@@ -54,13 +54,13 @@ const columns: ColumnDef<TransportRow>[] = [
 
       return (
         <div className="flex items-center gap-3 py-1">
-          <div className="size-10 flex items-center justify-center shrink-0">
+          <div className="size-10 flex items-center justify-center shrink-0 rounded-md border">
             <Image
               src="/assets/icons/gas-truck.png"
               alt="Transport"
               width={40}
               height={40}
-              className="object-contain"
+              className="size-full object-contain p-1.5"
             />
           </div>
           <div className="flex flex-col min-w-0">

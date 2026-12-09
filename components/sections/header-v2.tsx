@@ -1,7 +1,6 @@
 'use client'
 
 import ProfileDropdown from "@/components/sections/dropdown-profile"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { apiGet, apiPost } from "@/lib/client/api"
@@ -59,7 +58,7 @@ const ID_SEGMENT = /^([0-9a-f]{8}-[0-9a-f]{4}-|c[a-z0-9]{20,}|\d+$)/i
 function titleCase(segment: string) {
   return decodeURIComponent(segment)
     .replace(/[-_]+/g, " ")
-    .replace(/\w/g, (c) => c.toUpperCase())
+    .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 /** Breadcrumb trail derived from the URL: Home / Section / ... / Page. */
@@ -110,6 +109,37 @@ function HeaderBreadcrumb() {
         })}
       </BreadcrumbList>
     </Breadcrumb>
+  )
+}
+
+/** Non-reversible seed so no name or email is sent to the avatar service. */
+function avatarSeed(value: string) {
+  let h = 5381
+  for (let i = 0; i < value.length; i++) h = ((h << 5) + h + value.charCodeAt(i)) | 0
+  return `u${(h >>> 0).toString(16)}`
+}
+
+function initialsOf(name?: string | null, email?: string | null) {
+  const source = (name?.trim() || email?.split("@")[0] || "?").replace(/[._-]+/g, " ")
+  const parts = source.split(/\s+/).filter(Boolean)
+  const letters = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)
+  return letters.toUpperCase()
+}
+
+/** DiceBear "glass" background with bold initials on top. */
+function HeaderAvatar({ name, email }: { name?: string | null; email?: string | null }) {
+  const seed = avatarSeed((name || email || "user").toLowerCase())
+  return (
+    <div className="relative size-10 overflow-hidden rounded-full border bg-muted">
+      <img
+        src={`https://api.dicebear.com/9.x/glass/svg?seed=${seed}`}
+        alt=""
+        className="absolute inset-0 size-full object-cover"
+      />
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-extrabold tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+        {initialsOf(name, email)}
+      </span>
+    </div>
   )
 }
 
@@ -306,9 +336,7 @@ export default function HeaderV2({
                 id="profile-dropdown-trigger"
                 className="rounded-full cursor-pointer hover:ring-2 hover:ring-primary/20 transition-all"
               >
-                <Avatar className="size-10 rounded-full border bg-slate-700 text-white font-bold">
-                  <AvatarFallback className="text-white bg-slate-700 font-bold">{user?.name?.charAt(0)}</AvatarFallback>
-                </Avatar>
+                <HeaderAvatar name={user?.name} email={user?.email} />
               </div>
             }
           />

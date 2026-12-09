@@ -3,12 +3,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ColumnDef } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Wallet01Icon, Settings02Icon, Calendar03Icon } from "@hugeicons/core-free-icons";
+import { Settings02Icon } from "@hugeicons/core-free-icons";
 import {
-  Check,
+  ArrowUpRight,
+  Banknote,
+  CheckCircle2,
   ChevronsUpDown,
+  CircleDashed,
+  Clock,
   Loader2,
   Plus,
   Settings,
@@ -16,7 +19,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -43,21 +45,24 @@ import {
 import {
   Command,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { DataTable } from "@/components/data-table";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import { apiPatch, apiPost } from "@/lib/client/api";
 import { formatHumanReadableDate } from "@/lib/utils";
 import type { PayrollSettings } from "@/lib/payroll/settings";
 import type { PayrollPeriodRow } from "@/lib/payroll/periods";
 import {
+  CalendarAvatar,
+  FilterPills,
+  MetaLine,
   PAYMENT_METHOD_MAP,
-  PayrollPeriodAvatar,
+  PillMeter,
+  TrackerShell,
   fmtMoney,
   periodKindBadge,
+  periodVisual,
   personLabel,
 } from "./payroll-shared";
 
@@ -135,74 +140,24 @@ export function PayrollManager({
     [upcoming, recentPeriods],
   );
 
-  const columns: ColumnDef<PayrollPeriodRow>[] = [
+  const [filter, setFilter] = useState<"all" | "UPCOMING" | "RECENT">("all");
+  const visibleRows = filter === "all" ? tableRows : tableRows.filter((p) => p.kind === filter);
+
+  const pendingTotal = tableRows.reduce((s, p) => s + p.pendingCount, 0);
+  const disbursedTotal = tableRows.reduce((s, p) => s + p.totalDisbursed, 0);
+  const coveredStaff = (upcoming ?? recentPeriods[0])?.staffTotal ?? 0;
+  const summary = [
     {
-      accessorKey: "label",
-      header: "Period",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-3 min-w-0">
-          <PayrollPeriodAvatar period={row.original} />
-          <div className="min-w-0">
-            <p className="font-medium">{row.original.label}</p>
-            <p className="text-xs text-muted-foreground">
-              Pay date {formatHumanReadableDate(row.original.payDate)}
-            </p>
-          </div>
-        </div>
-      ),
+      label: "Next payday",
+      value:
+        upcoming && upcoming.daysUntil !== null
+          ? `${upcoming.daysUntil} day${upcoming.daysUntil === 1 ? "" : "s"}`
+          : "—",
+      hint: upcoming ? formatHumanReadableDate(upcoming.payDate) : "No upcoming cycle",
     },
-    {
-      accessorKey: "kind",
-      header: "Type",
-      cell: ({ row }) => periodKindBadge(row.original.kind),
-    },
-    {
-      id: "daysUntil",
-      header: "Countdown",
-      cell: ({ row }) =>
-        row.original.kind === "UPCOMING" && row.original.daysUntil !== null ? (
-          <span className="font-mono font-semibold text-amber-700 dark:text-amber-400">
-            {row.original.daysUntil} day{row.original.daysUntil === 1 ? "" : "s"}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        ),
-    },
-    {
-      id: "staff",
-      header: "Staff",
-      cell: ({ row }) => (
-        <div className="text-sm">
-          <span className="font-medium">{row.original.paidCount}</span>
-          <span className="text-muted-foreground"> paid · </span>
-          <span className="font-medium">{row.original.pendingCount}</span>
-          <span className="text-muted-foreground"> pending · </span>
-          <span className="font-medium">{row.original.notRecordedCount}</span>
-          <span className="text-muted-foreground"> open</span>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "totalDisbursed",
-      header: () => <div className="text-right">Disbursed</div>,
-      cell: ({ row }) => (
-        <div className="text-right font-mono font-semibold">
-          {fmtMoney(row.original.totalDisbursed)}
-        </div>
-      ),
-    },
-    {
-      id: "action",
-      header: "",
-      cell: ({ row }) => (
-        <Button variant="outline" size="sm" className="gap-1.5" asChild>
-          <Link href={periodStaffHref(row.original)} onClick={(e) => e.stopPropagation()}>
-            <Users className="size-3.5" />
-            Staff list
-          </Link>
-        </Button>
-      ),
-    },
+    { label: "Staff on payroll", value: coveredStaff.toLocaleString(), hint: "In the current schedule" },
+    { label: "Awaiting approval", value: pendingTotal.toLocaleString(), hint: "Across listed periods" },
+    { label: "Disbursed", value: fmtMoney(disbursedTotal), hint: "Across listed periods" },
   ];
 
   const saveConfig = async () => {
@@ -266,52 +221,130 @@ export function PayrollManager({
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-indigo-500/15 via-background to-emerald-500/10 p-6 md:p-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-background/90 text-indigo-600 shadow-sm ring-1 ring-indigo-500/25">
-              <HugeiconsIcon icon={Wallet01Icon} size={24} strokeWidth={2} />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Payroll</h1>
-              <p className="text-sm text-muted-foreground mt-1 max-w-xl">
-                One upcoming cycle with a day countdown, recent periods, and staff lists driven by your schedule
-                configuration.
-              </p>
-              {upcoming && (
-                <Badge variant="outline" className="mt-3 font-normal gap-1">
-                  <HugeiconsIcon icon={Calendar03Icon} size={14} strokeWidth={2} />
-                  Next pay in {upcoming.daysUntil} day{upcoming.daysUntil === 1 ? "" : "s"}
-                </Badge>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {canWrite && (
-              <>
-                <Button variant="outline" className="gap-2" onClick={() => { setConfigForm(payrollConfig); setConfigOpen(true); }}>
-                  <Settings className="size-4" />
-                  Configuration
-                </Button>
-                <Button className="gap-2" onClick={() => setCreateOpen(true)}>
-                  <Plus className="size-4" />
-                  Record payroll
-                </Button>
-              </>
-            )}
-          </div>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Payroll</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Pay periods for your station staff, who has been paid and what is still open.
+          </p>
         </div>
+        {canWrite && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              className="gap-2 rounded-full"
+              onClick={() => {
+                setConfigForm(payrollConfig);
+                setConfigOpen(true);
+              }}
+            >
+              <Settings className="size-4" />
+              Configuration
+            </Button>
+            <Button className="gap-2 rounded-full" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" />
+              Record payroll
+            </Button>
+          </div>
+        )}
+      </header>
+
+      <div className="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card lg:grid-cols-4 lg:divide-y-0">
+        {summary.map((item) => (
+          <div key={item.label} className="p-4">
+            <p className="text-xs text-muted-foreground">{item.label}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">{item.value}</p>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.hint}</p>
+          </div>
+        ))}
       </div>
 
-      <DataTable
-        columns={columns}
-        data={tableRows}
-        title="Payroll schedule"
-        description="Open a period to see who is paid, pending, or not yet recorded."
-        filterColumnId="label"
-        searchPlaceholder="Search period…"
-        rowHref={(row) => periodStaffHref(row)}
-      />
+      <TrackerShell
+        title="Pay periods"
+        count={visibleRows.length}
+        total={tableRows.length}
+        filters={
+          <FilterPills
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All", count: tableRows.length },
+              { value: "UPCOMING", label: "Upcoming", count: upcoming ? 1 : 0 },
+              { value: "RECENT", label: "Recent", count: recentPeriods.length },
+            ]}
+          />
+        }
+      >
+        {visibleRows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-sm text-muted-foreground">No pay periods to show.</p>
+        ) : (
+          <ul className="divide-y divide-border/50 px-2">
+            {visibleRows.map((period) => {
+              const visual = periodVisual(period);
+              const paidShare = period.staffTotal > 0 ? period.paidCount / period.staffTotal : 0;
+              const upcomingTone = period.kind === "UPCOMING" ? "bg-amber-500" : "bg-primary";
+              return (
+                <li key={period.id}>
+                  <div className="grid items-center gap-x-6 gap-y-3 px-2 py-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+                    {/* Period */}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <CalendarAvatar date={period.payDate} tone={upcomingTone} />
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <Link
+                            href={periodStaffHref(period)}
+                            className="truncate text-sm font-semibold hover:underline"
+                          >
+                            {period.label}
+                          </Link>
+                          {periodKindBadge(period.kind)}
+                        </div>
+                        <span className="truncate text-sm text-muted-foreground">
+                          Pay date {formatHumanReadableDate(period.payDate)}
+                          {period.kind === "UPCOMING" && period.daysUntil !== null
+                            ? ` · in ${period.daysUntil} day${period.daysUntil === 1 ? "" : "s"}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Staff counts */}
+                    <div className="flex flex-col gap-1.5">
+                      <MetaLine icon={CheckCircle2} className="text-emerald-600 dark:text-emerald-400">
+                        {period.paidCount} paid
+                      </MetaLine>
+                      <MetaLine icon={Clock}>{period.pendingCount} pending</MetaLine>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <MetaLine icon={Users}>{period.staffTotal} staff</MetaLine>
+                      <MetaLine icon={CircleDashed} className="text-muted-foreground">
+                        {period.notRecordedCount} not recorded
+                      </MetaLine>
+                    </div>
+
+                    {/* Disbursed + progress */}
+                    <div className="flex flex-col gap-2">
+                      <MetaLine icon={Banknote} className="font-mono font-medium tabular-nums">
+                        {fmtMoney(period.totalDisbursed)}
+                      </MetaLine>
+                      <PillMeter value={paidShare} className={visual.iconClass.includes("emerald") ? "bg-emerald-500" : "bg-primary"} />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 md:justify-end">
+                      <Button asChild variant="outline" size="icon" className="size-8 rounded-full">
+                        <Link href={periodStaffHref(period)} aria-label="Open staff list">
+                          <ArrowUpRight className="size-4" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </TrackerShell>
 
       <Dialog open={configOpen} onOpenChange={setConfigOpen}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">

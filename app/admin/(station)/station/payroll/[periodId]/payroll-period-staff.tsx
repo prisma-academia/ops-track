@@ -3,10 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ColumnDef } from "@tanstack/react-table";
-import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { Banknote, Building2, ChevronsUpDown, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,19 +33,23 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { DataTable } from "@/components/data-table";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
-import { Badge } from "@/components/ui/badge";
 import { apiPost } from "@/lib/client/api";
 import { formatHumanReadableDate } from "@/lib/utils";
 import type { PayrollSettings } from "@/lib/payroll/settings";
 import type { PayrollPeriodRow, PayrollPeriodStaffRow } from "@/lib/payroll/periods";
 import {
+  BoxIcon,
+  CalendarAvatar,
+  FilterPills,
+  MetaLine,
   PAYMENT_METHOD_MAP,
-  PayrollStaffStatusAvatar,
+  PillMeter,
+  TrackerShell,
   fmtMoney,
   personLabel,
   staffStatusBadge,
+  staffVisual,
 } from "../payroll-shared";
 
 type StationWithStaff = {
@@ -153,100 +155,129 @@ export function PayrollPeriodStaff({
     }
   };
 
-  const columns: ColumnDef<PayrollPeriodStaffRow>[] = useMemo(
-    () => [
-      {
-        id: "name",
-        header: "Staff",
-        accessorFn: (row) => personLabel(row),
-        cell: ({ row }) => (
-          <div className="flex items-center gap-3 min-w-0">
-            <PayrollStaffStatusAvatar status={row.original.status} />
-            <div className="min-w-0">
-              <p className="font-medium truncate">{personLabel(row.original)}</p>
-              <p className="text-xs text-muted-foreground truncate">
-                {row.original.stationName} ({row.original.stationCode})
-              </p>
-            </div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: "status",
-        header: "Status",
-        cell: ({ row }) => staffStatusBadge(row.original.status),
-      },
-      {
-        id: "amount",
-        header: () => <div className="text-right">Amount</div>,
-        cell: ({ row }) => (
-          <div className="text-right font-mono text-sm font-semibold">
-            {row.original.status === "NOT_RECORDED" ? "—" : fmtMoney(row.original.amount)}
-          </div>
-        ),
-      },
-      ...(canWrite
-        ? [
-            {
-              id: "actions",
-              header: "",
-              cell: ({ row }: { row: { original: PayrollPeriodStaffRow } }) => {
-                const member = row.original;
-                if (member.status === "NOT_RECORDED") {
-                  return (
-                    <Button size="sm" variant="outline" onClick={() => openCreateForStaff(member)}>
-                      Record
-                    </Button>
-                  );
-                }
-                if (member.status === "PENDING" && member.expenseId) {
-                  return (
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={approvingId === member.expenseId}
-                        onClick={() => handleApprove(member.expenseId!, "REJECTED")}
-                      >
-                        Reject
-                      </Button>
-                      <Button
-                        size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700"
-                        disabled={approvingId === member.expenseId}
-                        onClick={() => handleApprove(member.expenseId!, "APPROVED")}
-                      >
-                        Approve
-                      </Button>
-                    </div>
-                  );
-                }
-                return null;
-              },
-            } satisfies ColumnDef<PayrollPeriodStaffRow>,
-          ]
-        : []),
-    ],
-    [approvingId, canWrite, period.label, payrollConfig.defaultPaymentMethod],
-  );
+  const byStation = useMemo(() => {
+    const map = new Map<string, { name: string; code: string; paid: number; total: number }>();
+    for (const m of period.staff) {
+      const cur = map.get(m.stationId) ?? { name: m.stationName, code: m.stationCode, paid: 0, total: 0 };
+      cur.total += 1;
+      if (m.status === "APPROVED") cur.paid += 1;
+      map.set(m.stationId, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [period.staff]);
+
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | PayrollPeriodStaffRow["status"]>("all");
+  const q = query.trim().toLowerCase();
+  const staffRows = period.staff
+    .filter((m) => filter === "all" || m.status === filter)
+    .filter((m) => !q || `${personLabel(m)} ${m.email} ${m.stationName}`.toLowerCase().includes(q));
+  const countOf = (st: PayrollPeriodStaffRow["status"]) => period.staff.filter((m) => m.status === st).length;
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`${period.label} — staff`} backHref="/admin/station/payroll" />
-      <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground -mt-2">
-        Pay date {formatHumanReadableDate(period.payDate)}
-        {period.kind === "UPCOMING" && period.daysUntil !== null && (
-          <Badge variant="outline" className="font-mono">
-            {period.daysUntil} day{period.daysUntil === 1 ? "" : "s"} away
-          </Badge>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-center gap-4">
+          <CalendarAvatar date={period.payDate} tone={period.kind === "UPCOMING" ? "bg-amber-500" : "bg-primary"} />
+          <div>
+            <Link
+              href="/admin/station/payroll"
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              ← All pay periods
+            </Link>
+            <h1 className="text-2xl font-semibold tracking-tight">{period.label}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Pay date {formatHumanReadableDate(period.payDate)}
+              {period.kind === "UPCOMING" && period.daysUntil !== null
+                ? ` · in ${period.daysUntil} day${period.daysUntil === 1 ? "" : "s"}`
+                : ""}
+            </p>
+          </div>
+        </div>
+        {canWrite && (
+          <Button className="gap-2 rounded-full" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-4" />
+            Record payroll
+          </Button>
         )}
-        <span>
-          {period.paidCount} paid · {period.pendingCount} pending · {period.notRecordedCount} open
-        </span>
-      </p>
+      </header>
+
+      <div className="grid items-stretch gap-4 lg:grid-cols-5">
+        {/* Progress */}
+        <section className="rounded-2xl border border-border/60 bg-card p-5 lg:col-span-3">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Disbursed this period</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+                {fmtMoney(period.totalDisbursed)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-muted-foreground">Staff paid</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {period.paidCount}
+                <span className="text-sm font-normal text-muted-foreground"> / {period.staffTotal}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+            {[
+              { n: period.paidCount, c: "bg-emerald-500" },
+              { n: period.pendingCount, c: "bg-amber-500" },
+              { n: period.notRecordedCount, c: "bg-muted-foreground/30" },
+            ]
+              .filter((seg) => seg.n > 0)
+              .map((seg) => (
+                <span key={seg.c} className={`${seg.c} rounded-full`} style={{ flex: seg.n }} />
+              ))}
+          </div>
+          <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+            {[
+              { label: "Paid", n: period.paidCount, dot: "bg-emerald-500" },
+              { label: "Pending approval", n: period.pendingCount, dot: "bg-amber-500" },
+              { label: "Not recorded", n: period.notRecordedCount, dot: "bg-muted-foreground/40" },
+            ].map((item) => (
+              <div key={item.label}>
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={`size-2 rounded-full ${item.dot}`} />
+                  {item.label}
+                </dt>
+                <dd className="mt-0.5 text-lg font-semibold tabular-nums">{item.n}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* By station */}
+        <section className="rounded-2xl border border-border/60 bg-card p-5 lg:col-span-2">
+          <p className="text-sm font-medium">By station</p>
+          {byStation.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">No staff in this period.</p>
+          ) : (
+            <ul className="mt-3 space-y-3.5">
+              {byStation.map((st) => (
+                <li key={st.code} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Building2 className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate font-medium">{st.name}</span>
+                    </span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {st.paid} / {st.total} paid
+                    </span>
+                  </div>
+                  <PillMeter value={st.total ? st.paid / st.total : 0} className="bg-emerald-500" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
       {period.staff.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-12 text-center rounded-xl border border-dashed">
+        <p className="py-12 text-center text-sm text-muted-foreground rounded-xl border border-dashed">
           No staff match your payroll configuration.{" "}
           <Link href="/admin/station/payroll" className="text-primary underline-offset-4 hover:underline">
             Adjust configuration
@@ -254,23 +285,98 @@ export function PayrollPeriodStaff({
           on the payroll page.
         </p>
       ) : (
-        <DataTable
-          columns={columns}
-          data={period.staff}
+        <TrackerShell
           title="Staff"
-          description="Record salary expenses and approve pending payroll for this period."
-          filterColumnId="name"
-          searchPlaceholder="Search staff…"
-        />
-      )}
-
-      {canWrite && (
-        <div className="flex justify-end">
-          <Button className="gap-2" variant="outline" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
-            Record payroll
-          </Button>
-        </div>
+          count={staffRows.length}
+          total={period.staff.length}
+          filters={
+            <>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search staff…"
+                aria-label="Search staff"
+                className="h-8 w-44 rounded-full border border-border bg-background px-3 text-xs outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              />
+            <FilterPills
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "all", label: "All", count: period.staff.length },
+                { value: "APPROVED", label: "Paid", count: countOf("APPROVED") },
+                { value: "PENDING", label: "Pending", count: countOf("PENDING") },
+                { value: "NOT_RECORDED", label: "Not recorded", count: countOf("NOT_RECORDED") },
+              ]}
+            />
+            </>
+          }
+        >
+          {staffRows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">No staff in this view.</p>
+          ) : (
+            <ul className="divide-y divide-border/50 px-2">
+              {staffRows.map((member) => {
+                const visual = staffVisual(member.status);
+                return (
+                  <li key={`${member.userId}-${member.stationId}`}>
+                    <div className="grid items-center gap-x-6 gap-y-3 px-2 py-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <BoxIcon icon={visual.icon} iconClass={visual.iconClass} />
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-semibold">{personLabel(member)}</span>
+                            {staffStatusBadge(member.status)}
+                          </div>
+                          <span className="truncate text-sm text-muted-foreground">{member.email}</span>
+                        </div>
+                      </div>
+                      <MetaLine icon={Building2}>
+                        {member.stationName}{" "}
+                        <span className="text-muted-foreground">({member.stationCode})</span>
+                      </MetaLine>
+                      <MetaLine icon={Banknote} className="font-mono font-medium tabular-nums">
+                        {member.status === "NOT_RECORDED" ? (
+                          <span className="font-sans font-normal text-muted-foreground">Not recorded</span>
+                        ) : (
+                          fmtMoney(member.amount)
+                        )}
+                      </MetaLine>
+                      <div className="flex items-center gap-2 md:justify-end">
+                        {canWrite && member.status === "NOT_RECORDED" ? (
+                          <Button size="sm" variant="outline" className="rounded-full" onClick={() => openCreateForStaff(member)}>
+                            Record
+                          </Button>
+                        ) : null}
+                        {canWrite && member.status === "PENDING" && member.expenseId ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-full text-destructive"
+                              disabled={approvingId === member.expenseId}
+                              onClick={() => handleApprove(member.expenseId!, "REJECTED")}
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="rounded-full bg-emerald-600 hover:bg-emerald-700"
+                              disabled={approvingId === member.expenseId}
+                              onClick={() => handleApprove(member.expenseId!, "APPROVED")}
+                            >
+                              Approve
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </TrackerShell>
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

@@ -48,6 +48,9 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { AssetTank } from "@/components/asset-tank";
+import { motion } from "motion/react";
+import { RevealGroup, RevealItem } from "@/components/motion/reveal";
+import { CountUp } from "@/components/motion/count-up";
 import SpinnerEllipsis from "@/components/spinner-ellipsis";
 import { RemainingVolumeBadge } from "@/components/remaining-volume-badge";
 
@@ -135,6 +138,92 @@ const StatusBadge = ({ status }: { status: string }) => {
       return null;
   }
 };
+
+function statusClass(status: string) {
+  if (status === "APPROVED") return "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30";
+  if (status === "REJECTED") return "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30";
+  return "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30";
+}
+
+function StatusPill({ status }: { status: string }) {
+  return (
+    <Badge variant="outline" className={cn("mt-1 text-[9px] font-semibold", statusClass(status))}>
+      {status}
+    </Badge>
+  );
+}
+
+function ActivityRow({
+  accent,
+  left,
+  right,
+}: {
+  accent: string;
+  left: React.ReactNode;
+  right: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/20 p-3 transition-colors hover:bg-muted/40">
+      <span className={cn("h-9 w-1 shrink-0 rounded-full", accent)} />
+      <div className="min-w-0 flex-1">{left}</div>
+      <div className="shrink-0 text-right">{right}</div>
+    </div>
+  );
+}
+
+function ActivityCard({
+  title,
+  description,
+  icon,
+  tone,
+  href,
+  loading,
+  isEmpty,
+  emptyText,
+  children,
+}: {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  tone: string;
+  href: string;
+  loading: boolean;
+  isEmpty: boolean;
+  emptyText: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="flex flex-col gap-0 border-border/60 py-0 shadow-sm">
+      <CardHeader className="block border-b border-border/50 px-5 py-4">
+        <div className="flex w-full items-center gap-3">
+          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl ring-1", tone)}>{icon}</div>
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-base font-semibold">{title}</CardTitle>
+            <CardDescription className="text-xs">{description}</CardDescription>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="flex-1 space-y-2.5 p-4">
+        {loading ? (
+          <div className="flex items-center justify-center py-10 text-xs text-muted-foreground">
+            <SpinnerEllipsis />
+          </div>
+        ) : isEmpty ? (
+          <p className="py-10 text-center text-xs text-muted-foreground">{emptyText}</p>
+        ) : (
+          children
+        )}
+      </CardContent>
+      <div className="border-t border-border/50 p-3">
+        <Button variant="ghost" size="sm" asChild className="h-9 w-full gap-1.5 rounded-xl text-xs font-semibold text-primary hover:text-primary">
+          <Link href={href}>
+            View all <ArrowRight size={12} />
+          </Link>
+        </Button>
+      </div>
+    </Card>
+  );
+}
 
 export function StationDetailsManager({
   station,
@@ -392,386 +481,256 @@ export function StationDetailsManager({
   const remainingVolume = tanks.reduce((sum: number, tank: any) => sum + Number(tank.currentLiters || 0), 0);
   const tankCapacity = tanks.reduce((sum: number, tank: any) => sum + Number(tank.capacity || 0), 0);
 
+  const collectionRate = expectedRevenue > 0 ? Math.max(0, Math.min(100, (totalReceived / expectedRevenue) * 100)) : 0;
+
   const shortageList = (stationLedger?.varianceItems || []).filter((item: any) => item.variance < 0);
 
   return (
     <div className="space-y-6">
       {/* ---------------- STATION PROFILE ---------------- */}
-      <Card className="">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-stone-200 pb-4 dark:border-stone-800">
-          <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-            <Link href="/admin/station/stations">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <Button variant="outline" asChild className="shrink-0 gap-2">
-            <Link href={`/admin/station/stations/${station.id}/edit`}>
-              <Pencil className="h-4 w-4" />
-              Edit Station
-            </Link>
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-4 lg:items-stretch">
-            {station.imageUrl ? (
-              <div className="relative min-h-40 overflow-hidden rounded-lg border border-stone-200 bg-muted dark:border-stone-800 lg:col-span-1">
-                <img
-                  src={station.imageUrl}
-                  alt={station.name}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              </div>
-            ) : (
-              <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-stone-300 bg-muted/20 p-4 text-center text-muted-foreground dark:border-stone-700 lg:col-span-1">
-                <div className="flex size-11 items-center justify-center rounded-full border border-border/50 bg-muted/80 text-muted-foreground/70">
-                  <ImageIcon size={22} />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-foreground/80">No station image</p>
-                  <p className="text-[11px] text-muted-foreground">Upload a photo via Edit Station</p>
-                </div>
-              </div>
-            )}
+      <RevealItem standalone>
+        <Card className="gap-0 overflow-hidden border-border/60 py-0 shadow-sm">
+          {/* Identity */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+            <Button variant="ghost" size="icon" asChild className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground">
+              <Link href="/admin/station/stations" aria-label="Back to stations">
+                <ArrowLeft className="size-4" />
+              </Link>
+            </Button>
 
-            <div className="flex flex-col gap-4 lg:col-span-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-xl font-semibold text-foreground">{station.name}</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">Station overview</p>
-              </div>
-              <div className="grid grid-cols-1 content-center gap-4 sm:grid-cols-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <User size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Station Manager</p>
-                  <p className="truncate font-semibold text-foreground">{managerNames}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Landmark size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">State</p>
-                  <p className="truncate font-semibold text-foreground">{station.state || "N/A"}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <MapPin size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Address</p>
-                  <p className="truncate text-xs font-semibold text-foreground">
-                    {[station.ward, station.lga, station.location].filter(Boolean).join(" / ") || "N/A"}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Store size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Station Code</p>
-                  <Badge variant="outline" className="mt-0.5 h-5 bg-background px-2 py-0.5 font-mono text-[10px]">{station.code}</Badge>
-                </div>
-              </div>
-              {((station.latitude != null) || (station.longitude != null) || (station.altitude != null)) && (
-                <div className="flex items-center gap-3 sm:col-span-2">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <MapPin size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">GPS</p>
-                    <p className="truncate font-mono text-xs font-semibold text-foreground">
-                      {[
-                        station.latitude != null ? `LAT ${Number(station.latitude).toFixed(6)}` : null,
-                        station.longitude != null ? `LON ${Number(station.longitude).toFixed(6)}` : null,
-                        station.altitude != null ? `ALT ${Number(station.altitude).toFixed(1)}m` : null,
-                      ].filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 260, damping: 22 }}
+              className="relative size-14 shrink-0 overflow-hidden rounded-2xl border border-border/60 bg-muted"
+            >
+              {station.imageUrl ? (
+                <img src={station.imageUrl} alt={station.name} className="size-full object-cover" />
+              ) : (
+                <div className="flex size-full items-center justify-center bg-primary/10 text-primary">
+                  <Store size={22} />
                 </div>
               )}
+            </motion.div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">{station.name}</h1>
+                <Badge variant="outline" className="h-5 px-2 font-mono text-[10px]">{station.code}</Badge>
               </div>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <MapPin size={12} />
+                  {[station.location, station.ward, station.lga, station.state].filter(Boolean).join(", ") || "No address recorded"}
+                </span>
+                <span className="flex items-center gap-1">
+                  <User size={12} />
+                  {managerNames}
+                </span>
+                {(station.latitude != null || station.longitude != null) && (
+                  <span className="hidden font-mono sm:inline">
+                    {[
+                      station.latitude != null ? Number(station.latitude).toFixed(4) : null,
+                      station.longitude != null ? Number(station.longitude).toFixed(4) : null,
+                    ].filter(Boolean).join(", ")}
+                    {station.altitude != null ? ` · ${Number(station.altitude).toFixed(0)}m` : ""}
+                  </span>
+                )}
+              </p>
             </div>
+
+            <Button variant="outline" asChild className="shrink-0 gap-2 rounded-full">
+              <Link href={`/admin/station/stations/${station.id}/edit`}>
+                <Pencil className="size-3.5" />
+                Edit
+              </Link>
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 border-t border-dashed border-stone-200 pt-4 sm:grid-cols-2 dark:border-stone-800">
-            <div className="space-y-3">
-              {["PMS", "AGO", "DPK", "LPG"].map((product) => {
-                const price = latestPrices[product];
-                return (
-                  <div key={product} className="flex items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                      {PRODUCT_ICONS[product] || <Flame size={16} />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        {PRODUCT_NAMES[product] ? PRODUCT_NAMES[product].split(" ")[0] : product} Price
-                      </p>
-                      <p className="font-mono font-semibold text-foreground">
-                        {price != null
-                          ? `₦${Number(price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / L`
-                          : "—"}
-                      </p>
-                    </div>
+          {/* Financial strip */}
+          <RevealGroup className="grid grid-cols-2 border-t border-border/60 md:grid-cols-4 md:divide-x md:divide-border/60">
+            {[
+              { label: "Expected", value: money(expectedRevenue), sub: "Revenue from recorded sales", cls: "text-foreground" },
+              { label: "Collected", value: money(totalReceived), sub: `${collectionRate.toFixed(0)}% of expected`, cls: "text-foreground", bar: true },
+              {
+                label: isOverpayment ? "Surplus" : "Shortfall",
+                value: isOverpayment ? money(stationLedger?.overpayment ?? 0) : money(stationLedger?.underpayment ?? 0),
+                sub: ledgerTone.label,
+                cls: ledgerTone.text,
+              },
+              { label: "Sales logs", value: String(stationLedger?.totalSalesCount ?? 0), sub: "Reconciled", cls: "text-foreground" },
+            ].map((stat) => (
+              <RevealItem key={stat.label} className="border-b border-border/60 px-5 py-3.5 md:border-b-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{stat.label}</p>
+                <p className={cn("mt-1 font-mono text-lg font-semibold tracking-tight tabular-nums", stat.cls)}>
+                  <CountUp value={stat.value} />
+                </p>
+                {stat.bar ? (
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                    <motion.div
+                      className="h-full rounded-full bg-emerald-500"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${collectionRate}%` }}
+                      transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.3 }}
+                    />
                   </div>
-                );
-              })}
-            </div>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Receipt size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Expected</p>
-                  <p className="font-mono font-semibold text-foreground">{money(expectedRevenue)}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Wallet size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Collected</p>
-                  <p className="font-mono font-semibold text-foreground">{money(totalReceived)}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <LedgerStatusIcon size={16} />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      {isOverpayment ? "Surplus" : "Shortfall"}
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted-foreground">{stat.sub}</p>
+                )}
+              </RevealItem>
+            ))}
+          </RevealGroup>
+
+          {/* Prices */}
+          <RevealGroup className="grid grid-cols-2 border-t border-border/60 bg-muted/20 sm:grid-cols-4 sm:divide-x sm:divide-border/60">
+            {["PMS", "AGO", "DPK", "LPG"].map((product) => {
+              const price = latestPrices[product];
+              return (
+                <RevealItem key={product} className="flex items-center gap-2.5 px-5 py-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-background shadow-xs ring-1 ring-border/60">
+                    {PRODUCT_ICONS[product] || <Flame size={14} />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{product}</p>
+                    <p className="truncate font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {price != null ? (
+                        <>
+                          <CountUp value={`₦${Number(price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+                          <span className="text-[10px] font-normal text-muted-foreground"> /L</span>
+                        </>
+                      ) : (
+                        "-"
+                      )}
                     </p>
-                    <Badge variant="outline" className={cn("h-5 gap-1 px-1.5 text-[9px] font-semibold uppercase tracking-wide", ledgerTone.badge)}>
-                      {ledgerTone.label}
-                    </Badge>
                   </div>
-                  <p className={cn("font-mono font-semibold", ledgerTone.text)}>
-                    {isOverpayment ? money(stationLedger?.overpayment ?? 0) : money(stationLedger?.underpayment ?? 0)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+                </RevealItem>
+              );
+            })}
+          </RevealGroup>
+        </Card>
+      </RevealItem>
 
       {/* ---------------- ACTIVITY SNAPSHOT ---------------- */}
       <div className="grid gap-6 md:grid-cols-3">
-        {/* Recent Sales */}
-        <Card className="flex flex-col justify-between border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-950/60 backdrop-blur-xs shadow-sm">
-          <div>
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <div>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <TrendingUp size={15} className="text-emerald-500" />
-                  Recent Sales
-                </CardTitle>
-                <CardDescription className="text-xs">Last 3 recorded sales logs</CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" asChild className="h-7 text-xs text-primary hover:text-primary gap-1 px-2 font-medium shrink-0">
-                <Link href={`/admin/station/sales-reports?stationId=${station.id}`}>
-                  View more <ArrowRight size={12} />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {overviewLoading ? (
-                <div className="flex items-center justify-center py-8 text-muted-foreground text-xs">
-                  <SpinnerEllipsis />
-                </div>
-              ) : recentSales.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">No sales recorded yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {recentSales.slice(0, 3).map((sale) => {
-                    const revenue = Number(sale.amountPos) + Number(sale.amountTransfer);
-                    return (
-                      <div key={sale.id} className="flex items-center justify-between gap-3 py-2 border-b border-border/40 last:border-0">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px] font-mono">{sale.productType}</Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
-                              {formatHumanReadableDateOnly(sale.logDate)}
-                            </span>
-                          </div>
-                          <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                            {Number(sale.litersSold).toLocaleString()} L
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-sm font-bold font-mono text-foreground">
-                            ₦{revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                          </p>
-                          <Badge variant="outline" className={cn(
-                            "text-[8px] mt-0.5",
-                            sale.status === "APPROVED" ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30" :
-                            sale.status === "REJECTED" ? "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30" :
-                            "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30"
-                          )}>
-                            {sale.status ?? "PENDING"}
-                          </Badge>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </div>
-          <div className="p-4 pt-0">
-            <Button variant="outline" size="sm" asChild className="w-full text-xs h-8 gap-1.5 font-medium">
-              <Link href={`/admin/station/sales-reports?stationId=${station.id}`}>
-                View more sales <ArrowRight size={12} />
-              </Link>
-            </Button>
-          </div>
-        </Card>
+        <ActivityCard
+          title="Recent Sales"
+          description="Last 3 recorded sales logs"
+          icon={<TrendingUp size={18} />}
+          tone="bg-emerald-500/10 text-emerald-500 ring-emerald-500/20"
+          href={`/admin/station/sales-reports?stationId=${station.id}`}
+          loading={overviewLoading}
+          isEmpty={recentSales.length === 0}
+          emptyText="No sales recorded yet."
+        >
+          {recentSales.slice(0, 3).map((sale) => {
+            const revenue = Number(sale.amountPos) + Number(sale.amountTransfer);
+            return (
+              <ActivityRow
+                key={sale.id}
+                accent="bg-emerald-500"
+                left={
+                  <>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="font-mono text-[10px]">{sale.productType}</Badge>
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {formatHumanReadableDateOnly(sale.logDate)}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-muted-foreground">
+                      {Number(sale.litersSold).toLocaleString()} L
+                    </p>
+                  </>
+                }
+                right={
+                  <>
+                    <p className="font-mono text-sm font-bold text-foreground">
+                      ₦{revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </p>
+                    <StatusPill status={sale.status ?? "PENDING"} />
+                  </>
+                }
+              />
+            );
+          })}
+        </ActivityCard>
 
-        {/* Recent Expenses */}
-        <Card className="flex flex-col justify-between border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-950/60 backdrop-blur-xs shadow-sm">
-          <div>
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <div>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <Wallet size={15} className="text-amber-500" />
-                  Recent Expenses
-                </CardTitle>
-                <CardDescription className="text-xs">Last 3 recorded expenses</CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" asChild className="h-7 text-xs text-primary hover:text-primary gap-1 px-2 font-medium shrink-0">
-                <Link href={`/admin/station/expenses?stationId=${station.id}`}>
-                  View more <ArrowRight size={12} />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {overviewLoading ? (
-                <div className="flex items-center justify-center py-8 text-muted-foreground text-xs">
-                  <SpinnerEllipsis />
-                </div>
-              ) : recentExpenses.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">No expenses recorded yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {recentExpenses.slice(0, 3).map((expense) => {
-                    const expenseDate = expense.expenseDate || expense.createdAt;
-                    return (
-                      <div key={expense.id} className="flex items-start justify-between gap-2 py-2 border-b border-border/40 last:border-0">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px]">
-                              {expense.category?.replace(/_/g, " ") || "EXPENSE"}
-                            </Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
-                              {expenseDate ? formatHumanReadableDateOnly(expenseDate) : "—"}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate mt-1">
-                            {expense.description || "No description"}
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-xs font-mono font-semibold text-foreground">
-                            ₦{Number(expense.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                          </p>
-                          {expense.status && (
-                            <Badge variant="outline" className={cn(
-                              "text-[8px] mt-0.5",
-                              expense.status === "APPROVED" ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30" :
-                              expense.status === "REJECTED" ? "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30" :
-                              "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30"
-                            )}>
-                              {expense.status}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </div>
-          <div className="p-4 pt-0">
-            <Button variant="outline" size="sm" asChild className="w-full text-xs h-8 gap-1.5 font-medium">
-              <Link href={`/admin/station/expenses?stationId=${station.id}`}>
-                View more expenses <ArrowRight size={12} />
-              </Link>
-            </Button>
-          </div>
-        </Card>
+        <ActivityCard
+          title="Recent Expenses"
+          description="Last 3 recorded expenses"
+          icon={<Wallet size={18} />}
+          tone="bg-amber-500/10 text-amber-500 ring-amber-500/20"
+          href={`/admin/station/expenses?stationId=${station.id}`}
+          loading={overviewLoading}
+          isEmpty={recentExpenses.length === 0}
+          emptyText="No expenses recorded yet."
+        >
+          {recentExpenses.slice(0, 3).map((expense) => {
+            const expenseDate = expense.expenseDate || expense.createdAt;
+            return (
+              <ActivityRow
+                key={expense.id}
+                accent="bg-amber-500"
+                left={
+                  <>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {expense.category?.replace(/_/g, " ") || "EXPENSE"}
+                      </Badge>
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {expenseDate ? formatHumanReadableDateOnly(expenseDate) : "-"}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {expense.description || "No description"}
+                    </p>
+                  </>
+                }
+                right={
+                  <>
+                    <p className="font-mono text-sm font-bold text-foreground">
+                      ₦{Number(expense.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </p>
+                    {expense.status && <StatusPill status={expense.status} />}
+                  </>
+                }
+              />
+            );
+          })}
+        </ActivityCard>
 
-        {/* Recent Waybills */}
-        <Card className="flex flex-col justify-between border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-950/60 backdrop-blur-xs shadow-sm">
-          <div>
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <div>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <Truck size={15} className="text-blue-500" />
-                  Recent Waybills
-                </CardTitle>
-                <CardDescription className="text-xs">Last 3 fuel deliveries</CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" asChild className="h-7 text-xs text-primary hover:text-primary gap-1 px-2 font-medium shrink-0">
-                <Link href={`/admin/station/waybills?stationId=${station.id}`}>
-                  View more <ArrowRight size={12} />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {overviewLoading ? (
-                <div className="flex items-center justify-center py-8 text-muted-foreground text-xs">
-                  <SpinnerEllipsis />
-                </div>
-              ) : recentWaybills.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">No waybill deliveries yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {recentWaybills.slice(0, 3).map((wb) => {
-                    const productType = wb.waybill?.productType || wb.productType || "PMS";
-                    const dispatchedAt = wb.waybill?.dispatchedAt || wb.dispatchedAt;
-                    const qty = Number(wb.litersToDispense || wb.litersReceived || 0);
-
-                    return (
-                      <div key={wb.id} className="flex items-center justify-between gap-3 py-2 border-b border-border/40 last:border-0">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px] font-mono">
-                              {productType}
-                            </Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
-                              {dispatchedAt ? formatHumanReadableDate(dispatchedAt).split(" ").slice(0, 3).join(" ") : "—"}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-xs font-mono font-semibold text-foreground">
-                            {qty.toLocaleString()} L
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </div>
-          <div className="p-4 pt-0">
-            <Button variant="outline" size="sm" asChild className="w-full text-xs h-8 gap-1.5 font-medium">
-              <Link href={`/admin/station/waybills?stationId=${station.id}`}>
-                View more waybills <ArrowRight size={12} />
-              </Link>
-            </Button>
-          </div>
-        </Card>
+        <ActivityCard
+          title="Recent Waybills"
+          description="Last 3 fuel deliveries"
+          icon={<Truck size={18} />}
+          tone="bg-blue-500/10 text-blue-500 ring-blue-500/20"
+          href={`/admin/station/waybills?stationId=${station.id}`}
+          loading={overviewLoading}
+          isEmpty={recentWaybills.length === 0}
+          emptyText="No waybill deliveries yet."
+        >
+          {recentWaybills.slice(0, 3).map((wb) => {
+            const productType = wb.waybill?.productType || wb.productType || "PMS";
+            const dispatchedAt = wb.waybill?.dispatchedAt || wb.dispatchedAt;
+            const qty = Number(wb.litersToDispense || wb.litersReceived || 0);
+            return (
+              <ActivityRow
+                key={wb.id}
+                accent="bg-blue-500"
+                left={
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary" className="font-mono text-[10px]">{productType}</Badge>
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {dispatchedAt ? formatHumanReadableDate(dispatchedAt).split(" ").slice(0, 3).join(" ") : "-"}
+                    </span>
+                  </div>
+                }
+                right={
+                  <p className="font-mono text-sm font-bold text-foreground">{qty.toLocaleString()} L</p>
+                }
+              />
+            );
+          })}
+        </ActivityCard>
       </div>
 
       {/* ---------------- TANK OVERVIEW ---------------- */}

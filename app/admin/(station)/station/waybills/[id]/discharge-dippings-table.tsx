@@ -295,7 +295,7 @@ export function DischargeDippingsTable({
           <TableFooter className="bg-transparent border-t">
             <TableRow className="hover:bg-transparent border-b-0">
               <TableCell colSpan={canEdit ? 7 : 6} className="text-right text-muted-foreground pb-1">
-                Total Loaded Quantity
+                Total Allocated Quantity
               </TableCell>
               <TableCell className="text-right tabular-nums font-medium pb-1">
                 {litersLoaded.toLocaleString()}

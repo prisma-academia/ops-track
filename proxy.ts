@@ -4,6 +4,7 @@ import { COOKIE_NAMES } from "@/lib/auth/session";
 
 const PUBLIC_PLATFORM = [
   "/",
+  "/mobile-app",
   "/auth/login",
   "/auth/change-password",
   "/auth/register",

@@ -19,9 +19,9 @@ export function DownloadAppSection() {
               Take OpsTrack with you in the field.
             </h2>
             <p className="mb-8 max-w-lg text-sm text-muted-foreground">
-              Track trucks, stations, transport, and tanks from your phone. Available on the App Store and Google Play.
+              Track trucks, stations, transport, and tanks from your phone. Coming soon to the App Store and Google Play.
             </p>
-            <StoreButtons href="#" />
+            <StoreButtons href="/mobile-app" />
           </div>
           <div className="flex justify-center lg:justify-end">
             <img

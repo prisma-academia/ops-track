@@ -32,7 +32,7 @@ function StoreButton({
   );
 }
 
-export function StoreButtons({ href = "#" }: { href?: string }) {
+export function StoreButtons({ href = "/mobile-app" }: { href?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <StoreButton

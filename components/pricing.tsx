@@ -66,7 +66,7 @@ const plans = [
 ];
 
 const Pricing = () => {
-  const [selectedBillingPeriod, setSelectedBillingPeriod] = useState("monthly");
+  const [selectedBillingPeriod, setSelectedBillingPeriod] = useState("quarterly");
 
   return (
     <div className="px-6 py-20">
@@ -83,7 +83,7 @@ const Pricing = () => {
         value={selectedBillingPeriod}
       >
         <TabsList className="mx-auto grid w-full max-w-2xs grid-cols-2">
-          <TabsTrigger value="monthly">Monthly</TabsTrigger>
+          <TabsTrigger value="quarterly">Quarterly</TabsTrigger>
           <TabsTrigger value="yearly">
             Yearly (Save {YEARLY_DISCOUNT}%)
           </TabsTrigger>
@@ -109,13 +109,13 @@ const Pricing = () => {
                 className="font-satoshi"
                 prefix="$"
                 value={
-                  selectedBillingPeriod === "monthly"
+                  selectedBillingPeriod === "quarterly"
                     ? plan.price
                     : plan.price * ((100 - YEARLY_DISCOUNT) / 100)
                 }
               />
               <span className="ml-1.5 font-normal text-muted-foreground text-sm">
-                /month
+                /month, billed {selectedBillingPeriod === "quarterly" ? "quarterly" : "yearly"}
               </span>
             </p>
             <p className="mt-4 text-muted-foreground text-sm">

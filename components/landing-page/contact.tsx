@@ -82,10 +82,6 @@ export default function Contact() {
               Contact us
             </Badge>
             <h2 className="max-w-md text-5xl font-medium">Talk to the team behind OpsTrack</h2>
-            <p className="max-w-md text-lg text-muted-foreground">
-              Questions about onboarding, pricing or moving your stations and fleet over? Send a
-              message and a real person will reply.
-            </p>
           </div>
 
           <dl className="divide-y border-y">

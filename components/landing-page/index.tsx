@@ -8,6 +8,7 @@ import Testimonial01 from "@/components/landing-page/testimonials";
 import type { SuccessStoryLogo } from "@/components/testimonials";
 import Pricing from "@/components/pricing";
 import Faq from "@/components/landing-page/faq";
+import Contact from "@/components/landing-page/contact";
 import Footer from "@/components/landing-page/footer";
 
 const Hero02Page = ({
@@ -21,6 +22,7 @@ const Hero02Page = ({
     { name: "Home", href: "/", isActive: true },
     { name: "Pricing", href: "/#pricing", isActive: false },
     { name: "FAQs", href: "/#faq", isActive: false },
+    { name: "Contact", href: "/#contact", isActive: false },
     { name: "Register", href: "/auth/register", isActive: false },
   ];
   return (
@@ -35,6 +37,7 @@ const Hero02Page = ({
           <Pricing />
         </div>
         <Faq />
+        <Contact />
         <DownloadAppSection />
       </main>
       <Footer />

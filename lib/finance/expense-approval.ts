@@ -1,4 +1,5 @@
 import { DomainError } from "@/lib/api/domain-error";
+import { assertPeriodOpen } from "@/lib/finance/periods";
 import { FinanceService } from "@/lib/finance/finance-service";
 import type { ExpenseStatus } from "@/lib/generated/prisma/client";
 import type { PermissionKey, TenantActor } from "@/lib/auth/permissions";
@@ -66,6 +67,7 @@ export async function applyExpenseStatus(
   if (expense.status === "APPROVED") {
     throw new DomainError(409, "invalid_transition", "This expense is approved and paid; it can't be changed.");
   }
+  await assertPeriodOpen(params.tenantId, expense.createdAt, db);
 
   const updated = await db.expense.update({
     where: { id: params.expenseId },

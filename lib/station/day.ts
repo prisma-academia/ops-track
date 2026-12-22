@@ -6,6 +6,7 @@ import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permiss
 import { todayIn, zonedDayStart } from "@/lib/reports/date-range";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { assertPeriodOpen } from "@/lib/finance/periods";
 import { enqueue } from "@/lib/outbox";
 import { meterSummary, type MeterSummary } from "./meters";
 import { tenderTotals, type TenderTotals } from "./tenders";
@@ -177,6 +178,7 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
 export async function assertDayEditable(tenantId: string, stationId: string, at: Date | string, opts: { reviewing?: boolean } = {}) {
   const policy = await getTenantPolicy(tenantId);
   const day = typeof at === "string" ? at : businessDateOf(at, policy.timezone);
+  await assertPeriodOpen(tenantId, day);
   const row = await prisma.stationDay.findUnique({ where: { stationId_businessDate: { stationId, businessDate: asDate(day) } }, select: { status: true, tenantId: true } });
   const frozen = opts.reviewing ? row?.status === "APPROVED" || row?.status === "LOCKED" : row && FROZEN.has(row.status);
   if (row && row.tenantId === tenantId && frozen) {

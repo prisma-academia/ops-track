@@ -69,6 +69,7 @@ const NAV: NavItemConfig[] = [
     permission: null,
     children: [
       { href: "/admin/station/day-review", key: "dayReview", title: "Day Review", module: "operations" as ModuleKey, icon: "InboxIcon", permission: PERMISSIONS.TENANT_STATION_DAY_APPROVE.key },
+      { href: "/admin/station/month-end", key: "monthEnd", title: "Month-end Close", module: "operations" as ModuleKey, icon: "Calculator01Icon", permission: PERMISSIONS.TENANT_STATION_DAY_APPROVE.key },
       { href: "/admin/station/dippings", key: "dippings", title: "Dippings", module: "operations" as ModuleKey, icon: "Activity02Icon", permission: PERMISSIONS.TENANT_DIPPINGS_READ.key },
       { href: "/admin/station/stock-movements", key: "stockMovements", title: "Stock Movements", module: "operations" as ModuleKey, icon: "TableIcon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
       { href: "/admin/station/activity", key: "activity", title: "Activity", module: "operations" as ModuleKey, icon: "Activity01Icon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },

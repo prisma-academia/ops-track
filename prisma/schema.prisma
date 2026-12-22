@@ -231,6 +231,7 @@ model Tenant {
   priceChanges           PriceChange[]
   cashMovements          CashMovement[]
   announcementDismissals AnnouncementDismissal[]
+  accountingPeriods      AccountingPeriod[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -3036,4 +3037,32 @@ model AnnouncementDismissal {
   @@unique([announcementId, userId])
   @@index([tenantId])
   @@map("announcement_dismissals")
+}
+
+enum AccountingPeriodStatus {
+  OPEN
+  SOFT_CLOSED
+  CLOSED
+  REOPENED
+}
+
+/// FIN-005 (L17): a tenant's month. Closing it locks every record dated in it.
+model AccountingPeriod {
+  id           String                 @id @default(uuid())
+  tenantId     String
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// "YYYY-MM" in the tenant's time zone.
+  period       String
+  status       AccountingPeriodStatus @default(OPEN)
+  version      Int                    @default(0)
+  /// The checklist as it stood when the period was closed.
+  checklist    Json?
+  closedById   String?
+  closedAt     DateTime?
+  reopenReason String?                @db.Text
+  updatedAt    DateTime               @updatedAt
+  createdAt    DateTime               @default(now())
+
+  @@unique([tenantId, period])
+  @@map("accounting_periods")
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import Link from "next/link";
 import { Box, ChartColumnIncreasing, Handbag, Star } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis, YAxis } from "recharts";
@@ -68,7 +69,7 @@ function shareLabel(value: number, total: number) {
   return `${Number.isInteger(pct) ? pct.toFixed(0) : pct.toFixed(1)}%`;
 }
 
-export function PlatformOverviewDashboard({ data }: { data: PlatformOverviewData }) {
+export function PlatformOverviewDashboard({ data, business }: { data: PlatformOverviewData; business?: React.ReactNode }) {
   const { kpis, counts, monthly, recentTenants } = data;
   const activity = monthly.map((point) => point.tenants + point.stations + point.clients);
   const windowTotal = activity.reduce((sum, value) => sum + value, 0);
@@ -179,6 +180,8 @@ export function PlatformOverviewDashboard({ data }: { data: PlatformOverviewData
               })}
             </CardContent>
       </Card>
+
+      {business}
 
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="h-full py-6 shadow-xs xl:col-span-2">

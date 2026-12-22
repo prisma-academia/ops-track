@@ -343,6 +343,13 @@ Worker rules: `maxRetriesPerRequest: null` on worker connections; `enableOffline
 {"Limits":{"NanoCPUs":1000000000,"MemoryBytes":1073741824},"Reservations":{"NanoCPUs":250000000,"MemoryBytes":402653184}}
 ```
 
+**Applied on staging (OPS-006, 2026-12-22).**
+- Health checks come from the image's `HEALTHCHECK` (web: `/api/health/live`; worker: `:WORKER_HEALTH_PORT/health`), so Dokploy's Health Check field stays empty and the Dockerfile is the single source.
+- Web: Update Config as above (start-first, rollback on failure), Rollback Config stop-first, stop grace period 30 s, limits 1 vCPU / 1 GiB, reservations 0.25 vCPU / **256 MiB** (smaller than above because the VPS is shared).
+- Worker: Update Config `{"Parallelism":1,"FailureAction":"rollback","Monitor":30000000000,"Order":"stop-first"}`. Stop-first because only one relay should run during a deploy; job slots are DB-claimed, so overlap would be safe anyway. Stop grace 30 s, limits 0.5 vCPU / 512 MiB, reservations 0.1 vCPU / 128 MiB.
+- Bootstrap: restart policy on-failure (3 attempts).
+- Production uses the same settings with web replicas = 2 once approved.
+
 - No `curl` in slim images, so the healthcheck uses Node's `fetch`.
 - `NEXT_DEPLOYMENT_ID` = git SHA gives **version-skew protection**: clients on an old build hard-reload instead of calling missing server actions/chunks.
 - **Server Actions key:** one CI image runs on all replicas, so the per-build key is consistent. If the image is ever built twice for the same release, set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` explicitly.

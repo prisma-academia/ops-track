@@ -44,6 +44,16 @@ COPY prisma ./prisma
 USER node
 CMD ["npx", "prisma", "migrate", "deploy"]
 
+# ---- bootstrap (one-shot): migrate, then idempotent platform seed -----------
+# Seeds permissions, the platform admin (PLATFORM_ADMIN_EMAIL/PASSWORD) and the
+# billing catalogue. Safe to re-run on every release.
+FROM migrate AS bootstrap
+COPY --chown=node:node tsconfig.json ./
+COPY --chown=node:node lib/generated ./lib/generated
+COPY --chown=node:node lib/auth/permissions.ts ./lib/auth/permissions.ts
+COPY --chown=node:node lib/billing/catalogue.ts lib/billing/entitlements.ts ./lib/billing/
+CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts"]
+
 # ---- worker (runtime) -------------------------------------------------------
 # Runs on the standalone server's node_modules plus a bundled worker.cjs.
 FROM node:${NODE_VERSION} AS worker

@@ -4,6 +4,7 @@ import { runWithContext, enterContext } from "@/lib/db/tenant-context";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
+import { assertTenantOpen } from "@/lib/tenant/gate";
 import {
   PERMISSIONS,
   MOBILE_EQUIVALENT_PERMISSIONS,
@@ -76,8 +77,11 @@ export async function requireTenantActor(
   }
   const tenant = await prisma.tenant.findUnique({
     where: { id: user.tenantId },
-    select: { activeModules: true }
+    select: { activeModules: true, status: true, settingsJson: true }
   });
+  if (!tenant) throw new AuthError(401, "Authentication required.");
+  // TEN-001: suspended / archived / maintenance apply to APIs too, not only pages.
+  assertTenantOpen(tenant, "admin");
 
   if (module && tenant && !tenant.activeModules.includes(module)) {
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);
@@ -128,6 +132,10 @@ export async function requireClientActor(): Promise<ClientActor> {
   const client = await prisma.client.findUnique({
     where: { id: session.userId },
   });
+  // TEN-001: the tenant's status, maintenance and the portal switch.
+  const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true } });
+  if (!tenant) throw new AuthError(401, "Authentication required.");
+  assertTenantOpen(tenant, "client");
   if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
     throw new AuthError(401, "Client not found or inactive.");
   }

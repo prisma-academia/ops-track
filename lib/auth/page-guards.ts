@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { gateDecision } from "@/lib/tenant/gate";
 import { prisma } from "@/lib/db/client";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { enterContext } from "@/lib/db/tenant-context";
@@ -68,6 +69,7 @@ export async function requireTenantPage(
     where: { id: user.tenantId },
     select: { 
       status: true,
+      settingsJson: true,
       activeModules: true,
       modules: {
         where: { status: "ACTIVE" }
@@ -75,7 +77,8 @@ export async function requireTenantPage(
     },
   });
   if (!tenant) redirect("/admin/auth/login");
-  if (tenant.status !== "ACTIVE") redirect("/maintenance");
+  // TEN-001: suspended, archived or under maintenance.
+  if (gateDecision(tenant, "admin")) redirect("/maintenance");
 
   if (module && !tenant.activeModules.includes(module)) {
     // The module this page belongs to isn't enabled for this tenant/user.

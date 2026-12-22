@@ -130,6 +130,7 @@ export const ERROR_CATALOGUE = {
   target_outranks: 403,
   target_protected: 403,
   tenant_blocked: 403,
+  portal_disabled: 403,
   // 404: Not found (or not visible to this caller)
   addon_not_available: 404,
   billing_not_enabled: 404,
@@ -139,6 +140,8 @@ export const ERROR_CATALOGUE = {
   station_not_found: 404,
   tank_not_found: 404,
   tenant_not_found: 404,
+  // 503: maintenance
+  maintenance_mode: 503,
   // 409: Conflicts with the current state
   explanation_required: 409,
   meter_below_previous: 409,

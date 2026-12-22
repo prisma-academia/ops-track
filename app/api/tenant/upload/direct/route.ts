@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
     if (file.size > MAX_RECEIPT_BYTES) {
       throw new DomainError(
-        400,
+        413,
         "file_too_large",
         `File must be ${MAX_RECEIPT_BYTES / (1024 * 1024)} MB or smaller.`,
       );

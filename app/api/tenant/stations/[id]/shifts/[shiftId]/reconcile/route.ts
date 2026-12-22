@@ -63,7 +63,7 @@ export async function POST(
 
     if (!priceControl) {
       throw new DomainError(
-        400,
+        409,
         "price_control_missing",
         `No price control found for product ${productType} active on ${shiftLog.shiftDate.toISOString().split("T")[0]}. Please configure pricing first.`
       );

@@ -165,7 +165,7 @@ export async function PATCH(
 
     if (existing.status !== "DISPATCHED") {
       console.log("STATUS IS NOT DISPATCHED:", existing.status);
-      throw new DomainError(400, "already_processed", `Waybill allocation status is currently: ${existing.status}`);
+      throw new DomainError(409, "already_processed", `Waybill allocation status is currently: ${existing.status}`);
     }
     
     console.log("VALIDATION PASSED, PROCEEDING TO UPDATE");

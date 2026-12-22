@@ -106,7 +106,7 @@ async function postHandler(request: Request) {
       if (body.paymentMethod === "DEPOSIT") {
         if (Number(supplier.depositBalance) < body.amount) {
           throw new DomainError(
-            400,
+            402,
             "insufficient_deposit",
             `Insufficient deposit balance. Available: ₦${Number(supplier.depositBalance).toLocaleString()}`,
           );

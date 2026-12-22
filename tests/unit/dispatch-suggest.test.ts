@@ -7,7 +7,7 @@ describe("FLT-003 truck suggestions", () => {
   it("prefers a free truck with valid documents whose size fits the litres left", () => {
     const trucks = [
       truck("big-busy", 45_000, { busy: true }),
-      truck("expired", 33_000, { blockers: [{ subject: "truck", id: "expired", name: "expired", type: "INSURANCE", expiresAt: new Date() }] }),
+      truck("expired", 33_000, { blockers: [{ subject: "truck", id: "expired", name: "expired", type: "TRUCK_INSURANCE", expiresAt: new Date() }] }),
       truck("t33", 33_000),
       truck("t45", 45_000),
       truck("t15", 15_000),

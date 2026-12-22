@@ -210,6 +210,7 @@ model Tenant {
   deliveries             Delivery[]
   transactions           Transaction[]
   transportLossLogs      TransportLossLog[]
+  tripIncidents          TripIncident[]
   dippingSessions        DippingSession[]
   dippingClosings        DippingClosing[]
   truckMaintenance       TruckMaintenanceHistory[]
@@ -1528,6 +1529,70 @@ enum LossEconomicImpact {
   INFORMATIONAL
 }
 
+/// FLT-006: what happened on the road.
+enum IncidentType {
+  BREAKDOWN
+  ACCIDENT
+  ROBBERY
+  DIVERSION
+  SPILL
+  OTHER
+}
+
+enum IncidentStatus {
+  OPEN
+  RESOLVED
+  TOTAL_LOSS
+}
+
+enum InsuranceClaimStatus {
+  NONE
+  FILED
+  SETTLED
+  REJECTED
+}
+
+/// FLT-006 (US-9.5): an incident on a trip, with its loss, cost, evidence and insurance claim.
+model TripIncident {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId String
+  transport   Transport @relation(fields: [transportId], references: [id], onDelete: Cascade)
+
+  type           IncidentType
+  status         IncidentStatus      @default(OPEN)
+  occurredAt     DateTime
+  location       String?
+  description    String              @db.Text
+  /// Litres lost and the cost of dealing with it (towing, repairs, police).
+  litresLost     Decimal             @default(0) @db.Decimal(12, 2)
+  cost           Decimal             @default(0) @db.Decimal(14, 2)
+  /// Who bears the loss; copied from the loss log this incident created.
+  economicImpact LossEconomicImpact?
+  lossLogId      String?             @unique
+  /// [{ label, url }]: photos, police report, and so on.
+  evidence       Json?
+
+  claimStatus     InsuranceClaimStatus @default(NONE)
+  claimRef        String?
+  claimAmount     Decimal?             @db.Decimal(14, 2)
+  recoveredAmount Decimal?             @db.Decimal(14, 2)
+
+  reportedById String
+  resolvedAt   DateTime?
+  resolvedById String?
+  resolution   String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([transportId])
+  @@index([tenantId, status])
+  @@map("fleet_trip_incidents")
+}
+
 enum LossLogSource {
   MANUAL_LOG
   DELIVERY_VARIANCE
@@ -1832,6 +1897,7 @@ model Transport {
 
   deliveries        Delivery[]
   lossLogs          TransportLossLog[]
+  incidents         TripIncident[]
   transactions      Transaction[]
   transportTripLegs TransportTripLeg[]
 

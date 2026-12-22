@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { TripIncidents } from "@/components/fleet/trip-incidents";
 import { TripMilestones } from "@/components/fleet/trip-milestones";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -95,6 +96,8 @@ export default async function TransportDetailsPage({
   const initialTab =
     tab === "distribution" || tab === "losses" || tab === "payments" ? tab : "overview";
 
+  const incidents = await prisma.tripIncident.findMany({ where: { tenantId: actor.tenantId, transportId: transport.id }, orderBy: { occurredAt: "desc" } });
+
   return (
     <div className="space-y-6">
       <TransportDetailsManager 
@@ -112,6 +115,26 @@ export default async function TransportDetailsPage({
         arrivedAt={transport.arrivedAt?.toISOString() ?? null}
         completedAt={transport.completedAt?.toISOString() ?? null}
         cancelledAt={transport.cancelledAt?.toISOString() ?? null}
+      />
+      <TripIncidents
+        transportId={transport.id}
+        inTransit={transport.status === "IN_TRANSIT"}
+        incidents={incidents.map((i) => ({
+          id: i.id,
+          type: i.type,
+          status: i.status,
+          occurredAt: i.occurredAt.toISOString(),
+          location: i.location,
+          description: i.description,
+          litresLost: Number(i.litresLost),
+          cost: Number(i.cost),
+          economicImpact: i.economicImpact,
+          claimStatus: i.claimStatus,
+          claimRef: i.claimRef,
+          claimAmount: i.claimAmount === null ? null : Number(i.claimAmount),
+          recoveredAmount: i.recoveredAmount === null ? null : Number(i.recoveredAmount),
+          resolution: i.resolution,
+        }))}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { matchReceipt } from "@/lib/receiving/three-way-match";
 import { prisma } from "@/lib/db/client";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { requireTenantActor } from "@/lib/auth/guards";
@@ -186,6 +187,8 @@ export async function PATCH(
 
         await tx.stockMovement.create({
           data: {
+            // DM-005: a record only; the reconcile above already moved the book.
+            affectsBook: false,
             tenantId: actor.tenantId,
             stationId: dipping.waybillAllocation.stationId!,
             tankId: targetTankId,
@@ -229,6 +232,8 @@ export async function PATCH(
       userAgent: meta.userAgent,
     });
 
+    // INV-001: a corrected discharge changes the three-way match.
+    await rematch(actor.tenantId, dipping.waybillAllocationId);
     return ok({ dipping: result.updatedDipping, totalReceived: result.totalReceived });
   } catch (e) {
     return handleError(e);
@@ -348,6 +353,8 @@ export async function DELETE(
 
         await tx.stockMovement.create({
           data: {
+            // DM-005: a record only; the reconcile above already moved the book.
+            affectsBook: false,
             tenantId: actor.tenantId,
             stationId: dipping.waybillAllocation.stationId!,
             tankId: dipping.tankId,
@@ -389,8 +396,17 @@ export async function DELETE(
       userAgent: meta.userAgent,
     });
 
+    await rematch(actor.tenantId, dipping.waybillAllocationId);
     return ok({ success: true, totalReceived: result.totalReceived });
   } catch (e) {
     return handleError(e);
   }
+}
+
+/** INV-001: re-run the match on a completed receipt; clear it if the receipt is no longer complete. */
+async function rematch(tenantId: string, allocationId: string | null) {
+  if (!allocationId) return;
+  const a = await prisma.waybillAllocation.findFirst({ where: { id: allocationId, tenantId }, select: { status: true, matchStatus: true } });
+  if (a?.status === "COMPLETED") await matchReceipt(tenantId, allocationId);
+  else if (a?.matchStatus) await prisma.waybillAllocation.update({ where: { id: allocationId }, data: { matchStatus: null, matchSnapshot: Prisma.DbNull, matchedAt: null } });
 }

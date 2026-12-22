@@ -720,6 +720,9 @@ export type Allocation = {
   productType: string;
   litersToDispense: any;
   litersReceived: any;
+  /** INV-001 */
+  matchStatus?: "RECONCILED" | "DISPUTED" | null;
+  match?: { shortage: number; allowance: number; chargeable: number; attribution: string; reasons: string[]; party: string | null } | null;
   costPerLiter: any;
   transportationCost: any;
   status: string;
@@ -812,6 +815,15 @@ export function AllocationsTableWithModal({
                     }>
                       {a.status}
                     </Badge>
+                    {a.matchStatus ? (
+                      <p className={`mt-1 text-[11px] ${a.matchStatus === "DISPUTED" ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`} title={a.match?.reasons.join(" ") || undefined}>
+                        {a.matchStatus === "RECONCILED"
+                          ? "Matched within tolerance"
+                          : a.match && a.match.chargeable > 0
+                            ? `${a.match.chargeable.toLocaleString("en-NG")} L chargeable → ${a.match.attribution === "TRANSPORTER" ? a.match.party ?? "transporter" : a.match.attribution === "SUPPLIER" ? a.match.party ?? "supplier" : "to be assigned"}`
+                            : "Disputed: check the figures"}
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button

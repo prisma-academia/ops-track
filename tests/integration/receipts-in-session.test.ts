@@ -55,6 +55,11 @@ describe("INV-002 discharge during an open session", () => {
       const dip = await prisma.waybillDipping.findFirstOrThrow({ where: { waybillAllocationId: alloc.id } });
       expect(dip.sessionId).toBe(session.id);
       expect(dip.dischargedAt).toBeInstanceOf(Date);
+      // INV-001: three-way match on completion. 12,000 allocated, 11,950 in, 0.3% (36 L) allowed → 14 L chargeable.
+      expect((d.json.data as { match?: unknown }).match).toMatchObject({ status: "DISPUTED", shortage: 50, allowance: 36, chargeable: 14, attribution: "UNASSIGNED" });
+      const matched = await prisma.waybillAllocation.findUniqueOrThrow({ where: { id: alloc.id } });
+      expect(matched.matchStatus).toBe("DISPUTED");
+      expect(matched.matchSnapshot).toMatchObject({ ticketLitres: 12000, receivedLitres: 11950, tolerancePct: 0.3, product: "PMS" });
 
       // Next reading: 18,500 left → sold = 8,000 + 11,950 − 18,500 = 1,450 (not 0, not negative).
       const c2 = await prisma.dippingClosing.create({ data: { tenantId: t.id, sessionId: session.id, closingLiters: 18500, reason: "ROUTINE", appliedPrice: 900 } });

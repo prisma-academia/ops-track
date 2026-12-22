@@ -102,6 +102,7 @@ export async function POST(
             stationId,
             tankId: createdTank.id,
             movementType: "OPENING_BALANCE",
+            affectsBook: true,
             productType: body.productType,
             quantity: new Prisma.Decimal(initialLiters),
             balanceAfter: new Prisma.Decimal(initialLiters),

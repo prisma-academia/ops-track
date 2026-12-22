@@ -89,6 +89,11 @@ export default async function WaybillDetailsPage({
     arrivalPictures: Array.isArray(a.arrivalPictures) ? (a.arrivalPictures as string[]) : [],
     litersToDispense: Number(a.litersToDispense),
     litersReceived: a.litersReceived != null ? Number(a.litersReceived) : null,
+    matchStatus: a.matchStatus ?? null,
+    match: a.matchSnapshot ? (() => {
+      const m = a.matchSnapshot as { shortage?: number; allowance?: number; chargeable?: number; attribution?: string; reasons?: string[]; transporter?: string | null; supplier?: string | null };
+      return { shortage: m.shortage ?? 0, allowance: m.allowance ?? 0, chargeable: m.chargeable ?? 0, attribution: m.attribution ?? "NONE", reasons: m.reasons ?? [], party: m.attribution === "TRANSPORTER" ? (m.transporter ?? null) : m.attribution === "SUPPLIER" ? (m.supplier ?? null) : null };
+    })() : null,
     costPerLiter: Number(a.costPerLiter),
     transportationCost: Number(a.transportationCost),
     arrivalTime: a.arrivalTime ? a.arrivalTime.toISOString() : null,

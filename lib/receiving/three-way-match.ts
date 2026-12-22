@@ -1,0 +1,93 @@
+import { prisma } from "@/lib/db/client";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+
+/**
+ * INV-001 (US-5.2): three-way match on a receipt.
+ *
+ *  - loading ticket: what the depot/supplier says went on the truck (waybill litres loaded),
+ *  - waybill: what this station was meant to get (its allocation),
+ *  - discharge: what the station's dips show went in (Σ after − before).
+ *
+ * Shortage = allocation − discharge. The product's transit-loss tolerance (% of
+ * the allocation) is allowed; anything beyond it is chargeable and the receipt
+ * is DISPUTED. Who bears it follows the supplier type: a DEPOT lifting means
+ * the transporter carried the risk; a LOCAL supplier delivered, so the
+ * supplier owes the credit. The rule and numbers are snapshotted.
+ */
+export type Attribution = "TRANSPORTER" | "SUPPLIER" | "UNASSIGNED" | "NONE";
+
+export type MatchInput = {
+  ticketLitres: number;
+  allocatedLitres: number;
+  allocatedTotal: number;
+  receivedLitres: number;
+  tolerancePct: number;
+  supplierType: "LOCAL" | "DEPOT" | null;
+};
+
+export type MatchResult = {
+  status: "RECONCILED" | "DISPUTED";
+  shortage: number;
+  allowance: number;
+  chargeable: number;
+  /** Over-delivery (more discharged than allocated). Never charged; flagged for review. */
+  overage: number;
+  /** Allocations on the waybill don't add up to the loading ticket. */
+  ticketGap: number;
+  attribution: Attribution;
+  reasons: string[];
+};
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export function threeWayMatch(i: MatchInput): MatchResult {
+  const shortage = r2(Math.max(0, i.allocatedLitres - i.receivedLitres));
+  const overage = r2(Math.max(0, i.receivedLitres - i.allocatedLitres));
+  const allowance = r2((i.allocatedLitres * i.tolerancePct) / 100);
+  const chargeable = r2(Math.max(0, shortage - allowance));
+  const ticketGap = r2(i.ticketLitres - i.allocatedTotal);
+  const reasons: string[] = [];
+  if (chargeable > 0) reasons.push(`Short ${shortage.toLocaleString("en-NG")} L; ${allowance.toLocaleString("en-NG")} L allowed (${i.tolerancePct}%), ${chargeable.toLocaleString("en-NG")} L chargeable.`);
+  if (overage > allowance) reasons.push(`Discharged ${overage.toLocaleString("en-NG")} L more than allocated.`);
+  if (Math.abs(ticketGap) > allowance) reasons.push(`The waybill's allocations (${i.allocatedTotal.toLocaleString("en-NG")} L) don't match the loading ticket (${i.ticketLitres.toLocaleString("en-NG")} L).`);
+  const attribution: Attribution = chargeable <= 0 ? "NONE" : i.supplierType === "DEPOT" ? "TRANSPORTER" : i.supplierType === "LOCAL" ? "SUPPLIER" : "UNASSIGNED";
+  return { status: reasons.length ? "DISPUTED" : "RECONCILED", shortage, allowance, chargeable, overage, ticketGap, attribution, reasons };
+}
+
+/** Work out and store the match for a completed receipt. */
+export async function matchReceipt(tenantId: string, allocationId: string) {
+  const a = await prisma.waybillAllocation.findFirst({
+    where: { id: allocationId, tenantId },
+    select: {
+      id: true,
+      litersToDispense: true,
+      waybill: { select: { id: true, number: true, productType: true, litersLoaded: true, supplier: true, transportCompany: true, allocations: { where: { status: { not: "CANCELLED" } }, select: { litersToDispense: true } } } },
+      dippings: { where: { afterLiters: { not: null } }, select: { beforeLiters: true, afterLiters: true } },
+      delivery: { select: { transport: { select: { transporter: { select: { name: true } }, oneTimeTransporterName: true, order: { select: { supplierRecord: { select: { name: true, supplierType: true } } } } } } } },
+    },
+  });
+  if (!a) return null;
+  const policy = await getTenantPolicy(tenantId);
+  const product = a.waybill.productType as keyof typeof policy.tolerances.transitLossPct;
+  const tolerancePct = policy.tolerances.transitLossPct[product] ?? 0;
+  const supplierRecord = a.delivery?.transport?.order?.supplierRecord ?? null;
+  const input: MatchInput = {
+    ticketLitres: Number(a.waybill.litersLoaded),
+    allocatedLitres: Number(a.litersToDispense),
+    allocatedTotal: a.waybill.allocations.reduce((s, x) => s + Number(x.litersToDispense), 0),
+    receivedLitres: a.dippings.reduce((s, d) => s + Number(d.afterLiters) - Number(d.beforeLiters), 0),
+    tolerancePct,
+    supplierType: supplierRecord?.supplierType ?? null,
+  };
+  const result = threeWayMatch(input);
+  const snapshot = {
+    ...input,
+    ...result,
+    product,
+    supplier: supplierRecord?.name ?? a.waybill.supplier ?? null,
+    transporter: a.delivery?.transport?.transporter?.name ?? a.delivery?.transport?.oneTimeTransporterName ?? a.waybill.transportCompany ?? null,
+    rule: "Shortage beyond the product's transit-loss tolerance is chargeable: DEPOT → transporter, LOCAL → supplier.",
+  };
+  await prisma.waybillAllocation.update({ where: { id: a.id }, data: { matchStatus: result.status, matchSnapshot: snapshot as object, matchedAt: new Date() } });
+  return { ...result, snapshot, waybillNumber: a.waybill.number, waybillId: a.waybill.id };
+}

@@ -1327,6 +1327,12 @@ model WaybillAllocation {
   waybillVerified     Boolean @default(false)
   cancellationReason  String? @db.Text
 
+  /// INV-001: three-way match (loading ticket ↔ waybill ↔ discharge), set when the receipt completes.
+  matchStatus   ReceiptMatchStatus?
+  /// Litres, tolerance, chargeable shortage and attribution as decided at the time.
+  matchSnapshot Json?
+  matchedAt     DateTime?
+
   deliveryId String?
   delivery   Delivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
 
@@ -1493,6 +1499,12 @@ model WaybillDipping {
   @@index([waybillAllocationId])
   @@index([tankId, dischargedAt])
   @@map("waybill_dippings")
+}
+
+/// INV-001: outcome of the three-way match on a receipt.
+enum ReceiptMatchStatus {
+  RECONCILED
+  DISPUTED
 }
 
 enum SupplierType {

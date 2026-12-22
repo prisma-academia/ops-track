@@ -8,6 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
 import { checkAndCreateVarianceTicket } from "@/lib/variance";
+import { matchReceipt } from "@/lib/receiving/three-way-match";
 const CreateWaybillDippingSchema = z.object({
   dippings: z.array(z.object({
     tankId: z.string().min(1),
@@ -239,20 +240,25 @@ export async function POST(
       userAgent: meta.userAgent,
     });
 
-    // INV-002: the delivery variance check runs when the receipt is completed from its dips.
+    // INV-001: three-way match when the receipt completes from its dips (INV-002).
+    // Only a shortage beyond the product's tolerance raises a ticket.
+    let match: Awaited<ReturnType<typeof matchReceipt>> = null;
     if (result.completed) {
-      await checkAndCreateVarianceTicket({
-        tenantId: actor.tenantId,
-        stationId: allocation.stationId,
-        raisedById: actor.userId,
-        varianceType: "WAYBILL_DELIVERY",
-        expectedVolume: Number(allocation.litersToDispense),
-        actualVolume: result.received,
-        waybillId: allocation.waybillId,
-        referenceNumber: allocation.waybill.number,
-      });
+      match = await matchReceipt(actor.tenantId, allocation.id);
+      if (match?.status === "DISPUTED" && match.chargeable > 0) {
+        await checkAndCreateVarianceTicket({
+          tenantId: actor.tenantId,
+          stationId: allocation.stationId,
+          raisedById: actor.userId,
+          varianceType: "WAYBILL_DELIVERY",
+          expectedVolume: Number(allocation.litersToDispense),
+          actualVolume: result.received,
+          waybillId: allocation.waybillId,
+          referenceNumber: allocation.waybill.number,
+        });
+      }
     }
-    return ok({ dippings: result.createdDippings, completed: result.completed, variance: result.variance });
+    return ok({ dippings: result.createdDippings, completed: result.completed, variance: result.variance, match: match ? { status: match.status, shortage: match.shortage, allowance: match.allowance, chargeable: match.chargeable, attribution: match.attribution, reasons: match.reasons } : null });
   } catch (e) {
     return handleError(e);
   }

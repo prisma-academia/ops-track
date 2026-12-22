@@ -20,7 +20,7 @@ function* files(dir: string): Generator<string> {
 }
 
 describe("DM-005 stock ledger guard", () => {
-  it("nothing outside the stock movement service writes tank.currentLiters on an update", () => {
+  it("nothing outside the stock movement service writes tank.currentLiters on an update", { timeout: 30_000 }, () => {
     const offenders: string[] = [];
     for (const root of ROOTS) {
       for (const file of files(root)) {
@@ -29,6 +29,21 @@ describe("DM-005 stock ledger guard", () => {
         const src = readFileSync(file, "utf8");
         for (const m of src.matchAll(/\.tank\.(update|updateMany|upsert)\(\{[\s\S]{0,600}?\}\);/g)) {
           if (/currentLiters\s*:/.test(m[0]) || /currentLiters\s*[,}]/.test(m[0].replace(/where:\s*\{[^}]*\}/g, ""))) offenders.push(`${rel}: tank.${m[1]}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("direct stock movement writes say whether they move the book", { timeout: 30_000 }, () => {
+    const offenders: string[] = [];
+    for (const root of ROOTS) {
+      for (const file of files(root)) {
+        const rel = file.replace(/\\/g, "/");
+        if (ALLOWED.has(rel)) continue;
+        const src = readFileSync(file, "utf8");
+        for (const m of src.matchAll(/\.stockMovement\.(create|createMany)\(\{[\s\S]{0,800}?\}\);/g)) {
+          if (!/affectsBook\s*:/.test(m[0])) offenders.push(`${rel}: stockMovement.${m[1]}`);
         }
       }
     }

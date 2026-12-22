@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { TripMilestones } from "@/components/fleet/trip-milestones";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
@@ -101,6 +102,16 @@ export default async function TransportDetailsPage({
         orders={JSON.parse(JSON.stringify(orders))}
         originToDepotFee={settings.originToDepotFee}
         initialTab={initialTab}
+      />
+      <TripMilestones
+        transportId={transport.id}
+        status={transport.status}
+        createdAt={transport.createdAt.toISOString()}
+        loadedAt={transport.loadedAt?.toISOString() ?? null}
+        departedAt={transport.departedAt?.toISOString() ?? null}
+        arrivedAt={transport.arrivedAt?.toISOString() ?? null}
+        completedAt={transport.completedAt?.toISOString() ?? null}
+        cancelledAt={transport.cancelledAt?.toISOString() ?? null}
       />
     </div>
   );

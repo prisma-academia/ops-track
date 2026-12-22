@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseTenantSettings } from "@/lib/tenant/settings";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -82,6 +83,11 @@ export async function POST(request: Request) {
     const body = CreateTransportSchema.parse(await request.json());
     const meta = requestMeta(request);
 
+    // FLT-002: each trip keeps the fleet settings it was dispatched under.
+    const tenantRow = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } });
+    const fleetSettingsSnapshot = parseTenantSettings(tenantRow?.settingsJson).fleet as object;
+    const dispatchedAt = new Date();
+
     const transports = await prisma.$transaction(async (tx) => {
       const newLiters = body.assignments.reduce((sum, a) => sum + a.litersCarried, 0);
 
@@ -98,6 +104,8 @@ export async function POST(request: Request) {
           data: {
             tenantId: actor.tenantId,
             orderId: body.orderId ?? null,
+            fleetSettingsSnapshot,
+            departedAt: dispatchedAt,
             transporterId: assignment.isOneTime ? null : assignment.transporterId,
             truckId: assignment.isOneTime ? null : assignment.truckId,
             driverId: assignment.isOneTime ? null : assignment.driverId,

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { recordTransition } from "@/lib/state/machine";
+import { statusStamps, tripAction, tripFleetSettings } from "@/lib/fleet/trip";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
 
 import { prisma } from "@/lib/db/client";
@@ -75,6 +77,12 @@ export async function PATCH(
       include: { deliveries: true },
     });
     if (!existing) throw new DomainError(404, "not_found", "Transport not found.");
+
+    // FLT-002: status moves only along the trip machine (409 invalid_transition).
+    const requestedAction = tripAction(existing.status, body.status);
+    if (requestedAction === "cancel" && existing.deliveries.some((d) => Number(d.litersDespatched) - Number(d.litersReturned) > 0)) {
+      throw new DomainError(409, "trip_has_drops", "This trip already has drops. Delete or return them before cancelling it.");
+    }
 
     if (body.orderId !== undefined && body.orderId !== existing.orderId) {
       if (body.orderId) {
@@ -221,7 +229,10 @@ export async function PATCH(
       where: { id: actor.tenantId },
       select: { settingsJson: true },
     });
-    const fleetSettings = parseTenantSettings(tenantRecord?.settingsJson).fleet;
+    // FLT-002: settle under the settings the trip was dispatched with.
+    const fleetSettings = tripFleetSettings(existing.fleetSettingsSnapshot, parseTenantSettings(tenantRecord?.settingsJson).fleet);
+    const statusChanged = finalStatus !== existing.status;
+    const now = new Date();
 
     const transport = await prisma.transport.update({
       where: { id },
@@ -235,6 +246,7 @@ export async function PATCH(
         ...((body.status !== undefined || (body.lossLog && finalStatus === "LOSS")) && {
           status: finalStatus,
         }),
+        ...(statusChanged && statusStamps(finalStatus, now)),
         ...(body.lossLog && {
           lossLogs: {
             create: {
@@ -272,6 +284,18 @@ export async function PATCH(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+
+    if (statusChanged) {
+      await recordTransition(prisma, {
+        tenantId: actor.tenantId,
+        aggregateType: "Transport",
+        aggregateId: existing.id,
+        action: finalStatus === "LOSS" ? "lose" : (requestedAction ?? "update"),
+        fromState: existing.status,
+        toState: finalStatus,
+        actorId: actor.userId,
+      });
+    }
 
     // FLT-001: order status follows its trips and payments.
     await syncOrderStatus(existing.orderId);

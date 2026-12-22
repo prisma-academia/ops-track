@@ -195,6 +195,8 @@ export const ERROR_CATALOGUE = {
   order_locked: 409,
   order_not_open: 409,
   order_overlifted: 409,
+  trip_has_drops: 409,
+  milestone_order: 409,
   period_not_ended: 409,
   checklist_incomplete: 409,
   report_exists: 409,

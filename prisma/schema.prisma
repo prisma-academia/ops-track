@@ -1815,10 +1815,20 @@ model Transport {
   totalDeduction      Decimal      @default(0.00) @db.Decimal(12, 2)
   netTransportFeePaid Decimal      @default(0.00) @db.Decimal(12, 2)
 
-  comment   String?         @db.Text
-  status    TransportStatus @default(IN_TRANSIT)
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  comment String?         @db.Text
+  status  TransportStatus @default(IN_TRANSIT)
+
+  /// FLT-002: when each step happened (milestones are recorded while in transit).
+  loadedAt              DateTime?
+  departedAt            DateTime?
+  arrivedAt             DateTime?
+  completedAt           DateTime?
+  cancelledAt           DateTime?
+  /// FLT-002: the fleet settings this trip was dispatched under, so later
+  /// settings changes don't rewrite how it is settled.
+  fleetSettingsSnapshot Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   deliveries        Delivery[]
   lossLogs          TransportLossLog[]

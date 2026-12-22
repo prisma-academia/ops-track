@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -98,26 +99,31 @@ export async function POST(request: Request) {
 
 
         results.push(t);
-
-        await audit({
-      module: "FLEET",
-          actorType: "TENANT_USER",
-          actorId: actor.userId,
-          action: "transport.create_with_fulfillment",
-          tenantId: actor.tenantId,
-          targetType: "Transport",
-          targetId: t.id,
-          after: {
-            destination: t.destination,
-            litersCarried: t.litersCarried
-          } as object,
-          ip: meta.ip,
-          userAgent: meta.userAgent,
-        });
       }
       return results;
     }, { maxWait: 5000, timeout: 20000 });
 
+    // Audit after commit (audit() uses its own client; see transports/route.ts).
+    for (const t of transports) {
+      await audit({
+        module: "FLEET",
+        actorType: "TENANT_USER",
+        actorId: actor.userId,
+        action: "transport.create_with_fulfillment",
+        tenantId: actor.tenantId,
+        targetType: "Transport",
+        targetId: t.id,
+        after: {
+          destination: t.destination,
+          litersCarried: t.litersCarried
+        } as object,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
+
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(body.orderId);
     return ok({ transports });
   } catch (e) {
     return handleError(e);

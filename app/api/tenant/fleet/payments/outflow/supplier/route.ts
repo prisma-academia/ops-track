@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -188,6 +189,8 @@ async function postHandler(request: Request) {
       userAgent: meta.userAgent,
     });
 
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(transaction.orderId);
     return ok({ transaction });
   } catch (e) {
     console.error("Supplier outflow error:", e);

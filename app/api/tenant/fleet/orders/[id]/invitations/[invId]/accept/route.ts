@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, withTenantContext } from "@/lib/auth/guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -67,6 +68,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         userAgent: meta.userAgent,
       });
 
+      // FLT-001: order status follows its trips and payments.
+      await syncOrderStatus(id);
       return NextResponse.json({ data: transport });
     });
   } catch (err: any) {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { ORDER_STATUS_LABEL } from "@/lib/fleet/order-status-labels";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -25,7 +26,6 @@ import {
   CheckCircle2,
   XCircle,
   Edit,
-  PlayCircle,
   Archive,
   Calculator,
   ChevronsUpDown,
@@ -257,8 +257,8 @@ export function OrderDetailsManager({
             <div>
               <CardTitle className="text-xl flex items-center gap-3">
                 Order Details
-                <Badge variant="outline" className={getStatusBadgeVariant(order.status)}>
-                  {order.status}
+                <Badge variant="outline" className={getStatusBadgeVariant(order.status)} title="Follows the order's trips and payments">
+                  {ORDER_STATUS_LABEL[order.status] ?? order.status}
                 </Badge>
               </CardTitle>
             </div>
@@ -312,9 +312,6 @@ export function OrderDetailsManager({
               </>
             ) : order.status === "CONFIRMED" ? (
               <>
-                <Button variant="outline" onClick={() => onUpdateStatus("ASSIGNED")} disabled={isUpdatingStatus} className="gap-2 border-indigo-200 text-indigo-700 hover:bg-indigo-50">
-                  <PlayCircle className="h-4 w-4" /> Mark Assigned
-                </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="outline" disabled={isUpdatingStatus} className="gap-2 border-red-200 text-red-700 hover:bg-red-50">
@@ -335,10 +332,6 @@ export function OrderDetailsManager({
                   </AlertDialogContent>
                 </AlertDialog>
               </>
-            ) : order.status === "ASSIGNED" ? (
-              <Button onClick={() => onUpdateStatus("COMPLETED")} disabled={isUpdatingStatus} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
-                <Archive className="h-4 w-4" /> Mark Completed
-              </Button>
             ) : null}
             
             {/* <Button variant="outline" asChild className="gap-2 border-emerald-200 text-emerald-700 hover:bg-emerald-50 ml-2">

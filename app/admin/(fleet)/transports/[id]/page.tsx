@@ -71,7 +71,7 @@ export default async function TransportDetailsPage({
 
   const [orders, tenant] = await Promise.all([
     prisma.order.findMany({
-      where: { tenantId: actor.tenantId, status: { in: ["PENDING", "CONFIRMED"] } },
+      where: { tenantId: actor.tenantId, status: { in: ["PENDING", "CONFIRMED", "ASSIGNED"] } },
       select: {
         id: true,
         reference: true,

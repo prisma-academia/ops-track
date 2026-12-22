@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -272,6 +273,9 @@ export async function PATCH(
       userAgent: meta.userAgent,
     });
 
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(existing.orderId);
+    if (body.orderId && body.orderId !== existing.orderId) await syncOrderStatus(body.orderId);
     return ok({ transport });
   } catch (e) {
     return handleError(e);

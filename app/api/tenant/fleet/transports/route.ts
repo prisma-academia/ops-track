@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -115,28 +116,34 @@ export async function POST(request: Request) {
           },
         });
         results.push(t);
-
-        await audit({
-      module: "FLEET",
-          actorType: "TENANT_USER",
-          actorId: actor.userId,
-          action: "transport.create",
-          tenantId: actor.tenantId,
-          targetType: "Transport",
-          targetId: t.id,
-          after: {
-            destination: t.destination,
-            transporter: t.isOneTime ? t.oneTimeTransporterName : t.transporter?.name,
-            truck: t.isOneTime ? t.oneTimeTruckPlate : (t.truck?.name || "Any Truck"),
-            litersCarried: t.litersCarried
-          } as object,
-          ip: meta.ip,
-          userAgent: meta.userAgent,
-        });
       }
       return results;
     });
 
+    // Audit after commit: audit() writes through its own client, which would
+    // wait on this transaction's connection if called inside it.
+    for (const t of transports) {
+      await audit({
+        module: "FLEET",
+        actorType: "TENANT_USER",
+        actorId: actor.userId,
+        action: "transport.create",
+        tenantId: actor.tenantId,
+        targetType: "Transport",
+        targetId: t.id,
+        after: {
+          destination: t.destination,
+          transporter: t.isOneTime ? t.oneTimeTransporterName : t.transporter?.name,
+          truck: t.isOneTime ? t.oneTimeTruckPlate : (t.truck?.name || "Any Truck"),
+          litersCarried: t.litersCarried
+        } as object,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
+
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(body.orderId);
     return ok({ transports });
   } catch (e) {
     return handleError(e);

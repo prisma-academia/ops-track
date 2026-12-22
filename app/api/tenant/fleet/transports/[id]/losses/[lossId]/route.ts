@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
@@ -71,6 +72,8 @@ export async function DELETE(
       userAgent: meta.userAgent,
     });
 
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(transport.orderId);
     return ok({ success: true });
   } catch (e) {
     return handleError(e);

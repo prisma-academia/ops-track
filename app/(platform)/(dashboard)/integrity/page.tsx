@@ -22,6 +22,10 @@ function ruleLabel(rule: string): { title: string; hint: string } {
       return { title: "Tank above capacity", hint: "Book stock above the tank's capacity" };
     case "transport_over_despatched":
       return { title: "Trip over-despatched", hint: "Deliveries add up to more than the truck carried" };
+    case "tank_book_drift":
+      return { title: "Tank book drift", hint: "Tank level differs from the sum of its stock movements" };
+    case "trip_volume_unaccounted":
+      return { title: "Trip litres unaccounted", hint: "A finished trip has litres with no drop, return or logged loss" };
     default:
       return { title: rule, hint: "" };
   }

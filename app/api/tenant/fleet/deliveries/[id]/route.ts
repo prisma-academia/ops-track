@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertDropVolume, classifyDelivery } from "@/lib/fleet/delivery-type";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -211,13 +212,24 @@ export async function PATCH(
     }
 
     let newOrganizationId = existing.organizationId;
+    let kind: ReturnType<typeof classifyDelivery> | null = null;
     if (body.stationId) {
       const station = await prisma.station.findFirst({
         where: { id: body.stationId, tenantId: actor.tenantId },
-        select: { id: true, name: true, organizationId: true },
+        select: { id: true, name: true, organizationId: true, organization: { select: { type: true } } },
       });
       if (!station) throw new DomainError(404, "not_found", "Station not found.");
       newOrganizationId = station.organizationId ?? null;
+      kind = classifyDelivery({ stationId: station.id, transportId: existing.transportId, stationOrgType: station.organization?.type ?? null });
+    }
+
+    // FLT-004: received + returned never exceed despatched (checked when a volume changes).
+    if (body.litersReceived !== undefined || body.litersReturned !== undefined || body.litersDespatched !== undefined) {
+      assertDropVolume({
+        despatched: body.litersDespatched ?? Number(existing.litersDespatched),
+        received: body.litersReceived !== undefined ? body.litersReceived : existing.litersReceived !== null ? Number(existing.litersReceived) : null,
+        returned: body.litersReturned ?? Number(existing.litersReturned),
+      });
     }
 
     // Returned volume only makes sense for a received delivery and cannot exceed the shortfall.
@@ -284,6 +296,7 @@ export async function PATCH(
           organizationId: newOrganizationId,
           ...(body.stationId ? { customerId: null } : {}),
         }),
+        ...(kind && { deliveryType: kind.deliveryType, isTransfer: kind.isTransfer }),
         ...(body.status !== undefined && { status: body.status }),
         ...(body.transportRate !== undefined && { transportRate: body.transportRate }),
         ...(calculatedTransportCost !== undefined && { transportCost: calculatedTransportCost }),

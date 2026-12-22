@@ -259,6 +259,7 @@ export default async function SalesPage({
     return {
       id: delivery.id,
       stationId: delivery.stationId,
+      isTransfer: delivery.isTransfer,
       customerName,
       transportDetails,
       litersDespatched,

@@ -93,6 +93,13 @@ enum OtpPurpose {
   TENANT_OWNER_CHANGE_EMAIL
 }
 
+/// FLT-004 delivery types.
+enum DeliveryType {
+  STATION_RECEIPT // into a station's tanks (transfer if the station is internal, else a sale)
+  CUSTOMER_DROP // to a customer's site (sale)
+  EX_DEPOT_PICKUP // customer collects at the depot; sale without a trip
+}
+
 enum OrganizationType {
   INTERNAL // Fleet manager's own operations
   EXTERNAL // Client company managed by fleet manager
@@ -1885,6 +1892,12 @@ model Delivery {
   transportRate        Decimal? @db.Decimal(10, 2) // ₦/L for sub-destination transport
   transportCost        Decimal  @default(0.00) @db.Decimal(12, 2) // Total transport cost for this allocation
   transportCostBorneBy String   @default("CLIENT") // "CLIENT" | "COMPANY"
+
+  /// FLT-004: what kind of drop this is. Set by the server from the recipient.
+  deliveryType DeliveryType @default(CUSTOMER_DROP)
+  /// FLT-004: drop to a station of one of the tenant's own (INTERNAL) organisations:
+  /// an inventory transfer at landed cost, not a sale (no revenue, no receivable).
+  isTransfer   Boolean      @default(false)
 
   status    SaleStatus @default(UNPAID)
   createdAt DateTime   @default(now())

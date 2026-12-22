@@ -66,6 +66,8 @@ import { toast } from "sonner";
 export type SaleRow = {
   id: string;
   stationId?: string | null;
+  /** FLT-004: drop to one of your own stations (inventory transfer). */
+  isTransfer?: boolean;
   customerName: string;
   transportDetails: string;
   litersDespatched: number;
@@ -577,6 +579,11 @@ const stationColumn: ColumnDef<SaleRow> = {
         <div className="flex flex-col min-w-0 flex-1 gap-0.5">
           <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>
             {name}
+            {row.original.isTransfer && (
+              <span className="ml-1.5 rounded border border-border px-1 py-px text-[10px] font-normal text-muted-foreground" title="Delivered to one of your own stations: an inventory transfer">
+                Transfer
+              </span>
+            )}
           </span>
           <span className="text-[11px] text-muted-foreground truncate leading-snug" title={details}>
             {details}

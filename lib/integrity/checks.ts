@@ -146,6 +146,45 @@ export const transportOverDespatched: Check = {
   },
 };
 
+/**
+ * FLT-004 volume invariant on finished trips: loaded = Σ(despatched − returned)
+ * + logged loss. A completed trip with litres still unaccounted for (more than
+ * 0.5% of the load, at least 50 L) means fuel left the truck with no drop or
+ * loss recorded. Looks at trips updated in the last 90 days.
+ */
+export const tripVolumeUnaccounted: Check = {
+  rule: "trip_volume_unaccounted",
+  severity: "warning",
+  async run({ now }) {
+    const since = new Date(now.getTime() - 90 * DAY);
+    const trips = await prisma.transport.findMany({
+      where: { status: "COMPLETED", updatedAt: { gte: since } },
+      select: { id: true, tenantId: true, litersCarried: true },
+      orderBy: { id: "asc" },
+      take: 5000,
+    });
+    const out: Finding[] = [];
+    for (let i = 0; i < trips.length && out.length < PER_RULE_LIMIT; i += 500) {
+      const chunk = trips.slice(i, i + 500);
+      const ids = chunk.map((t) => t.id);
+      const [drops, losses] = await Promise.all([
+        prisma.delivery.groupBy({ by: ["transportId"], where: { transportId: { in: ids } }, _sum: { litersDespatched: true, litersReturned: true } }),
+        prisma.transportLossLog.groupBy({ by: ["transportId"], where: { transportId: { in: ids } }, _sum: { lostQuantity: true } }),
+      ]);
+      const sent = new Map(drops.map((d) => [d.transportId, Number(d._sum.litersDespatched ?? 0) - Number(d._sum.litersReturned ?? 0)]));
+      const lost = new Map(losses.map((l) => [l.transportId, Number(l._sum.lostQuantity ?? 0)]));
+      for (const t of chunk) {
+        const carried = Number(t.litersCarried);
+        const unaccounted = carried - (sent.get(t.id) ?? 0) - (lost.get(t.id) ?? 0);
+        if (unaccounted > Math.max(50, carried * 0.005) && out.length < PER_RULE_LIMIT) {
+          out.push({ tenantId: t.tenantId, subjectType: "Transport", subjectId: t.id, detail: { litersCarried: carried, unaccounted: Math.round(unaccounted * 100) / 100 } });
+        }
+      }
+    }
+    return out;
+  },
+};
+
 export function defaultChecks(): Check[] {
-  return [tankNegativeStock, tankOverCapacity, tankBookDrift, transportOverDespatched, ...TENANT_REFS.map(crossTenantCheck)];
+  return [tankNegativeStock, tankOverCapacity, tankBookDrift, transportOverDespatched, tripVolumeUnaccounted, ...TENANT_REFS.map(crossTenantCheck)];
 }

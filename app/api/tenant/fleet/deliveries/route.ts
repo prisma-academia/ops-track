@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertDropVolume, classifyDelivery } from "@/lib/fleet/delivery-type";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -101,18 +102,23 @@ async function postHandler(request: Request) {
     }
 
     // null = not yet received (will be set after dipping). 0 is a valid received value.
+    assertDropVolume({ despatched: body.litersDespatched, received: body.litersReceived ?? null, returned: 0 });
+
     const litersReceivedForCalc = body.litersReceived !== undefined && body.litersReceived !== null ? body.litersReceived : body.litersDespatched;
     const totalExpectedAmount = litersReceivedForCalc * body.amountPerLiter;
     
     const Delivery = await prisma.$transaction(async (tx) => {
       let organizationId: string | null = null;
+      let stationOrgType: "INTERNAL" | "EXTERNAL" | null = null;
       if (body.stationId) {
         const station = await tx.station.findUnique({
           where: { id: body.stationId },
-          select: { organizationId: true }
+          select: { organizationId: true, organization: { select: { type: true } } }
         });
         organizationId = station?.organizationId ?? null;
+        stationOrgType = station?.organization?.type ?? null;
       }
+      const kind = classifyDelivery({ stationId: body.stationId, customerId: body.customerId, transportId: body.transportId, stationOrgType });
 
       const s = await tx.delivery.create({
         data: {
@@ -128,6 +134,8 @@ async function postHandler(request: Request) {
           litersReceived: body.litersReceived ?? null,
           amountPerLiter: body.amountPerLiter,
           totalExpectedAmount,
+          deliveryType: kind.deliveryType,
+          isTransfer: kind.isTransfer,
         },
         include: {
           customer: { select: { id: true, name: true } },

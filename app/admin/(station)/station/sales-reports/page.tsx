@@ -1,68 +1,50 @@
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { SalesReportsManager } from "./sales-reports-manager";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
+import { resolveReportRange } from "@/lib/reports/date-range";
+import { parseTenantSettings } from "@/lib/tenant/settings";
+import { loadSalesReportRows } from "@/lib/sales/report-rows";
 
-export default async function SalesReportsPage() {
+/** PERF-001 (H-1): most rows one page load may carry; the UI says when it is hit. */
+const REPORT_ROW_CAP = 3000;
+const DAY = 86_400_000;
+
+function localDay(now: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
+
+export default async function SalesReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+}) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_SALES_REPORTS_READ.key);
 
-  const activeOrgId = await resolveActiveOrgId(actor);
+  const [activeOrgId, tenant, params] = await Promise.all([
+    resolveActiveOrgId(actor),
+    prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } }),
+    searchParams,
+  ]);
+  const range = resolveReportRange(params, localDay(new Date(), parseTenantSettings(tenant?.settingsJson).timezone));
 
-  const salesReportWhere: any = { tenantId: actor.tenantId };
-  if (activeOrgId) {
-    salesReportWhere.station = { organizationId: activeOrgId };
-  }
+  const scope: Prisma.SalesLogWhereInput = {
+    tenantId: actor.tenantId,
+    ...(activeOrgId ? { station: { organizationId: activeOrgId } } : {}),
+  };
 
-  const stationWhere: any = {
+  const stationWhere: Prisma.StationWhereInput = {
     tenantId: actor.tenantId,
     ...(activeOrgId ? { organizationId: activeOrgId } : {}),
   };
 
-  const salesReports = await prisma.salesLog.findMany({
-    where: salesReportWhere,
-    orderBy: { logDate: "desc" },
-    include: {
-      station: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-        },
-      },
-      dippingClosing: {
-        include: {
-          session: {
-            include: {
-              closings: {
-                orderBy: { recordedAt: "asc" }
-              }
-            }
-          }
-        },
-      },
-      recordedBy: {
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-        },
-      },
-      approvedBy: {
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-        },
-      },
-      payments: {
-        select: { amount: true, method: true, status: true },
-      },
-
-    },
-  });
+  const { rows: salesReports, truncated } = await loadSalesReportRows(scope, range, REPORT_ROW_CAP);
 
   const stations = await prisma.station.findMany({
     where: stationWhere,
@@ -74,18 +56,9 @@ export default async function SalesReportsPage() {
     orderBy: { name: "asc" },
   });
 
-  // Calculate the date range of the fetched sales reports to scope the dippings query
-  let minDate: Date | undefined;
-  let maxDate: Date | undefined;
-
-  if (salesReports.length > 0) {
-    minDate = new Date(Math.min(...salesReports.map(r => r.logDate.getTime())));
-    maxDate = new Date(Math.max(...salesReports.map(r => r.logDate.getTime())));
-    // Extend maxDate to the end of the day
-    maxDate.setHours(23, 59, 59, 999);
-    // Extend minDate to start of the day
-    minDate.setHours(0, 0, 0, 0);
-  }
+  // Dips for the same window, one extra day each side for time-zone edges.
+  const minDate: Date | undefined = salesReports.length ? new Date(range.fromDate.getTime() - DAY) : undefined;
+  const maxDate: Date | undefined = salesReports.length ? new Date(range.toExclusive.getTime() + DAY) : undefined;
 
   // Fetch legacy TankDipping records and DippingSession records for the date range
   const [dippings, dippingSessions] = minDate && maxDate ? await Promise.all([
@@ -143,15 +116,16 @@ export default async function SalesReportsPage() {
 
     // 1. Direct relation check if generated via DippingClosing or lookup via dippingClosingId
     if (report.dippingClosing || report.dippingClosingId) {
-      let foundClosing = report.dippingClosing;
-      let foundSession = report.dippingClosing?.session;
+      type ClosingLite = { id: string; closingLiters: Prisma.Decimal; appliedPrice: Prisma.Decimal; recordedAt: Date };
+      let foundClosing: ClosingLite | null | undefined = report.dippingClosing;
+      let foundSession: { openingLiters: Prisma.Decimal; closings: ClosingLite[] } | null | undefined = report.dippingClosing?.session;
 
       if (!foundClosing && report.dippingClosingId) {
         for (const ds of dippingSessions) {
           const c = ds.closings.find((c) => c.id === report.dippingClosingId);
           if (c) {
-            foundSession = ds as any;
-            foundClosing = c as any;
+            foundSession = ds;
+            foundClosing = c;
             break;
           }
         }
@@ -257,6 +231,8 @@ export default async function SalesReportsPage() {
     <SalesReportsManager
       initialReports={serializedReports}
       stations={serializedStations}
+      range={{ from: range.from, to: range.to }}
+      limited={truncated ? { kind: "rows", cap: REPORT_ROW_CAP } : range.clamped ? { kind: "span" } : null}
     />
   );
 }

@@ -969,6 +969,9 @@ model SalesLog {
   @@index([recordedById])
   @@index([approvedById])
   @@index([createdAt])
+  // PERF-001 (H-1): reports are bounded by tenant + calendar day; repayments look up their parent sale.
+  @@index([tenantId, logDate])
+  @@index([parentdeliveryId])
   @@map("sales_logs")
 }
 

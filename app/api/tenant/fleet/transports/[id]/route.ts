@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertAssignable } from "@/lib/fleet/dispatch";
 import { recordTransition } from "@/lib/state/machine";
 import { statusStamps, tripAction, tripFleetSettings } from "@/lib/fleet/trip";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
@@ -82,6 +83,10 @@ export async function PATCH(
     const requestedAction = tripAction(existing.status, body.status);
     if (requestedAction === "cancel" && existing.deliveries.some((d) => Number(d.litersDespatched) - Number(d.litersReturned) > 0)) {
       throw new DomainError(409, "trip_has_drops", "This trip already has drops. Delete or return them before cancelling it.");
+    }
+    // FLT-003: reopening puts the truck and driver back on the road; they must be free.
+    if (requestedAction === "reopen") {
+      await assertAssignable(prisma, actor.tenantId, [{ truckId: existing.truckId, driverId: existing.driverId, litersCarried: 0, isOneTime: existing.isOneTime }], { excludeTransportId: existing.id });
     }
 
     if (body.orderId !== undefined && body.orderId !== existing.orderId) {

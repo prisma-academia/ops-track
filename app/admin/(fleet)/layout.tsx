@@ -31,6 +31,13 @@ const FLEET_NAV = [
     permission: PERMISSIONS.TENANT_FLEET_ORDERS_READ.key,
   },
   {
+    href: "/admin/dispatch",
+    key: "dispatch",
+    title: "Dispatch Board",
+    icon: "Route01Icon",
+    permission: PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key,
+  },
+  {
     href: "/admin/transports",
     key: "transports",
     title: "Transports",

@@ -9,6 +9,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertOrderLinkCapacity, asOrderLookupClient } from "@/lib/fleet/transport-order";
 import { assertDispatchable } from "@/lib/fleet/compliance";
+import { assertAssignable } from "@/lib/fleet/dispatch";
 
 
 const CreateTransportFulfillSchema = z.object({
@@ -75,6 +76,8 @@ export async function POST(request: Request) {
 
       // FLT-007: no dispatch with an expired licence, insurance or road-worthiness.
       await assertDispatchable(tx, actor.tenantId, body.assignments.filter((a) => !a.isOneTime));
+      // FLT-003: capacity and one trip at a time per truck and driver.
+      await assertAssignable(tx, actor.tenantId, body.assignments);
 
       // Create transports
       const results = [];

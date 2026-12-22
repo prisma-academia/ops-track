@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 
 /**
  * H-11: never buffer more than the limit. A declared Content-Length over the

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { selfServeBillingEnabled } from "./access";
 import { checkLimit, computeEntitlements, type Entitlements, type LimitKey } from "./entitlements";
 

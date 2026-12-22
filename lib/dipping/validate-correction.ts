@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context";
 
 type DippingDb = Parameters<typeof fetchExpectedOpeningBeforeSession>[0];

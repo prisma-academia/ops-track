@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { prisma } from "@/lib/db/client";
 import type { Prisma, SalesLogStatus, SalesPaymentMethod } from "@/lib/generated/prisma/client";
 

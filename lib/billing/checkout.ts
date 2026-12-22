@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/db/client";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { platformYusr, type YusrClient, type YusrTransaction } from "@/lib/payments/yusr/client";
 import { koboJson, ZERO } from "./money";

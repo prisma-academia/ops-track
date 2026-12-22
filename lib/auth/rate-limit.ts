@@ -3,7 +3,7 @@ import { getRedis, pingRedis } from "@/lib/redis/client";
 import { prisma } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 
 const WINDOW_MS = 1000 * 60 * 15;
 const MAX_FAILURES = 10;

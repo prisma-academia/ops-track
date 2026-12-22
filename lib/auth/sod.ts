@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import type { PermissionKey } from "@/lib/auth/permissions";
 
 /**

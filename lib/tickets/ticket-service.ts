@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { sendPushNotification } from "@/lib/notifications";
 import { TICKET_INCLUDE } from "@/lib/tickets/includes";
 import type {

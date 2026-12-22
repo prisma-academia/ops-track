@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { FinanceService } from "@/lib/finance/finance-service";
 
 export async function applyExpenseStatus(

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { AuthError } from "@/lib/auth/guards";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { failedActivityWhere } from "@/lib/activity/status";
 

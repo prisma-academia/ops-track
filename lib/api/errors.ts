@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/observability/glitchtip";
 import { BillingReadOnlyError } from "@/lib/billing/read-only-error";
 import { Prisma } from "@/lib/generated/prisma/client";
+import { DomainError } from "./domain-error";
 
 /**
  * ARCH-002: map the Prisma errors a handler did not catch to honest statuses
@@ -52,12 +53,4 @@ export function handleError(err: unknown) {
   return fail(500, "server_error", "Something went wrong.");
 }
 
-export class DomainError extends Error {
-  status: number;
-  code: string;
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+export { DomainError };

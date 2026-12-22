@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { logger } from "@/lib/logger";
 

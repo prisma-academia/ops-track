@@ -1,4 +1,4 @@
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 
 /**
  * SEC-006: rules for any change to another user's permissions.

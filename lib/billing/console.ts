@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { invalidateTenantAccess } from "./access";
 import { EntitlementsSchema } from "./entitlements";
 import { koboJson, ZERO } from "./money";

@@ -4,7 +4,7 @@ import { notificationEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
 import { sendPushNotification } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
-import { DomainError } from "@/lib/api/errors";
+import { DomainError } from "@/lib/api/domain-error";
 import { enqueue } from "@/lib/outbox";
 import { drainSoon } from "@/lib/outbox/run";
 import type {

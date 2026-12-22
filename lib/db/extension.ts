@@ -1,6 +1,8 @@
 import { Prisma } from "@/lib/generated/prisma/client";
 import { resolveRequestContext } from "@/lib/db/resolve-context";
 import { isScopedModel } from "@/lib/db/scoped-models";
+import type { WritePolicy } from "@/lib/db/tenant-context";
+import { BillingReadOnlyError } from "@/lib/billing/read-only-error";
 
 /**
  * Tenant-scoping Prisma client extension (PRD §7.2 / §16.2).
@@ -35,6 +37,54 @@ const UNIQUE_WRITE_OPS = new Set(["update", "delete"]);
 
 const UNIQUE_READ_OPS = new Set(["findUnique", "findUniqueOrThrow"]);
 const CREATE_OPS = new Set(["create", "createMany", "createManyAndReturn"]);
+
+const WRITE_OPS = new Set([
+  "create",
+  "createMany",
+  "createManyAndReturn",
+  "update",
+  "updateMany",
+  "updateManyAndReturn",
+  "upsert",
+  "delete",
+  "deleteMany",
+]);
+
+/** Writable in every billing state: paying, auditing and notifying must keep working. */
+const ALWAYS_WRITABLE = new Set([
+  "ActivityLog",
+  "BillingSubscription",
+  "BillingSubscriptionItem",
+  "BillingInvoice",
+  "BillingInvoiceLine",
+  "BillingPaymentAttempt",
+  "TenantCreditEntry",
+  "NotificationMessage",
+  "NotificationDelivery",
+]);
+
+/** Field capture stays open during the SUSPENDED grace ("never block a forecourt"). */
+const CAPTURE_MODELS = new Set([
+  "SalesLog",
+  "SalesPayment",
+  "ShiftLog",
+  "DippingSession",
+  "DippingClosing",
+  "TankDipping",
+  "ClientFuelOrder",
+  "ClientWalletLedger",
+  "Client",
+]);
+
+/** BIL-012: throws when the bound billing state forbids this write. */
+export function assertWriteAllowed(policy: WritePolicy | undefined, model: string, operation: string, now = Date.now()): void {
+  if (!policy || !WRITE_OPS.has(operation)) return;
+  if (ALWAYS_WRITABLE.has(model)) return;
+  // Users can still change their password, profile and push tokens.
+  if (model === "TenantUser" && operation === "update") return;
+  if (policy.access === "read_only" && policy.captureUntil && policy.captureUntil > now && CAPTURE_MODELS.has(model)) return;
+  throw new BillingReadOnlyError();
+}
 
 class TenantScopeError extends Error {
   constructor(message: string) {
@@ -82,6 +132,7 @@ export function tenantGuardExtension() {
           }
 
           const tenantId = ctx.tenantId;
+          assertWriteAllowed(ctx.writePolicy, model, operation);
 
           if (MANY_OPS.has(operation)) {
             const a = (args ?? {}) as { where?: unknown };

@@ -45,11 +45,75 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "ClientFuelOrder",
   "ClientWalletLedger",
   "ClientInvoice",
+  // SEC-003: fleet & inventory core (previously unguarded).
+  "VarianceLog",
+  "WaybillDipping",
+  "Supplier",
+  "Depot",
+  "Transporter",
+  "Truck",
+  "Driver",
+  "Order",
+  "Transport",
+  "TransportLossLog",
+  "Delivery",
+  "Transaction",
+  "DippingSession",
+  "DippingClosing",
+  "TruckMaintenanceHistory",
+  // Billing (BIL-003): tenants read their own; platform context sees all.
+  "BillingSubscription",
+  "BillingSubscriptionItem",
+  "BillingInvoice",
+  "BillingInvoiceLine",
+  "BillingPaymentAttempt",
+  "TenantCreditEntry",
+  "TenantAiSettings",
+  "AiInteraction",
+  "AiInsight",
+  "DipCorrection",
+  "TransportTripLeg",
+  "DriverAssignment",
+  "TransportInvitation",
+  "StockMovement",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([
   "RoleTemplate",
   "ActivityLog",
+]);
+
+/**
+ * Models that carry a `tenantId` but are deliberately NOT guarded by the
+ * extension. Every entry needs a reason; tests/unit/scoped-models.test.ts
+ * fails if a tenant-bearing model is in none of the three sets.
+ */
+export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
+  ["Session", "auth infrastructure; read via basePrisma before any context exists"],
+  ["PasswordResetToken", "auth infrastructure; looked up by token hash pre-login"],
+  ["OtpRequest", "auth infrastructure; looked up pre-login"],
+  ["TenantModule", "platform-owned entitlement rows; always filtered by explicit tenantId"],
+  ["TenantSubscription", "platform-owned billing rows; always filtered by explicit tenantId"],
+  ["OutboxEvent", "infrastructure; tenantId set explicitly by enqueue(); the relay is platform-wide"],
+]);
+
+/**
+ * Child tables with NO tenantId column yet. They are only reachable through a
+ * scoped parent relation; adding tenantId is tracked as DM migration work.
+ */
+export const UNSCOPED_CHILDREN: ReadonlyMap<string, string> = new Map<string, string>([]);
+
+/** Platform-wide models with no tenant owner (QA-004 requires a reason). */
+export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
+  ["BillingPlan", "price catalogue shared by all tenants"],
+  ["BillingPlanVersion", "price catalogue shared by all tenants"],
+  ["BillingAddon", "price catalogue shared by all tenants"],
+  ["WebhookEvent", "inbound provider events; tenant resolved while processing"],
+  ["BillingInvoiceCounter", "platform-wide invoice number sequence"],
+  ["ProcessedEvent", "outbox consumer idempotency keyed by event id"],
+  ["JobRun", "worker schedule slots (platform jobs)"],
+  ["PlatformSetting", "console-managed platform-wide settings"],
+  ["IdempotencyRecord", "request replay store keyed by a hash of the caller's credential"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

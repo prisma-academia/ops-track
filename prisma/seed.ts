@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import argon2 from "argon2";
 import "dotenv/config";
+import { seedBillingCatalogue } from "../lib/billing/catalogue";
 
 import {
   ALL_PERMISSIONS,
@@ -113,6 +114,8 @@ async function main() {
   }
 
   console.log(`✅ Platform Admin successfully seeded: ${adminEmail}`);
+  // BIL-004: billing catalogue with realistic starting prices (idempotent; staff manage prices in the console).
+  console.log("✅ Billing catalogue:", await seedBillingCatalogue(prisma));
   console.log("✨ Platform seed completed.");
 }
 

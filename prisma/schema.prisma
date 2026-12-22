@@ -50,6 +50,7 @@ enum ClientWalletLedgerType {
   PAYSTACK_DEPOSIT
   FUEL_DISPENSE
   INVOICE_PAYMENT
+  DEBT_SETTLEMENT
   REFUND
   MANUAL_ADJUSTMENT
 }
@@ -183,31 +184,42 @@ model Tenant {
   shiftLogs                  ShiftLog[]
   expenses                   Expense[]
 
-  activeModules        String[]              @default(["FLEET", "STATION"])
-  modules              TenantModule[]
-  subscriptions        TenantSubscription[]
-  transporters         Transporter[]
-  trucks               Truck[]
-  drivers              Driver[]
-  orders               Order[]
-  transports           Transport[]
-  deliveries           Delivery[]
-  transactions         Transaction[]
-  transportLossLogs    TransportLossLog[]
-  dippingSessions      DippingSession[]
-  dipCorrections       DipCorrection[]
-  bankAccounts         BankAccount[]
-  stationBankAccounts  StationBankAccount[]
-  varianceLogs         VarianceLog[]
-  transportTripLegs    TransportTripLeg[]
-  driverAssignments    DriverAssignment[]
-  transportInvitations TransportInvitation[]
-  depots               Depot[]
-  suppliers            Supplier[]
-  stockMovements       StockMovement[]
-  notificationSettings NotificationChannelSetting[]
-  notificationMessages NotificationMessage[]
+  activeModules          String[]                     @default(["FLEET", "STATION"])
+  modules                TenantModule[]
+  subscriptions          TenantSubscription[]
+  transporters           Transporter[]
+  trucks                 Truck[]
+  drivers                Driver[]
+  orders                 Order[]
+  transports             Transport[]
+  deliveries             Delivery[]
+  transactions           Transaction[]
+  transportLossLogs      TransportLossLog[]
+  dippingSessions        DippingSession[]
+  dippingClosings        DippingClosing[]
+  truckMaintenance       TruckMaintenanceHistory[]
+  billingSubscription    BillingSubscription?
+  billingSubItems        BillingSubscriptionItem[]
+  billingInvoices        BillingInvoice[]
+  billingInvoiceLines    BillingInvoiceLine[]
+  billingAttempts        BillingPaymentAttempt[]
+  creditEntries          TenantCreditEntry[]
+  dipCorrections         DipCorrection[]
+  bankAccounts           BankAccount[]
+  stationBankAccounts    StationBankAccount[]
+  varianceLogs           VarianceLog[]
+  transportTripLegs      TransportTripLeg[]
+  driverAssignments      DriverAssignment[]
+  transportInvitations   TransportInvitation[]
+  depots                 Depot[]
+  suppliers              Supplier[]
+  stockMovements         StockMovement[]
+  notificationSettings   NotificationChannelSetting[]
+  notificationMessages   NotificationMessage[]
   notificationDeliveries NotificationDelivery[]
+  aiSettings             TenantAiSettings?
+  aiInteractions         AiInteraction[]
+  aiInsights             AiInsight[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -216,25 +228,25 @@ model Tenant {
 /// A manually-recorded B2B deal. Created by platform admin after negotiation completes.
 /// Tenant is considered "paid/active" while any row here has status=ACTIVE and endDate > now().
 model TenantSubscription {
-  id          String             @id @default(cuid())
-  tenantId    String
-  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   /// Deal financials
-  amount      Decimal            @db.Decimal(12, 2)
-  currency    String             @default("NGN") // ISO 4217
-  description String?            // e.g. "Annual license — 3 stations"
-  receiptRef  String?            // external invoice/receipt number
+  amount      Decimal @db.Decimal(12, 2)
+  currency    String  @default("NGN") // ISO 4217
+  description String? // e.g. "Annual license — 3 stations"
+  receiptRef  String? // external invoice/receipt number
 
   /// Coverage window
-  startDate   DateTime
-  endDate     DateTime
+  startDate DateTime
+  endDate   DateTime
 
-  status      SubscriptionStatus @default(ACTIVE)
+  status SubscriptionStatus @default(ACTIVE)
 
   /// Audit
-  recordedById  String           // PlatformUser.id who recorded this deal
-  recordedAt    DateTime         @default(now())
+  recordedById  String // PlatformUser.id who recorded this deal
+  recordedAt    DateTime  @default(now())
   revokedById   String?
   revokedAt     DateTime?
   revokedReason String?
@@ -247,25 +259,25 @@ model TenantSubscription {
 /// Prospect interest captured via the public "Book a Demo" form.
 /// Platform-only; never tenant-scoped.
 model DemoRequest {
-  id          String            @id @default(cuid())
-  status      DemoRequestStatus @default(PENDING)
+  id     String            @id @default(cuid())
+  status DemoRequestStatus @default(PENDING)
 
   // Submitted by prospect
   companyName  String
   contactName  String
   email        String
   phone        String?
-  companySize  String?  // "1–10", "11–50", "51–200", "200+"
-  industry     String?  // "Fuel Retail", "Logistics", "Transport", "Other"
+  companySize  String? // "1–10", "11–50", "51–200", "200+"
+  industry     String? // "Fuel Retail", "Logistics", "Transport", "Other"
   country      String?
   interestedIn String[] @default([]) // ["STATION", "FLEET"]
   message      String?
 
   // Platform admin fields
-  assignedTo          String?   // PlatformUser.id
+  assignedTo          String? // PlatformUser.id
   reviewNotes         String?
   scheduledAt         DateTime? // when demo call is booked
-  convertedToTenantId String?   // set when this lead becomes a tenant
+  convertedToTenantId String? // set when this lead becomes a tenant
   reviewedAt          DateTime?
 
   createdAt DateTime @default(now())
@@ -318,23 +330,23 @@ model TenantUser {
   expoPushTokens      String[]       @default([])
   ownedOrganizations  Organization[] @relation("OrgOwner")
 
-  stations                Station[]        @relation("StationStaff")
-  assignedBankAccounts    StationBankAccount[] @relation("BankAccountAssignedBy")
-  recordedSalesLogs       SalesLog[]       @relation("SalesRecordedBy")
-  approvedSalesLogs       SalesLog[]       @relation("SalesApprovedBy")
+  stations                Station[]             @relation("StationStaff")
+  assignedBankAccounts    StationBankAccount[]  @relation("BankAccountAssignedBy")
+  recordedSalesLogs       SalesLog[]            @relation("SalesRecordedBy")
+  approvedSalesLogs       SalesLog[]            @relation("SalesApprovedBy")
   salesPaymentReviews     SalesPaymentReview[]
-  raisedTickets           Ticket[]         @relation("TicketRaiser")
-  approvedTickets         Ticket[]         @relation("TicketApprover")
+  raisedTickets           Ticket[]              @relation("TicketRaiser")
+  approvedTickets         Ticket[]              @relation("TicketApprover")
   recordedWaybills        Waybill[]
-  attendantShifts         ShiftLog[]       @relation("AttendantShifts")
-  reconciledShifts        ShiftLog[]       @relation("ReconciledShifts")
-  recordedExpenses        Expense[]        @relation("ExpenseRecordedBy")
-  approvedExpenses        Expense[]        @relation("ExpenseApprovedBy")
+  attendantShifts         ShiftLog[]            @relation("AttendantShifts")
+  reconciledShifts        ShiftLog[]            @relation("ReconciledShifts")
+  recordedExpenses        Expense[]             @relation("ExpenseRecordedBy")
+  approvedExpenses        Expense[]             @relation("ExpenseApprovedBy")
   recordedWaybillDippings WaybillDipping[]
   dipCorrections          DipCorrection[]
   stockMovements          StockMovement[]
   createdNotifications    NotificationMessage[]
-  managedClientFuelOrders ClientFuelOrder[] @relation("FuelOrderManager")
+  managedClientFuelOrders ClientFuelOrder[]     @relation("FuelOrderManager")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -359,17 +371,17 @@ model Client {
   lockedUntil         DateTime?
 
   // Corporate Profile
-  companyName         String?
-  rcNumber            String?
-  address             String?
-  contactPerson       String?
+  companyName   String?
+  rcNumber      String?
+  address       String?
+  contactPerson String?
 
   // Financial & Billing (No penalty or interest)
-  billingModel        ClientBillingModel        @default(PREPAID)
-  creditLimit         Decimal                   @default(0.00) @db.Decimal(12, 2)
-  depositBalance      Decimal                   @default(0.00) @db.Decimal(12, 2)
-  outstandingDebt     Decimal                   @default(0.00) @db.Decimal(12, 2)
-  billingCycleDays    Int                       @default(30)
+  billingModel     ClientBillingModel @default(PREPAID)
+  creditLimit      Decimal            @default(0.00) @db.Decimal(12, 2)
+  depositBalance   Decimal            @default(0.00) @db.Decimal(12, 2)
+  outstandingDebt  Decimal            @default(0.00) @db.Decimal(12, 2)
+  billingCycleDays Int                @default(30)
 
   // Authorization Policy
   approvalRequirement     ClientApprovalRequirement @default(MANAGER_ONLY)
@@ -377,25 +389,25 @@ model Client {
   dailyMaxLiters          Decimal?                  @db.Decimal(12, 2)
 
   // Relations
-  allowedStations     ClientStationAccess[]
-  vehicles            ClientVehicle[]
-  drivers             ClientDriver[]
-  fuelOrders          ClientFuelOrder[]
-  walletLedgers       ClientWalletLedger[]
-  invoices            ClientInvoice[]
+  allowedStations ClientStationAccess[]
+  vehicles        ClientVehicle[]
+  drivers         ClientDriver[]
+  fuelOrders      ClientFuelOrder[]
+  walletLedgers   ClientWalletLedger[]
+  invoices        ClientInvoice[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
 }
 
 model ClientStationAccess {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   clientId  String
-  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client    Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
   stationId String
-  station   Station  @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  station   Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
@@ -406,21 +418,21 @@ model ClientStationAccess {
 }
 
 model ClientVehicle {
-  id               String            @id @default(cuid())
+  id               String      @id @default(cuid())
   tenantId         String
-  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   clientId         String
-  client           Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client           Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
   plateNumber      String
   makeModel        String?
-  fuelType         ProductType       // PMS, AGO, DPK, LPG
-  tankCapacity     Decimal           @db.Decimal(10, 2) // Max liters tank can hold
-  dailyLimitLiters Decimal?          @db.Decimal(10, 2)
-  isActive         Boolean           @default(true)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  fuelType         ProductType // PMS, AGO, DPK, LPG
+  tankCapacity     Decimal     @db.Decimal(10, 2) // Max liters tank can hold
+  dailyLimitLiters Decimal?    @db.Decimal(10, 2)
+  isActive         Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
-  orders           ClientFuelOrder[]
+  orders ClientFuelOrder[]
 
   @@unique([tenantId, clientId, plateNumber])
   @@index([tenantId])
@@ -429,22 +441,22 @@ model ClientVehicle {
 }
 
 model ClientDriver {
-  id             String            @id @default(cuid())
+  id             String   @id @default(cuid())
   tenantId       String
-  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   clientId       String
-  client         Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   fullName       String
   phone          String
   licenseNumber  String?
   idCardPhotoUrl String?
   driverPhotoUrl String?
   pinCodeHash    String?
-  isActive       Boolean           @default(true)
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  orders         ClientFuelOrder[]
+  orders ClientFuelOrder[]
 
   @@index([tenantId])
   @@index([clientId])
@@ -452,23 +464,23 @@ model ClientDriver {
 }
 
 model ClientFuelOrder {
-  id              String                @id @default(cuid())
-  tenantId        String
-  tenant          Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stationId       String
-  station         Station               @relation(fields: [stationId], references: [id], onDelete: Restrict)
-  clientId        String
-  client          Client                @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  vehicleId       String
-  vehicle         ClientVehicle         @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  driverId        String
-  driver          ClientDriver          @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId String
+  station   Station       @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  clientId  String
+  client    Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  vehicleId String
+  vehicle   ClientVehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driverId  String
+  driver    ClientDriver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
-  productType     ProductType
-  liters          Decimal               @db.Decimal(12, 2)
-  pricePerLiter   Decimal               @db.Decimal(10, 2)
-  totalAmount     Decimal               @db.Decimal(12, 2)
-  platformFee     Decimal               @default(0.00) @db.Decimal(10, 2)
+  productType   ProductType
+  liters        Decimal     @db.Decimal(12, 2)
+  pricePerLiter Decimal     @db.Decimal(10, 2)
+  totalAmount   Decimal     @db.Decimal(12, 2)
+  platformFee   Decimal     @default(0.00) @db.Decimal(10, 2)
 
   managerId       String
   manager         TenantUser            @relation("FuelOrderManager", fields: [managerId], references: [id], onDelete: Restrict)
@@ -477,7 +489,7 @@ model ClientFuelOrder {
   driverPhotoUrl  String?
   notes           String?               @db.Text
 
-  createdAt       DateTime              @default(now())
+  createdAt DateTime @default(now())
 
   @@index([tenantId])
   @@index([stationId])
@@ -502,6 +514,8 @@ model ClientWalletLedger {
   description   String?
   createdAt     DateTime               @default(now())
 
+  /// SEC-009: one ledger line per (payment reference, line type).
+  @@unique([tenantId, reference, type])
   @@index([tenantId])
   @@index([clientId])
   @@map("client_wallet_ledgers")
@@ -539,6 +553,7 @@ model PasswordResetToken {
   createdAt  DateTime        @default(now())
 
   @@index([expiresAt])
+  @@index([userType, userId])
 }
 
 /// In-flight client self-signup: created after form+password, deleted after OTP verifies.
@@ -558,6 +573,7 @@ model PendingClientRegistration {
 
   @@unique([tenantId, email])
   @@index([tenantId])
+  @@index([expiresAt])
 }
 
 model RoleTemplate {
@@ -618,6 +634,7 @@ model OtpRequest {
 
   @@index([identifier, createdAt])
   @@index([tenantId])
+  @@index([expiresAt])
 }
 
 model Session {
@@ -632,7 +649,8 @@ model Session {
   ip        String?
   userAgent String?
 
-  @@index([userId])
+  @@index([userId, userType])
+  @@index([tenantId])
   @@index([expiresAt])
 }
 
@@ -667,6 +685,7 @@ model LoginAttempt {
   createdAt  DateTime @default(now())
 
   @@index([identifier, scope, createdAt])
+  @@index([createdAt])
 }
 
 model ReservedSlug {
@@ -835,19 +854,19 @@ model Station {
   updatedAt      DateTime     @updatedAt
 
   // Relations
-  staff              TenantUser[]        @relation("StationStaff")
+  staff                  TenantUser[]          @relation("StationStaff")
   bankAccountAssignments StationBankAccount[]
-  tanks              Tank[]
-  priceControls      PriceControl[]
-  dailyReports       DailyStockReport[]
-  tickets            Ticket[]
-  SalesLogs          SalesLog[]
-  waybillAllocations WaybillAllocation[]
-  pumps              Pump[]
-  expenses           Expense[]
-  stockMovements     StockMovement[]
-  clientAccesses     ClientStationAccess[]
-  clientFuelOrders   ClientFuelOrder[]
+  tanks                  Tank[]
+  priceControls          PriceControl[]
+  dailyReports           DailyStockReport[]
+  tickets                Ticket[]
+  SalesLogs              SalesLog[]
+  waybillAllocations     WaybillAllocation[]
+  pumps                  Pump[]
+  expenses               Expense[]
+  stockMovements         StockMovement[]
+  clientAccesses         ClientStationAccess[]
+  clientFuelOrders       ClientFuelOrder[]
 
   deliveries      Delivery[]       @relation("StationSales")
   transactions    Transaction[]
@@ -929,10 +948,10 @@ model SalesLog {
   approvedBy         TenantUser?    @relation("SalesApprovedBy", fields: [approvedById], references: [id])
   approvedAt         DateTime?
 
-  isDebtRepayment  Boolean       @default(false)
+  isDebtRepayment  Boolean        @default(false)
   parentdeliveryId String? // Links to the original sale that was short
-  parentSale       SalesLog?     @relation("DebtRepayments", fields: [parentdeliveryId], references: [id])
-  debtRepayments   SalesLog[]    @relation("DebtRepayments")
+  parentSale       SalesLog?      @relation("DebtRepayments", fields: [parentdeliveryId], references: [id])
+  debtRepayments   SalesLog[]     @relation("DebtRepayments")
   transactions     Transaction[]
   payments         SalesPayment[]
 
@@ -1043,33 +1062,33 @@ model TankDipping {
 
 // Tickets system for issues, adjustments, and reports requiring approval
 model Ticket {
-  id           String         @id @default(uuid())
-  tenantId     String
-  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stationId    String
-  station      Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
-  raisedById   String
-  raisedBy     TenantUser     @relation("TicketRaiser", fields: [raisedById], references: [id])
-  approvedById String?
-  approvedBy   TenantUser?    @relation("TicketApprover", fields: [approvedById], references: [id])
-  category     TicketCategory
-  origin       TicketOrigin   @default(SYSTEM)
-  title        String
-  description  String         @db.Text
-  status       TicketStatus   @default(OPEN)
-  remark       String?        @db.Text
-  evidenceUrls      String[]          @default([])
-  latitude          Decimal?          @db.Decimal(9, 6)
-  longitude         Decimal?          @db.Decimal(9, 6)
-  pumpId            String?
-  pump              Pump?             @relation("TicketPump", fields: [pumpId], references: [id], onDelete: SetNull)
-  nozzleId          String?
-  nozzle            Nozzle?           @relation("TicketNozzle", fields: [nozzleId], references: [id], onDelete: SetNull)
-  parentTicketId    String?
-  parent            Ticket?           @relation("TicketChildren", fields: [parentTicketId], references: [id], onDelete: SetNull)
-  children          Ticket[]          @relation("TicketChildren")
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id             String         @id @default(uuid())
+  tenantId       String
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId      String
+  station        Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  raisedById     String
+  raisedBy       TenantUser     @relation("TicketRaiser", fields: [raisedById], references: [id])
+  approvedById   String?
+  approvedBy     TenantUser?    @relation("TicketApprover", fields: [approvedById], references: [id])
+  category       TicketCategory
+  origin         TicketOrigin   @default(SYSTEM)
+  title          String
+  description    String         @db.Text
+  status         TicketStatus   @default(OPEN)
+  remark         String?        @db.Text
+  evidenceUrls   String[]       @default([])
+  latitude       Decimal?       @db.Decimal(9, 6)
+  longitude      Decimal?       @db.Decimal(9, 6)
+  pumpId         String?
+  pump           Pump?          @relation("TicketPump", fields: [pumpId], references: [id], onDelete: SetNull)
+  nozzleId       String?
+  nozzle         Nozzle?        @relation("TicketNozzle", fields: [nozzleId], references: [id], onDelete: SetNull)
+  parentTicketId String?
+  parent         Ticket?        @relation("TicketChildren", fields: [parentTicketId], references: [id], onDelete: SetNull)
+  children       Ticket[]       @relation("TicketChildren")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   varianceLog VarianceLog?
 
@@ -1080,7 +1099,6 @@ model Ticket {
   @@index([parentTicketId])
   @@map("tickets")
 }
-
 
 enum VarianceType {
   TANK_DIPPING
@@ -1211,17 +1229,17 @@ model WaybillAllocation {
 }
 
 model Pump {
-  id        String      @id @default(uuid())
-  tenantId  String
-  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stationId String
-  station   Station     @relation(fields: [stationId], references: [id], onDelete: Cascade)
-  tankId    String
-  tank      Tank        @relation(fields: [tankId], references: [id], onDelete: Cascade)
-  name      String // e.g., "Pump 1"
-  status    AssetStatus @default(ACTIVE)
-  nozzles   Nozzle[]
-  faultTickets Ticket[] @relation("TicketPump")
+  id           String      @id @default(uuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId    String
+  station      Station     @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  tankId       String
+  tank         Tank        @relation(fields: [tankId], references: [id], onDelete: Cascade)
+  name         String // e.g., "Pump 1"
+  status       AssetStatus @default(ACTIVE)
+  nozzles      Nozzle[]
+  faultTickets Ticket[]    @relation("TicketPump")
 
   @@index([tenantId])
   @@index([stationId])
@@ -1238,8 +1256,8 @@ model Nozzle {
   name     String // e.g., "Nozzle A"
   status   AssetStatus @default(ACTIVE)
 
-  shiftLogs ShiftLog[]
-  faultTickets Ticket[] @relation("TicketNozzle")
+  shiftLogs    ShiftLog[]
+  faultTickets Ticket[]   @relation("TicketNozzle")
 
   @@index([tenantId])
   @@index([pumpId])
@@ -1367,22 +1385,22 @@ enum LossLogSource {
 }
 
 model Supplier {
-  id                  String        @id @default(uuid())
-  tenantId            String
-  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name                String
-  supplierType        SupplierType?
-  email               String?
-  phone               String?
-  address             String?
-  state               String?
-  lga                 String?
-  contactPerson       String?
-  contactPhone        String?
-  contactPosition     String?
-  outstandingBalance  Decimal  @default(0.00) @db.Decimal(12, 2)
-  depositBalance      Decimal  @default(0.00) @db.Decimal(12, 2)
-  createdAt           DateTime @default(now())
+  id                 String        @id @default(uuid())
+  tenantId           String
+  tenant             Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name               String
+  supplierType       SupplierType?
+  email              String?
+  phone              String?
+  address            String?
+  state              String?
+  lga                String?
+  contactPerson      String?
+  contactPhone       String?
+  contactPosition    String?
+  outstandingBalance Decimal       @default(0.00) @db.Decimal(12, 2)
+  depositBalance     Decimal       @default(0.00) @db.Decimal(12, 2)
+  createdAt          DateTime      @default(now())
 
   orders       Order[]
   transactions Transaction[]
@@ -1543,6 +1561,9 @@ model Truck {
 
 model TruckMaintenanceHistory {
   id          String   @id @default(uuid())
+  /// SEC-003: denormalised from the truck so the tenant guard can scope it.
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   truckId     String
   truck       Truck    @relation(fields: [truckId], references: [id], onDelete: Cascade)
   date        DateTime @db.Date
@@ -1551,6 +1572,7 @@ model TruckMaintenanceHistory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@index([tenantId])
   @@index([truckId])
   @@map("fleet_truck_maintenance_history")
 }
@@ -1582,24 +1604,24 @@ model Driver {
 }
 
 model Order {
-  id                  String      @id @default(uuid())
-  tenantId            String
-  tenant              Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  reference           String? // Optional Reference e.g. O-1001
-  productType         ProductType
-  litersOrdered       Decimal     @db.Decimal(12, 2)
-  supplier            String?
-  supplierId          String?
-  supplierRecord      Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  sourceDepot         String?
-  pricePerLitre       Decimal     @default(0.00) @db.Decimal(12, 2)
-  loadingCostPerLitre Decimal     @default(0.00) @db.Decimal(12, 2)
-  supplierShortageLiters Decimal  @default(0.00) @db.Decimal(12, 2)
-  paymentPaid         Decimal     @default(0.00) @db.Decimal(12, 2)
-  paymentStatus       SaleStatus  @default(UNPAID)
-  status              OrderStatus @default(PENDING)
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
+  id                     String      @id @default(uuid())
+  tenantId               String
+  tenant                 Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reference              String? // Optional Reference e.g. O-1001
+  productType            ProductType
+  litersOrdered          Decimal     @db.Decimal(12, 2)
+  supplier               String?
+  supplierId             String?
+  supplierRecord         Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  sourceDepot            String?
+  pricePerLitre          Decimal     @default(0.00) @db.Decimal(12, 2)
+  loadingCostPerLitre    Decimal     @default(0.00) @db.Decimal(12, 2)
+  supplierShortageLiters Decimal     @default(0.00) @db.Decimal(12, 2)
+  paymentPaid            Decimal     @default(0.00) @db.Decimal(12, 2)
+  paymentStatus          SaleStatus  @default(UNPAID)
+  status                 OrderStatus @default(PENDING)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 
   transports           Transport[]
   transactions         Transaction[]
@@ -1611,20 +1633,20 @@ model Order {
 }
 
 model Transport {
-  id            String      @id @default(uuid())
+  id            String       @id @default(uuid())
   tenantId      String
-  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   orderId       String?
-  order         Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order         Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
   transporterId String?
   transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: Restrict)
   truckId       String?
-  truck         Truck?      @relation(fields: [truckId], references: [id], onDelete: Restrict)
+  truck         Truck?       @relation(fields: [truckId], references: [id], onDelete: Restrict)
   driverId      String?
-  driver        Driver?     @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  driver        Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
   // Fields for one-time ad-hoc transporters
-  isOneTime              Boolean  @default(false)
+  isOneTime              Boolean @default(false)
   oneTimeTransporterName String?
   oneTimeTruckPlate      String?
   oneTimeDriverName      String?
@@ -1676,9 +1698,9 @@ model TransportLossLog {
   transport   Transport @relation(fields: [transportId], references: [id], onDelete: Cascade)
 
   lossType         LossType
-  lostQuantity     Decimal  @db.Decimal(12, 2)
-  expensesIncurred Decimal  @db.Decimal(12, 2)
-  comment          String?  @db.Text
+  lostQuantity     Decimal             @db.Decimal(12, 2)
+  expensesIncurred Decimal             @db.Decimal(12, 2)
+  comment          String?             @db.Text
   economicImpact   LossEconomicImpact?
   source           LossLogSource?
 
@@ -1837,13 +1859,13 @@ model DippingSession {
 }
 
 model DipCorrection {
-  id        String   @id @default(uuid())
-  tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  sessionId String
-  session   DippingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id         String         @id @default(uuid())
+  tenantId   String
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessionId  String
+  session    DippingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   salesLogId String
-  salesLog  SalesLog @relation(fields: [salesLogId], references: [id], onDelete: Cascade)
+  salesLog   SalesLog       @relation(fields: [salesLogId], references: [id], onDelete: Cascade)
 
   oldOpeningLiters Decimal @db.Decimal(12, 2)
   newOpeningLiters Decimal @db.Decimal(12, 2)
@@ -1853,7 +1875,7 @@ model DipCorrection {
 
   correctedById String
   correctedBy   TenantUser @relation(fields: [correctedById], references: [id])
-  createdAt     DateTime @default(now())
+  createdAt     DateTime   @default(now())
 
   @@index([tenantId])
   @@index([sessionId])
@@ -1863,6 +1885,9 @@ model DipCorrection {
 
 model DippingClosing {
   id        String         @id @default(uuid())
+  /// SEC-003: denormalised from the session so the tenant guard can scope it.
+  tenantId  String
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessionId String
   session   DippingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
@@ -1881,6 +1906,7 @@ model DippingClosing {
   generatedSale       SalesLog? @relation(fields: [generateddeliveryId], references: [id])
   generateddeliveryId String?   @unique
 
+  @@index([tenantId])
   @@index([sessionId])
   @@map("dipping_closings")
 }
@@ -1906,12 +1932,12 @@ model BankAccount {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  posSalesLogs         SalesLog[]           @relation("SalesLogPosBankAccount")
-  transferSalesLogs    SalesLog[]           @relation("SalesLogTransferBankAccount")
-  salesPayments        SalesPayment[]       @relation("SalesPaymentBankAccount")
-  expenses             Expense[]            @relation("ExpenseBankAccount")
-  transactions         Transaction[]        @relation("TransactionBankAccount")
-  stationAssignments   StationBankAccount[]
+  posSalesLogs       SalesLog[]           @relation("SalesLogPosBankAccount")
+  transferSalesLogs  SalesLog[]           @relation("SalesLogTransferBankAccount")
+  salesPayments      SalesPayment[]       @relation("SalesPaymentBankAccount")
+  expenses           Expense[]            @relation("ExpenseBankAccount")
+  transactions       Transaction[]        @relation("TransactionBankAccount")
+  stationAssignments StationBankAccount[]
 
   @@index([tenantId])
   @@index([organizationId])
@@ -2115,7 +2141,13 @@ enum NotificationAudienceType {
 
 enum NotificationMessageStatus {
   DRAFT
+  /// NOT-001: accepted; deliveries are being sent by the outbox relay
+  QUEUED
   SENT
+  /// some deliveries failed after retries
+  PARTIAL
+  /// no delivery succeeded
+  FAILED
 }
 
 enum NotificationDeliveryStatus {
@@ -2176,10 +2208,436 @@ model NotificationDelivery {
   status    NotificationDeliveryStatus @default(PENDING)
   readAt    DateTime?
   error     String?
+  attempts  Int                        @default(0)
+  sentAt    DateTime?
   createdAt DateTime                   @default(now())
 
   @@index([tenantId, userId, createdAt])
-  @@index([messageId])
+  @@index([messageId, status])
   @@index([userId, channel, readAt])
   @@map("notification_deliveries")
+}
+
+// ============================================================================
+// Billing (BIL-003, todov1/23). Money is BigInt kobo everywhere. Plans and
+// webhook events are platform data; everything with tenantId is STRICT-scoped
+// so the tenant app can read its own invoices and nothing else.
+// ============================================================================
+
+enum BillingCatalogStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum BillingSubscriptionStatus {
+  TRIALING
+  TRIAL_EXPIRED
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingInvoiceStatus {
+  DRAFT
+  OPEN
+  PARTIALLY_PAID
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum BillingAttemptStatus {
+  PENDING
+  PAID
+  UNDERPAID
+  OVERPAID
+  EXPIRED
+  LATE_PAYMENT
+  CANCELLED
+  FAILED
+  REVERSED
+}
+
+enum TenantCreditType {
+  TOPUP
+  OVERPAYMENT
+  LATE_PAYMENT
+  APPLIED_TO_INVOICE
+  REFUND
+  ADJUSTMENT
+}
+
+model BillingPlan {
+  id          String               @id @default(cuid())
+  code        String               @unique
+  name        String
+  description String?
+  status      BillingCatalogStatus @default(DRAFT)
+  sortOrder   Int                  @default(0)
+  versions    BillingPlanVersion[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@map("billing_plans")
+}
+
+/// Immutable once ACTIVE: price changes create a new version (subscribers keep theirs until renewal).
+model BillingPlanVersion {
+  id            String                @id @default(cuid())
+  planId        String
+  plan          BillingPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  version       Int
+  interval      BillingInterval       @default(MONTH)
+  priceKobo     BigInt
+  currency      String                @default("NGN")
+  trialDays     Int                   @default(14)
+  /// e.g. { "stations": 3, "trucks": 10, "users": 15, "modules": ["STATION"], "ai": false }
+  entitlements  Json
+  status        BillingCatalogStatus  @default(DRAFT)
+  subscriptions BillingSubscription[]
+  createdAt     DateTime              @default(now())
+
+  @@unique([planId, version])
+  @@map("billing_plan_versions")
+}
+
+model BillingAddon {
+  id             String                    @id @default(cuid())
+  code           String                    @unique
+  name           String
+  unitPriceKobo  BigInt
+  interval       BillingInterval           @default(MONTH)
+  /// Entitlement this add-on increases, e.g. "stations".
+  entitlementKey String
+  status         BillingCatalogStatus      @default(DRAFT)
+  items          BillingSubscriptionItem[]
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  @@map("billing_addons")
+}
+
+model BillingSubscription {
+  id                   String                    @id @default(cuid())
+  tenantId             String
+  tenant               Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planVersionId        String
+  planVersion          BillingPlanVersion        @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  status               BillingSubscriptionStatus @default(TRIALING)
+  trialEndsAt          DateTime?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  graceEndsAt          DateTime?
+  cancelAtPeriodEnd    Boolean                   @default(false)
+  cancelledAt          DateTime?
+  /// Staff-granted entitlement overrides (console), merged over plan + add-ons.
+  overrides            Json?
+  /// Downgrade chosen by the owner ({planVersionId, items}); applied by the next renewal invoice.
+  scheduledChange      Json?
+  /// Legacy TenantSubscription this row was migrated from, if any.
+  legacySubscriptionId String?                   @unique
+  items                BillingSubscriptionItem[]
+  invoices             BillingInvoice[]
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  /// One subscription per tenant; history lives in invoices and the legacy table.
+  @@unique([tenantId])
+  @@index([status, currentPeriodEnd])
+  @@index([status, trialEndsAt])
+  @@map("billing_subscriptions")
+}
+
+model BillingSubscriptionItem {
+  id             String              @id @default(cuid())
+  tenantId       String
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptionId String
+  subscription   BillingSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  addonId        String
+  addon          BillingAddon        @relation(fields: [addonId], references: [id], onDelete: Restrict)
+  quantity       Int                 @default(1)
+
+  @@unique([subscriptionId, addonId])
+  @@index([tenantId])
+  @@map("billing_subscription_items")
+}
+
+model BillingInvoice {
+  id             String                  @id @default(cuid())
+  tenantId       String
+  tenant         Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptionId String?
+  subscription   BillingSubscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  /// Human number, e.g. OT-2027-000123 (gapless per year, assigned at issue).
+  number         String?                 @unique
+  /// SUBSCRIPTION | RENEWAL | PRORATION | MANUAL
+  kind           String                  @default("SUBSCRIPTION")
+  /// The plan version this invoice buys; applied to the subscription when paid.
+  planVersionId  String?
+  /// Full add-on set [{addonId, quantity}] this invoice buys; replaces the subscription items when paid.
+  itemsJson      Json?
+  status         BillingInvoiceStatus    @default(DRAFT)
+  currency       String                  @default("NGN")
+  subtotalKobo   BigInt                  @default(0)
+  vatKobo        BigInt                  @default(0)
+  totalKobo      BigInt                  @default(0)
+  amountPaidKobo BigInt                  @default(0)
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  dueAt          DateTime?
+  issuedAt       DateTime?
+  paidAt         DateTime?
+  voidedAt       DateTime?
+  lines          BillingInvoiceLine[]
+  attempts       BillingPaymentAttempt[]
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@index([tenantId, status])
+  @@index([status, dueAt])
+  @@map("billing_invoices")
+}
+
+/// Gapless invoice numbering per calendar year (incremented inside the issuing transaction).
+model BillingInvoiceCounter {
+  year Int @id
+  last Int @default(0)
+
+  @@map("billing_invoice_counters")
+}
+
+model BillingInvoiceLine {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  invoice     BillingInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  /// PLAN | ADDON | PRORATION | CREDIT | DISCOUNT
+  kind        String
+  description String
+  quantity    Int            @default(1)
+  unitKobo    BigInt
+  amountKobo  BigInt
+
+  @@index([tenantId])
+  @@index([invoiceId])
+  @@map("billing_invoice_lines")
+}
+
+model BillingPaymentAttempt {
+  id                 String               @id @default(cuid())
+  tenantId           String
+  tenant             Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId          String?
+  invoice            BillingInvoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  attempt            Int                  @default(1)
+  provider           String               @default("yusr")
+  mode               String               @default("test")
+  /// Our unique reference sent to the provider, e.g. inv_<invoiceId>_<attempt>.
+  reference          String               @unique
+  providerTxnId      String?              @unique
+  status             BillingAttemptStatus @default(PENDING)
+  amountKobo         BigInt
+  amountReceivedKobo BigInt               @default(0)
+  checkoutUrl        String?
+  expiresAt          DateTime?
+  paidAt             DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([invoiceId, attempt])
+  @@index([tenantId, status])
+  @@map("billing_payment_attempts")
+}
+
+/// Append-only. amountKobo is signed (+ credit, - debit); balance = SUM(amountKobo).
+model TenantCreditEntry {
+  id          String           @id @default(cuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type        TenantCreditType
+  amountKobo  BigInt
+  /// Idempotency: provider txn / event / invoice reference.
+  reference   String
+  invoiceId   String?
+  note        String?
+  createdById String?
+  createdAt   DateTime         @default(now())
+
+  @@unique([tenantId, type, reference])
+  @@index([tenantId, createdAt])
+  @@map("tenant_credit_entries")
+}
+
+/// Inbound provider webhooks, deduplicated by (provider, eventId). Platform data.
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  mode        String?
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  lastError   String?
+
+  @@unique([provider, eventId])
+  @@index([processedAt, receivedAt])
+  @@map("webhook_events")
+}
+
+/// ARCH-005: transactional outbox. Written in the same transaction as the
+/// business change; a relay delivers it to subscribers at least once.
+enum OutboxStatus {
+  PENDING
+  DONE
+  DEAD
+}
+
+model OutboxEvent {
+  id            String       @id @default(cuid())
+  type          String
+  version       Int          @default(1)
+  tenantId      String?
+  aggregateType String?
+  aggregateId   String?
+  payload       Json
+  /// Producer-chosen idempotency key: the same fact is enqueued once.
+  dedupeKey     String?      @unique
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now())
+  lockedUntil   DateTime?
+  lastError     String?
+  occurredAt    DateTime     @default(now())
+  processedAt   DateTime?
+
+  @@index([status, availableAt])
+  @@index([tenantId, occurredAt])
+}
+
+/// Consumer idempotency: a subscriber handles an event once even when the
+/// event is retried for another subscriber.
+model ProcessedEvent {
+  eventId     String
+  subscriber  String
+  processedAt DateTime @default(now())
+
+  @@id([eventId, subscriber])
+}
+
+/// ARCH-006: one row per scheduled job slot ("billing" @ "2027-01-01").
+/// The worker replica that inserts the row runs the job; others skip it.
+model JobRun {
+  job        String
+  slot       String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  ok         Boolean?
+  report     Json?
+  error      String?
+
+  @@id([job, slot])
+  @@index([job, startedAt])
+}
+
+// ============================================================================
+// AI foundations (AI-001/002, todov1/12). Off by default: a global kill switch
+// (AI_ENABLED) AND an owner opt-in per tenant. Every model call is metered.
+// ============================================================================
+
+model TenantAiSettings {
+  tenantId            String    @id
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled             Boolean   @default(false)
+  /// Monthly spend cap in micro-USD (20_000_000 = $20).
+  monthlyBudgetMicros BigInt    @default(20000000)
+  /// Owner accepted the AI data notice (who/when) — required before enabling.
+  consentAt           DateTime?
+  consentById         String?
+  /// E-mail the morning brief to owners (in-app card is always on).
+  briefEmail          Boolean   @default(false)
+  updatedAt           DateTime  @updatedAt
+}
+
+/// One row per model call: who, what, cost. Never stores prompts or answers.
+model AiInteraction {
+  id               String   @id @default(cuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String?
+  feature          String
+  promptVersion    String
+  model            String
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  costMicros       BigInt   @default(0)
+  latencyMs        Int      @default(0)
+  stopReason       String?
+  ok               Boolean
+  error            String?
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([feature, createdAt])
+}
+
+/// Generated insights (AX-1 morning brief, later risk radar). Facts are the
+/// deterministic numbers; the narrative only restates them.
+model AiInsight {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind      String
+  forDate   String
+  audience  String   @default("owner")
+  factsJson Json
+  narrative Json
+  /// "ai" when written by the model, "template" otherwise
+  source    String
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, kind, forDate, audience])
+  @@index([tenantId, createdAt])
+}
+
+/// ARCH-007: replay store for mutations sent with an `Idempotency-Key`
+/// (24 h). `scope` is a hash of the caller's session credential, so keys
+/// never collide across users and no token is stored.
+model IdempotencyRecord {
+  scope          String
+  key            String
+  method         String
+  path           String
+  requestHash    String
+  /// IN_PROGRESS until the first response is stored, then DONE
+  status         String
+  responseStatus Int?
+  responseBody   String?
+  contentType    String?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@id([scope, key])
+  @@index([expiresAt])
+}
+
+/// Platform-wide settings edited in the console (e.g. `billing.policy`:
+/// trial length, grace days, cancel windows). Env values are only defaults.
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }

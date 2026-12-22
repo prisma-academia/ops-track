@@ -1,15 +1,9 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/lib/generated/prisma/client";
-import { env } from "@/lib/env";
 import { tenantGuardExtension } from "@/lib/db/extension";
+import { basePrisma } from "@/lib/db/base-client";
 
-const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
-
+/** The request-scoped client: the shared base client behind the tenant guard. */
 function makeClient() {
-  return new PrismaClient({
-    adapter,
-    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  }).$extends(tenantGuardExtension());
+  return basePrisma.$extends(tenantGuardExtension());
 }
 
 type ExtendedPrisma = ReturnType<typeof makeClient>;
@@ -18,8 +12,8 @@ const globalForPrisma = globalThis as unknown as {
   prisma?: ExtendedPrisma;
 };
 
-export const prisma: ExtendedPrisma = makeClient();
+export const prisma: ExtendedPrisma = globalForPrisma.prisma ?? makeClient();
 
-if (env.NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }

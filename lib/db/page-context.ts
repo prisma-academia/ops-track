@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
-import { prisma } from "@/lib/db/client";
 import { resolveHost } from "@/lib/auth/context";
+import { tenantBySlug } from "@/lib/tenant/by-slug";
 import {
   runWithContext,
   enterContext,
@@ -19,7 +19,7 @@ export type TenantPageContext = {
     slug: string;
     name: string;
     status: string;
-    settingsJson: any;
+    settingsJson: import("@/lib/generated/prisma/client").Prisma.JsonValue;
     companyEmail: string | null;
     companyPhone: string | null;
     addressLine1: string | null;
@@ -28,8 +28,8 @@ export type TenantPageContext = {
     region: string | null;
     country: string | null;
   } | null;
-  /** "tenant" | "platform" | "unknown" from host resolution. */
-  mode: "platform" | "tenant" | "unknown";
+  /** Host class from lib/hosts (tenant, platform, account, api, marketing, unknown). */
+  mode: import("@/lib/hosts").HostClass["mode"];
 };
 
 /**
@@ -40,23 +40,7 @@ export async function loadTenantPageContext(): Promise<TenantPageContext> {
   const h = await headers();
   const ctx = resolveHost(h.get("host"));
   if (ctx.mode !== "tenant") return { tenant: null, mode: ctx.mode };
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: ctx.slug },
-    select: {
-      id: true,
-      slug: true,
-      name: true,
-      status: true,
-      settingsJson: true,
-      companyEmail: true,
-      companyPhone: true,
-      addressLine1: true,
-      addressLine2: true,
-      city: true,
-      region: true,
-      country: true,
-    },
-  });
+  const tenant = await tenantBySlug(ctx.slug);
   return { tenant, mode: "tenant" };
 }
 

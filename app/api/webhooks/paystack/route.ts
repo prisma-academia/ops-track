@@ -1,119 +1,132 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
+import { runWithContext } from "@/lib/db/tenant-context";
 import { env } from "@/lib/env";
+import { isPaystackPurpose, planWalletEffect, verifyPaystackSignature } from "@/lib/payments/paystack-webhook";
+
+/**
+ * SEC-009: Paystack charge webhook.
+ * - constant-time HMAC-SHA512 over the raw body
+ * - NGN only; amount taken from the signed payload (kobo → naira)
+ * - all balance changes happen in one transaction that row-locks the client,
+ *   so concurrent duplicate deliveries cannot double-credit
+ * - idempotent on (tenantId, reference, type); the DB unique index is the
+ *   backstop (migration in prisma/migrations, see OPS-003)
+ * - debt settlement reduces debt; overpayment is kept as wallet credit
+ */
+class AlreadyProcessed extends Error {}
 
 export async function POST(request: Request) {
+  const rawBody = await request.text();
+  const secret = env.PAYSTACK_SECRET_KEY || "";
+  if (!verifyPaystackSignature(rawBody, request.headers.get("x-paystack-signature"), secret)) {
+    return NextResponse.json({ message: "Invalid signature" }, { status: 401 });
+  }
+
+  let payload: { event?: string; data?: Record<string, unknown> };
   try {
-    const rawBody = await request.text();
-    const signature = request.headers.get("x-paystack-signature");
-    const secret = env.PAYSTACK_SECRET_KEY || "";
+    payload = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ message: "Invalid JSON" }, { status: 400 });
+  }
+  const data = (payload.data ?? {}) as {
+    status?: string;
+    reference?: string;
+    amount?: number;
+    currency?: string;
+    metadata?: Record<string, unknown>;
+  };
+  if (payload.event !== "charge.success" || data.status !== "success") {
+    return NextResponse.json({ received: true, ignored: true });
+  }
 
-    if (!secret || !signature) {
-      return NextResponse.json({ message: "Missing secret or signature" }, { status: 400 });
-    }
+  const metadata = data.metadata ?? {};
+  const purpose = metadata.purpose;
+  const clientId = typeof metadata.clientId === "string" ? metadata.clientId : null;
+  const tenantId = typeof metadata.tenantId === "string" ? metadata.tenantId : null;
+  const invoiceId = typeof metadata.invoiceId === "string" ? metadata.invoiceId : null;
+  const reference = data.reference ? String(data.reference) : "";
+  if (!clientId || !tenantId || !reference || !isPaystackPurpose(purpose)) {
+    return NextResponse.json({ received: true, ignored: true });
+  }
+  if ((data.currency ?? "NGN") !== "NGN" || !Number.isInteger(data.amount) || (data.amount as number) <= 0) {
+    console.warn("[paystack] rejected charge with unexpected currency/amount", { reference });
+    return NextResponse.json({ received: true, ignored: true });
+  }
+  const amount = (data.amount as number) / 100;
 
-    // Verify Paystack HMAC SHA512 signature
-    const hash = crypto.createHmac("sha512", secret).update(rawBody).digest("hex");
-    if (hash !== signature) {
-      return NextResponse.json({ message: "Invalid signature" }, { status: 401 });
-    }
+  try {
+    const result = await runWithContext({ mode: "tenant-client", tenantId }, () =>
+      prisma.$transaction(async (tx) => {
+        // Serialise all wallet changes for this client: a no-op UPDATE takes
+        // the row lock and holds it until commit.
+        const locked = await tx.client.updateMany({
+          where: { id: clientId, tenantId },
+          data: { depositBalance: { increment: 0 } },
+        });
+        if (locked.count === 0) return { status: 404 as const };
 
-    const payload = JSON.parse(rawBody);
-    const event = payload.event;
-    const data = payload.data;
+        const seen = await tx.clientWalletLedger.findFirst({ where: { tenantId, reference }, select: { id: true } });
+        if (seen) throw new AlreadyProcessed();
 
-    if (event === "charge.success" && data.status === "success") {
-      const metadata = data.metadata || {};
-      const reference = String(data.reference);
-      const amountInNaira = Number((data.amount / 100).toFixed(2));
-      const purpose = metadata.purpose;
-      const clientId = metadata.clientId;
-      const tenantId = metadata.tenantId;
+        const client = await tx.client.findUnique({
+          where: { id: clientId },
+          select: { depositBalance: true, outstandingDebt: true },
+        });
+        if (!client) return { status: 404 as const };
 
-      if (!clientId || !tenantId) {
-        // Not a client module transaction (or general charge)
-        return NextResponse.json({ received: true, ignored: true });
-      }
+        const invoice =
+          purpose === "INVOICE_PAYMENT" && invoiceId
+            ? await tx.clientInvoice.findFirst({
+                where: { id: invoiceId, tenantId, clientId },
+                select: { id: true, status: true, totalAmount: true },
+              })
+            : null;
 
-      // 1. Idempotency Check: Don't process the same Paystack reference twice
-      const alreadyProcessed = await prisma.clientWalletLedger.findFirst({
-        where: { reference, tenantId },
-      });
-      if (alreadyProcessed) {
-        return NextResponse.json({ received: true, already_processed: true });
-      }
+        const plan = planWalletEffect({
+          purpose,
+          amount,
+          depositBalance: Number(client.depositBalance),
+          outstandingDebt: Number(client.outstandingDebt),
+          invoice: invoice ? { status: invoice.status, totalAmount: Number(invoice.totalAmount) } : null,
+        });
 
-      const client = await prisma.client.findUnique({
-        where: { id: clientId },
-      });
-      if (!client || client.tenantId !== tenantId) {
-        return NextResponse.json({ message: "Client not found" }, { status: 404 });
-      }
-
-      if (purpose === "CLIENT_DEPOSIT") {
-        const balanceBefore = Number(client.depositBalance);
-        const balanceAfter = Number((balanceBefore + amountInNaira).toFixed(2));
-
-        await prisma.$transaction([
-          prisma.client.update({
-            where: { id: clientId },
-            data: { depositBalance: balanceAfter },
-          }),
-          prisma.clientWalletLedger.create({
+        await tx.client.update({
+          where: { id: clientId },
+          data: { depositBalance: plan.depositBalance, outstandingDebt: plan.outstandingDebt },
+        });
+        for (const line of plan.lines) {
+          await tx.clientWalletLedger.create({
             data: {
               tenantId,
               clientId,
-              type: "PAYSTACK_DEPOSIT",
-              amount: amountInNaira,
-              balanceBefore,
-              balanceAfter,
+              type: line.type,
+              amount: line.amount,
+              balanceBefore: line.balanceBefore,
+              balanceAfter: line.balanceAfter,
               reference,
-              description: `Paystack wallet top-up of ₦${amountInNaira.toLocaleString()}`,
+              description: line.description,
             },
-          }),
-        ]);
-      } else if (purpose === "INVOICE_PAYMENT") {
-        const invoiceId = metadata.invoiceId;
-        const balanceBefore = Number(client.outstandingDebt);
-        const balanceAfter = Math.max(0, Number((balanceBefore - amountInNaira).toFixed(2)));
-
-        await prisma.$transaction([
-          prisma.client.update({
-            where: { id: clientId },
-            data: { outstandingDebt: balanceAfter },
-          }),
-          ...(invoiceId
-            ? [
-                prisma.clientInvoice.update({
-                  where: { id: invoiceId },
-                  data: {
-                    status: "PAID",
-                    paystackRef: reference,
-                    paidAt: new Date(),
-                  },
-                }),
-              ]
-            : []),
-          prisma.clientWalletLedger.create({
-            data: {
-              tenantId,
-              clientId,
-              type: "INVOICE_PAYMENT",
-              amount: amountInNaira,
-              balanceBefore,
-              balanceAfter,
-              reference,
-              description: `Paystack settlement of invoice debt: ₦${amountInNaira.toLocaleString()}`,
-            },
-          }),
-        ]);
-      }
+          });
+        }
+        if (invoice && plan.markInvoicePaid) {
+          await tx.clientInvoice.update({
+            where: { id: invoice.id },
+            data: { status: "PAID", paystackRef: reference, paidAt: new Date() },
+          });
+        }
+        return { status: 200 as const };
+      }),
+    );
+    if (result.status === 404) {
+      return NextResponse.json({ received: true, ignored: true, reason: "client_not_found" });
     }
-
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("Paystack webhook error:", error);
+    if (error instanceof AlreadyProcessed || (error as { code?: string })?.code === "P2002") {
+      return NextResponse.json({ received: true, already_processed: true });
+    }
+    console.error("[paystack] webhook failed", { reference, error });
     return NextResponse.json({ message: "Webhook handler failed" }, { status: 500 });
   }
 }

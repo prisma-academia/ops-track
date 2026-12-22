@@ -1,0 +1,446 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { apiGet, apiPost } from "@/lib/client/api";
+import { formatNaira } from "@/lib/billing/money";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+
+type Invoice = {
+  id: string;
+  number: string | null;
+  kind: string;
+  status: string;
+  totalKobo: string;
+  amountDueKobo: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  dueAt: string | null;
+  paidAt: string | null;
+};
+type Plan = { code: string; name: string; description: string | null; interval: "MONTH" | "YEAR"; priceKobo: string; entitlements: Record<string, unknown> };
+type Overview = {
+  subscription: {
+    status: string;
+    plan: { code: string; name: string; interval: string; priceKobo: string };
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+    graceEndsAt: string | null;
+    cancelAtPeriodEnd: boolean;
+    scheduledChange: unknown;
+  } | null;
+  access: { access: string; banner: { tone: string; title: string; body: string } | null } | null;
+  creditKobo: string;
+  entitlements: Record<string, number | null | string[] | Record<string, boolean>> | null;
+  usage: Record<string, number> | null;
+  invoices: Invoice[];
+  catalogue: { plans: Plan[] };
+};
+type Instructions = {
+  reference: string;
+  status: string;
+  amountKobo: string;
+  checkoutUrl: string | null;
+  transfer: { accountNumber: string; bankName: string; accountName: string; amountKobo: string; expiresAt: string } | null;
+  expiresAt: string | null;
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  TRIALING: "Free trial",
+  TRIAL_EXPIRED: "Trial ended",
+  ACTIVE: "Active",
+  PAST_DUE: "Payment overdue",
+  SUSPENDED: "Read-only",
+  CANCELLED: "Cancelled",
+};
+const naira = (k: string | null | undefined) => (k ? formatNaira(BigInt(k)) : "—");
+const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+
+function useCountdown(iso: string | null | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!iso) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [iso]);
+  if (!iso) return null;
+  const ms = Math.max(0, new Date(iso).getTime() - now);
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+function PaymentPanel({ invoice, creditKobo, onDone }: { invoice: Invoice; creditKobo: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [ins, setIns] = useState<Instructions | null>(null);
+  const [paid, setPaid] = useState(false);
+  const left = useCountdown(ins?.transfer?.expiresAt);
+  const canUseCredit = BigInt(creditKobo || "0") >= BigInt(invoice.amountDueKobo || "0");
+  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!ins || paid) return;
+    poll.current = setInterval(async () => {
+      const r = await apiGet<{ status: string }>(`/api/tenant/billing/invoices/${invoice.id}`);
+      if (r.data?.status === "PAID") {
+        setPaid(true);
+        toast.success("Payment received. Thank you!");
+        onDone();
+      }
+    }, 5000);
+    return () => {
+      if (poll.current) clearInterval(poll.current);
+    };
+  }, [ins, paid, invoice.id, onDone]);
+
+  async function start() {
+    setBusy(true);
+    const r = await apiPost<Instructions>(`/api/tenant/billing/invoices/${invoice.id}/pay`, { method: "transfer" });
+    setBusy(false);
+    if (r.error) return toast.error(r.error.message);
+    setIns(r.data);
+  }
+  async function payFromCredit() {
+    setBusy(true);
+    const r = await apiPost<{ settled: boolean }>(`/api/tenant/billing/invoices/${invoice.id}/pay`, { method: "credit" });
+    setBusy(false);
+    if (r.error) return toast.error(r.error.message);
+    setPaid(true);
+    toast.success("Paid from your credit.");
+    onDone();
+  }
+
+  if (paid) return <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Paid. Your workspace is up to date.</p>;
+
+  return (
+    <div className="space-y-4">
+      {!ins ? (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={start} disabled={busy}>
+            {busy ? "Preparing…" : `Pay ${naira(invoice.amountDueKobo)}`}
+          </Button>
+          {canUseCredit && (
+            <Button variant="outline" onClick={payFromCredit} disabled={busy}>
+              Pay from credit ({naira(creditKobo)})
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3" aria-live="polite">
+          {ins.transfer && (
+            <div className="rounded-lg border bg-muted/40 p-4">
+              <p className="mb-3 text-sm text-muted-foreground">
+                Transfer exactly <strong className="text-foreground">{naira(ins.transfer.amountKobo)}</strong> to this account. It is only for this invoice.
+              </p>
+              <dl className="grid gap-2 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-muted-foreground">Account number</dt>
+                  <dd className="flex items-center gap-2 font-mono text-lg font-semibold">
+                    {ins.transfer.accountNumber}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => navigator.clipboard?.writeText(ins.transfer!.accountNumber).then(() => toast.success("Copied"))}
+                    >
+                      Copy
+                    </Button>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Bank</dt>
+                  <dd className="font-medium">{ins.transfer.bankName}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Account name</dt>
+                  <dd className="font-medium">{ins.transfer.accountName}</dd>
+                </div>
+              </dl>
+              {left && <p className="mt-3 text-xs text-muted-foreground">Expires in {left}. We confirm automatically once the money arrives.</p>}
+            </div>
+          )}
+          {ins.checkoutUrl && (
+            <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={ins.checkoutUrl} target="_blank" rel="noreferrer">
+              Prefer card? Open the secure checkout
+            </a>
+          )}
+          <p className="text-xs text-muted-foreground">Waiting for payment… this page updates by itself.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BillingView() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [payInvoiceId, setPayInvoiceId] = useState<string | null>(null);
+  const [topUp, setTopUp] = useState("");
+  const [topUpIns, setTopUpIns] = useState<Instructions | null>(null);
+
+  const apply = useCallback((r: Awaited<ReturnType<typeof apiGet<Overview>>>) => {
+    setLoading(false);
+    if (r.error) return void toast.error(r.error.message);
+    setData(r.data);
+  }, []);
+  const load = useCallback(async () => apply(await apiGet<Overview>("/api/tenant/billing")), [apply]);
+  useEffect(() => {
+    let alive = true;
+    apiGet<Overview>("/api/tenant/billing").then((r) => {
+      if (alive) apply(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [apply]);
+
+  const open = useMemo(() => data?.invoices.filter((i) => i.status === "OPEN" || i.status === "PARTIALLY_PAID") ?? [], [data]);
+  const payInvoice = open.find((i) => i.id === payInvoiceId) ?? open[0];
+
+  async function choose(planCode: string) {
+    setBusy(planCode);
+    const r = await apiPost<{ action: string; invoiceId?: string; status?: string; effectiveAt?: string }>("/api/tenant/billing/subscribe", { planCode });
+    setBusy(null);
+    if (r.error) return toast.error(r.error.message);
+    if (r.data?.action === "scheduled") toast.success(`Change scheduled for ${day(r.data.effectiveAt)}.`);
+    else if (r.data?.status === "PAID") toast.success("Plan activated.");
+    else setPayInvoiceId(r.data?.invoiceId ?? null);
+    await load();
+  }
+  async function cancel() {
+    if (!window.confirm("Cancel the subscription? A paid period runs to its end and you can export your data at any time.")) return;
+    setBusy("cancel");
+    const r = await apiPost("/api/tenant/billing/cancel", { reason: "other" });
+    setBusy(null);
+    if (r.error) return toast.error(r.error.message);
+    toast.success("Cancellation recorded.");
+    await load();
+  }
+  async function resume() {
+    setBusy("resume");
+    const r = await apiPost("/api/tenant/billing/resume", {});
+    setBusy(null);
+    if (r.error) return toast.error(r.error.message);
+    await load();
+  }
+  async function startTopUp() {
+    const naira = Number(topUp.replace(/,/g, ""));
+    if (!Number.isFinite(naira) || naira < 1000) return toast.error("Top up at least ₦1,000.");
+    setBusy("topup");
+    const r = await apiPost<Instructions>("/api/tenant/billing/credit", { amountKobo: String(Math.round(naira * 100)) });
+    setBusy(null);
+    if (r.error) return toast.error(r.error.message);
+    setTopUpIns(r.data);
+  }
+
+  if (loading) return <p className="text-sm text-muted-foreground">Loading billing…</p>;
+  if (!data) return <p className="text-sm text-muted-foreground">Billing is unavailable right now.</p>;
+  const sub = data.subscription;
+
+  return (
+    <div className="space-y-6">
+      {data.access?.banner && (
+        <div
+          role="status"
+          className={
+            data.access.banner.tone === "danger"
+              ? "rounded-lg border border-destructive/40 bg-destructive/10 p-4"
+              : "rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
+          }
+        >
+          <p className="font-medium">{data.access.banner.title}</p>
+          <p className="text-sm text-muted-foreground">{data.access.banner.body}</p>
+        </div>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-3">
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {sub?.plan.name ?? "No plan"}
+              {sub && <Badge variant={sub.status === "ACTIVE" || sub.status === "TRIALING" ? "secondary" : "destructive"}>{STATUS_LABEL[sub.status] ?? sub.status}</Badge>}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            {sub?.status === "TRIALING" && <p>Trial ends {day(sub.trialEndsAt)}. Choose a plan any time; you keep the remaining trial days.</p>}
+            {sub?.status === "ACTIVE" && (
+              <p>
+                {sub.cancelAtPeriodEnd ? "Ends" : "Renews"} {day(sub.currentPeriodEnd)} · {naira(sub.plan.priceKobo)} per {sub.plan.interval === "YEAR" ? "year" : "month"} + VAT
+              </p>
+            )}
+            {sub?.status === "PAST_DUE" && <p>Pay the renewal before {day(sub.graceEndsAt)} to avoid read-only mode.</p>}
+            {Boolean(sub?.scheduledChange) && <p className="text-muted-foreground">A plan change is scheduled for the next renewal.</p>}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {sub?.cancelAtPeriodEnd ? (
+                <Button variant="outline" size="sm" onClick={resume} disabled={busy === "resume"}>
+                  Keep my subscription
+                </Button>
+              ) : (
+                sub && sub.status !== "CANCELLED" && (
+                  <Button variant="ghost" size="sm" onClick={cancel} disabled={busy === "cancel"}>
+                    Cancel subscription
+                  </Button>
+                )
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Credit</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-2xl font-semibold">{naira(data.creditKobo)}</p>
+            <p className="text-muted-foreground">Renewals are paid from credit automatically when it covers them.</p>
+            {!topUpIns ? (
+              <div className="space-y-2">
+                <Label htmlFor="topup">Top up (₦)</Label>
+                <div className="flex gap-2">
+                  <Input id="topup" inputMode="numeric" placeholder="50,000" value={topUp} onChange={(e) => setTopUp(e.target.value)} />
+                  <Button onClick={startTopUp} disabled={busy === "topup"}>
+                    Top up
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              topUpIns.transfer && (
+                <div className="rounded-md border bg-muted/40 p-3" aria-live="polite">
+                  <p>
+                    Transfer {naira(topUpIns.transfer.amountKobo)} to <span className="font-mono font-semibold">{topUpIns.transfer.accountNumber}</span> ({topUpIns.transfer.bankName}).
+                  </p>
+                  <Button className="mt-2" size="sm" variant="ghost" onClick={() => { setTopUpIns(null); void load(); }}>
+                    Done
+                  </Button>
+                </div>
+              )
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {payInvoice && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Invoice {payInvoice.number} · {naira(payInvoice.amountDueKobo)} due
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <PaymentPanel key={payInvoice.id} invoice={payInvoice} creditKobo={data.creditKobo} onDone={load} />
+          </CardContent>
+        </Card>
+      )}
+
+      {data.entitlements && data.usage && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Usage</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {(["stations", "trucks", "users", "clients"] as const).map((k) => {
+              const limit = data.entitlements?.[k] as number | null | undefined;
+              const used = data.usage?.[k] ?? 0;
+              return (
+                <div key={k} className="space-y-1">
+                  <div className="flex justify-between text-sm">
+                    <span className="capitalize">{k}</span>
+                    <span className="text-muted-foreground">{limit === null || limit === undefined ? `${used} · unlimited` : `${used} of ${limit}`}</span>
+                  </div>
+                  {typeof limit === "number" && limit > 0 && <Progress value={Math.min(100, (used / limit) * 100)} aria-label={`${k} used`} />}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {data.catalogue.plans.length > 0 && (
+        <section aria-labelledby="plans-h" className="space-y-3">
+          <h2 id="plans-h" className="text-lg font-semibold">
+            Plans
+          </h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            {data.catalogue.plans.map((p) => {
+              const current = sub?.plan.code === p.code && sub.status === "ACTIVE";
+              const e = p.entitlements as Record<string, number | null>;
+              return (
+                <Card key={p.code} className={current ? "border-primary" : undefined}>
+                  <CardHeader>
+                    <CardTitle>{p.name}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <p>
+                      <span className="text-2xl font-semibold">{naira(p.priceKobo)}</span>
+                      <span className="text-muted-foreground"> / {p.interval === "YEAR" ? "year" : "month"} + VAT</span>
+                    </p>
+                    {p.description && <p className="text-muted-foreground">{p.description}</p>}
+                    <ul className="space-y-1 text-muted-foreground">
+                      {(["stations", "trucks", "users"] as const).map((k) => (
+                        <li key={k}>
+                          {e?.[k] === null || e?.[k] === undefined ? "Unlimited" : e[k]} {k}
+                        </li>
+                      ))}
+                    </ul>
+                    <Button className="w-full" variant={current ? "outline" : "default"} disabled={current || busy === p.code} onClick={() => choose(p.code)}>
+                      {current ? "Current plan" : busy === p.code ? "Working…" : "Choose"}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Invoices</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {data.invoices.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No invoices yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted-foreground">
+                  <tr>
+                    <th className="py-2 pr-4 font-medium">Number</th>
+                    <th className="py-2 pr-4 font-medium">Period</th>
+                    <th className="py-2 pr-4 font-medium">Total</th>
+                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.invoices.map((i) => (
+                    <tr key={i.id} className="border-t">
+                      <td className="py-2 pr-4 font-mono">{i.number}</td>
+                      <td className="py-2 pr-4">
+                        {day(i.periodStart)} – {day(i.periodEnd)}
+                      </td>
+                      <td className="py-2 pr-4">{naira(i.totalKobo)}</td>
+                      <td className="py-2 pr-4">{i.status === "PAID" ? `Paid ${day(i.paidAt)}` : i.status.replace("_", " ").toLowerCase()}</td>
+                      <td className="py-2 text-right">
+                        {(i.status === "OPEN" || i.status === "PARTIALLY_PAID") && (
+                          <Button size="sm" variant="outline" onClick={() => setPayInvoiceId(i.id)}>
+                            Pay
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

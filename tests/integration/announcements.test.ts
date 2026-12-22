@@ -20,6 +20,7 @@ describe("CON-005 announcements", () => {
     await mk(`Ended ${uniq("a")}`, { audience: { tenantIds: [t.id] }, endsAt: new Date(now - 60_000) });
     await mk(`Other ${uniq("a")}`, { audience: { tenantIds: [other.id] } });
     const pinned = await mk(`Pinned ${uniq("a")}`, { audience: { tenantIds: [t.id] }, dismissible: false, tone: "CRITICAL" });
+    const note = await mk(`Changelog ${uniq("a")}`, { audience: { tenantIds: [t.id] }, placement: "CHANGELOG" });
 
     await runWithContext({ mode: "tenant-admin", tenantId: t.id }, async () => {
       const u = await prisma.tenantUser.create({ data: { tenantId: t.id, email: `${uniq("u")}@example.com`, passwordHash: "x" } as never });
@@ -29,6 +30,11 @@ describe("CON-005 announcements", () => {
       expect(await dismissAnnouncement(actor, live.id)).toBe(true);
       expect(await dismissAnnouncement(actor, pinned.id)).toBe(false);
       expect(await ids()).toEqual([pinned.id]);
+      // CON-008: changelog entries live in the What's new feed, not the banners, and ignore dismissals.
+      const feed = await announcementsFor(actor, new Date(), "CHANGELOG");
+      expect(feed.map((e) => e.id)).toEqual([note.id]);
+      await dismissAnnouncement(actor, note.id);
+      expect((await announcementsFor(actor, new Date(), "CHANGELOG")).map((e) => e.id)).toEqual([note.id]);
     });
   });
 });

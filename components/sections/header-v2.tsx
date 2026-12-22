@@ -54,6 +54,8 @@ interface HeaderV2Props {
   stations?: { id: string; name: string; code: string }[];
   activeStationId?: string;
   profileHref?: string;
+  /** Extra round buttons before the notifications bell (e.g. What's new). */
+  extraActions?: React.ReactNode;
 }
 
 export default function HeaderV2({
@@ -62,7 +64,8 @@ export default function HeaderV2({
   onSearchClick,
   stations = [],
   activeStationId = "all",
-  profileHref
+  profileHref,
+  extraActions
 }: HeaderV2Props) {
   const { theme, resolvedTheme, setTheme } = useTheme()
   const [items, setItems] = useState<InboxItem[]>([])
@@ -117,6 +120,7 @@ export default function HeaderV2({
         </div>
 
         <div className="flex items-center gap-3">
+          {extraActions}
           {/* Notifications Sheet */}
           <Sheet>
             <SheetTrigger asChild>

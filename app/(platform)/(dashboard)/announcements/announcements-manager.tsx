@@ -17,6 +17,7 @@ type Item = {
   title: string;
   body: string;
   tone: "INFO" | "WARNING" | "CRITICAL";
+  placement: "BANNER" | "CHANGELOG";
   audience: Record<string, unknown>;
   linkUrl: string | null;
   startsAt: string;
@@ -47,6 +48,7 @@ export function AnnouncementsManager({ items, plans, canWrite }: { items: Item[]
     title: "",
     body: "",
     tone: "INFO" as Item["tone"],
+    placement: "BANNER" as Item["placement"],
     linkUrl: "",
     linkLabel: "",
     dismissible: true,
@@ -72,6 +74,7 @@ export function AnnouncementsManager({ items, plans, canWrite }: { items: Item[]
       title: form.title,
       body: form.body,
       tone: form.tone,
+      placement: form.placement,
       linkUrl: form.linkUrl || null,
       linkLabel: form.linkLabel || null,
       dismissible: form.dismissible,
@@ -113,7 +116,7 @@ export function AnnouncementsManager({ items, plans, canWrite }: { items: Item[]
                 <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">
-                      {a.title} <span className="ml-1 text-xs font-normal text-muted-foreground">{a.tone.toLowerCase()} · {a.state}</span>
+                      {a.title} <span className="ml-1 text-xs font-normal text-muted-foreground">{a.placement === "CHANGELOG" ? "what's new" : a.tone.toLowerCase()} · {a.state}</span>
                     </p>
                     <p className="text-muted-foreground">{a.body}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -147,6 +150,16 @@ export function AnnouncementsManager({ items, plans, canWrite }: { items: Item[]
               <div className="flex flex-col gap-1">
                 <Label htmlFor="ann-body">Message</Label>
                 <Textarea id="ann-body" required minLength={3} maxLength={1000} rows={3} value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ann-placement">Show as</Label>
+                <Select value={form.placement} onValueChange={(v) => setForm((f) => ({ ...f, placement: v as Item["placement"] }))}>
+                  <SelectTrigger id="ann-placement" className="w-56"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BANNER">Banner at the top of pages</SelectItem>
+                    <SelectItem value="CHANGELOG">Entry in What&apos;s new</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex flex-wrap gap-3">
                 <div className="flex flex-col gap-1">

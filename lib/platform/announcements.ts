@@ -21,6 +21,7 @@ export const AnnouncementInput = z.object({
   title: z.string().trim().min(3).max(120),
   body: z.string().trim().min(3).max(1000),
   tone: z.enum(["INFO", "WARNING", "CRITICAL"]).default("INFO"),
+  placement: z.enum(["BANNER", "CHANGELOG"]).default("BANNER"),
   audience: AudienceSchema.default({}),
   linkUrl: z.string().trim().max(500).refine((v) => v.startsWith("/") || v.startsWith("https://"), "Use a path (/admin/…) or an https link.").optional().nullable(),
   linkLabel: z.string().trim().max(40).optional().nullable(),
@@ -48,8 +49,16 @@ export function audienceMatches(a: Audience, ctx: AudienceContext): boolean {
 
 export const liveWhere = (now: Date) => ({ archivedAt: null, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
 
-export async function announcementsFor(actor: TenantActor, now = new Date()) {
-  const live = await prisma.announcement.findMany({ where: liveWhere(now), orderBy: [{ tone: "desc" }, { startsAt: "desc" }], take: 20 });
+/**
+ * Banners (default) or the "What's new" feed (CON-008) for a user. Changelog
+ * entries ignore dismissals: the feed tracks "seen" on the device instead.
+ */
+export async function announcementsFor(actor: TenantActor, now = new Date(), placement: "BANNER" | "CHANGELOG" = "BANNER") {
+  const live = await prisma.announcement.findMany({
+    where: { ...liveWhere(now), placement },
+    orderBy: placement === "BANNER" ? [{ tone: "desc" }, { startsAt: "desc" }] : [{ startsAt: "desc" }],
+    take: placement === "BANNER" ? 20 : 30,
+  });
   if (!live.length) return [];
   const [tenant, sub, dismissed] = await Promise.all([
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { activeModules: true } }),
@@ -65,8 +74,8 @@ export async function announcementsFor(actor: TenantActor, now = new Date()) {
   };
   const hidden = new Set(dismissed.map((d) => d.announcementId));
   return live
-    .filter((a) => audienceMatches(parseAudience(a.audience), ctx) && !(a.dismissible && hidden.has(a.id)))
-    .map((a) => ({ id: a.id, title: a.title, body: a.body, tone: a.tone, linkUrl: a.linkUrl, linkLabel: a.linkLabel, dismissible: a.dismissible }));
+    .filter((a) => audienceMatches(parseAudience(a.audience), ctx) && (placement === "CHANGELOG" || !(a.dismissible && hidden.has(a.id))))
+    .map((a) => ({ id: a.id, title: a.title, body: a.body, tone: a.tone, linkUrl: a.linkUrl, linkLabel: a.linkLabel, dismissible: a.dismissible, startsAt: a.startsAt.toISOString() }));
 }
 
 export async function dismissAnnouncement(actor: TenantActor, id: string) {

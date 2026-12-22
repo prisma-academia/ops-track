@@ -15,6 +15,7 @@ async function loadAnnouncements() {
     title: a.title,
     body: a.body,
     tone: a.tone,
+    placement: a.placement,
     audience: a.audience as Record<string, unknown>,
     linkUrl: a.linkUrl,
     startsAt: a.startsAt.toISOString(),
@@ -33,7 +34,7 @@ export default async function AnnouncementsPage() {
   const { items, plans } = await loadAnnouncements();
   return (
     <div className="space-y-6">
-      <PageHeader title="Announcements" />
+      <PageHeader title="Announcements & what's new" />
       <p className="text-sm text-muted-foreground">Banners shown at the top of tenant workspaces. Target by plan, subscription status, module, specific tenants or owners only; leave everything empty to reach everyone.</p>
       <AnnouncementsManager items={items} plans={plans} canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key)} />
     </div>

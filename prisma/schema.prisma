@@ -2995,6 +2995,12 @@ model StationDayTender {
   @@map("station_day_tenders")
 }
 
+/// CON-008: a banner at the top of pages, or an entry in the "What's new" feed.
+enum AnnouncementPlacement {
+  BANNER
+  CHANGELOG
+}
+
 enum AnnouncementTone {
   INFO
   WARNING
@@ -3007,6 +3013,7 @@ model Announcement {
   title       String
   body        String                  @db.Text
   tone        AnnouncementTone        @default(INFO)
+  placement   AnnouncementPlacement   @default(BANNER)
   /// { planCodes?: string[], subscriptionStatuses?: string[], modules?: ("STATION"|"FLEET")[], tenantIds?: string[], ownersOnly?: boolean }; empty = everyone.
   audience    Json                    @default("{}")
   linkUrl     String?

@@ -49,6 +49,7 @@ interface DashboardLayoutShellProps {
   internalOrganizations?: { id: string; name: string; slug: string | null; logoUrl: string | null }[];
   profileHref?: string;
   notices?: WorkspaceNotice[];
+  headerActions?: React.ReactNode;
 }
 
 export function DashboardLayoutShell({
@@ -69,6 +70,7 @@ export function DashboardLayoutShell({
   printCompany,
   profileHref,
   notices = [],
+  headerActions,
 }: DashboardLayoutShellProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [logOutModal, setLogOutModal] = useState(false);
@@ -122,6 +124,7 @@ export function DashboardLayoutShell({
             stations={stations}
             activeStationId={activeStationId}
             profileHref={profileHref}
+            extraActions={headerActions}
           />
 
           <main className="flex-1 p-4 md:p-8 bg-white dark:bg-black h-full">

@@ -11,6 +11,7 @@ import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
+import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
 
 const FLEET_NAV = [
   {
@@ -422,6 +423,7 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       notices={trialNotice ? [trialNotice] : undefined}
     >
       <UnauthorizedToast />
+      <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       {children}
     </DashboardLayoutShell>
   );

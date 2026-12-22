@@ -101,6 +101,14 @@ function timeoutSignal(ms: number, outer?: AbortSignal): { signal: AbortSignal; 
   };
 }
 
+/** SS-005: window event a mounted <PlanLimitDialog> turns into an upgrade prompt. */
+export const PLAN_LIMIT_EVENT = "opstrack:plan-limit";
+
+function announcePlanLimit(message: string) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(PLAN_LIMIT_EVENT, { detail: { message } }));
+}
+
 async function request<T>(method: string, url: string, body: unknown, init: ApiInit = {}): Promise<ApiResponse<T>> {
   const isWrite = method !== "GET";
   const idemKey = method === "POST" && init.idempotencyKey !== false ? (init.idempotencyKey || newIdempotencyKey()) : null;
@@ -143,7 +151,10 @@ async function request<T>(method: string, url: string, body: unknown, init: ApiI
         continue;
       }
       if (envelope) {
-        if (envelope.error) envelope.error = { ...envelope.error, status: res.status, requestId };
+        if (envelope.error) {
+          envelope.error = { ...envelope.error, status: res.status, requestId };
+          if (envelope.error.code === "plan_limit_reached") announcePlanLimit(envelope.error.message);
+        }
         return envelope;
       }
       if (res.ok) return { data: parsed as T, error: null };

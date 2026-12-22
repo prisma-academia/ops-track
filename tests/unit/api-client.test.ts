@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiGet, apiPost } from "@/lib/client/api";
+import { apiGet, apiPost, PLAN_LIMIT_EVENT } from "@/lib/client/api";
 
 type Call = { url: string; init: RequestInit };
 function mockFetch(responses: Array<Response | Error | (() => Promise<Response>)>) {
@@ -89,5 +89,23 @@ describe("UX-006 retries and idempotency keys", () => {
     const r = await apiPost("/api/x", {});
     expect(r.data).toEqual({ ok: true });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("SS-005 plan limit prompt", () => {
+  it("announces plan_limit_reached so the layout can offer an upgrade", async () => {
+    const target = new EventTarget();
+    vi.stubGlobal("window", target);
+    const seen: string[] = [];
+    target.addEventListener(PLAN_LIMIT_EVENT, (e) => seen.push((e as CustomEvent<{ message: string }>).detail.message));
+    mockFetch([
+      Response.json({ data: null, error: { code: "plan_limit_reached", message: "Your plan includes 1 stations and 1 are in use." } }, { status: 402 }),
+      Response.json({ data: null, error: { code: "invalid_input", message: "Nope." } }, { status: 400 }),
+    ]);
+
+    const res = await apiPost("/api/tenant/stations", { name: "Two" });
+    expect(res.error).toMatchObject({ code: "plan_limit_reached", status: 402 });
+    await apiPost("/api/tenant/stations", { name: "Three" });
+    expect(seen).toEqual(["Your plan includes 1 stations and 1 are in use."]);
   });
 });

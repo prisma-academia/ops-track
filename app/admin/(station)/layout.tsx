@@ -1,5 +1,6 @@
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
+import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
@@ -345,6 +346,7 @@ export default async function StationDashboardLayout({ children }: { children: R
       notices={trialNotice ? [trialNotice] : undefined}
     >
       <UnauthorizedToast />
+      <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       {children}
     </DashboardLayoutShell>
   );

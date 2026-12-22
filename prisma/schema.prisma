@@ -155,6 +155,7 @@ model Tenant {
   // Internal platform admin notes (not visible to tenant)
   notes String?
 
+  policies                   TenantPolicy[]
   complianceDocuments        ComplianceDocument[]
   integrityFindings          IntegrityFinding[]
   users                      TenantUser[]
@@ -2746,4 +2747,23 @@ model ComplianceDocument {
   @@index([truckId])
   @@index([driverId])
   @@map("fleet_compliance_documents")
+}
+
+/// TEN-003: the tenant's operating policy (currency, time zone, measurement
+/// mode, tolerances, approval limits). Append-only and dated: each save is a
+/// new version, and the newest version in effect at a moment applies.
+model TenantPolicy {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  version       Int
+  effectiveFrom DateTime @default(now())
+  policy        Json
+  note          String?
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, version])
+  @@index([tenantId, effectiveFrom])
+  @@map("tenant_policies")
 }

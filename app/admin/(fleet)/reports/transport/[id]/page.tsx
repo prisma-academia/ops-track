@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
+import { getTenantPolicy, withinTransitTolerance } from "@/lib/tenant/policy";
 import { TransportReportDetailsManager } from "./transport-report-details-manager";
 import {
   mapTransportReportDelivery,
@@ -72,12 +73,19 @@ export default async function TransportReportDetailsPage({
   }
 
   const row = mapTransportReportRow(transport);
+  // TEN-003: judge the shortage by the transit-loss tolerance in force when the trip was loaded.
+  const policy = await getTenantPolicy(actor.tenantId, transport.createdAt);
+  const loaded = toNum(transport.litersCarried);
+  const product = transport.productType ?? null;
+  const band = withinTransitTolerance(policy, product, loaded, row.shortage);
+  const tolerance = product ? { product, pct: policy.tolerances.transitLossPct[product], allowedLitres: band.allowedLitres, within: band.within } : null;
 
   return (
     <TransportReportDetailsManager
       transport={{
         ...row,
         deliveries: transport.deliveries.map(mapTransportReportDelivery),
+        tolerance,
         lossLogs: transport.lossLogs.map((log) => ({
           id: log.id,
           lossType: log.lossType,

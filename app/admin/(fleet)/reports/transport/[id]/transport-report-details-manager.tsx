@@ -330,6 +330,14 @@ export function TransportReportDetailsManager({
           <Meta label="Primary destination" value={primary} />
           <Meta label="Haulage rate" value={`${fmtMoney(transport.ratePerLiter)}/L`} />
           <Meta label="Loss deduction" value={deductionLabel(transport)} />
+          {transport.tolerance ? (
+            <Meta
+              label="Transit loss tolerance"
+              value={`${transport.tolerance.pct}% of ${transport.tolerance.product} (${fmtQty(transport.tolerance.allowedLitres)} L): ${
+                transport.shortage <= 0 ? "no shortage" : transport.tolerance.within ? "shortage within tolerance" : "shortage over tolerance"
+              }`}
+            />
+          ) : null}
         </CardContent>
       </Card>
 

@@ -1,0 +1,65 @@
+import { z } from "zod";
+import { prisma } from "@/lib/db/client";
+import { requireTenantActor, AuthError } from "@/lib/auth/guards";
+import { audit, requestMeta } from "@/lib/auth/audit";
+import { ok } from "@/lib/api/respond";
+import { handleError } from "@/lib/api/errors";
+import { requireCsrf } from "@/lib/api/csrf-guard";
+import { getTenantPolicy, PolicySchema, resolvePolicy, saveTenantPolicy } from "@/lib/tenant/policy";
+
+/** TEN-003: the policy in force, plus recent versions. */
+export async function GET() {
+  try {
+    const actor = await requireTenantActor();
+    const [current, history] = await Promise.all([
+      getTenantPolicy(actor.tenantId),
+      prisma.tenantPolicy.findMany({
+        where: { tenantId: actor.tenantId },
+        orderBy: { version: "desc" },
+        take: 20,
+        select: { version: true, effectiveFrom: true, note: true, createdAt: true, createdById: true, policy: true },
+      }),
+    ]);
+    const authors = await prisma.tenantUser.findMany({
+      where: { tenantId: actor.tenantId, id: { in: history.map((h) => h.createdById).filter((x): x is string => !!x) } },
+      select: { id: true, firstName: true, lastName: true, email: true },
+    });
+    const name = new Map(authors.map((a) => [a.id, [a.firstName, a.lastName].filter(Boolean).join(" ") || a.email]));
+    return ok({
+      current,
+      history: history.map((h) => ({ ...h, policy: resolvePolicy(h.policy), by: h.createdById ? (name.get(h.createdById) ?? "Former user") : "System" })),
+    });
+  } catch (e) {
+    return handleError(e);
+  }
+}
+
+const Body = z.object({ policy: PolicySchema, note: z.string().trim().max(200).optional().nullable() });
+
+/** Owners only: save a new version, in force immediately. */
+export async function PUT(request: Request) {
+  try {
+    await requireCsrf(request);
+    const actor = await requireTenantActor();
+    if (!actor.isOwner) throw new AuthError(403, "Only the account owner can change operating policies.");
+    const body = Body.parse(await request.json());
+    const before = await getTenantPolicy(actor.tenantId);
+    const row = await saveTenantPolicy({ tenantId: actor.tenantId, policy: body.policy, createdById: actor.userId, note: body.note });
+    const meta = requestMeta(request);
+    await audit({
+      actorType: "TENANT_USER",
+      actorId: actor.userId,
+      action: "tenant.policy.update",
+      tenantId: actor.tenantId,
+      targetType: "TenantPolicy",
+      targetId: row.id,
+      before,
+      after: { version: row.version, ...body.policy },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    return ok({ version: row.version, policy: body.policy });
+  } catch (e) {
+    return handleError(e);
+  }
+}

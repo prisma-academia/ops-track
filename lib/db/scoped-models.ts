@@ -54,6 +54,7 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "Truck",
   "Driver",
   "ComplianceDocument",
+  "TenantPolicy",
   "Order",
   "Transport",
   "TransportLossLog",

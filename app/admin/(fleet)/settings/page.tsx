@@ -17,6 +17,7 @@ import { POPULAR_CURRENCIES, POPULAR_TIMEZONES, POPULAR_LOCALES } from "@/compon
 import { Suspense } from "react";
 import { SettingsPageTabs } from "./settings-page-tabs";
 import { FleetSettingsSection } from "./fleet-settings-section";
+import { PolicySettings } from "@/components/settings/policy-settings";
 
 function textOrFallback(value: string | null | undefined) {
   const trimmed = value?.trim();
@@ -309,6 +310,7 @@ export default async function TenantSettingsProfilePage({
               <FleetSettingsSection initialFleet={settings.fleet} />
             ) : null
           }
+          policies={canManageFleetAccounting ? <PolicySettings /> : null}
         />
       </Suspense>
     </div>

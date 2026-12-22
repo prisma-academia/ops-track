@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { todayIn } from "@/lib/reports/date-range";
 import { PERMISSIONS } from "@/lib/auth/permissions";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 
 /**
  * FLT-007 (L20): compliance documents for trucks and drivers. A document is
@@ -43,7 +44,7 @@ export function alertStage(left: number): number | null {
 }
 
 // The tenant-guarded client or one of its transactions.
-type Db = Pick<typeof prisma, "complianceDocument" | "driver">;
+type Db = Pick<typeof prisma, "complianceDocument" | "driver" | "tenantPolicy">;
 export type Blocker = { subject: "truck" | "driver"; id: string; name: string; type: ComplianceDocType; expiresAt: Date };
 
 /** Expired blocking documents for the given trucks and drivers. */
@@ -87,8 +88,10 @@ export async function dispatchBlockers(db: Db, tenantId: string, ids: { truckIds
 
 const fmt = (d: Date) => d.toLocaleDateString("en-NG", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 
-/** Throws 409 document_expired naming each expired document. */
+/** Throws 409 document_expired naming each expired document, unless the tenant's policy turns the block off (TEN-003). */
 export async function assertDispatchable(db: Db, tenantId: string, assignments: Array<{ truckId?: string | null; driverId?: string | null }>, today = businessToday()) {
+  const policy = await getTenantPolicy(tenantId, new Date(), db);
+  if (!policy.documents.blockDispatchOnExpired) return;
   const blockers = await dispatchBlockers(
     db,
     tenantId,

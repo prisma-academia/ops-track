@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { prisma } from "@/lib/db/client";
+
+/**
+ * TEN-003: a tenant's operating policy. Saved as dated, append-only versions
+ * so past days are always judged by the rules that applied then. Missing
+ * fields fall back to the defaults, so older versions keep working when new
+ * fields are added.
+ */
+const pct = z.number().min(0).max(10);
+const perProduct = z.object({ PMS: pct, AGO: pct, DPK: pct, LPG: pct });
+
+export const PolicySchema = z.object({
+  currency: z.enum(["NGN"]),
+  timezone: z.string().refine((tz) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Unknown time zone."),
+  measurementMode: z.enum(["DIP", "HYBRID", "METER"]),
+  tolerances: z.object({
+    /** Transit loss allowed before a shortage is charged, % of litres loaded. */
+    transitLossPct: perProduct,
+    /** Book vs dip variance allowed per tank per day, %. */
+    stockVariancePct: perProduct,
+    /** Cash short (₦) tolerated per shift before it becomes an exception. */
+    cashShort: z.number().min(0).max(1_000_000),
+  }),
+  approvals: z.object({
+    /** Expenses at or above this amount (₦) need a second person to approve. */
+    expenseAmount: z.number().min(0).max(1_000_000_000),
+  }),
+  documents: z.object({
+    /** FLT-007 / D-43: expired licence, insurance or road-worthiness stops dispatch. */
+    blockDispatchOnExpired: z.boolean(),
+  }),
+});
+export type TenantPolicyDoc = z.infer<typeof PolicySchema>;
+
+export const DEFAULT_POLICY: TenantPolicyDoc = {
+  currency: "NGN",
+  timezone: "Africa/Lagos",
+  measurementMode: "DIP",
+  tolerances: {
+    transitLossPct: { PMS: 0.3, AGO: 0.3, DPK: 0.3, LPG: 0.5 },
+    stockVariancePct: { PMS: 0.5, AGO: 0.5, DPK: 0.5, LPG: 1 },
+    cashShort: 1000,
+  },
+  approvals: { expenseAmount: 100_000 },
+  documents: { blockDispatchOnExpired: true },
+};
+
+type Plain = Record<string, unknown>;
+const isObj = (v: unknown): v is Plain => !!v && typeof v === "object" && !Array.isArray(v);
+function merge(base: Plain, over: unknown): Plain {
+  if (!isObj(over)) return base;
+  const out: Plain = { ...base };
+  for (const [k, v] of Object.entries(base)) {
+    if (!(k in over)) continue;
+    out[k] = isObj(v) ? merge(v, over[k]) : over[k];
+  }
+  return out;
+}
+
+/** Stored JSON → a complete, valid policy; anything invalid falls back to the default value for that field. */
+export function resolvePolicy(stored: unknown): TenantPolicyDoc {
+  const merged = merge(DEFAULT_POLICY as unknown as Plain, stored);
+  const parsed = PolicySchema.safeParse(merged);
+  if (parsed.success) return parsed.data;
+  // Drop the offending top-level fields one at a time.
+  const fixed: Plain = { ...merged };
+  for (const issue of parsed.error.issues) {
+    const key = issue.path[0] as keyof TenantPolicyDoc;
+    if (key) fixed[key] = DEFAULT_POLICY[key];
+  }
+  return PolicySchema.parse(fixed);
+}
+
+type Db = Pick<typeof prisma, "tenantPolicy">;
+
+/** The policy in effect for a tenant at a moment (default: now). Call in tenant or platform context. */
+export async function getTenantPolicy(tenantId: string, at: Date = new Date(), db: Db = prisma): Promise<TenantPolicyDoc & { version: number }> {
+  const row = await db.tenantPolicy.findFirst({
+    where: { tenantId, effectiveFrom: { lte: at } },
+    orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+    select: { policy: true, version: true },
+  });
+  return { ...resolvePolicy(row?.policy), version: row?.version ?? 0 };
+}
+
+/** Append a new version; retried once if two saves race for the same version number. */
+export async function saveTenantPolicy(input: { tenantId: string; policy: TenantPolicyDoc; createdById: string | null; note?: string | null; effectiveFrom?: Date }) {
+  for (let attempt = 0; ; attempt++) {
+    const last = await prisma.tenantPolicy.findFirst({ where: { tenantId: input.tenantId }, orderBy: { version: "desc" }, select: { version: true } });
+    try {
+      return await prisma.tenantPolicy.create({
+        data: {
+          tenantId: input.tenantId,
+          version: (last?.version ?? 0) + 1,
+          policy: input.policy,
+          note: input.note ?? null,
+          createdById: input.createdById,
+          ...(input.effectiveFrom ? { effectiveFrom: input.effectiveFrom } : {}),
+        },
+      });
+    } catch (err) {
+      if (attempt === 0 && (err as { code?: string }).code === "P2002") continue;
+      throw err;
+    }
+  }
+}
+
+/** Shortage within the product's transit-loss tolerance (% of litres loaded). */
+export function withinTransitTolerance(policy: TenantPolicyDoc, product: keyof TenantPolicyDoc["tolerances"]["transitLossPct"] | null | undefined, loaded: number, shortage: number) {
+  if (!product || loaded <= 0) return { allowedLitres: 0, within: shortage <= 0 };
+  const allowedLitres = Math.round(loaded * policy.tolerances.transitLossPct[product]) / 100;
+  return { allowedLitres, within: shortage <= allowedLitres };
+}

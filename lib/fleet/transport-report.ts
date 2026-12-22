@@ -189,6 +189,8 @@ export type TransportReportRow = {
 export type TransportReportDetails = TransportReportRow & {
   deliveries: TransportReportDelivery[];
   lossLogs: TransportReportLossLog[];
+  /** TEN-003: transit-loss tolerance in force for this trip (null when the product is unknown). */
+  tolerance?: { product: string; pct: number; allowedLitres: number; within: boolean } | null;
 };
 
 type MappedDelivery = {

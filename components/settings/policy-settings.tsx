@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { apiGet, apiPut } from "@/lib/client/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+/** TEN-003: the owner's operating policies, saved as dated versions. */
+
+const PRODUCTS = ["PMS", "AGO", "DPK", "LPG"] as const;
+type Product = (typeof PRODUCTS)[number];
+type Policy = {
+  currency: "NGN";
+  timezone: string;
+  measurementMode: "DIP" | "HYBRID" | "METER";
+  tolerances: { transitLossPct: Record<Product, number>; stockVariancePct: Record<Product, number>; cashShort: number };
+  approvals: { expenseAmount: number };
+  documents: { blockDispatchOnExpired: boolean };
+};
+type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
+
+const MODES: Record<Policy["measurementMode"], string> = {
+  DIP: "Dip only: stock is measured by dipping tanks",
+  HYBRID: "Dip and meter: both are recorded and compared",
+  METER: "Meter: pump totalisers drive sales; dips check them",
+};
+
+function Num({ id, label, value, onChange, step = "0.1", suffix }: { id: string; label: string; value: number; onChange: (v: number) => void; step?: string; suffix?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <div className="flex items-center gap-1">
+        <Input id={id} type="number" min={0} step={step} inputMode="decimal" className="w-28" value={Number.isFinite(value) ? value : ""}
+          onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
+        {suffix ? <span className="text-sm text-muted-foreground">{suffix}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+export function PolicySettings() {
+  const [policy, setPolicy] = useState<Policy | null>(null);
+  const [history, setHistory] = useState<Version[]>([]);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  type Loaded = { current: Policy & { version: number }; history: Version[] };
+  function apply(res: { data: Loaded | null; error: { message: string } | null }) {
+    if (res.data) {
+      const { version: _v, ...current } = res.data.current;
+      void _v;
+      setPolicy(current);
+      setHistory(res.data.history);
+    } else setStatus({ ok: false, text: res.error?.message ?? "Couldn't load policies." });
+  }
+  const load = async () => apply(await apiGet<Loaded>("/api/tenant/policy"));
+  useEffect(() => {
+    let live = true;
+    void apiGet<Loaded>("/api/tenant/policy").then((res) => {
+      if (live) apply(res);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const tol = (kind: "transitLossPct" | "stockVariancePct", p: Product, v: number) =>
+    setPolicy((x) => (x ? { ...x, tolerances: { ...x.tolerances, [kind]: { ...x.tolerances[kind], [p]: v } } } : x));
+
+  async function save() {
+    if (!policy) return;
+    setSaving(true);
+    setStatus(null);
+    const res = await apiPut<{ version: number }>("/api/tenant/policy", { policy, note: note || null });
+    setSaving(false);
+    if (res.error) return setStatus({ ok: false, text: res.error.message });
+    setNote("");
+    setStatus({ ok: true, text: `Saved as version ${res.data?.version}. It applies from now; past days keep the rules they had.` });
+    await load();
+  }
+
+  if (!policy) return <p className="text-sm text-muted-foreground">{status?.text ?? "Loading…"}</p>;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Operations</CardTitle>
+          <CardDescription>Currency is Naira. Business days and alerts follow this time zone.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pol-tz" className="text-xs">Time zone</Label>
+            <Input id="pol-tz" value={policy.timezone} onChange={(e) => setPolicy({ ...policy, timezone: e.target.value })} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pol-mode" className="text-xs">Stock measurement</Label>
+            <Select value={policy.measurementMode} onValueChange={(v) => setPolicy({ ...policy, measurementMode: v as Policy["measurementMode"] })}>
+              <SelectTrigger id="pol-mode"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(MODES).map(([k, label]) => (
+                  <SelectItem key={k} value={k}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Tolerances</CardTitle>
+          <CardDescription>Differences inside these limits are treated as normal; beyond them they are flagged.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          <div>
+            <p className="mb-2 text-sm font-medium">Transit loss, % of litres loaded</p>
+            <div className="flex flex-wrap gap-4">
+              {PRODUCTS.map((p) => (
+                <Num key={p} id={`tl-${p}`} label={p} suffix="%" value={policy.tolerances.transitLossPct[p]} onChange={(v) => tol("transitLossPct", p, v)} />
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-medium">Tank stock variance per day, %</p>
+            <div className="flex flex-wrap gap-4">
+              {PRODUCTS.map((p) => (
+                <Num key={p} id={`sv-${p}`} label={p} suffix="%" value={policy.tolerances.stockVariancePct[p]} onChange={(v) => tol("stockVariancePct", p, v)} />
+              ))}
+            </div>
+          </div>
+          <Num id="cash-short" label="Cash short per shift" step="100" suffix="₦" value={policy.tolerances.cashShort}
+            onChange={(v) => setPolicy({ ...policy, tolerances: { ...policy.tolerances, cashShort: v } })} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Controls</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          <Num id="exp-approval" label="Expenses from this amount need a second approver" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
+            onChange={(v) => setPolicy({ ...policy, approvals: { expenseAmount: v } })} />
+          <div className="flex items-start gap-3">
+            <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}
+              onCheckedChange={(v) => setPolicy({ ...policy, documents: { blockDispatchOnExpired: v } })} />
+            <div>
+              <Label htmlFor="doc-block">Block dispatch when documents have expired</Label>
+              <p className="text-xs text-muted-foreground">Driver&apos;s licence, insurance and road-worthiness. When off, expiry alerts still go out.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="pol-note" className="text-xs">Reason for the change (optional)</Label>
+          <Input id="pol-note" className="w-72" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <Button onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save policies"}</Button>
+      </div>
+      {status ? (
+        <p role="status" className={status.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>{status.text}</p>
+      ) : null}
+
+      {history.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">History</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border text-sm">
+              {history.map((h) => (
+                <li key={h.version} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span>
+                    Version {h.version}
+                    {h.note ? <span className="text-muted-foreground">: {h.note}</span> : null}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {h.by} · {new Date(h.effectiveFrom).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : (
+        <p className="text-sm text-muted-foreground">You are on the default policies. Saving creates version 1.</p>
+      )}
+    </div>
+  );
+}

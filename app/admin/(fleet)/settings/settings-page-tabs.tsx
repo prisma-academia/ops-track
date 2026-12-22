@@ -3,28 +3,33 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Building02Icon, Calculator01Icon } from "@hugeicons/core-free-icons";
+import { Building02Icon, Calculator01Icon, PolicyIcon } from "@hugeicons/core-free-icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function SettingsPageTabs({
   header,
   general,
   fleet,
+  policies,
   showFleetTab = false,
 }: {
   header: ReactNode;
   general: ReactNode;
   fleet: ReactNode;
+  /** TEN-003: owner-only operating policies tab. */
+  policies?: ReactNode;
   showFleetTab?: boolean;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const requested = searchParams.get("tab");
   const tab =
-    showFleetTab && searchParams.get("tab") === "fleet" ? "fleet" : "general";
+    showFleetTab && requested === "fleet" ? "fleet" : policies && requested === "policies" ? "policies" : "general";
 
   const onTabChange = (value: string) => {
     if (value === "fleet" && !showFleetTab) return;
+    if (value === "policies" && !policies) return;
     const params = new URLSearchParams(searchParams.toString());
     if (value === "general") {
       params.delete("tab");
@@ -57,6 +62,12 @@ export function SettingsPageTabs({
                 Fleet accounting
               </TabsTrigger>
             ) : null}
+            {policies ? (
+              <TabsTrigger value="policies" className="h-11 gap-2 rounded-none px-4 text-sm font-medium">
+                <HugeiconsIcon icon={PolicyIcon} size={16} />
+                Policies
+              </TabsTrigger>
+            ) : null}
           </TabsList>
         </div>
       </section>
@@ -66,6 +77,11 @@ export function SettingsPageTabs({
       {showFleetTab ? (
         <TabsContent value="fleet" className="mt-6 focus-visible:outline-none">
           {fleet}
+        </TabsContent>
+      ) : null}
+      {policies ? (
+        <TabsContent value="policies" className="mt-6 focus-visible:outline-none">
+          {policies}
         </TabsContent>
       ) : null}
     </Tabs>

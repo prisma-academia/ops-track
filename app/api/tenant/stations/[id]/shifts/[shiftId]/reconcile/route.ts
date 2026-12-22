@@ -1,3 +1,4 @@
+import { assertDayEditable } from "@/lib/station/day";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -40,6 +41,8 @@ export async function POST(
     if (!shiftLog || shiftLog.tenantId !== actor.tenantId || shiftLog.nozzle.pump.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Shift log not found.");
     }
+    // STN-001: reconciling is review work, so it stays open until the day is approved.
+    await assertDayEditable(actor.tenantId, stationId, shiftLog.shiftDate.toISOString().slice(0, 10), { reviewing: true });
 
     if (shiftLog.reconciledAt) {
       throw new DomainError(400, "already_reconciled", "This shift log has already been reconciled.");

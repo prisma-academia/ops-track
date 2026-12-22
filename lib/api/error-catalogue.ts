@@ -138,6 +138,7 @@ export const ERROR_CATALOGUE = {
   tank_not_found: 404,
   tenant_not_found: 404,
   // 409: Conflicts with the current state
+  meter_below_previous: 409,
   invalid_transition: 409,
   stale_version: 409,
   day_not_ready: 409,

@@ -1340,6 +1340,14 @@ model ShiftLog {
   createdAt DateTime  @default(now())
   closedAt  DateTime?
 
+  /// STN-003: equals nozzleId while the shift is open, null once closed. The
+  /// unique constraint guarantees one open shift per nozzle without a race.
+  openNozzleId     String? @unique
+  /// STN-003: set when the opening reading is below the nozzle's last closing (meter replaced or reset).
+  meterResetReason String?
+  openingPhotoUrl  String?
+  closingPhotoUrl  String?
+
   @@index([tenantId])
   @@index([nozzleId])
   @@index([attendantId])

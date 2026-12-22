@@ -1,3 +1,5 @@
+import { assertDayEditable } from "@/lib/station/day";
+import { checkOpeningReading } from "@/lib/station/meters";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -13,6 +15,9 @@ const RecordShiftSchema = z.object({
   attendantId: z.string().min(1),
   openingMeter: z.coerce.number().nonnegative(),
   shiftDate: z.string().transform((v) => new Date(v)),
+  /** STN-003: required when the opening reading is below the nozzle's last closing. */
+  meterResetReason: z.string().trim().max(300).optional().nullable(),
+  openingPhotoUrl: z.url().max(2048).optional().nullable(),
 });
 
 export async function GET(
@@ -163,8 +168,16 @@ export async function POST(
       throw new DomainError(400, "active_shift_exists", "An active shift is already running on this nozzle.");
     }
 
+    // STN-003: the shift's date must still be open, and the reading must continue from the last one.
+    await assertDayEditable(actor.tenantId, stationId, body.shiftDate.toISOString().slice(0, 10));
+    const continuity = await checkOpeningReading(body.nozzleId, body.openingMeter, body.meterResetReason);
+    const isReset = continuity.previous !== null && body.openingMeter < continuity.previous;
+
     const shiftLog = await prisma.shiftLog.create({
       data: {
+        openNozzleId: body.nozzleId,
+        meterResetReason: isReset ? body.meterResetReason!.trim() : null,
+        openingPhotoUrl: body.openingPhotoUrl ?? null,
         id: body.id,
         tenantId: actor.tenantId,
         nozzleId: body.nozzleId,
@@ -191,8 +204,11 @@ export async function POST(
       userAgent: meta.userAgent,
     });
 
-    return ok({ shiftLog });
+    return ok({ shiftLog, previousClosingMeter: continuity.previous, unmeteredLitres: continuity.unmeteredLitres });
   } catch (e) {
+    if ((e as { code?: string }).code === "P2002") {
+      return handleError(new DomainError(400, "active_shift_exists", "An active shift is already running on this nozzle."));
+    }
     return handleError(e);
   }
 }

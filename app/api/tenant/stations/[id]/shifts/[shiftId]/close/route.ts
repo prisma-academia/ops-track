@@ -1,3 +1,4 @@
+import { assertDayEditable } from "@/lib/station/day";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -11,6 +12,7 @@ const CloseShiftSchema = z.object({
   declaredCash: z.coerce.number().nonnegative(),
   declaredPos: z.coerce.number().nonnegative(),
   declaredTransfer: z.coerce.number().nonnegative(),
+  closingPhotoUrl: z.url().max(2048).optional().nullable(),
 });
 
 export async function POST(
@@ -53,6 +55,8 @@ export async function POST(
     if (shiftLog.closingMeter !== null) {
       throw new DomainError(400, "already_closed", "This shift log is already closed.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, shiftLog.shiftDate.toISOString().slice(0, 10));
 
     if (body.closingMeter < Number(shiftLog.openingMeter)) {
       throw new DomainError(
@@ -72,6 +76,8 @@ export async function POST(
         where: { id: shiftId },
         data: {
           closingMeter: body.closingMeter,
+          openNozzleId: null,
+          closingPhotoUrl: body.closingPhotoUrl ?? null,
           litersSold,
           declaredCash: body.declaredCash,
           declaredPos: body.declaredPos,

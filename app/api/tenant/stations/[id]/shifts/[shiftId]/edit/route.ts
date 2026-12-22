@@ -1,3 +1,4 @@
+import { assertDayEditable } from "@/lib/station/day";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -49,6 +50,8 @@ export async function PATCH(
     if (!shiftLog || shiftLog.tenantId !== actor.tenantId || shiftLog.nozzle.pump.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Shift log not found.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, shiftLog.shiftDate.toISOString().slice(0, 10));
 
     if (shiftLog.closingMeter === null) {
       throw new DomainError(400, "not_closed", "This shift log is not closed yet. You must close it first.");

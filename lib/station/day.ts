@@ -7,6 +7,7 @@ import { todayIn, zonedDayStart } from "@/lib/reports/date-range";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { enqueue } from "@/lib/outbox";
+import { meterSummary, type MeterSummary } from "./meters";
 
 /**
  * STN-001 (L3): the station day. One row per station per business date in the
@@ -68,20 +69,32 @@ export const businessDateOf = (at: Date, timeZone: string) => todayIn(timeZone, 
 const n = (v: unknown) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-export type TankLine = { tankId: string; name: string; product: string; litresSold: number; closingLitres: number | null; endOfDayClosed: boolean; needsClosing: boolean };
+export type TankLine = {
+  tankId: string;
+  name: string;
+  product: string;
+  litresSold: number;
+  closingLitres: number | null;
+  endOfDayClosed: boolean;
+  needsClosing: boolean;
+  /** STN-003: litres through this tank's pumps by meter, and dip minus meter. */
+  meterLitres: number;
+  dipMinusMeter: number;
+};
 export type DaySummary = {
   tanks: TankLine[];
   sales: { count: number; litres: number; amount: number; byProduct: Record<string, { litres: number; amount: number }> };
   payments: { pos: number; transfer: number; credit: number; pending: number; rejected: number };
   pendingSales: number;
   expectedCash: number;
+  meters: MeterSummary;
   computedAt: string;
 };
 
 /** Totals for a station's business date from the dips, sales and payments recorded on it. */
 export async function computeDaySummary(tenantId: string, stationId: string, day: string, timeZone: string): Promise<DaySummary> {
   const { start, end } = dayWindow(day, timeZone);
-  const [tanks, closings, openSessions, sales] = await Promise.all([
+  const [tanks, closings, openSessions, sales, meters] = await Promise.all([
     prisma.tank.findMany({ where: { tenantId, stationId, status: "ACTIVE" }, select: { id: true, name: true, productType: true }, orderBy: { name: "asc" } }),
     prisma.dippingClosing.findMany({
       where: { tenantId, recordedAt: { gte: start, lt: end }, session: { stationId } },
@@ -93,6 +106,7 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
       where: { tenantId, stationId, logDate: asDate(day), isDebtRepayment: false },
       select: { productType: true, litersSold: true, pricePerLiter: true, amountPos: true, amountTransfer: true, appliedCredit: true, status: true, payments: { select: { status: true } } },
     }),
+    meterSummary(tenantId, stationId, asDate(day)),
   ]);
 
   const openTank = new Set(openSessions.map((s) => s.tankId));
@@ -100,11 +114,15 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
     const mine = closings.filter((c) => c.session.tankId === t.id);
     const endOfDayClosed = mine.some((c) => c.reason === "END_OF_DAY");
     const used = mine.length > 0 || openTank.has(t.id);
+    const litresSold = r2(mine.reduce((sum, c) => sum + n(c.generatedSale?.litersSold), 0));
+    const meterLitres = meters.byTank[t.id] ?? 0;
     return {
       tankId: t.id,
       name: t.name,
       product: t.productType,
-      litresSold: r2(mine.reduce((sum, c) => sum + n(c.generatedSale?.litersSold), 0)),
+      litresSold,
+      meterLitres,
+      dipMinusMeter: r2(litresSold - meterLitres),
       closingLitres: mine.length ? n(mine[mine.length - 1].closingLiters) : null,
       endOfDayClosed,
       needsClosing: used && !endOfDayClosed,
@@ -143,6 +161,7 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
     payments: { pos: r2(pos), transfer: r2(transfer), credit: r2(credit), pending: pendingPayments, rejected },
     pendingSales,
     expectedCash: r2(amount - pos - transfer - credit),
+    meters,
     computedAt: new Date().toISOString(),
   };
 }
@@ -230,6 +249,11 @@ export async function actOnDay(
   if (action === "submit") {
     const missing = summary!.tanks.filter((t) => t.needsClosing).map((t) => t.name);
     if (missing.length) throw new DomainError(409, "day_not_ready", `Record the end-of-day dip for ${missing.join(", ")} first.`);
+    // STN-003: in meter or hybrid mode every nozzle shift of the day must be closed with a reading.
+    if (policy.measurementMode !== "DIP" && summary!.meters.openShifts.length) {
+      const list = summary!.meters.openShifts.map((o) => `${o.pump} ${o.nozzle}`).join(", ");
+      throw new DomainError(409, "day_not_ready", `Close the meter readings for ${list} first.`);
+    }
   }
   if (action === "approve") {
     if (!system && day.submittedById === actor.userId && !(actor.isOwner && policy.stationDay.ownerMaySelfApprove)) {

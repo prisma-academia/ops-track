@@ -14,7 +14,8 @@ type Status = "OPEN" | "CLOSING" | "SUBMITTED" | "UNDER_REVIEW" | "RETURNED" | "
 type Action = "start_close" | "cancel_close" | "submit" | "start_review" | "approve" | "return" | "reopen" | "lock";
 type Day = { id: string; businessDate: string; status: Status; version: number; note: string | null; actions: Action[] };
 type Summary = {
-  tanks: Array<{ tankId: string; name: string; product: string; litresSold: number; closingLitres: number | null; endOfDayClosed: boolean; needsClosing: boolean }>;
+  tanks: Array<{ tankId: string; name: string; product: string; litresSold: number; closingLitres: number | null; endOfDayClosed: boolean; needsClosing: boolean; meterLitres?: number; dipMinusMeter?: number }>;
+  meters?: { litres: number; openShifts: Array<{ nozzle: string; pump: string }> };
   sales: { count: number; litres: number; amount: number };
   payments: { pos: number; transfer: number; credit: number; pending: number; rejected: number };
   pendingSales: number;
@@ -134,6 +135,7 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
   }
 
   const s = detail?.summary;
+  const showMeters = !!s?.meters && (s.meters.litres > 0 || s.meters.openShifts.length > 0);
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
@@ -224,12 +226,20 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
                       {s.pendingSales + s.payments.pending} sale or payment record{s.pendingSales + s.payments.pending === 1 ? "" : "s"} still to verify before approval.
                     </p>
                   ) : null}
+                  {s.meters && s.meters.openShifts.length ? (
+                    <p className="inline-flex items-center gap-1 text-sm">
+                      <Clock className="size-4 text-amber-500" aria-hidden />
+                      Meter readings still open: {s.meters.openShifts.map((o) => `${o.pump} ${o.nozzle}`).join(", ")}.
+                    </p>
+                  ) : null}
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-left text-muted-foreground">
                           <th className="pb-2 font-medium">Tank</th>
-                          <th className="pb-2 font-medium">Sold</th>
+                          <th className="pb-2 font-medium">Sold (dip)</th>
+                          {showMeters ? <th className="pb-2 font-medium">Meter</th> : null}
+                          {showMeters ? <th className="pb-2 font-medium">Dip − meter</th> : null}
                           <th className="pb-2 font-medium">Last dip</th>
                           <th className="pb-2 font-medium">End of day</th>
                         </tr>
@@ -239,6 +249,8 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
                           <tr key={t.tankId}>
                             <td className="py-2 pr-3">{t.name} <span className="text-xs text-muted-foreground">{t.product}</span></td>
                             <td className="py-2 pr-3 font-mono">{litres(t.litresSold)}</td>
+                            {showMeters ? <td className="py-2 pr-3 font-mono">{litres(t.meterLitres ?? 0)}</td> : null}
+                            {showMeters ? <td className="py-2 pr-3 font-mono">{litres(t.dipMinusMeter ?? 0)}</td> : null}
                             <td className="py-2 pr-3 font-mono">{t.closingLitres === null ? "—" : litres(t.closingLitres)}</td>
                             <td className="py-2">
                               {t.endOfDayClosed ? (

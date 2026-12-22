@@ -4,6 +4,9 @@ import { notificationEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
 import { sendPushNotification } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
+import { DomainError } from "@/lib/api/errors";
+import { enqueue } from "@/lib/outbox";
+import { drainSoon } from "@/lib/outbox/run";
 import type {
   AppModule,
   NotificationAudienceType,
@@ -119,8 +122,31 @@ export async function resolveAudience(input: {
   return prisma.tenantUser.findMany({ where: base, select });
 }
 
-export async function dispatchNotificationMessage(message: NotificationMessage) {
-  const [settings, recipients, tenant] = await Promise.all([
+/* -------------------------------------------------------------------------- */
+/* NOT-001: queued delivery through the outbox                                 */
+/* -------------------------------------------------------------------------- */
+
+export const NOTIFICATION_EVENT = "notification.dispatch";
+const MAX_DELIVERY_ATTEMPTS = 5;
+const PROVIDER_MISSING: Partial<Record<NotificationChannel, string>> = {
+  SMS: "SMS provider is not configured.",
+  MESSAGE: "Message provider is not configured.",
+};
+
+const messageInclude = {
+  createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+  _count: { select: { deliveries: true } },
+} as const;
+
+/**
+ * Accept a DRAFT message for sending. In ONE transaction: claim it
+ * (DRAFT → QUEUED, so a double click cannot send twice), create a delivery row
+ * per recipient and channel, and queue the outbox event that sends them.
+ * Returns immediately; e-mails go out after the response (and are retried).
+ * Call in tenant context.
+ */
+export async function queueNotificationMessage(message: NotificationMessage) {
+  const [settings, recipients] = await Promise.all([
     getChannelSettings(message.tenantId, message.module),
     resolveAudience({
       tenantId: message.tenantId,
@@ -128,86 +154,125 @@ export async function dispatchNotificationMessage(message: NotificationMessage) 
       audienceType: message.audienceType,
       audienceIds: message.audienceIds,
     }),
-    prisma.tenant.findUnique({
-      where: { id: message.tenantId },
-      select: { name: true, settingsJson: true },
-    }),
   ]);
-
   const enabled = new Set(settings.filter((s) => s.enabled).map((s) => s.channel));
   const channels = message.channels.filter((channel) => enabled.has(channel));
-  const brand = tenant ? emailBrandFromTenant(tenant) : undefined;
-  const moduleLabel = message.module === "FLEET" ? "Fleet" : "Station";
-  const pushTokens: string[] = [];
+  const now = new Date();
 
-  for (const user of recipients) {
-    for (const channel of channels) {
-      let status: "SENT" | "FAILED" | "SKIPPED" = "SKIPPED";
-      let error: string | null = null;
-
-      try {
-        if (channel === "EMAIL") {
-          await sendEmail({
-            to: user.email,
-            subject: message.title,
-            html: notificationEmail({
-              name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
-              title: message.title,
-              body: message.body,
-              moduleLabel,
-              brand,
-            }),
-            text: message.body,
-          });
-          status = "SENT";
-        } else if (channel === "IN_APP") {
-          status = "SENT";
-          pushTokens.push(...user.expoPushTokens);
-        } else {
-          status = "SKIPPED";
-          error = channel === "SMS"
-            ? "SMS provider is not configured."
-            : "Message provider is not configured.";
-        }
-      } catch (err) {
-        status = "FAILED";
-        error = err instanceof Error ? err.message : "Delivery failed.";
-        logger.error({ err, userId: user.id, channel, messageId: message.id }, "notification_delivery_failed");
-      }
-
-      await prisma.notificationDelivery.create({
-        data: {
-          tenantId: message.tenantId,
-          messageId: message.id,
-          userId: user.id,
-          actorType: "TENANT_USER",
-          channel,
-          status,
-          error,
-        },
-      });
-    }
-  }
-
-  const uniqueTokens = Array.from(new Set(pushTokens.filter(Boolean)));
-  if (uniqueTokens.length > 0) {
-    try {
-      await sendPushNotification(uniqueTokens, message.title, message.body, {
-        type: "inbox",
+  const rows = recipients.flatMap((user) =>
+    channels.map((channel) => {
+      const missing = PROVIDER_MISSING[channel];
+      return {
+        tenantId: message.tenantId,
         messageId: message.id,
-        module: message.module,
-      });
-    } catch (err) {
-      logger.error({ err, messageId: message.id }, "notification_push_failed");
+        userId: user.id,
+        actorType: "TENANT_USER" as const,
+        channel,
+        // IN_APP: the delivery row IS the inbox item.
+        status: missing ? ("SKIPPED" as const) : channel === "IN_APP" ? ("SENT" as const) : ("PENDING" as const),
+        error: missing ?? null,
+        sentAt: channel === "IN_APP" ? now : null,
+      };
+    }),
+  );
+
+  const result = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.notificationMessage.updateMany({ where: { id: message.id, status: "DRAFT" }, data: { status: "QUEUED" } });
+    if (!claimed.count) throw new DomainError(409, "already_sent", "This notification has already been sent.");
+    if (rows.length) await tx.notificationDelivery.createMany({ data: rows });
+    await enqueue(tx, {
+      type: NOTIFICATION_EVENT,
+      tenantId: message.tenantId,
+      aggregateType: "NotificationMessage",
+      aggregateId: message.id,
+      payload: { messageId: message.id },
+      dedupeKey: `notification:${message.id}`,
+    });
+    return tx.notificationMessage.findUniqueOrThrow({ where: { id: message.id }, include: messageInclude });
+  });
+  drainSoon();
+  return result;
+}
+
+/** Outbox subscriber: send PENDING e-mail deliveries; retry failures; settle the message status. Platform context. */
+export async function deliverNotificationEmails(event: { payload: unknown }): Promise<void> {
+  const { messageId } = event.payload as { messageId: string };
+  const message = await prisma.notificationMessage.findUnique({ where: { id: messageId } });
+  if (!message) return;
+  const pending = await prisma.notificationDelivery.findMany({
+    where: { messageId, status: "PENDING", channel: "EMAIL" },
+    take: 1000,
+  });
+  if (pending.length) {
+    const [tenant, users] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: message.tenantId }, select: { name: true, settingsJson: true } }),
+      prisma.tenantUser.findMany({
+        where: { id: { in: [...new Set(pending.map((p) => p.userId))] }, tenantId: message.tenantId },
+        select: { id: true, email: true, firstName: true, lastName: true, status: true },
+      }),
+    ]);
+    const brand = tenant ? emailBrandFromTenant(tenant) : undefined;
+    const moduleLabel = message.module === "FLEET" ? "Fleet" : "Station";
+    const byId = new Map(users.map((u) => [u.id, u]));
+    for (const d of pending) {
+      const user = byId.get(d.userId);
+      if (!user || user.status !== "ACTIVE") {
+        await prisma.notificationDelivery.updateMany({ where: { id: d.id, status: "PENDING" }, data: { status: "SKIPPED", error: "Recipient is no longer active." } });
+        continue;
+      }
+      try {
+        await sendEmail({
+          to: user.email,
+          subject: message.title,
+          html: notificationEmail({
+            name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
+            title: message.title,
+            body: message.body,
+            moduleLabel,
+            brand,
+          }),
+          text: message.body,
+        });
+        await prisma.notificationDelivery.updateMany({ where: { id: d.id, status: "PENDING" }, data: { status: "SENT", sentAt: new Date(), error: null, attempts: { increment: 1 } } });
+      } catch (err) {
+        const attempts = d.attempts + 1;
+        await prisma.notificationDelivery.updateMany({
+          where: { id: d.id, status: "PENDING" },
+          data: { attempts, error: err instanceof Error ? err.message.slice(0, 500) : "Delivery failed.", ...(attempts >= MAX_DELIVERY_ATTEMPTS ? { status: "FAILED" } : {}) },
+        });
+        logger.warn({ err, deliveryId: d.id, attempts, messageId }, "notification_delivery_failed");
+      }
     }
   }
+  const stillPending = await prisma.notificationDelivery.count({ where: { messageId, status: "PENDING" } });
+  if (stillPending) throw new Error(`${stillPending} deliveries will be retried`);
+  await settleMessageStatus(messageId);
+}
 
-  return prisma.notificationMessage.update({
-    where: { id: message.id },
-    data: { status: "SENT", sentAt: new Date() },
-    include: {
-      createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      _count: { select: { deliveries: true } },
-    },
-  });
+/** Outbox subscriber: one Expo push for the IN_APP audience (best effort; never retried to avoid duplicate pushes). */
+export async function pushNotificationMessage(event: { payload: unknown }): Promise<void> {
+  const { messageId } = event.payload as { messageId: string };
+  const message = await prisma.notificationMessage.findUnique({ where: { id: messageId } });
+  if (!message) return;
+  const inApp = await prisma.notificationDelivery.findMany({ where: { messageId, channel: "IN_APP", status: "SENT" }, select: { userId: true } });
+  if (!inApp.length) return;
+  const users = await prisma.tenantUser.findMany({ where: { id: { in: inApp.map((d) => d.userId) }, tenantId: message.tenantId }, select: { expoPushTokens: true } });
+  const tokens = Array.from(new Set(users.flatMap((u) => u.expoPushTokens).filter(Boolean)));
+  if (!tokens.length) return;
+  try {
+    await sendPushNotification(tokens, message.title, message.body, { type: "inbox", messageId: message.id, module: message.module });
+  } catch (err) {
+    logger.error({ err, messageId }, "notification_push_failed");
+  }
+}
+
+/** SENT when every attempted delivery succeeded, PARTIAL when some failed, FAILED when none succeeded. */
+export async function settleMessageStatus(messageId: string) {
+  const counts = await prisma.notificationDelivery.groupBy({ by: ["status"], where: { messageId }, _count: { _all: true } });
+  const n = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
+  const sent = n("SENT");
+  const failed = n("FAILED");
+  const status = failed === 0 ? (sent > 0 || n("SKIPPED") === 0 ? "SENT" : "FAILED") : sent > 0 ? "PARTIAL" : "FAILED";
+  await prisma.notificationMessage.updateMany({ where: { id: messageId, status: "QUEUED" }, data: { status, sentAt: new Date() } });
+  return status;
 }

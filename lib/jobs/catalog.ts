@@ -1,0 +1,18 @@
+import { selfServeBillingEnabled } from "@/lib/billing/access";
+import { runBillingCycle } from "@/lib/billing/jobs";
+import { purgeExpired } from "@/lib/maintenance/retention";
+import type { Job } from "./runner";
+import { generateAllBriefs } from "@/lib/ai/brief/generate";
+import { previousLocalDate } from "@/lib/ai/brief/facts";
+
+/**
+ * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
+ * Africa/Lagos). The equivalent /api/platform/cron/* routes stay for manual
+ * runs and for deployments without a worker; both paths are idempotent.
+ */
+export const JOBS: Job[] = [
+  { name: "billing-cycle", schedule: { kind: "daily", at: "06:00" }, enabled: selfServeBillingEnabled, run: (now) => runBillingCycle(now) },
+  { name: "retention", schedule: { kind: "daily", at: "03:00" }, run: (now) => purgeExpired(now) },
+  // AX-1: yesterday's brief for every active tenant (template unless the tenant enabled AI).
+  { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
+];

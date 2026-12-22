@@ -1,4 +1,7 @@
+import { escapeHtml } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
+import { requireCron } from "@/lib/api/cron-auth";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { prisma } from "@/lib/db/client";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
@@ -8,10 +11,10 @@ import { env } from "@/lib/env";
  * Marks expired subscriptions and alerts platform admin. Does NOT auto-suspend tenants.
  */
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = requireCron(request);
+  if (denied) return denied;
+  // BIL-008: with self-serve billing on, /api/platform/cron/billing owns the lifecycle.
+  if (selfServeBillingEnabled()) return NextResponse.json({ skipped: "self_serve_billing" });
 
   const now = new Date();
   const expiredSubs = await prisma.tenantSubscription.findMany({
@@ -29,10 +32,12 @@ export async function GET(request: Request) {
       await sendEmail({
         to: env.PLATFORM_ADMIN_EMAIL ?? "admin@opstrack.app",
         subject: `${expiredSubs.length} subscription(s) expired — action required`,
-        html: `<p>The following subscriptions have expired and may need renewal or suspension:</p><pre>${list}</pre>`,
+        html: `<p>The following subscriptions have expired and may need renewal or suspension:</p><pre>${escapeHtml(list)}</pre>`,
       });
     } catch { /* ignore */ }
   }
 
   return NextResponse.json({ expired: expiredSubs.length });
 }
+// Schedulers may call with POST; same handler.
+export { GET as POST };

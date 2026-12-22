@@ -4,10 +4,11 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { dispatchNotificationMessage } from "@/lib/notifications/dispatch";
+import { queueNotificationMessage } from "@/lib/notifications/dispatch";
 import { notificationPermission } from "@/lib/notifications/permissions";
+import { idempotent } from "@/lib/api/idempotency";
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -23,11 +24,11 @@ export async function POST(
 
     await requireTenantActor(notificationPermission(existing.module, true), existing.module);
 
-    if (existing.status === "SENT") {
-      throw new DomainError(400, "already_sent", "This notification has already been sent.");
+    if (existing.status !== "DRAFT") {
+      throw new DomainError(409, "already_sent", "This notification has already been sent.");
     }
 
-    const message = await dispatchNotificationMessage(existing);
+    const message = await queueNotificationMessage(existing);
     const meta = requestMeta(request);
     await audit({
       actorType: "TENANT_USER",
@@ -46,3 +47,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

@@ -38,11 +38,20 @@ export type NotificationRow = {
   body: string;
   channels: Channel[];
   audienceType: AudienceType;
-  status: "DRAFT" | "SENT";
+  status: "DRAFT" | "QUEUED" | "SENT" | "PARTIAL" | "FAILED";
   createdAt: string;
   sentAt: string | null;
   createdBy?: { firstName?: string | null; lastName?: string | null; email: string };
   _count?: { deliveries: number };
+};
+
+// NOT-001: honest delivery states.
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Draft",
+  QUEUED: "Sending…",
+  SENT: "Sent",
+  PARTIAL: "Partly delivered",
+  FAILED: "Not delivered",
 };
 
 export function NotificationsManager({
@@ -318,7 +327,7 @@ export function NotificationsManager({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-semibold">{message.title}</p>
-                    <Badge variant={message.status === "SENT" ? "default" : "outline"}>{message.status}</Badge>
+                    <Badge variant={message.status === "SENT" ? "default" : message.status === "FAILED" || message.status === "PARTIAL" ? "destructive" : "outline"}>{STATUS_LABEL[message.status] ?? message.status}</Badge>
                     {message.channels.map((channel) => (
                       <Badge key={channel} variant="secondary">{channel}</Badge>
                     ))}

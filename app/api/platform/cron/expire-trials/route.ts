@@ -1,4 +1,7 @@
+import { escapeHtml } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
+import { requireCron } from "@/lib/api/cron-auth";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { prisma } from "@/lib/db/client";
 import { revokeAllSessionsForTenant } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email/send";
@@ -8,10 +11,10 @@ import { sendEmail } from "@/lib/email/send";
  * Suspends tenants whose trial has expired and have no active subscription.
  */
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = requireCron(request);
+  if (denied) return denied;
+  // BIL-008: with self-serve billing on, /api/platform/cron/billing owns the lifecycle.
+  if (selfServeBillingEnabled()) return NextResponse.json({ skipped: "self_serve_billing" });
 
   const now = new Date();
 
@@ -48,7 +51,7 @@ export async function GET(request: Request) {
         await sendEmail({
           to: owner.email,
           subject: "Your OpsTrack trial has ended",
-          html: `<p>Hi ${owner.firstName ?? "there"},</p><p>Your OpsTrack trial for <strong>${tenant.name}</strong> has ended. Please contact us to continue using the platform.</p>`,
+          html: `<p>Hi ${escapeHtml(owner.firstName ?? "there")},</p><p>Your OpsTrack trial for <strong>${escapeHtml(tenant.name)}</strong> has ended. Please contact us to continue using the platform.</p>`,
         });
       } catch { /* ignore email errors */ }
     }
@@ -57,3 +60,5 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ suspended, checked: expired.length });
 }
+// Schedulers may call with POST; same handler.
+export { GET as POST };

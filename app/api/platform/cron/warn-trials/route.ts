@@ -1,4 +1,7 @@
+import { escapeHtml } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
+import { requireCron } from "@/lib/api/cron-auth";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { prisma } from "@/lib/db/client";
 import { sendEmail } from "@/lib/email/send";
 
@@ -7,10 +10,10 @@ import { sendEmail } from "@/lib/email/send";
  * Sends warning emails at 5-day and 1-day marks before trial expiry.
  */
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = requireCron(request);
+  if (denied) return denied;
+  // BIL-008: with self-serve billing on, /api/platform/cron/billing owns the lifecycle.
+  if (selfServeBillingEnabled()) return NextResponse.json({ skipped: "self_serve_billing" });
 
   const now = new Date();
   const in5Days = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
         await sendEmail({
           to: owner.email,
           subject: `Your OpsTrack trial expires ${label}`,
-          html: `<p>Hi ${owner.firstName ?? "there"},</p><p>Your trial for <strong>${tenant.name}</strong> expires <strong>${label}</strong>. Contact us to keep access.</p>`,
+          html: `<p>Hi ${escapeHtml(owner.firstName ?? "there")},</p><p>Your trial for <strong>${escapeHtml(tenant.name)}</strong> expires <strong>${label}</strong>. Contact us to keep access.</p>`,
         });
       } catch { /* ignore */ }
     }
@@ -52,3 +55,5 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ sent5DayWarnings: sent5d, sent1DayWarnings: sent1d });
 }
+// Schedulers may call with POST; same handler.
+export { GET as POST };

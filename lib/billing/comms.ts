@@ -121,11 +121,11 @@ export async function enqueueBillingNotice(
 export async function deliverBillingNotice(event: { id: string; tenantId: string | null; payload: unknown }): Promise<void> {
   if (!event.tenantId) return;
   const p = event.payload as NoticePayload;
-  const tenant = await prisma.tenant.findUnique({ where: { id: event.tenantId }, select: { name: true, slug: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: event.tenantId }, select: { name: true, slug: true, activeModules: true } });
   if (!tenant) return;
   const owners = await prisma.tenantUser.findMany({
     where: { tenantId: event.tenantId, isOwner: true, status: "ACTIVE" },
-    select: { email: true, firstName: true },
+    select: { id: true, email: true, firstName: true },
   });
   const msg = billingMessage(p.kind, {
     tenantName: tenant.name,
@@ -136,6 +136,9 @@ export async function deliverBillingNotice(event: { id: string; tenantId: string
     date: p.ctx.date ? new Date(p.ctx.date) : null,
     daysLeft: p.ctx.daysLeft,
   });
+  // BIL-013: the same notice in the owners' in-app inbox (once per event).
+  await deliverInAppOnce(event.id, event.tenantId, tenant.activeModules, owners.map((o) => o.id), msg);
+
   let failed: unknown = null;
   for (const o of owners) {
     const subscriber = `email:${o.email.toLowerCase()}`;
@@ -153,4 +156,34 @@ export async function deliverBillingNotice(event: { id: string; tenantId: string
     }
   }
   if (failed) throw failed;
+}
+
+const IN_APP_SUBSCRIBER = "in_app";
+
+async function deliverInAppOnce(eventId: string, tenantId: string, modules: string[], ownerIds: string[], msg: { title: string; body: string }) {
+  if (!ownerIds.length) return;
+  const done = await prisma.processedEvent.findUnique({ where: { eventId_subscriber: { eventId, subscriber: IN_APP_SUBSCRIBER } } });
+  if (done) return;
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const message = await tx.notificationMessage.create({
+      data: {
+        tenantId,
+        module: modules.includes("FLEET") ? "FLEET" : "STATION",
+        title: msg.title,
+        body: msg.body,
+        channels: ["IN_APP"],
+        audienceType: "USERS",
+        audienceIds: ownerIds,
+        audienceActorType: "TENANT_USER",
+        createdById: null, // system notice
+        status: "SENT",
+        sentAt: now,
+      },
+    });
+    await tx.notificationDelivery.createMany({
+      data: ownerIds.map((userId) => ({ tenantId, messageId: message.id, userId, actorType: "TENANT_USER" as const, channel: "IN_APP" as const, status: "SENT" as const, sentAt: now })),
+    });
+    await tx.processedEvent.createMany({ data: [{ eventId, subscriber: IN_APP_SUBSCRIBER }], skipDuplicates: true });
+  });
 }

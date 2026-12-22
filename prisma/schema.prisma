@@ -2213,8 +2213,9 @@ model NotificationMessage {
   audienceIds       String[]
   audienceActorType ActorType                 @default(TENANT_USER)
   status            NotificationMessageStatus @default(DRAFT)
-  createdById       String
-  createdBy         TenantUser                @relation(fields: [createdById], references: [id])
+  /// Null for system notices (billing, BIL-013): no person sent them.
+  createdById       String?
+  createdBy         TenantUser?               @relation(fields: [createdById], references: [id])
   sentAt            DateTime?
   createdAt         DateTime                  @default(now())
   updatedAt         DateTime                  @updatedAt

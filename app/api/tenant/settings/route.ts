@@ -8,6 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import {
   tenantSettingsSchema,
   parseTenantSettings,
+  platformManagedKeysIn,
 } from "@/lib/tenant/settings";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { pickSent } from "@/lib/api/patch";
@@ -92,6 +93,21 @@ export async function PATCH(request: Request) {
         : undefined,
     };
     const meta = requestMeta(request);
+
+    const managed = platformManagedKeysIn((raw as { settings?: unknown })?.settings);
+    if (managed.length > 0) {
+      throw new DomainError(
+        403,
+        "platform_managed",
+        `These settings are managed by OpsTrack and cannot be changed here: ${managed.join(", ")}.`,
+      );
+    }
+    if (body.settings?.showOnLanding !== undefined) {
+      assertTenantOwner(
+        actor,
+        "Only the workspace owner can choose to show the company logo on the OpsTrack website."
+      );
+    }
 
     if (body.settings?.fleet !== undefined) {
       assertTenantOwner(

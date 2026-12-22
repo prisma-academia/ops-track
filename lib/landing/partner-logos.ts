@@ -20,8 +20,8 @@ export const FALLBACK_PARTNER_LOGOS: PartnerLogo[] = [
 
 /**
  * Cross-tenant by design (marketing page), so it binds the platform context
- * explicitly and is cached for an hour (PLAT-004).
- * TODO(owner decision): partner logos should be opt-in per tenant.
+ * explicitly and is cached for an hour (PLAT-004). Only workspaces whose owner
+ * turned on `showOnLanding` are listed (their station organisations too).
  */
 export const getLandingPartnerLogos = unstable_cache(
   async (): Promise<PartnerLogo[]> =>
@@ -30,10 +30,10 @@ export const getLandingPartnerLogos = unstable_cache(
   { revalidate: 3600, tags: ["landing-partner-logos"] },
 );
 
-async function loadLandingPartnerLogos(): Promise<PartnerLogo[]> {
+export async function loadLandingPartnerLogos(): Promise<PartnerLogo[]> {
   const [tenants, stationOrgs] = await Promise.all([
     prisma.tenant.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", settingsJson: { path: ["showOnLanding"], equals: true } },
       select: { id: true, name: true, settingsJson: true },
       take: 40,
     }),
@@ -42,6 +42,7 @@ async function loadLandingPartnerLogos(): Promise<PartnerLogo[]> {
         isActive: true,
         logoKey: { not: null },
         stations: { some: {} },
+        tenant: { status: "ACTIVE", settingsJson: { path: ["showOnLanding"], equals: true } },
       },
       select: { id: true, name: true, logoKey: true },
       take: 40,

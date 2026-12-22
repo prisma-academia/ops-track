@@ -47,6 +47,11 @@ export const tenantSettingsSchema = z.object({
   blockOnUnresolvedVariance: z.boolean().default(false),
   /** Flat fee (tenant currency) for origin-to-depot transport leg payouts */
   originToDepotFee: z.number().min(0).default(0),
+  /**
+   * Owner consent to show the company logo on the public OpsTrack website
+   * (PLAT-004). Off by default: no customer brand is shown without consent.
+   */
+  showOnLanding: z.boolean().default(false),
 
   // ── Platform-controlled capacity limits ──────────────────────────────────
   /** Max number of users allowed for this tenant (enforced during trial) */
@@ -76,6 +81,28 @@ export const tenantSettingsSchema = z.object({
 
 
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;
+
+/**
+ * Settings only the platform console may change: capacity caps, feature gates,
+ * maintenance and module access (a plan entitlement). The tenant settings API
+ * refuses them, otherwise a tenant admin could lift their own limits.
+ */
+export const PLATFORM_MANAGED_SETTING_KEYS = [
+  "maxUsers",
+  "maxStations",
+  "maxOrganizations",
+  "allowClientPortal",
+  "allowApiAccess",
+  "maintenanceMode",
+  "maintenanceMessage",
+  "enabledModules",
+] as const;
+
+/** The platform-managed keys present in a raw settings patch (empty when none). */
+export function platformManagedKeysIn(patch: unknown): string[] {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return [];
+  return PLATFORM_MANAGED_SETTING_KEYS.filter((k) => Object.prototype.hasOwnProperty.call(patch, k));
+}
 
 /** Parse stored settings, applying defaults and never throwing. */
 export function parseTenantSettings(json: unknown): TenantSettings {

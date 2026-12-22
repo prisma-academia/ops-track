@@ -75,6 +75,7 @@ export default async function TenantSettingsEditPage() {
             signatureUrl
           }}
           storageEnabled={s3Configured()}
+          isOwner={actor.isOwner}
         />
       </Card>
     </div>

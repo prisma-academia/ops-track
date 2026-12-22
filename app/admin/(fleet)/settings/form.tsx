@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,11 @@ import {
 import { CurrencySelect } from "@/components/ui/currency-select";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { LocaleSelect } from "@/components/ui/locale-select";
+
+/** What the branding upload endpoint returns (app/api/tenant/settings/logo; used for logo, background and signature). */
+type UploadTicket =
+  | { uploadType: "cloudinary"; url: string; apiKey: string; timestamp: number; signature: string }
+  | { uploadType: "s3"; url: string; key: string; publicUrl: string };
 
 type Initial = {
   name: string;
@@ -41,10 +47,14 @@ type Initial = {
 export function SettingsForm({
   initial,
   storageEnabled,
+  isOwner = false,
 }: {
   initial: Initial;
   storageEnabled: boolean;
+  /** Only the owner may consent to showing the logo on the OpsTrack website. */
+  isOwner?: boolean;
 }) {
+  const [showOnLanding, setShowOnLanding] = useState(initial.settings.showOnLanding);
   const [name, setName] = useState(initial.name);
   const [companyEmail, setCompanyEmail] = useState(initial.companyEmail || "");
   const [companyPhone, setCompanyPhone] = useState(initial.companyPhone || "");
@@ -95,7 +105,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingLogo(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -153,7 +163,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingBg(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -211,7 +221,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingSignature(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -285,6 +295,7 @@ export function SettingsForm({
         ...(logoKey ? { logoKey } : {}),
         ...(backgroundKey ? { backgroundKey } : {}),
         ...(signatureKey ? { signatureKey } : {}),
+        ...(isOwner ? { showOnLanding } : {}),
       },
     });
     setPending(false);
@@ -531,6 +542,25 @@ export function SettingsForm({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* Website listing (owner consent) */}
+        <div className="space-y-3 pt-6 border-t">
+          <div className="flex items-start justify-between gap-6">
+            <div className="space-y-1">
+              <Label htmlFor="show-on-landing" className="text-base">Show our logo on the OpsTrack website</Label>
+              <p className="text-sm text-muted-foreground">
+                Lists your company logo and name among OpsTrack customers on the public website. Off unless you turn it on.
+                {!isOwner ? " Only the workspace owner can change this." : ""}
+              </p>
+            </div>
+            <Switch
+              id="show-on-landing"
+              checked={showOnLanding}
+              disabled={!isOwner || pending}
+              onCheckedChange={setShowOnLanding}
+            />
           </div>
         </div>
 

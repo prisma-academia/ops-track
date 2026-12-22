@@ -1631,6 +1631,8 @@ model Order {
   transportInvitations TransportInvitation[]
 
   @@index([tenantId])
+  // PERF-001 (H-3): P&L and order lists are bounded by tenant + creation time.
+  @@index([tenantId, createdAt])
   @@index([supplierId])
   @@map("fleet_orders")
 }

@@ -50,3 +50,29 @@ export function resolveReportRange(
   }
   return { from: day(from), to: day(to), fromDate: from, toExclusive: new Date(to.getTime() + DAY), clamped };
 }
+
+/** Today's calendar day (YYYY-MM-DD) in a time zone; UTC if the zone is invalid. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
+
+/** The instant a calendar day (YYYY-MM-DD) starts in a time zone. */
+export function zonedDayStart(day: string, timeZone: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const localAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+  return new Date(guess - (localAsUtc - guess));
+}
+
+/** Timestamp bounds of a report range in a time zone (for createdAt-style columns). */
+export function zonedRangeBounds(range: Pick<ReportRange, "from" | "to">, timeZone: string): { start: Date; endExclusive: Date } {
+  const next = new Date(`${range.to}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return { start: zonedDayStart(range.from, timeZone), endExclusive: zonedDayStart(next.toISOString().slice(0, 10), timeZone) };
+}

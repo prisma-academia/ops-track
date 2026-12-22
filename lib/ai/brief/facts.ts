@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { zonedDayStart } from "@/lib/reports/date-range";
 import { jobsTimezone } from "@/lib/jobs/schedule";
 
 /**
@@ -44,12 +45,7 @@ const dec = (d: unknown) => Number(d ?? 0);
 
 /** UTC instant of local midnight at the start of `date` (YYYY-MM-DD) in `tz`. */
 export function zonedMidnight(date: string, tz = jobsTimezone()): Date {
-  const [y, m, d] = date.split("-").map(Number);
-  const guess = Date.UTC(y, m - 1, d);
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess));
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  const localAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
-  return new Date(guess - (localAsUtc - guess));
+  return zonedDayStart(date, tz);
 }
 
 export function previousLocalDate(now: Date, tz = jobsTimezone()): string {

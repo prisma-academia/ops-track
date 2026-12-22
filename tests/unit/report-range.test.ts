@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveReportRange } from "@/lib/reports/date-range";
+import { resolveReportRange, todayIn, zonedRangeBounds } from "@/lib/reports/date-range";
 
 describe("PERF-001 report date range", () => {
   it("defaults to the last 31 days ending today", () => {
@@ -19,5 +19,21 @@ describe("PERF-001 report date range", () => {
   it("clamps very long ranges to the maximum", () => {
     const r = resolveReportRange({ from: "2020-01-01", to: "2026-12-22" }, "2026-12-22");
     expect(r).toMatchObject({ from: "2025-12-22", to: "2026-12-22", clamped: true });
+  });
+});
+
+
+describe("PERF-001 zoned bounds for timestamp columns", () => {
+  it("turns Lagos calendar days into UTC instants", () => {
+    const b = zonedRangeBounds({ from: "2026-12-01", to: "2026-12-10" }, "Africa/Lagos");
+    expect(b.start.toISOString()).toBe("2026-11-30T23:00:00.000Z");
+    expect(b.endExclusive.toISOString()).toBe("2026-12-10T23:00:00.000Z");
+  });
+
+  it("knows today in a zone and survives a bad zone", () => {
+    const late = new Date("2026-12-22T23:30:00Z");
+    expect(todayIn("Africa/Lagos", late)).toBe("2026-12-23");
+    expect(todayIn("UTC", late)).toBe("2026-12-22");
+    expect(todayIn("Not/AZone", late)).toBe("2026-12-22");
   });
 });

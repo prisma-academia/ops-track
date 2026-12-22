@@ -4,21 +4,13 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { SalesReportsManager } from "./sales-reports-manager";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
-import { resolveReportRange } from "@/lib/reports/date-range";
+import { resolveReportRange, todayIn } from "@/lib/reports/date-range";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { loadSalesReportRows } from "@/lib/sales/report-rows";
 
 /** PERF-001 (H-1): most rows one page load may carry; the UI says when it is hit. */
 const REPORT_ROW_CAP = 3000;
 const DAY = 86_400_000;
-
-function localDay(now: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
-}
 
 export default async function SalesReportsPage({
   searchParams,
@@ -32,7 +24,7 @@ export default async function SalesReportsPage({
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } }),
     searchParams,
   ]);
-  const range = resolveReportRange(params, localDay(new Date(), parseTenantSettings(tenant?.settingsJson).timezone));
+  const range = resolveReportRange(params, todayIn(parseTenantSettings(tenant?.settingsJson).timezone));
 
   const scope: Prisma.SalesLogWhereInput = {
     tenantId: actor.tenantId,

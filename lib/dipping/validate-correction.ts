@@ -20,12 +20,16 @@ export async function assertDippingCorrectionVolumes(
   closingId: string,
   openingLiters: number,
   closingLiters: number,
+  /** INV-002: product received into the tank during this period. */
+  receiptsLitres = 0,
 ): Promise<void> {
-  if (closingLiters > openingLiters + EPS) {
+  if (closingLiters > openingLiters + receiptsLitres + EPS) {
     throw new DomainError(
       400,
       "closing_above_opening",
-      `Litres left in tank (${closingLiters.toLocaleString()} L) cannot be more than the opening for this period (${openingLiters.toLocaleString()} L).`,
+      receiptsLitres > 0
+        ? `Litres left in tank (${closingLiters.toLocaleString()} L) cannot be more than the opening plus product received for this period (${(openingLiters + receiptsLitres).toLocaleString()} L).`
+        : `Litres left in tank (${closingLiters.toLocaleString()} L) cannot be more than the opening for this period (${openingLiters.toLocaleString()} L).`,
     );
   }
 

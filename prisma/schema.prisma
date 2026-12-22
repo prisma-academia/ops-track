@@ -1479,10 +1479,16 @@ model WaybillDipping {
   recordedById        String
   recordedBy          TenantUser        @relation(fields: [recordedById], references: [id], onDelete: Restrict)
   createdAt           DateTime          @default(now())
+  /// INV-002: when the after-dip was recorded (the product went in); receipts are timed by this.
+  dischargedAt        DateTime?
+  /// INV-002: the tank session that was open when the product went in, if any.
+  sessionId           String?
+  session             DippingSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
   @@index([waybillId])
   @@index([waybillAllocationId])
+  @@index([tankId, dischargedAt])
   @@map("waybill_dippings")
 }
 
@@ -1975,6 +1981,7 @@ model DippingSession {
 
   closings       DippingClosing[]
   dipCorrections DipCorrection[]
+  receipts       WaybillDipping[]
 
   @@index([tenantId])
   @@index([stationId])

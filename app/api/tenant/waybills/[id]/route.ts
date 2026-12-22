@@ -5,9 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
-import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
 
 const DeliverWaybillSchema = z.object({
   litersReceived: z.coerce.number().positive().optional().nullable(),
@@ -147,11 +145,8 @@ export async function PATCH(
   try {
     await requireCsrf(request);
     const { id } = await params;
-    console.log("PATCH /api/tenant/waybills/[id] HIT! ID:", id);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_WAYBILLS_WRITE.key, "STATION");
-    console.log("ACTOR:", actor);
     const body = DeliverWaybillSchema.parse(await request.json());
-    console.log("BODY PARSED:", body);
     const meta = requestMeta(request);
 
     const existing = await prisma.waybillAllocation.findUnique({
@@ -159,28 +154,25 @@ export async function PATCH(
       include: { waybill: true }
     });
     if (!existing || existing.tenantId !== actor.tenantId) {
-      console.log("EXISTING NOT FOUND OR TENANT MISMATCH:", existing?.tenantId, actor.tenantId);
       throw new DomainError(404, "not_found", "Waybill allocation not found.");
     }
 
     if (existing.status !== "DISPATCHED") {
-      console.log("STATUS IS NOT DISPATCHED:", existing.status);
       throw new DomainError(409, "already_processed", `Waybill allocation status is currently: ${existing.status}`);
     }
-    
-    console.log("VALIDATION PASSED, PROCEEDING TO UPDATE");
 
     const existingPictures = Array.isArray(existing.waybill.pictures) ? existing.waybill.pictures : [];
     const incomingPictures = Array.isArray(body.pictures) ? body.pictures : [];
     const updatedPictures = [...existingPictures, ...incomingPictures];
 
-    const isCompleted = !!(body.tankId && body.litersReceived);
+    // INV-002: no "quick complete". Arrival ends at DELIVERED; litres received come only from
+    // the discharge dips (before/after per tank), which also move stock. Older apps may still send
+    // tankId/litersReceived here; they are ignored.
 
     const allocation = await prisma.waybillAllocation.update({
       where: { id },
       data: {
-        status: isCompleted ? "COMPLETED" : "DELIVERED",
-        litersReceived: body.litersReceived,
+        status: "DELIVERED",
         gpsLatitude: body.gpsLatitude !== undefined ? body.gpsLatitude : existing.gpsLatitude,
         gpsLongitude: body.gpsLongitude !== undefined ? body.gpsLongitude : existing.gpsLongitude,
         arrivalTime: body.arrivalTime ? new Date(body.arrivalTime) : existing.arrivalTime,
@@ -224,18 +216,6 @@ export async function PATCH(
       }
     });
 
-    if (isCompleted && body.litersReceived !== undefined) {
-      await checkAndCreateVarianceTicket({
-        tenantId: actor.tenantId,
-        stationId: existing.stationId,
-        raisedById: actor.userId,
-        varianceType: "WAYBILL_DELIVERY",
-        expectedVolume: Number(existing.litersToDispense),
-        actualVolume: Number(body.litersReceived),
-        waybillId: existing.waybillId,
-        referenceNumber: existing.waybill.number,
-      });
-    }
 
     // Update dispatch pictures if any new dispatch pictures were uploaded
     if (body.pictures && body.pictures.length > 0) {
@@ -247,26 +227,6 @@ export async function PATCH(
       });
     }
 
-    // Sync with corresponding Delivery to ensure Distribution metrics are accurate
-    const matchingSale = allocation.deliveryId ? await prisma.delivery.findUnique({
-      where: {
-        id: allocation.deliveryId,
-      }
-    }) : null;
-
-    if (matchingSale && body.litersReceived !== undefined) {
-      await prisma.delivery.update({
-        where: { id: matchingSale.id },
-        data: {
-          litersReceived: body.litersReceived
-        }
-      });
-
-      // Recalculate transport loss (open transports only; never overwrites logged losses)
-      if (matchingSale.transportId) {
-        await recomputeTransportLoss(prisma, matchingSale.transportId);
-      }
-    }
 
     await audit({
       actorType: "TENANT_USER",
@@ -285,8 +245,6 @@ export async function PATCH(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    console.log("AUDIT DONE, RETURNING MAPPED");
 
     const transport = allocation.delivery?.transport || (allocation.waybill as any)?.allocations?.find((wa: any) => wa.delivery?.transport)?.delivery?.transport;
     const tInfo = resolveWaybillTransportInfo(transport, allocation.waybill);

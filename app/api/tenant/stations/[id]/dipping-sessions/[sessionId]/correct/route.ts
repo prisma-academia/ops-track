@@ -8,6 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context";
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
+import { receiptLitres } from "@/lib/dipping/receipts";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 
@@ -68,7 +69,9 @@ export async function POST(
     const oldClosing = closing.closingLiters.toNumber();
     const newOpening = expectedOpening;
     const newClosing = body.closingLiters;
-    const newLitersSold = soldLitersForClosingInterval(newOpening, newClosing);
+    // INV-002: product received since the session opened counts towards what was available to sell.
+    const received = await receiptLitres(prisma, { tenantId: actor.tenantId, tankId: session.tankId, after: session.openedAt, upTo: closing.recordedAt });
+    const newLitersSold = soldLitersForClosingInterval(newOpening + received, newClosing);
 
     const result = await prisma.$transaction(async (tx) => {
       await tx.dippingSession.update({

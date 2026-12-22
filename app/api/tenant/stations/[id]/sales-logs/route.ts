@@ -19,6 +19,7 @@ import {
 } from "@/lib/sales/payments";
 import { z } from "zod";
 import { computeLitersSoldForClosing } from "@/lib/dipping/closing-interval";
+import { closingWindow, receiptLitres } from "@/lib/dipping/receipts";
 import { findPriceAt, requirePriceAt } from "@/lib/pricing/current-price";
 import { idempotent } from "@/lib/api/idempotency";
 
@@ -153,7 +154,10 @@ async function postHandler(
         },
       });
       if (closing) {
-        litersSold = computeLitersSoldForClosing(closing.session, body.dippingClosingId);
+        // INV-002: add product received into the tank between the two readings.
+        const win = closingWindow(closing.session, body.dippingClosingId);
+        const received = await receiptLitres(prisma, { tenantId: actor.tenantId, tankId: closing.session.tankId, after: win.from, upTo: win.to });
+        litersSold = computeLitersSoldForClosing(closing.session, body.dippingClosingId, received);
         sessionPrice = Number(closing.session.pricePerLiter);
       }
     }

@@ -7,6 +7,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
+import { checkAndCreateVarianceTicket } from "@/lib/variance";
 const CreateWaybillDippingSchema = z.object({
   dippings: z.array(z.object({
     tankId: z.string().min(1),
@@ -61,27 +62,18 @@ export async function POST(
       if (bodyTanks.length !== uniqueTankIds.length || bodyTanks.some(t => t.stationId !== allocation.stationId || t.tenantId !== actor.tenantId)) {
         throw new DomainError(404, "not_found", "One or more tanks not found or belong to a different station.");
       }
-
-      const openSessions = await prisma.dippingSession.findMany({
-        where: {
-          tankId: { in: uniqueTankIds },
-          tenantId: actor.tenantId,
-          status: "OPEN",
-        },
-        include: { tank: { select: { name: true } } },
-      });
-      if (openSessions.length > 0) {
-        const names = Array.from(new Set(openSessions.map((s) => s.tank.name))).join(", ");
-        throw new DomainError(
-          400,
-          "open_dipping_exists",
-          `Close the open dipping session on tank${openSessions.length > 1 ? "s" : ""} ${names} before recording a waybill drop.`
-        );
-      }
-
     }
+    // INV-002 (US-5.3): discharge is allowed while a tank's session is open; the receipt is
+    // attributed to that session and counted in its sold-litres maths.
+    const openSessions = await prisma.dippingSession.findMany({
+      where: { tankId: { in: tankIdsToCheck }, tenantId: actor.tenantId, status: "OPEN" },
+      select: { id: true, tankId: true },
+    });
+    const openSessionByTank = new Map(openSessions.map((o) => [o.tankId, o.id]));
 
     for (const tankId of tankIdsToCheck) {
+      // With an open session the dips are the truth; the stored balance may lag behind unapproved sales.
+      if (openSessionByTank.has(tankId)) continue;
       const lastSessionForBlock = await prisma.dippingSession.findFirst({
         where: { tankId, tenantId: actor.tenantId },
         orderBy: { openedAt: "desc" },
@@ -123,7 +115,7 @@ export async function POST(
           throw new DomainError(400, "capacity_exceeded", `After volume (${dip.afterLiters} L) exceeds tank "${tank.name}" capacity of ${Number(tank.capacity).toLocaleString()} L.`);
         }
         const netAdded = dip.afterLiters - dip.beforeLiters;
-        if (netAdded > 0) {
+        if (netAdded > 0 && !openSessionByTank.has(dip.tankId)) {
           const newLevel = Number(tank.currentLiters) + netAdded;
           if (newLevel > Number(tank.capacity)) {
             throw new DomainError(400, "capacity_exceeded", `Discharged volume would push tank "${tank.name}" to ${newLevel.toLocaleString()} L, exceeding capacity of ${Number(tank.capacity).toLocaleString()} L.`);
@@ -147,6 +139,8 @@ export async function POST(
             afterLiters: dip.afterLiters ?? null,
             observations: dip.observations || null,
             recordedById: actor.userId,
+            dischargedAt: dip.afterLiters != null ? new Date() : null,
+            sessionId: openSessionByTank.get(dip.tankId) ?? null,
           },
         });
         createdDippings.push(dipping);
@@ -223,7 +217,7 @@ export async function POST(
       }
 
 
-      return { createdDippings, completed: shouldComplete, variance: Number(allocation.litersToDispense) - currentReceived };
+      return { createdDippings, completed: shouldComplete, received: currentReceived, variance: Number(allocation.litersToDispense) - currentReceived };
     }, { timeout: 15000 });
 
     await audit({
@@ -245,6 +239,19 @@ export async function POST(
       userAgent: meta.userAgent,
     });
 
+    // INV-002: the delivery variance check runs when the receipt is completed from its dips.
+    if (result.completed) {
+      await checkAndCreateVarianceTicket({
+        tenantId: actor.tenantId,
+        stationId: allocation.stationId,
+        raisedById: actor.userId,
+        varianceType: "WAYBILL_DELIVERY",
+        expectedVolume: Number(allocation.litersToDispense),
+        actualVolume: result.received,
+        waybillId: allocation.waybillId,
+        referenceNumber: allocation.waybill.number,
+      });
+    }
     return ok({ dippings: result.createdDippings, completed: result.completed, variance: result.variance });
   } catch (e) {
     return handleError(e);

@@ -91,19 +91,18 @@ export async function PATCH(
       );
     }
 
-    // Check open dipping sessions on target tank
-    const openSessions = await prisma.dippingSession.findMany({
-      where: {
-        tankId: targetTankId,
-        tenantId: actor.tenantId,
-        status: "OPEN",
-      },
+    // INV-002: the first after-dip may be recorded while the tank's session is open (attributed to it).
+    // Changing a finished discharge waits until the session closes: sales may already be worked out from it.
+    const openSession = await prisma.dippingSession.findFirst({
+      where: { tankId: targetTankId, tenantId: actor.tenantId, status: "OPEN" },
+      select: { id: true },
     });
-    if (openSessions.length > 0) {
+    const firstCompletion = dipping.afterLiters == null && targetTankId === dipping.tankId;
+    if (openSession && !firstCompletion) {
       throw new DomainError(
         400,
         "open_dipping_exists",
-        `Close the open dipping session on tank "${targetTank.name}" before updating this waybill drop.`
+        `Close the open dipping session on tank "${targetTank.name}" before changing this discharge; sales may already be worked out from it.`
       );
     }
 
@@ -120,6 +119,7 @@ export async function PATCH(
           tankId: targetTankId,
           beforeLiters: body.beforeLiters,
           afterLiters: body.afterLiters,
+          ...(dipping.dischargedAt ? {} : { dischargedAt: new Date(), sessionId: openSession?.id ?? null }),
         },
       });
 

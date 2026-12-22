@@ -7,6 +7,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
+import { closingWindow, receiptLitres } from "@/lib/dipping/receipts";
 import { assertDippingCorrectionVolumes } from "@/lib/dipping/validate-correction";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
@@ -75,16 +76,21 @@ export async function POST(
       );
     }
 
+    // INV-002: product received during this period counts towards what was available to sell.
+    const win = closingWindow(session, closing.id);
+    const received = await receiptLitres(prisma, { tenantId: actor.tenantId, tankId: session.tankId, after: win.from, upTo: win.to });
+
     await assertDippingCorrectionVolumes(
       prisma,
       session,
       closing.id,
       body.openingLiters,
       body.closingLiters,
+      received,
     );
 
     const newLitersSold = soldLitersForClosingInterval(
-      body.openingLiters,
+      body.openingLiters + received,
       body.closingLiters,
     );
 

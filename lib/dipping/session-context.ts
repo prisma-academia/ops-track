@@ -26,7 +26,7 @@ export async function fetchExpectedOpeningForNewSession(
   const deliveries = await db.waybillDipping.findMany({
     where: {
       tankId,
-      createdAt: { gt: lastClosing.recordedAt },
+      dischargedAt: { gt: lastClosing.recordedAt }, // INV-002: timed by the after-dip
     },
   });
 
@@ -63,7 +63,7 @@ export async function fetchExpectedOpeningBeforeSession(
   const deliveries = await db.waybillDipping.findMany({
     where: {
       tankId: session.tankId,
-      createdAt: { gt: lastClosing.recordedAt, lt: session.openedAt },
+      dischargedAt: { gt: lastClosing.recordedAt, lt: session.openedAt }, // INV-002: timed by the after-dip
     },
   });
 
@@ -85,6 +85,7 @@ type WaybillRow = {
   beforeLiters: { toNumber?: () => number } | number;
   afterLiters: { toNumber?: () => number } | number | null;
   createdAt: Date;
+  dischargedAt?: Date | null;
 };
 
 function dec(v: { toNumber?: () => number } | number): number {
@@ -112,8 +113,8 @@ export function expectedOpeningBeforeSessionFromRows(
   const deliveries = waybillDippings.filter(
     (w) =>
       w.tankId === session.tankId &&
-      w.createdAt > lastClosing.recordedAt &&
-      w.createdAt < session.openedAt &&
+      (w.dischargedAt ?? w.createdAt) > lastClosing.recordedAt &&
+      (w.dischargedAt ?? w.createdAt) < session.openedAt &&
       w.afterLiters != null,
   );
 

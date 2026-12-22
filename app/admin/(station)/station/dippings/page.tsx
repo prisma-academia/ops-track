@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { expectedOpeningBeforeSessionFromRows } from "@/lib/dipping/session-context";
 import { intervalStartLitersForClosing } from "@/lib/dipping/closing-interval";
+import { closingWindow, receiptLitresFromRows } from "@/lib/dipping/receipts";
 import { DippingsManager, type DippingRow } from "./dippings-manager";
 
 export const metadata = { title: "Dippings" };
@@ -145,6 +146,9 @@ export default async function DippingsPage() {
 
     for (const closing of session.closings) {
       const intervalStart = intervalStartLitersForClosing(session, closing.id);
+      // INV-002: product discharged into the tank during this interval.
+      const win = closingWindow(session, closing.id);
+      const received = receiptLitresFromRows(waybillDippings, session.tankId, win.from, win.to);
       const after = Number(closing.closingLiters);
       const isFirstClosing = sortedClosings[0]?.id === closing.id;
       const expectedMinOpening = isFirstClosing
@@ -166,9 +170,9 @@ export default async function DippingsPage() {
         dippingType: "CLOSING",
         reason: closing.reason,
         dippingLiters: after,
-        beforeLiters: intervalStart,
+        beforeLiters: intervalStart + received,
         afterLiters: after,
-        variance: after - intervalStart,
+        variance: after - (intervalStart + received),
         recordedAt: closing.recordedAt.toISOString(),
         ...(canCorrectDipping &&
         (!linkedSale || linkedSale.status !== "APPROVED")

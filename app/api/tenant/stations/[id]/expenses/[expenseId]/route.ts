@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { assertCanApprove } from "@/lib/auth/sod";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -20,7 +21,7 @@ export async function PATCH(
   try {
     await requireCsrf(request);
     const { id: stationId, expenseId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_WRITE.key, "STATION");
     const body = UpdateExpenseSchema.parse(await request.json());
     const meta = requestMeta(request);
 
@@ -35,6 +36,14 @@ export async function PATCH(
 
     if (!expense) {
       throw new DomainError(404, "not_found", "Expense not found.");
+    }
+    if (body.status !== "PENDING" || expense.status !== "PENDING") {
+      assertCanApprove({
+        actor,
+        permission: PERMISSIONS.TENANT_EXPENSES_WRITE.key,
+        recordedById: expense.recordedById,
+        what: "an expense",
+      });
     }
 
     await applyExpenseStatus(prisma, {

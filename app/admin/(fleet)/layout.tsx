@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { trialWorkspaceNotice } from "@/lib/tenant/workspace-state";
+import { billingWorkspaceNotice } from "@/lib/billing/notice";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
+import { aiGloballyEnabled } from "@/lib/ai/gateway";
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
@@ -265,10 +268,14 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
     }
   }
   const settings = parseTenantSettings(tenant.settingsJson);
-  const trialNotice = trialWorkspaceNotice({
-    trialEndsAt: tenant.trialEndsAt,
-    hasActiveSubscription: tenant.subscriptions.length > 0,
-  });
+  // BIL-012: with self-serve billing on, the billing state drives the banner.
+  const billingNotice = await billingWorkspaceNotice(actor.tenantId);
+  const trialNotice = billingNotice.handled
+    ? billingNotice.notice
+    : trialWorkspaceNotice({
+        trialEndsAt: tenant.trialEndsAt,
+        hasActiveSubscription: tenant.subscriptions.length > 0,
+      });
   
   const logoUrl =
     settings.logoKey?.startsWith("http")
@@ -377,6 +384,10 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       children: children?.length ? children : undefined,
     };
   }).filter(Boolean) as any[];
+  // SS-006: owners reach Billing from the nav once self-serve billing is on.
+  if (actor.isOwner && selfServeBillingEnabled()) nav.push({ href: "/admin/billing", title: "Billing", icon: "CreditCardIcon" });
+  // AI-002: owners manage AI (off by default) once the platform turns it on.
+  if (actor.isOwner && aiGloballyEnabled()) nav.push({ href: "/admin/ai", title: "AI assistant", icon: "AnalyticsUpIcon" });
 
   const label = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email;
   return (

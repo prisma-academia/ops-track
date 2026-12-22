@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { idempotent } from "@/lib/api/idempotency";
 
 export async function GET(
   request: Request,
@@ -11,7 +12,7 @@ export async function GET(
 ) {
   try {
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_READ.key, "STATION");
     const url = new URL(request.url);
     const useOffset = url.searchParams.has("page");
 
@@ -60,14 +61,14 @@ export async function GET(
   }
 }
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     await requireCsrf(request);
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_WRITE.key, "STATION");
     const station = await prisma.station.findUnique({ where: { id: stationId } });
     if (!station || station.tenantId !== actor.tenantId) {
       throw new DomainError(404, "not_found", "Station not found.");
@@ -102,3 +103,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

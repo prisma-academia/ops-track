@@ -5,13 +5,14 @@ import { hashPassword, generateTempPassword, recordPassword } from "@/lib/auth/p
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { PLATFORM_EMAIL_BRAND } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { ALL_PLATFORM_PERMISSION_KEYS } from "@/lib/auth/permissions";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
+import { urls } from "@/lib/hosts";
 
 const InviteBody = z.object({
   email: z.email(),
@@ -53,6 +54,13 @@ export async function POST(request: Request) {
     const allowed = new Set<string>(ALL_PLATFORM_PERMISSION_KEYS);
     const requestedPerms = body.permissions ?? role.permissions;
     const perms = requestedPerms.filter((p) => allowed.has(p));
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isSuperAdmin, held: actor.permissions },
+      targetId: null,
+      targetPrivileged: false,
+      before: [],
+      after: perms,
+    });
 
     const existing = await prisma.platformUser.findUnique({ where: { email: body.email.toLowerCase() } });
     if (existing) throw new DomainError(409, "email_taken", "Email already in use.");
@@ -84,7 +92,7 @@ export async function POST(request: Request) {
       userAgent: meta.userAgent,
     });
 
-    const loginUrl = `http://${env.APP_DOMAIN}/auth/login`;
+    const loginUrl = urls.platform("/auth/login");
     await sendEmail({
       to: body.email,
       subject: "You're invited to the platform",

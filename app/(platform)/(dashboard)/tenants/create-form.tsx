@@ -159,7 +159,16 @@ function StepIndicator({ step, total = 3 }: { step: number; total?: number }) {
 /*  Main CreateTenantForm Stepper Component                            */
 /* ------------------------------------------------------------------ */
 
-export function CreateTenantForm() {
+export type TenantPrefill = {
+  demoRequestId?: string;
+  companyName?: string;
+  companyPhone?: string;
+  ownerEmail?: string;
+  ownerFirstName?: string;
+  ownerLastName?: string;
+};
+
+export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("account");
   const [account, setAccount] = useState<AccountValues | null>(null);
@@ -204,6 +213,7 @@ export function CreateTenantForm() {
         {step === "account" ? (
           <AccountForm
             initial={account}
+            prefill={prefill}
             onNext={(v) => {
               setAccount(v);
               setStep("company");
@@ -214,6 +224,7 @@ export function CreateTenantForm() {
         {step === "company" ? (
           <CompanyForm
             initial={company}
+            prefill={prefill}
             onBack={() => setStep("account")}
             onSubmit={async (v) => {
               if (!account) return;
@@ -390,6 +401,7 @@ export function CreateTenantForm() {
                     ...account,
                     ...company,
                     code,
+                    demoRequestId: prefill?.demoRequestId,
                   });
                   setPending(false);
                   if (res.error) {
@@ -424,19 +436,21 @@ export function CreateTenantForm() {
 
 function AccountForm({
   initial,
+  prefill,
   onNext,
 }: {
   initial: AccountValues | null;
+  prefill?: TenantPrefill;
   onNext: (v: AccountValues) => void;
 }) {
   const { register, handleSubmit, formState, watch, setValue } = useForm<AccountValues>({
     resolver: zodResolver(AccountSchema),
     defaultValues: initial ?? {
-      firstName: "",
-      lastName: "",
+      firstName: prefill?.ownerFirstName ?? "",
+      lastName: prefill?.ownerLastName ?? "",
       otherName: "",
       phone: "",
-      email: "",
+      email: prefill?.ownerEmail ?? "",
       password: "",
       confirmPassword: "",
       mustChangePassword: false,
@@ -605,11 +619,13 @@ function AccountForm({
 
 function CompanyForm({
   initial,
+  prefill,
   onBack,
   onSubmit,
   pending,
 }: {
   initial: CompanyValues | null;
+  prefill?: TenantPrefill;
   onBack: () => void;
   onSubmit: (v: CompanyValues) => void | Promise<void>;
   pending: boolean;
@@ -625,10 +641,10 @@ function CompanyForm({
   } = useForm<CompanyValues>({
     resolver: zodResolver(CompanySchema),
     defaultValues: initial ?? {
-      name: "",
+      name: prefill?.companyName ?? "",
       slug: "",
       companyEmail: "",
-      companyPhone: "",
+      companyPhone: prefill?.companyPhone ?? "",
       website: "",
       addressLine1: "",
       addressLine2: "",

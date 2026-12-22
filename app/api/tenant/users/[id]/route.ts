@@ -5,6 +5,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { canWriteFleetUsers, canWriteStationUsers, requireAnyPermission } from "@/lib/auth/membership";
+import { revokeAllSessionsForUser } from "@/lib/auth/session";
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -32,8 +33,10 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     }
     await prisma.tenantUser.update({
       where: { id },
-      data: { status: "SUSPENDED" },
+      // NOT-002: a suspended user gets no pushes; their sessions end now.
+      data: { status: "SUSPENDED", expoPushTokens: [] },
     });
+    await revokeAllSessionsForUser("TENANT", id);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,

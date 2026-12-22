@@ -11,6 +11,9 @@ import {
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { parseTenantSettings, type ModuleKey } from "@/lib/tenant/settings";
 import { trialWorkspaceNotice } from "@/lib/tenant/workspace-state";
+import { billingWorkspaceNotice } from "@/lib/billing/notice";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
+import { aiGloballyEnabled } from "@/lib/ai/gateway";
 import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -227,10 +230,14 @@ export default async function StationDashboardLayout({ children }: { children: R
 
   const tNav = await getTranslations("nav");
   const settings = parseTenantSettings(tenant?.settingsJson);
-  const trialNotice = trialWorkspaceNotice({
-    trialEndsAt: tenant.trialEndsAt,
-    hasActiveSubscription: tenant.subscriptions.length > 0,
-  });
+  // BIL-012: with self-serve billing on, the billing state drives the banner.
+  const billingNotice = await billingWorkspaceNotice(actor.tenantId);
+  const trialNotice = billingNotice.handled
+    ? billingNotice.notice
+    : trialWorkspaceNotice({
+        trialEndsAt: tenant.trialEndsAt,
+        hasActiveSubscription: tenant.subscriptions.length > 0,
+      });
   const enabled = Array.from(new Set([
     ...settings.enabledModules,
     ...(tenant?.activeModules?.map(m => m.toLowerCase() as ModuleKey) || [])
@@ -302,6 +309,10 @@ export default async function StationDashboardLayout({ children }: { children: R
   const nav = NAV.filter(
     (n) => (n.module === null || enabled.includes(n.module)) && (!n.permission || hasPermission(actor, n.permission as any))
   ).map(mapNavItem).filter((n) => !n.children || n.children.length > 0);
+  // SS-006: owners reach Billing from the nav once self-serve billing is on.
+  if (actor.isOwner && selfServeBillingEnabled()) nav.push({ href: "/admin/billing", title: "Billing", icon: "CreditCardIcon" });
+  // AI-002: owners manage AI (off by default) once the platform turns it on.
+  if (actor.isOwner && aiGloballyEnabled()) nav.push({ href: "/admin/ai", title: "AI assistant", icon: "AnalyticsUpIcon" });
 
   const label = `${userWithStations.firstName ?? ""} ${userWithStations.lastName ?? ""}`.trim() || userWithStations.email;
   return (

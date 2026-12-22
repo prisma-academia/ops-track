@@ -14,6 +14,7 @@ import {
   filterPermissionsForModule,
   requireAnyPermission,
 } from "@/lib/auth/membership";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
 
 const Body = z.object({ roleTemplateId: z.string().min(1) });
 
@@ -54,6 +55,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     }
 
     const before = mode === "STATION" ? target.stationPermissions : target.fleetPermissions;
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isOwner, held: actor.permissions },
+      targetId: target.id,
+      targetPrivileged: target.isOwner,
+      before,
+      after: perms,
+    });
     const activeModules = Array.from(new Set<AppModule>([...target.activeModules, mode]));
 
     await prisma.tenantUser.update({

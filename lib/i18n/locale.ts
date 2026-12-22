@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { prisma } from "@/lib/db/client";
+import { tenantBySlug } from "@/lib/tenant/by-slug";
 import { resolveHost } from "@/lib/auth/context";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { env } from "@/lib/env";
@@ -22,10 +22,7 @@ export async function resolveLocale(): Promise<string> {
   try {
     const ctx = resolveHost(h.get("host"));
     if (ctx.mode === "tenant") {
-      const tenant = await prisma.tenant.findUnique({
-        where: { slug: ctx.slug },
-        select: { settingsJson: true },
-      });
+      const tenant = await tenantBySlug(ctx.slug);
       if (tenant) {
         const loc = parseTenantSettings(tenant.settingsJson).locale;
         if (supported.includes(loc)) return loc;

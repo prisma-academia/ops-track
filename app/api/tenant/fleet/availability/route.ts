@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     return await withTenantContext(actor, async () => {
       // Fetch Trucks and their active transports
       const trucks = await prisma.truck.findMany({
-        where: { status: "ACTIVE" },
+        where: { status: "ACTIVE", tenantId: actor.tenantId },
         include: {
           transports: {
             where: {
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 
       // Fetch Drivers and their active assignments
       const drivers = await prisma.driver.findMany({
-        where: { status: "ACTIVE" },
+        where: { status: "ACTIVE", tenantId: actor.tenantId },
         include: {
           driverAssignments: {
             where: { status: "ACTIVE" },

@@ -6,6 +6,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { idempotent } from "@/lib/api/idempotency";
 
 const CreateDippingSchema = z.object({
   tankId: z.string().min(1),
@@ -15,7 +16,7 @@ const CreateDippingSchema = z.object({
   pricePerLiter: z.coerce.number().positive().optional(),
 });
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -446,3 +447,6 @@ export async function GET(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

@@ -7,6 +7,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { Prisma } from "@/lib/generated/prisma/client";
+import { idempotent } from "@/lib/api/idempotency";
 
 const CreateStockReportSchema = z.object({
   reportDate: z.string().transform((v) => new Date(v)),
@@ -66,7 +67,7 @@ export async function GET(
   }
 }
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -162,3 +163,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

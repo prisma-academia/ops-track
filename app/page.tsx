@@ -1,20 +1,14 @@
 import LandingPage from "@/components/landing-page";
-import { prisma } from "@/lib/db/client";
-import { getLandingPartnerLogos } from "@/lib/landing/partner-logos";
+import { getLandingStats } from "@/lib/landing/stats";
+import { FALLBACK_PARTNER_LOGOS, getLandingPartnerLogos } from "@/lib/landing/partner-logos";
 
 export default async function Root() {
-  const [trucks, stations, transports, tanks, partnerLogos] = await Promise.all([
-    prisma.truck.count(),
-    prisma.station.count(),
-    prisma.transport.count(),
-    prisma.tank.count(),
-    getLandingPartnerLogos(),
+  // The marketing page must render even when the database is unreachable;
+  // failures are not cached (the cached functions throw, we fall back here).
+  const [stats, partnerLogos] = await Promise.all([
+    getLandingStats().catch(() => ({ trucks: 0, stations: 0, transports: 0, tanks: 0 })),
+    getLandingPartnerLogos().catch(() => FALLBACK_PARTNER_LOGOS),
   ]);
 
-  return (
-    <LandingPage
-      stats={{ trucks, stations, transports, tanks }}
-      partnerLogos={partnerLogos}
-    />
-  );
+  return <LandingPage stats={stats} partnerLogos={partnerLogos} />;
 }

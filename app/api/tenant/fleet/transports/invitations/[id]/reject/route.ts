@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
+import { requireCsrf } from "@/lib/api/csrf-guard";
 import { handleError } from "@/lib/api/errors";
 import { redirect } from "next/navigation";
 
@@ -9,6 +10,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key, "FLEET");
     const meta = requestMeta(request);
     

@@ -6,6 +6,8 @@ export type WorkspaceNotice = {
   body: string;
   /** ISO timestamp. When set, the banner shows a live countdown on the right. */
   endsAt?: string;
+  /** Optional call to action (e.g. Billing). */
+  action?: { href: string; label: string };
 };
 
 export function trialWorkspaceNotice(input: {

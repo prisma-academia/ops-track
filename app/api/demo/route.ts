@@ -1,21 +1,16 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
+import { handleError } from "@/lib/api/errors";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
+import { clientIpFrom } from "@/lib/net/client-ip";
+import { enforceRateLimit } from "@/lib/auth/rate-limit";
+import { escapeHtml as e } from "@/lib/email/templates";
+import { urls } from "@/lib/hosts";
 
-// Simple in-memory rate limiter (per-IP, 3 submissions per hour)
-const submissionLog = new Map<string, number[]>();
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const hour = 60 * 60 * 1000;
-  const log = (submissionLog.get(ip) ?? []).filter((t) => now - t < hour);
-  if (log.length >= 3) return true;
-  submissionLog.set(ip, [...log, now]);
-  return false;
-}
+// PLAT-002: shared (Redis-backed) limiter, 3 submissions per IP per hour.
+const DEMO_PRESET = { name: "demo-request", limit: 3, windowSeconds: 60 * 60 } as const;
 
 const Body = z.object({
   companyName:  z.string().min(1).max(200),
@@ -33,14 +28,9 @@ const Body = z.object({
 
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    const ip = clientIpFrom(request.headers) ?? "unknown";
 
-    if (isRateLimited(ip)) {
-      return NextResponse.json(
-        { data: null, error: { code: "rate_limited", message: "Too many submissions. Please try again later." } },
-        { status: 429 }
-      );
-    }
+    await enforceRateLimit(DEMO_PRESET, [ip]);
 
     const raw = await request.json();
 
@@ -70,18 +60,18 @@ export async function POST(request: Request) {
     try {
       await sendEmail({
         to: env.PLATFORM_ADMIN_EMAIL ?? "admin@opstrack.app",
-        subject: `New Demo Request — ${body.companyName}`,
+        subject: `New Demo Request — ${body.companyName.replace(/[\r\n]+/g, " ").slice(0, 120)}`,
         html: `
           <h2>New Demo Request</h2>
-          <p><strong>Company:</strong> ${body.companyName}</p>
-          <p><strong>Contact:</strong> ${body.contactName} (${body.email})</p>
-          <p><strong>Phone:</strong> ${body.phone ?? "—"}</p>
-          <p><strong>Size:</strong> ${body.companySize ?? "—"}</p>
-          <p><strong>Industry:</strong> ${body.industry ?? "—"}</p>
-          <p><strong>Country:</strong> ${body.country ?? "—"}</p>
-          <p><strong>Interested in:</strong> ${body.interestedIn.join(", ") || "—"}</p>
-          <p><strong>Message:</strong> ${body.message ?? "—"}</p>
-          <p><a href="${env.APP_DOMAIN ? `https://app.${env.APP_DOMAIN}` : ""}/demo-requests/${demoRequest.id}">View in platform admin →</a></p>
+          <p><strong>Company:</strong> ${e(body.companyName)}</p>
+          <p><strong>Contact:</strong> ${e(body.contactName)} (${e(body.email)})</p>
+          <p><strong>Phone:</strong> ${e(body.phone ?? "—")}</p>
+          <p><strong>Size:</strong> ${e(body.companySize ?? "—")}</p>
+          <p><strong>Industry:</strong> ${e(body.industry ?? "—")}</p>
+          <p><strong>Country:</strong> ${e(body.country ?? "—")}</p>
+          <p><strong>Interested in:</strong> ${e(body.interestedIn.join(", ") || "—")}</p>
+          <p><strong>Message:</strong> ${e(body.message ?? "—")}</p>
+          <p><a href="${e(urls.platform(`/demo-requests/${demoRequest.id}`))}">View in the console →</a></p>
         `,
       });
     } catch {

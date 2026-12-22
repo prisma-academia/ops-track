@@ -10,6 +10,7 @@ import {
   parseTenantSettings,
 } from "@/lib/tenant/settings";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
+import { pickSent } from "@/lib/api/patch";
 
 const PatchBody = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -81,7 +82,15 @@ export async function PATCH(request: Request) {
     const actor = await requireTenantActor(
       PERMISSIONS.TENANT_FLEET_SETTINGS_WRITE.key,
     );
-    const body = PatchBody.parse(await request.json());
+    const raw = await request.json();
+    const parsed = PatchBody.parse(raw);
+    // Partial update: only keys the client sent (zod 4 fills defaults otherwise).
+    const body = {
+      ...parsed,
+      settings: parsed.settings
+        ? pickSent(parsed.settings, (raw as { settings?: unknown })?.settings)
+        : undefined,
+    };
     const meta = requestMeta(request);
 
     if (body.settings?.fleet !== undefined) {

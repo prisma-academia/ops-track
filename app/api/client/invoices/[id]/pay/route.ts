@@ -5,12 +5,12 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { initializeTransaction } from "@/lib/paystack";
+import { clientPortalCallbackUrl } from "@/lib/payments/callback-url";
+import { idempotent } from "@/lib/api/idempotency";
 
-const PayInvoiceSchema = z.object({
-  callbackUrl: z.string().url().optional(),
-});
+const PayInvoiceSchema = z.object({});
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -18,7 +18,7 @@ export async function POST(
     await requireCsrf(request);
     const { id } = await params;
     const actor = await requireClientActor();
-    const body = PayInvoiceSchema.parse(await request.json().catch(() => ({})));
+    PayInvoiceSchema.parse(await request.json().catch(() => ({})));
 
     const invoice = await prisma.clientInvoice.findUnique({
       where: { id },
@@ -33,9 +33,8 @@ export async function POST(
       throw new DomainError(400, "already_paid", "This invoice has already been settled.");
     }
 
-    const host = request.headers.get("host") || "localhost:3000";
-    const protocol = host.includes("localhost") ? "http" : "https";
-    const callbackUrl = body.callbackUrl || `${protocol}://${host}/c/invoices?status=verify`;
+    // SEC-009: callback URL is built on the server (no open redirect).
+    const callbackUrl = await clientPortalCallbackUrl(actor.tenantId);
 
     const paystack = await initializeTransaction({
       email: invoice.client.email,
@@ -58,3 +57,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

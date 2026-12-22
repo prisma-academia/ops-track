@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -179,6 +180,7 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_WRITE.key, "STATION");
     const body = CreateStationSchema.parse(await request.json());
+    await assertWithinPlanLimit(actor.tenantId, "stations");
     const meta = requestMeta(request);
 
     // Verify actor can add to this org

@@ -1,4 +1,6 @@
 import { resolveActiveOrgId } from "@/lib/auth/org-scope"
+import { MorningBriefCard } from "@/components/ai/morning-brief-card"
+import { canReadBrief, latestBrief } from "@/lib/ai/tenant-api"
 import { requireTenantPage } from "@/lib/auth/page-guards"
 import { prisma } from "@/lib/db/client"
 import { format, subDays } from "date-fns"
@@ -33,6 +35,7 @@ export default async function DashboardPage({
 }) {
   const resolvedSearchParams = await searchParams;
   const actor = await requireTenantPage()
+  const brief = canReadBrief(actor) ? await latestBrief(actor.tenantId) : null
 
   const tenantId = actor.tenantId;
 
@@ -79,6 +82,8 @@ export default async function DashboardPage({
           </CardAction>
         </CardHeader>
       </Card>
+
+      <MorningBriefCard initial={brief} canRebuild={actor.isOwner} />
 
       <Suspense 
         key={`${fromDate.toISOString()}-${toDate.toISOString()}`} 

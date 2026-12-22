@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shell";
-import { DatabaseBackupButton } from "@/components/platform/database-backup-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -187,9 +186,6 @@ export default function HealthPage() {
                       <h3 className="font-semibold text-foreground">{check.title}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">{check.description}</p>
                     </div>
-                    {check.key === "database" && !loading && status?.capabilities?.databaseBackup ? (
-                      <DatabaseBackupButton />
-                    ) : null}
                   </div>
                 </Card>
               );

@@ -92,6 +92,7 @@ export async function POST(
       const newClosing = await tx.dippingClosing.create({
         data: {
           id: closingId,
+          tenantId: session.tenantId,
           sessionId: session.id,
           closingLiters: body.closingLiters,
           reason: body.reason,

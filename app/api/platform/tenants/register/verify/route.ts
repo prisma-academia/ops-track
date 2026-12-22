@@ -7,19 +7,22 @@ import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/per
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { runWithContext } from "@/lib/db/tenant-context";
+import { provisionSubscription } from "@/lib/billing/provision";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { requestMeta } from "@/lib/auth/audit";
 import { PlatformRegisterBody } from "../start/route";
+import { urls } from "@/lib/hosts";
 
 const QUARANTINE_DAYS = 90;
 
 const VerifyBody = PlatformRegisterBody.extend({
   code: z.string().regex(/^\d{6}$/, "Verification code must be 6 digits"),
+  // CON-010: the lead this workspace was created from (marked CONVERTED atomically).
+  demoRequestId: z.string().max(40).optional(),
 });
 
 export async function POST(request: Request) {
@@ -87,6 +90,14 @@ export async function POST(request: Request) {
         },
       });
 
+      if (body.demoRequestId) {
+        const lead = await tx.demoRequest.updateMany({
+          where: { id: body.demoRequestId, convertedToTenantId: null },
+          data: { status: "CONVERTED", convertedToTenantId: tenant.id, reviewedAt: new Date() },
+        });
+        if (!lead.count) throw new DomainError(409, "lead_already_converted", "This lead was already converted or no longer exists.");
+      }
+
       return runWithContext(
         { mode: "tenant-admin", tenantId: tenant.id },
         async () => {
@@ -103,6 +114,7 @@ export async function POST(request: Request) {
             });
           }
 
+          await provisionSubscription(tx, tenant.id, { trialEndsAt, source: "staff" });
           const owner = await tx.tenantUser.create({
             data: {
               tenantId: tenant.id,
@@ -150,7 +162,7 @@ export async function POST(request: Request) {
 
     await recordPassword("TENANT", created.owner.id, passwordHash);
 
-    const loginUrl = `http://${body.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+    const loginUrl = urls.tenant(body.slug, "/admin/auth/login");
     await sendEmail({
       to: body.email,
       subject: `Welcome to ${body.name}`,

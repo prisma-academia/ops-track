@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { hasPermission } from "@/lib/auth/permissions";
+import { pricesMatch, requirePriceAt } from "@/lib/pricing/current-price";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { idempotent } from "@/lib/api/idempotency";
 
 const DispenseSchema = z.object({
   stationId: z.string().min(1),
@@ -13,7 +16,8 @@ const DispenseSchema = z.object({
   driverId: z.string().min(1),
   productType: z.enum(["PMS", "AGO", "DPK", "LPG"]),
   liters: z.number().positive(),
-  pricePerLiter: z.number().positive(),
+  /** Ignored for pricing (SEC-008); kept so older clients still validate. */
+  pricePerLiter: z.number().positive().optional(),
   odometerReading: z.number().nonnegative().optional().nullable(),
   driverPhotoUrl: z.string().optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
@@ -84,10 +88,18 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_WRITE.key);
+    // SEC-007: dispensing on a client account is allowed for web users with
+    // clients:write and for field staff who record sales on the mobile app
+    // (shifts/reports write). Other mobile permissions no longer qualify.
+    const actor = await requireTenantActor();
+    const canDispense =
+      hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ||
+      hasPermission(actor, PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key) ||
+      hasPermission(actor, PERMISSIONS.MOBILE_TENANT_REPORTS_WRITE.key);
+    if (!canDispense) throw new DomainError(403, "forbidden", "You are not allowed to dispense on client accounts.");
     const body = DispenseSchema.parse(await request.json());
     const meta = requestMeta(request);
 
@@ -176,7 +188,20 @@ export async function POST(request: Request) {
     }
 
     // 4. Financial Calculations & Solvency Checks
-    const totalAmount = Number((body.liters * body.pricePerLiter).toFixed(2));
+    // SEC-008: the station's configured price, never the client's.
+    const pricePerLiter = await requirePriceAt(prisma, {
+      tenantId: actor.tenantId,
+      stationId: body.stationId,
+      productType: body.productType,
+    });
+    if (pricePerLiter !== undefined && !pricesMatch(pricePerLiter, pricePerLiter)) {
+      throw new DomainError(
+        409,
+        "price_changed",
+        `The price for ${body.productType} is now ₦${pricePerLiter.toLocaleString("en-NG")}/L. Refresh and try again.`,
+      );
+    }
+    const totalAmount = Number((body.liters * pricePerLiter).toFixed(2));
     const depositBalance = Number(client.depositBalance);
     const outstandingDebt = Number(client.outstandingDebt);
     const creditLimit = Number(client.creditLimit);
@@ -203,6 +228,26 @@ export async function POST(request: Request) {
 
     // 5. Execute Atomic Transaction (Order + Financial Ledger + Balance Update)
     const result = await prisma.$transaction(async (tx) => {
+      // SEC-009: lock the client row and re-check solvency on fresh balances,
+      // so two terminals cannot both spend the same deposit / credit line.
+      await tx.client.updateMany({
+        where: { id: client.id, tenantId: actor.tenantId },
+        data: { depositBalance: { increment: 0 } },
+      });
+      const fresh = await tx.client.findUnique({
+        where: { id: client.id },
+        select: { depositBalance: true, outstandingDebt: true, creditLimit: true },
+      });
+      if (!fresh) throw new DomainError(404, "not_found", "Client not found.");
+      const depositNow = Number(fresh.depositBalance);
+      const debtNow = Number(fresh.outstandingDebt);
+      if (client.billingModel === "PREPAID" && depositNow + 0.005 < totalAmount) {
+        throw new DomainError(402, "insufficient_deposit", `Insufficient prepaid balance. Available: ₦${depositNow.toLocaleString()}, Required: ₦${totalAmount.toLocaleString()}.`);
+      }
+      if (client.billingModel !== "PREPAID" && debtNow + totalAmount > Number(fresh.creditLimit) + 0.005) {
+        throw new DomainError(402, "credit_limit_exceeded", `Credit limit exceeded. Available credit: ₦${(Number(fresh.creditLimit) - debtNow).toLocaleString()}, Order amount: ₦${totalAmount.toLocaleString()}.`);
+      }
+
       // Create the Fuel Order
       const order = await tx.clientFuelOrder.create({
         data: {
@@ -213,7 +258,7 @@ export async function POST(request: Request) {
           driverId: body.driverId,
           productType: body.productType,
           liters: body.liters,
-          pricePerLiter: body.pricePerLiter,
+          pricePerLiter: pricePerLiter,
           totalAmount,
           managerId: actor.userId,
           status: "DISPENSED",
@@ -228,12 +273,12 @@ export async function POST(request: Request) {
       let balanceAfter = 0;
 
       if (client.billingModel === "PREPAID") {
-        balanceBefore = depositBalance;
-        balanceAfter = Number((depositBalance - totalAmount).toFixed(2));
+        balanceBefore = depositNow;
+        balanceAfter = Number((depositNow - totalAmount).toFixed(2));
 
         await tx.client.update({
           where: { id: client.id },
-          data: { depositBalance: balanceAfter },
+          data: { depositBalance: { decrement: totalAmount } },
         });
 
         await tx.clientWalletLedger.create({
@@ -245,17 +290,17 @@ export async function POST(request: Request) {
             balanceBefore,
             balanceAfter,
             reference: order.id,
-            description: `${body.liters}L ${body.productType} @ ₦${body.pricePerLiter}/L dispensed to ${vehicle.plateNumber} at ${access.station.name}`,
+            description: `${body.liters}L ${body.productType} @ ₦${pricePerLiter}/L dispensed to ${vehicle.plateNumber} at ${access.station.name}`,
           },
         });
       } else {
         // POSTPAID
-        balanceBefore = outstandingDebt;
-        balanceAfter = Number((outstandingDebt + totalAmount).toFixed(2));
+        balanceBefore = debtNow;
+        balanceAfter = Number((debtNow + totalAmount).toFixed(2));
 
         await tx.client.update({
           where: { id: client.id },
-          data: { outstandingDebt: balanceAfter },
+          data: { outstandingDebt: { increment: totalAmount } },
         });
 
         await tx.clientWalletLedger.create({
@@ -267,7 +312,7 @@ export async function POST(request: Request) {
             balanceBefore,
             balanceAfter,
             reference: order.id,
-            description: `${body.liters}L ${body.productType} @ ₦${body.pricePerLiter}/L dispensed to ${vehicle.plateNumber} on credit at ${access.station.name}`,
+            description: `${body.liters}L ${body.productType} @ ₦${pricePerLiter}/L dispensed to ${vehicle.plateNumber} on credit at ${access.station.name}`,
           },
         });
       }
@@ -303,3 +348,6 @@ export async function POST(request: Request) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

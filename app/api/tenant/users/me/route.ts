@@ -131,6 +131,7 @@ export async function PATCH(request: Request) {
 
     const user = await prisma.tenantUser.findUnique({
       where: { id: actor.userId },
+      omit: { passwordHash: false },
       include: {
         tenant: {
           select: {

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
 import { DomainError, handleError } from "@/lib/api/errors";
 import { TICKET_INCLUDE, withOriginStory } from "@/lib/tickets/ticket-service";
@@ -10,7 +10,7 @@ export async function GET(
 ) {
   try {
     const { id: stationId, ticketId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_TICKETS_READ.key, "STATION");
 
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { WorkspaceNotice } from "@/lib/tenant/workspace-state";
 import { TrialCountdown } from "@/components/tenant/trial-countdown";
@@ -25,6 +26,11 @@ export function WorkspaceNoticeBanner({ notice }: { notice: WorkspaceNotice }) {
         <span className="font-normal opacity-80"> {notice.body}</span>
       </p>
       {notice.endsAt ? <TrialCountdown endsAt={notice.endsAt} /> : null}
+      {notice.action ? (
+        <Link href={notice.action.href} className="shrink-0 text-sm font-semibold underline underline-offset-4">
+          {notice.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }

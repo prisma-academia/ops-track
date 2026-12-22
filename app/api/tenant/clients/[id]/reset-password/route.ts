@@ -5,12 +5,12 @@ import { revokeAllSessionsForUser } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email/send";
 import { tempPasswordEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { displayName } from "@/lib/auth/display";
+import { urls } from "@/lib/hosts";
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -45,7 +45,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       userAgent: meta.userAgent,
     });
 
-    const loginUrl = `http://${tenant.slug}.${env.APP_DOMAIN}/auth/login`;
+    const loginUrl = urls.tenant(tenant.slug, "/auth/login");
     await sendEmail({
       to: target.email,
       subject: "Your password has been reset",

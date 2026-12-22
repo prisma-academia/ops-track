@@ -7,6 +7,11 @@ import {
 
 export type { EmailBrand };
 
+/** SEC-017: escape every user-controlled value placed into e-mail HTML. */
+export function escapeHtml(s: string | null | undefined): string {
+  return escape(s ?? "");
+}
+
 function escape(s: string): string {
   return s
     .replace(/&/g, "&amp;")

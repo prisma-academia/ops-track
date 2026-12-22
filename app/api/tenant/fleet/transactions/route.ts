@@ -8,6 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { assertOptionalBankAccount } from "@/lib/bank-accounts/assert-usable";
 import { fleetLedgerWhere } from "@/lib/finance/fleet-ledger";
+import { idempotent } from "@/lib/api/idempotency";
 
 const CreateTransactionSchema = z.object({
   type: z.enum(["INFLOW", "OUTFLOW"]),
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireTenantActor(
@@ -84,6 +85,16 @@ export async function POST(request: Request) {
       context: "FLEET",
     });
 
+    // SEC-003: a linked delivery must belong to the caller's tenant.
+    const linkedDelivery = body.deliveryId
+      ? await prisma.delivery.findFirst({
+          where: { id: body.deliveryId, tenantId: actor.tenantId },
+        })
+      : null;
+    if (body.deliveryId && !linkedDelivery) {
+      throw new DomainError(404, "not_found", "Delivery not found.");
+    }
+
     const transaction = await prisma.transaction.create({
       data: {
         tenantId: actor.tenantId,
@@ -100,12 +111,10 @@ export async function POST(request: Request) {
 
     // Auto-reconcile: if this is an INFLOW linked to a delivery, update the delivery status
     if (body.type === "INFLOW" && body.deliveryId) {
-      const delivery = await prisma.delivery.findUnique({
-        where: { id: body.deliveryId },
-      });
+      const delivery = linkedDelivery;
       if (delivery) {
         const allTx = await prisma.transaction.findMany({
-          where: { deliveryId: body.deliveryId, type: "INFLOW" },
+          where: { deliveryId: body.deliveryId, type: "INFLOW", tenantId: actor.tenantId },
         });
         const totalPaid = allTx.reduce((sum, tx) => sum + Number(tx.amount), 0);
         const totalExpected = Number(delivery.totalExpectedAmount);
@@ -140,3 +149,6 @@ export async function POST(request: Request) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

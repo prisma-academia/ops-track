@@ -3,7 +3,7 @@ import { DomainError, handleError } from "@/lib/api/errors";
 import { buildOffsetPageMeta, parseOffsetPagination } from "@/lib/api/pagination";
 import { ok } from "@/lib/api/respond";
 import { audit, requestMeta } from "@/lib/auth/audit";
-import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/client";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
@@ -19,6 +19,8 @@ import {
 } from "@/lib/sales/payments";
 import { z } from "zod";
 import { computeLitersSoldForClosing } from "@/lib/dipping/closing-interval";
+import { findPriceAt, requirePriceAt } from "@/lib/pricing/current-price";
+import { idempotent } from "@/lib/api/idempotency";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -35,7 +37,8 @@ const PaymentInputSchema = z.object({
 const CreateSalesLogSchema = z.object({
   productType: z.enum(["PMS", "AGO", "DPK", "LPG"]),
   litersSold: z.coerce.number().min(0),
-  pricePerLiter: z.coerce.number().min(0).default(0),
+  /** Ignored for pricing (SEC-008); the server resolves the price. */
+  pricePerLiter: z.coerce.number().min(0).optional(),
   amountPos: z.coerce.number().min(0).optional(),
   amountTransfer: z.coerce.number().min(0).optional().default(0),
   posBankAccountId: z.string().nullable().optional(),
@@ -72,7 +75,7 @@ export async function GET(
 ) {
   try {
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_SHIFTS_READ.key, "STATION");
     const url = new URL(request.url);
     const useOffset = url.searchParams.has("page");
 
@@ -118,14 +121,14 @@ export async function GET(
   }
 }
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     await requireCsrf(request);
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_SHIFTS_WRITE.key, "STATION");
     const body = CreateSalesLogSchema.parse(await request.json());
     const meta = requestMeta(request);
 
@@ -139,6 +142,7 @@ export async function POST(
     const banks = firstBankIds(payments);
 
     let litersSold = body.litersSold;
+    let sessionPrice: number | null = null;
     if (body.dippingClosingId) {
       const closing = await prisma.dippingClosing.findUnique({
         where: { id: body.dippingClosingId },
@@ -150,13 +154,29 @@ export async function POST(
       });
       if (closing) {
         litersSold = computeLitersSoldForClosing(closing.session, body.dippingClosingId);
+        sessionPrice = Number(closing.session.pricePerLiter);
       }
     }
+
+    // SEC-008: price comes from the open session (locked at open) or the
+    // station's price control at the log date — never from the request.
+    const priceQuery = {
+      tenantId: actor.tenantId,
+      stationId,
+      productType: body.productType,
+      at: body.logDate ? new Date(body.logDate) : new Date(),
+    };
+    const pricePerLiter =
+      sessionPrice && sessionPrice > 0
+        ? sessionPrice
+        : Number(litersSold) > 0
+          ? await requirePriceAt(prisma, priceQuery)
+          : ((await findPriceAt(prisma, priceQuery))?.pricePerLiter ?? 0);
 
     const appliedCredit = Number(body.appliedCredit || 0);
     if (appliedCredit > 0) {
       const available = await computeStationOverpayment(stationId, actor.tenantId);
-      const expected = Number(litersSold) * Number(body.pricePerLiter);
+      const expected = Number(litersSold) * pricePerLiter;
       const maxCredit = Math.max(0, Math.min(available, expected));
       if (appliedCredit > maxCredit + 0.01) {
         throw new DomainError(
@@ -232,7 +252,7 @@ export async function POST(
           stationId,
           productType: body.productType,
           litersSold,
-          pricePerLiter: body.pricePerLiter,
+          pricePerLiter,
           amountPos,
           amountTransfer,
           appliedCredit,
@@ -302,3 +322,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

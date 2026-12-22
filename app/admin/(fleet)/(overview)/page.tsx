@@ -1,4 +1,6 @@
 import { requireTenantPage } from "@/lib/auth/page-guards"
+import { MorningBriefCard } from "@/components/ai/morning-brief-card"
+import { canReadBrief, latestBrief } from "@/lib/ai/tenant-api"
 import { PERMISSIONS } from "@/lib/auth/permissions"
 import { parseOverviewPeriod } from "@/lib/overview-period"
 import { prisma } from "@/lib/db/client"
@@ -24,6 +26,7 @@ export default async function FleetOverviewPage({
   const period = parseOverviewPeriod(periodParam)
 
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_READ.key, "FLEET")
+  const brief = canReadBrief(actor) ? await latestBrief(actor.tenantId) : null
 
   const user = await prisma.tenantUser.findUnique({
     where: { id: actor.userId },
@@ -71,6 +74,8 @@ export default async function FleetOverviewPage({
           </CardAction>
         </CardHeader>
       </Card>
+
+      <MorningBriefCard initial={brief} canRebuild={actor.isOwner} />
 
       <section className="grid gap-3 md:grid-cols-2 space-y-3">
         <Overview data={data} />

@@ -5,13 +5,14 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { initializeTransaction } from "@/lib/paystack";
+import { clientPortalCallbackUrl } from "@/lib/payments/callback-url";
+import { idempotent } from "@/lib/api/idempotency";
 
 const FundSchema = z.object({
-  amount: z.number().positive().min(100), // Min ₦100
-  callbackUrl: z.string().url().optional(),
+  amount: z.number().positive().min(100).max(50_000_000), // ₦100 – ₦50m
 });
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireClientActor();
@@ -24,16 +25,17 @@ export async function POST(request: Request) {
       throw new DomainError(404, "not_found", "Client profile not found.");
     }
 
-    const host = request.headers.get("host") || "localhost:3000";
-    const protocol = host.includes("localhost") ? "http" : "https";
-    const callbackUrl = body.callbackUrl || `${protocol}://${host}/c/billing?status=verify`;
+    // SEC-009: callback URL is built on the server (no open redirect).
+    const callbackUrl = await clientPortalCallbackUrl(actor.tenantId);
+    // Postpaid clients "Settle Debt": the payment reduces debt, it is not a top-up.
+    const purpose = client.billingModel === "POSTPAID" ? "DEBT_SETTLEMENT" : "CLIENT_DEPOSIT";
 
     const paystack = await initializeTransaction({
       email: client.email,
       amountInNaira: body.amount,
       callbackUrl,
       metadata: {
-        purpose: "CLIENT_DEPOSIT",
+        purpose,
         clientId: client.id,
         tenantId: actor.tenantId,
       },
@@ -48,3 +50,6 @@ export async function POST(request: Request) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

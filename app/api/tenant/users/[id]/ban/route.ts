@@ -37,7 +37,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
     await prisma.tenantUser.update({
       where: { id },
-      data: { status: "SUSPENDED", bannedReason: reason },
+      data: { status: "SUSPENDED", bannedReason: reason, expoPushTokens: [] },
     });
     await revokeAllSessionsForUser("TENANT", id);
     await audit({

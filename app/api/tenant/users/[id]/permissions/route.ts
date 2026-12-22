@@ -6,6 +6,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
 import {
   canWriteFleetUsers,
   canWriteStationUsers,
@@ -97,6 +98,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     stationPermissions = Array.from(new Set([...splitFleet.stationPermissions, ...splitStation.stationPermissions]));
 
     const before = { fleetPermissions: target.fleetPermissions, stationPermissions: target.stationPermissions };
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isOwner, held: actor.permissions },
+      targetId: target.id,
+      targetPrivileged: target.isOwner,
+      before: [...target.fleetPermissions, ...target.stationPermissions],
+      after: [...fleetPermissions, ...stationPermissions],
+    });
     await prisma.tenantUser.update({
       where: { id },
       data: { fleetPermissions, stationPermissions },

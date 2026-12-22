@@ -6,6 +6,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertOptionalBankAccount } from "@/lib/bank-accounts/assert-usable";
+import { idempotent } from "@/lib/api/idempotency";
 
 const ExpenseSchema = z.object({
   expenseType: z.enum(["PERSONAL", "FLEET"]),
@@ -21,7 +22,7 @@ const ExpenseSchema = z.object({
   bankAccountId: z.string().optional(),
 });
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, "FLEET");
@@ -73,3 +74,6 @@ export async function POST(request: Request) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

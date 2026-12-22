@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { apiGet, apiPost } from "@/lib/client/api";
+import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
 import { Card } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +66,9 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successReceipt, setSuccessReceipt] = useState<any | null>(null);
+  // UX-006 / ARCH-007: one key per sale, kept while the outcome is unknown
+  // (network error, timeout, 5xx) so a retry can never record the sale twice.
+  const pendingSubmission = useRef<{ key: string; fingerprint: string } | null>(null);
 
   const activeStation = stations.find((s) => s.id === selectedStationId);
 
@@ -74,10 +77,11 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
     if (selectedMatch && activeStation) {
       const fuelType = selectedMatch.vehicle.fuelType;
       const priceObj = activeStation.prices.find((p) => p.productType === fuelType);
-      if (priceObj) {
-        setPricePerLiter(String(priceObj.price));
-      } else {
-        setPricePerLiter("750"); // Fallback
+      // SEC-008: no hard-coded fallback; the server rejects dispensing
+      // when the station has no configured price for this product.
+      setPricePerLiter(priceObj ? String(priceObj.price) : "");
+      if (!priceObj) {
+        setError(`No selling price is set for ${fuelType} at this station. Set it in Price Control first.`);
       }
 
       if (selectedMatch.client.drivers?.length > 0) {
@@ -162,16 +166,28 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
       notes: notes || null,
     };
 
+    const fingerprint = JSON.stringify(payload);
+    if (pendingSubmission.current?.fingerprint !== fingerprint) {
+      pendingSubmission.current = { key: newIdempotencyKey(), fingerprint };
+    }
     const res = await apiPost<{ order: any; billingModel: string; newBalance: number }>(
       "/api/tenant/clients/dispense",
-      payload
+      payload,
+      { idempotencyKey: pendingSubmission.current.key, retries: 2, timeoutMs: 20_000 }
     );
     setIsSubmitting(false);
 
     if (res.error) {
-      setError(res.error.message);
+      const outcomeUnknown = !res.error.status || res.error.status >= 500;
+      if (!outcomeUnknown) pendingSubmission.current = null;
+      setError(
+        outcomeUnknown
+          ? `${res.error.message} Pressing Dispense again is safe: the sale will not be recorded twice.`
+          : res.error.message
+      );
       return;
     }
+    pendingSubmission.current = null;
 
     // Set Receipt
     setSuccessReceipt({

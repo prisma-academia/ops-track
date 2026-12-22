@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { DomainError, handleError } from "@/lib/api/errors";
@@ -13,7 +13,7 @@ export async function GET(
 ) {
   try {
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_TICKETS_READ.key, "STATION");
 
     const station = await prisma.station.findUnique({ where: { id: stationId } });
     if (!station || station.tenantId !== actor.tenantId) {
@@ -39,7 +39,7 @@ export async function POST(
   try {
     await requireCsrf(request);
     const { id: stationId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
+    const actor = await requireTenantActor(PERMISSIONS.TENANT_TICKETS_WRITE.key, "STATION");
     const body = CreateTicketBodySchema.parse(await request.json());
     const meta = requestMeta(request);
 

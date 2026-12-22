@@ -9,6 +9,7 @@ import { sendPushNotification } from "@/lib/notifications";
 import { firstBankIds, rollupSalesLogStatus, salesPaymentInclude, sumsFromPayments } from "@/lib/sales/payments";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
+import { assertCanApprove } from "@/lib/auth/sod";
 
 const PatchPaymentSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED"]).optional(),
@@ -66,6 +67,12 @@ export async function PATCH(
     }
 
     const reviewStatus = body.status;
+    assertCanApprove({
+      actor,
+      permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key,
+      recordedById: payment.salesLog.recordedById,
+      what: "a payment",
+    });
 
     if (reviewStatus === "REJECTED" && !body.reason?.trim()) {
       throw new DomainError(400, "reason_required", "A reason is required when rejecting a payment.");

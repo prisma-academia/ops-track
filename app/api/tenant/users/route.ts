@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { hashPassword, generateTempPassword, recordPassword } from "@/lib/auth/password";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -27,6 +27,7 @@ import { resolveActiveOrgIdFromCookie } from "@/lib/auth/org-scope";
 import type { AppModule } from "@/lib/generated/prisma/client";
 import { resolveUserRole } from "@/lib/auth/role-resolver";
 import { assertTenantCapacity } from "@/lib/tenant/capacity";
+import { urls } from "@/lib/hosts";
 
 const InviteBody = z.object({
   email: z.email(),
@@ -189,6 +190,7 @@ export async function POST(request: Request) {
     const actor = await requireTenantActor();
     const body = InviteBody.parse(await request.json());
     const meta = requestMeta(request);
+    await assertWithinPlanLimit(actor.tenantId, "users");
 
     const inviteContext: MembershipMode = body.inviteContext
       ?? (body.activeModules?.length === 1 && body.activeModules[0] === "STATION" ? "STATION" : "FLEET");
@@ -325,7 +327,7 @@ export async function POST(request: Request) {
     });
 
     if (role.name !== "Attendant") {
-      const loginUrl = `http://${tenant.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+      const loginUrl = urls.tenant(tenant.slug, "/admin/auth/login");
       await sendEmail({
         to: body.email,
         subject: `You're invited to ${tenant.name}`,

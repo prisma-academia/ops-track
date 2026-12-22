@@ -11,6 +11,7 @@ const NAV = [
   { href: "/tenants", title: "Tenants", icon: "Building02Icon", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
   { href: "/demo-requests", title: "Demo Requests", icon: "InboxIcon", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
   { href: "/subscriptions", title: "Subscription", icon: "Invoice01Icon", permission: PERMISSIONS.PLATFORM_TENANTS_WRITE.key },
+  { href: "/billing", title: "Billing", icon: "CreditCardIcon", permission: PERMISSIONS.PLATFORM_BILLING_READ.key },
   { href: "/users", title: "Users", icon: "UserGroupIcon", permission: PERMISSIONS.PLATFORM_USERS_READ.key },
   { href: "/role-templates", title: "Roles", icon: "Shield01Icon", permission: PERMISSIONS.PLATFORM_ROLES_READ.key },
   { href: "/activity", title: "Audit Logs", icon: "Activity01Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },

@@ -6,6 +6,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
 
 const Body = z.object({ permissions: z.array(z.string()) });
 
@@ -22,6 +23,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const allowed = new Set<string>(ALL_PLATFORM_PERMISSION_KEYS);
     const cleaned = body.permissions.filter((p) => allowed.has(p));
     const before = target.permissions;
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isSuperAdmin, held: actor.permissions },
+      targetId: target.id,
+      targetPrivileged: target.isSuperAdmin,
+      before,
+      after: cleaned,
+    });
     await prisma.platformUser.update({
       where: { id },
       data: { permissions: cleaned },

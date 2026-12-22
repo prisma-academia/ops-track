@@ -8,6 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { requiresOpeningGapConfirmation } from "@/lib/dipping/expected-opening";
 import { fetchExpectedOpeningForNewSession } from "@/lib/dipping/session-context";
+import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
 
 const OpenSessionSchema = z.object({
   clientId: z.string().optional(),
@@ -135,16 +136,39 @@ export async function POST(
       }
     }
 
+    // SEC-008: the session locks the station's configured price. Opening a
+    // session never changes the price unless the actor may manage prices
+    // (web permission, not a mobile equivalence).
+    const current = await findPriceAt(prisma, {
+      tenantId: actor.tenantId,
+      stationId,
+      productType: tank.productType,
+    });
+    const canSetPrice = actor.isOwner || actor.permissions.has(PERMISSIONS.TENANT_PRICES_WRITE.key);
+    const priceChanged = !current || !pricesMatch(current.pricePerLiter, body.pricePerLiter);
+    if (priceChanged && !canSetPrice) {
+      throw new DomainError(
+        409,
+        current ? "price_changed" : "price_control_missing",
+        current
+          ? `The price for ${tank.productType} is ₦${current.pricePerLiter.toLocaleString("en-NG")}/L. Refresh and open the session with the current price.`
+          : `No selling price is configured for ${tank.productType} at this station. Ask a manager to set it in Price Control.`,
+      );
+    }
+    const sessionPrice = priceChanged ? body.pricePerLiter : current!.pricePerLiter;
+
     const session = await prisma.$transaction(async (tx) => {
-      // Create price control for this new price
-      await tx.priceControl.create({
-        data: {
-          tenantId: actor.tenantId,
-          stationId,
-          productType: tank.productType,
-          pricePerLiter: body.pricePerLiter,
-        },
-      });
+      // Only a price manager's new price creates a price control row.
+      if (priceChanged) {
+        await tx.priceControl.create({
+          data: {
+            tenantId: actor.tenantId,
+            stationId,
+            productType: tank.productType,
+            pricePerLiter: sessionPrice,
+          },
+        });
+      }
 
       // Check if session with client ID already exists
       let existingSession = null;
@@ -166,7 +190,7 @@ export async function POST(
           stationId,
           tankId: body.tankId,
           openingLiters: body.openingLiters,
-          pricePerLiter: body.pricePerLiter,
+          pricePerLiter: sessionPrice,
           status: "OPEN",
           openingGapConfirmed,
         },
@@ -196,7 +220,7 @@ export async function POST(
       tenantId: actor.tenantId,
       targetType: "DippingSession",
       targetId: session.id,
-      after: { tankId: body.tankId, openingLiters: body.openingLiters, price: body.pricePerLiter } as object,
+      after: { tankId: body.tankId, openingLiters: body.openingLiters, price: sessionPrice, priceChanged } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });

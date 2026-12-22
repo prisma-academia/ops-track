@@ -32,7 +32,7 @@ export function PlanLimitDialog({ canManageBilling }: { canManageBilling: boolea
     <AlertDialog open={message !== null} onOpenChange={(open) => !open && setMessage(null)}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>You've reached your plan's limit</AlertDialogTitle>
+          <AlertDialogTitle>You’ve reached your plan’s limit</AlertDialogTitle>
           <AlertDialogDescription>
             {message}
             {canManageBilling ? null : " Ask your workspace owner to upgrade the plan or add more."}

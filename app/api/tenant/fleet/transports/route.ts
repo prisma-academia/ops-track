@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DomainError } from "@/lib/api/errors";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { prisma } from "@/lib/db/client";
@@ -15,6 +16,8 @@ import { assertAssignable } from "@/lib/fleet/dispatch";
 const CreateTransportSchema = z.object({
   orderId: z.string().optional().nullable(),
   productType: z.enum(["PMS", "AGO", "DPK", "LPG"]).optional().nullable(),
+  /** Accept a transporter's invitation as part of dispatch (was /transports/fulfill). */
+  invitationId: z.string().optional().nullable(),
   assignments: z.array(z.object({
     transporterId: z.string().nullish().or(z.literal("")),
     truckId: z.string().nullish().or(z.literal("")),
@@ -24,8 +27,8 @@ const CreateTransportSchema = z.object({
     oneTimeTruckPlate: z.string().optional().nullable(),
     oneTimeDriverName: z.string().optional().nullable(),
     destination: z.string().min(1),
-    ratePerLiter: z.number().min(0),
-    litersCarried: z.number().positive(),
+    ratePerLiter: z.coerce.number().min(0),
+    litersCarried: z.coerce.number().positive(),
   })).min(1, "At least one truck assignment is required").superRefine((data, ctx) => {
     data.forEach((assignment, index) => {
       if (assignment.isOneTime) {
@@ -101,6 +104,12 @@ export async function POST(request: Request) {
       // FLT-003: capacity and one trip at a time per truck and driver.
       await assertAssignable(tx, actor.tenantId, body.assignments);
 
+      if (body.invitationId) {
+        const invitation = await tx.transportInvitation.findFirst({ where: { id: body.invitationId, tenantId: actor.tenantId }, select: { id: true } });
+        if (!invitation) throw new DomainError(404, "not_found", "Invitation not found.");
+        await tx.transportInvitation.update({ where: { id: invitation.id }, data: { status: "ACCEPTED", respondedAt: new Date() } });
+      }
+
       const results = [];
       for (const assignment of body.assignments) {
         const t = await tx.transport.create({
@@ -123,13 +132,14 @@ export async function POST(request: Request) {
           },
           include: {
             transporter: { select: { name: true } },
-            truck: { select: { name: true } },
+            truck: { select: { name: true, plateNumber: true } },
+            driver: { select: { firstName: true, lastName: true, phone: true } },
           },
         });
         results.push(t);
       }
       return results;
-    });
+    }, { maxWait: 5000, timeout: 20000 });
 
     // Audit after commit: audit() writes through its own client, which would
     // wait on this transaction's connection if called inside it.

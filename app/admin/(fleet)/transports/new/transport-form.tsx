@@ -167,7 +167,7 @@ export function CreateTransportForm({
       ...values,
       orderId: values.orderId || null,
     };
-    const res = await apiPost<{ transports: { id: string }[] }>("/api/tenant/fleet/transports/fulfill", payload);
+    const res = await apiPost<{ transports: { id: string }[] }>("/api/tenant/fleet/transports", payload);
     if (res.error) {
       setError(res.error.message);
       return;

@@ -49,6 +49,14 @@ describe("FLT-003 dispatch rules and board", () => {
       expect((await call(patchTransport(req("PATCH", { status: "COMPLETED" }), { params: Promise.resolve({ id: firstId }) }))).status).toBe(200);
       expect((await dispatch(leg(t33.id, 30_000))).status).toBe(200);
       expect((await call(patchTransport(req("PATCH", { status: "IN_TRANSIT" }), { params: Promise.resolve({ id: firstId }) }))).json.error?.code).toBe("truck_busy");
+
+      // FLT-013: one creation endpoint; it also accepts an invitation, and the old /fulfill URL is an alias.
+      const { POST: fulfil } = await import("@/app/api/tenant/fleet/transports/fulfill/route");
+      expect(fulfil).toBe(createTransports);
+      const inv = await prisma.transportInvitation.create({ data: { tenantId: t.id, orderId: order.id, transporterId: transporter.id, destination: "Kano", litersRequested: 5_000 } });
+      const viaInvite = await call(createTransports(req("POST", { orderId: order.id, invitationId: inv.id, assignments: [{ ...leg(t45.id, "5000" as unknown as number) }] })));
+      expect(viaInvite.status).toBe(200);
+      expect((await prisma.transportInvitation.findUniqueOrThrow({ where: { id: inv.id } })).status).toBe("ACCEPTED");
     });
   });
 });

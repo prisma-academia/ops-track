@@ -8,6 +8,7 @@ import { previousLocalDate } from "@/lib/ai/brief/facts";
 import { runIntegrity } from "@/lib/integrity/run";
 import { runComplianceAlerts } from "@/lib/fleet/compliance";
 import { autoLockDays } from "@/lib/station/day";
+import { announceEffectivePrices } from "@/lib/pricing/segments";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -26,5 +27,7 @@ export const JOBS: Job[] = [
   { name: "station-day-autolock", schedule: { kind: "daily", at: "03:00" }, run: (now) => autoLockDays(now) },
   // FLT-007: document expiry alerts (30/14/7 days, and on expiry).
   { name: "compliance-alerts", schedule: { kind: "daily", at: "07:00" }, run: (now) => runComplianceAlerts(now) },
+  // PRC-002: when a price takes effect, stations with open sessions are told to take an interim reading.
+  { name: "price-effect-notices", schedule: { kind: "every", minutes: 5 }, run: (now) => announceEffectivePrices(now) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
 ];

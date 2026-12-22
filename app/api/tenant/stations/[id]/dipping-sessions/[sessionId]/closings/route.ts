@@ -7,11 +7,13 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { requiresEmptyTankConfirmation } from "@/lib/dipping/expected-opening";
+import { flagMissedSegment, pendingPriceChange, segmentOf } from "@/lib/pricing/segments";
 
 const CloseSessionSchema = z.object({
   id: z.string().optional(), // Client-generated ID
   closingLiters: z.coerce.number().nonnegative(),
   reason: z.enum(["END_OF_DAY", "PRICE_CHANGE", "ROUTINE"]),
+  /** Ignored (PRC-002): the next segment's price comes from Price Control. Kept so older apps don't fail validation. */
   newPricePerLiter: z.coerce.number().positive().optional(),
   confirmedEmptyTank: z.boolean().optional(),
 });
@@ -27,7 +29,7 @@ export async function POST(
     const body = CloseSessionSchema.parse(await request.json());
     const meta = requestMeta(request);
 
-    let session = await prisma.dippingSession.findUnique({
+    const session = await prisma.dippingSession.findUnique({
       where: { id: sessionId },
       include: { closings: { orderBy: { recordedAt: "desc" } }, tank: true },
     });
@@ -44,12 +46,10 @@ export async function POST(
       throw new DomainError(400, "session_completed", "Cannot add closings to a completed session.");
     }
 
-    if (body.reason === "PRICE_CHANGE") {
-      throw new DomainError(
-        400,
-        "price_change_disabled",
-        "Mid-session price change closings are no longer supported. Close with End of Day and update prices from the station prices screen before the next dipping session.",
-      );
+    // PRC-002: a price-change reading is the interim reading at a price boundary; only when the price actually moved.
+    const priceMove = await pendingPriceChange(session);
+    if (body.reason === "PRICE_CHANGE" && !priceMove) {
+      throw new DomainError(409, "no_price_change", "The price hasn't changed since this session's last reading. Use a routine or end-of-day reading.");
     }
 
     const tankCapacity = session.tank.capacity?.toNumber?.() ?? Number(session.tank.capacity);
@@ -83,10 +83,9 @@ export async function POST(
       }
     }
 
-    // Determine applied price: last closing's newPricePerLiter, or session's pricePerLiter
-    const appliedPrice = session.closings.length > 0
-      ? (session.closings[0].newPricePerLiter ?? session.pricePerLiter)
-      : session.pricePerLiter;
+    // The litres since the last reading are charged at the running segment's price.
+    const appliedPrice = segmentOf(session).price;
+    const nextPrice = body.reason === "PRICE_CHANGE" && priceMove ? priceMove.to : null;
 
     const closingId = body.id || undefined; // If client sends a generated ID, use it
 
@@ -99,7 +98,7 @@ export async function POST(
           sessionId: session.id,
           closingLiters: body.closingLiters,
           reason: body.reason,
-          newPricePerLiter: body.newPricePerLiter,
+          newPricePerLiter: nextPrice,
           appliedPrice,
         },
       });
@@ -127,7 +126,11 @@ export async function POST(
       userAgent: meta.userAgent,
     });
 
-    return ok({ closing });
+    // Crossed a price change without the interim reading: the reviewer sees it.
+    if (priceMove && body.reason !== "PRICE_CHANGE") {
+      await flagMissedSegment({ tenantId: actor.tenantId, stationId, closingId: closing.id, raisedById: actor.userId, tankName: session.tank.name, change: priceMove });
+    }
+    return ok({ closing, priceChange: priceMove && body.reason !== "PRICE_CHANGE" ? { ...priceMove, missed: true } : null });
   } catch (e) {
     return handleError(e);
   }

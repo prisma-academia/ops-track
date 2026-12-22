@@ -992,10 +992,13 @@ model PriceChange {
   decisionNote   String?           @db.Text
   priceControlId String?           @unique
   priceControl   PriceControl?     @relation(fields: [priceControlId], references: [id], onDelete: SetNull)
+  /// PRC-002: when stations with open sessions were told to take an interim reading.
+  effectNoticeAt DateTime?
   createdAt      DateTime          @default(now())
 
   @@index([tenantId, status])
   @@index([stationId, productType])
+  @@index([status, effectNoticeAt, effectiveFrom])
   @@map("price_changes")
 }
 

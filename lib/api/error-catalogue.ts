@@ -185,6 +185,8 @@ export const ERROR_CATALOGUE = {
   price_control_missing: 409,
   price_needs_approval: 409,
   no_price_change: 409,
+  insufficient_cash: 409,
+  duplicate_slip: 409,
   report_exists: 409,
   retry: 409,
   sales_log_exists: 409,

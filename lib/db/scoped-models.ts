@@ -21,6 +21,7 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "Tank",
   "PriceControl",
   "PriceChange",
+  "CashMovement",
   "SalesLog",
   "SalesPayment",
   "SalesPaymentReview",

@@ -43,6 +43,10 @@ export const PolicySchema = z.object({
     /** PRC-001: how far back (hours) a non-owner may date a price change. */
     backdateHours: z.number().min(0).max(72),
   }),
+  cash: z.object({
+    /** STN-008: a lodgement not confirmed against the bank within this many days raises an exception. */
+    lodgementConfirmDays: z.number().int().min(1).max(30),
+  }),
   stationDay: z.object({
     /** STN-001: approved days lock automatically this many days after their date (0 = never). */
     lockAfterDays: z.number().int().min(0).max(90),
@@ -64,6 +68,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   approvals: { expenseAmount: 100_000 },
   documents: { blockDispatchOnExpired: true },
   pricing: { autoApprovePct: 10, backdateHours: 2 },
+  cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
 };
 

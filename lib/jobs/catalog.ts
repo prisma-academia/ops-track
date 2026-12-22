@@ -9,6 +9,7 @@ import { runIntegrity } from "@/lib/integrity/run";
 import { runComplianceAlerts } from "@/lib/fleet/compliance";
 import { autoLockDays } from "@/lib/station/day";
 import { announceEffectivePrices } from "@/lib/pricing/segments";
+import { flagOverdueLodgements } from "@/lib/station/cash";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -29,5 +30,7 @@ export const JOBS: Job[] = [
   { name: "compliance-alerts", schedule: { kind: "daily", at: "07:00" }, run: (now) => runComplianceAlerts(now) },
   // PRC-002: when a price takes effect, stations with open sessions are told to take an interim reading.
   { name: "price-effect-notices", schedule: { kind: "every", minutes: 5 }, run: (now) => announceEffectivePrices(now) },
+  // STN-008: lodgements the bank hasn't confirmed in time become exceptions.
+  { name: "lodgement-overdue", schedule: { kind: "daily", at: "08:00" }, run: (now) => flagOverdueLodgements(now) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
 ];

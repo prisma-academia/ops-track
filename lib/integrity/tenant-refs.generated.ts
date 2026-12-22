@@ -44,6 +44,38 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "billing_subscriptions"
   },
   {
+    model: "CashMovement",
+    table: "cash_movements",
+    column: "bankAccountId",
+    relation: "bankAccount",
+    parentModel: "BankAccount",
+    parentTable: "bank_accounts"
+  },
+  {
+    model: "CashMovement",
+    table: "cash_movements",
+    column: "decidedById",
+    relation: "decidedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "CashMovement",
+    table: "cash_movements",
+    column: "recordedById",
+    relation: "recordedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "CashMovement",
+    table: "cash_movements",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "ClientDriver",
     table: "client_drivers",
     column: "clientId",

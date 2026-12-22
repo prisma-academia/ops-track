@@ -21,6 +21,7 @@ type Policy = {
   approvals: { expenseAmount: number };
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
+  cash: { lodgementConfirmDays: number };
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -154,6 +155,8 @@ export function PolicySettings() {
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
           <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, backdateHours: v } })} />
+          <Num id="lodge-days" label="Bank lodgements not confirmed after this many days are flagged" step="1" suffix="days" value={policy.cash.lodgementConfirmDays}
+            onChange={(v) => setPolicy({ ...policy, cash: { lodgementConfirmDays: v } })} />
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}
               onCheckedChange={(v) => setPolicy({ ...policy, documents: { blockDispatchOnExpired: v } })} />

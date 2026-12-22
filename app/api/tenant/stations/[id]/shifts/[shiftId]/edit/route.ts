@@ -1,4 +1,5 @@
 import { assertDayEditable } from "@/lib/station/day";
+import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -108,10 +109,7 @@ export async function PATCH(
 
       if (litersDifference !== 0) {
         const nextLiters = Math.max(0, tankCurrentLiters - litersDifference);
-        await tx.tank.update({
-          where: { id: tankId },
-          data: { currentLiters: nextLiters },
-        });
+        await StockMovementService.setTankLevel(tx as never, { tankId, target: nextLiters, referenceType: "ShiftEdit", referenceId: shiftId, recordedById: actor.userId, notes: "Shift litres corrected" });
       }
 
       return updated;

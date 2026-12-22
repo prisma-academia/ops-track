@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
@@ -7,7 +8,6 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 
-import { Prisma } from "@/lib/generated/prisma/client";
 
 const optionalReading = z.preprocess((value) => {
   if (value === "" || value === undefined) return undefined;
@@ -114,57 +114,9 @@ export async function PATCH(
     }
 
     const tank = await prisma.$transaction(async (tx) => {
+      // DM-005: the ledger is append-only; a corrected level is a new adjustment.
       if (body.currentLiters !== undefined && body.currentLiters !== Number(existing.currentLiters)) {
-        const movements = await tx.stockMovement.findMany({
-          where: { tankId },
-          orderBy: { recordedAt: "asc" },
-        });
-
-        if (movements.length === 0) {
-          if (body.currentLiters > 0) {
-            await tx.stockMovement.create({
-              data: {
-                tenantId: actor.tenantId,
-                stationId,
-                tankId,
-                movementType: "OPENING_BALANCE",
-                productType: body.productType ?? existing.productType,
-                quantity: new Prisma.Decimal(body.currentLiters),
-                balanceAfter: new Prisma.Decimal(body.currentLiters),
-                referenceType: "TankSetupCorrection",
-                notes: "Initial fuel volume set via tank details",
-                recordedById: actor.userId,
-              },
-            });
-          }
-        } else if (movements.length === 1 && movements[0].movementType === "OPENING_BALANCE") {
-          await tx.stockMovement.update({
-            where: { id: movements[0].id },
-            data: {
-              quantity: new Prisma.Decimal(body.currentLiters),
-              balanceAfter: new Prisma.Decimal(body.currentLiters),
-              productType: body.productType ?? existing.productType,
-              notes: "Initial fuel volume corrected via tank details",
-              recordedById: actor.userId,
-            },
-          });
-        } else {
-          const delta = body.currentLiters - Number(existing.currentLiters);
-          await tx.stockMovement.create({
-            data: {
-              tenantId: actor.tenantId,
-              stationId,
-              tankId,
-              movementType: "ADJUSTMENT",
-              productType: body.productType ?? existing.productType,
-              quantity: new Prisma.Decimal(delta),
-              balanceAfter: new Prisma.Decimal(body.currentLiters),
-              referenceType: "ManualAdjustment",
-              notes: "Stock adjusted via tank details",
-              recordedById: actor.userId,
-            },
-          });
-        }
+        await StockMovementService.setTankLevel(tx as never, { tankId, target: body.currentLiters, referenceType: "ManualAdjustment", recordedById: actor.userId, notes: "Stock corrected via tank details" });
       }
 
       return tx.tank.update({
@@ -173,7 +125,6 @@ export async function PATCH(
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.productType !== undefined ? { productType: body.productType } : {}),
           ...(body.capacity !== undefined ? { capacity: body.capacity } : {}),
-          ...(body.currentLiters !== undefined ? { currentLiters: body.currentLiters } : {}),
           ...(body.waterLevel !== undefined ? { waterLevel: body.waterLevel } : {}),
           ...(body.temperature !== undefined ? { temperature: body.temperature } : {}),
         },

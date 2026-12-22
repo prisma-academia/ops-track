@@ -6,9 +6,7 @@ import { TENANT_REFS, type TenantRef } from "./tenant-refs.generated";
  * returns what it sees now; the runner records, re-opens and resolves
  * findings. Typed Prisma queries only: raw SQL is refused by the tenant guard.
  *
- * Not here yet: book stock vs Σ stock movements (dippings set tank stock
- * without a movement, so it would be noise until the ledger, DM-003) and
- * AR control vs party sub-ledgers (needs the ledger too).
+ * Not here yet: AR control vs party sub-ledgers (needs the ledger, DM-002).
  */
 
 export type Severity = "critical" | "warning";
@@ -83,6 +81,36 @@ export const tankOverCapacity: Check = {
 };
 
 /**
+ * DM-005: book stock must equal the sum of book-affecting stock movements.
+ * Every change to tank.currentLiters goes through the stock ledger, so any
+ * drift means something wrote the tank directly. 0.01 L of rounding allowed.
+ */
+export const tankBookDrift: Check = {
+  rule: "tank_book_drift",
+  severity: "critical",
+  async run() {
+    const out: Finding[] = [];
+    let cursor: string | undefined;
+    while (out.length < PER_RULE_LIMIT) {
+      const tanks = await prisma.tank.findMany({ select: tankSelect, orderBy: { id: "asc" }, take: 500, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
+      if (!tanks.length) break;
+      cursor = tanks[tanks.length - 1].id;
+      const sums = await prisma.stockMovement.groupBy({ by: ["tankId"], where: { tankId: { in: tanks.map((t) => t.id) }, affectsBook: true }, _sum: { quantity: true } });
+      const book = new Map(sums.map((x) => [x.tankId, Number(x._sum.quantity ?? 0)]));
+      for (const t of tanks) {
+        const ledger = book.get(t.id) ?? 0;
+        if (Math.abs(Number(t.currentLiters) - ledger) > 0.01 && out.length < PER_RULE_LIMIT) {
+          const f = tankFinding(t);
+          out.push({ ...f, detail: { ...f.detail, ledger } });
+        }
+      }
+      if (tanks.length < 500) break;
+    }
+    return out;
+  },
+};
+
+/**
  * A trip that has sent out more than it carried: Σ(despatched − returned) >
  * litersCarried (the rule `lib/fleet/transport-volume.ts` enforces). Looks at
  * trips touched in the last 90 days; 1 L of tolerance for rounding.
@@ -119,5 +147,5 @@ export const transportOverDespatched: Check = {
 };
 
 export function defaultChecks(): Check[] {
-  return [tankNegativeStock, tankOverCapacity, transportOverDespatched, ...TENANT_REFS.map(crossTenantCheck)];
+  return [tankNegativeStock, tankOverCapacity, tankBookDrift, transportOverDespatched, ...TENANT_REFS.map(crossTenantCheck)];
 }

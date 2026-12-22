@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
@@ -201,11 +202,8 @@ async function postHandler(
         },
       });
 
-      // Update tank currentLiters atomically to match the physical dip
-      await tx.tank.update({
-        where: { id: body.tankId },
-        data: { currentLiters: body.dippingLiters },
-      });
+      // Set the book to the physical dip (DM-005: through the stock ledger)
+      await StockMovementService.setTankLevel(tx as never, { tankId: body.tankId, target: body.dippingLiters, referenceType: "Dipping", referenceId: dipping.id, recordedById: actor.userId });
 
       return dipping;
     });

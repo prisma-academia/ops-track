@@ -1,4 +1,5 @@
 import { Prisma } from "@/lib/generated/prisma/client";
+import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -34,10 +35,7 @@ export async function reconcileTankCurrentLiters(
       select: { currentLiters: true },
     });
     const next = maxZero(new Prisma.Decimal(tank.currentLiters));
-    await tx.tank.update({
-      where: { id: tankId },
-      data: { currentLiters: next },
-    });
+    await StockMovementService.setTankLevel(tx, { tankId, target: next, referenceType: "Reconcile", notes: "Negative book reset to 0" });
     return next;
   }
 
@@ -64,10 +62,7 @@ export async function reconcileTankCurrentLiters(
 
   const next = maxZero(liters);
 
-  await tx.tank.update({
-    where: { id: tankId },
-    data: { currentLiters: next },
-  });
+  await StockMovementService.setTankLevel(tx, { tankId, target: next, referenceType: "Reconcile", referenceId: lastSession.id, notes: "Rebuilt from the last dip plus deliveries since" });
 
   return next;
 }

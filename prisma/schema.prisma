@@ -2246,6 +2246,9 @@ model StockMovement {
 
   quantity     Decimal @db.Decimal(12, 2)
   balanceAfter Decimal @db.Decimal(12, 2)
+  /// DM-005: true when the movement changed the book (tank.currentLiters). Book = Σ quantity where affectsBook.
+  /// Sales are recorded for the record only (dips set the level), so they are false.
+  affectsBook  Boolean @default(true)
 
   referenceId   String?
   referenceType String?

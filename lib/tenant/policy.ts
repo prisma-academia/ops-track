@@ -30,7 +30,7 @@ export const PolicySchema = z.object({
     cashShort: z.number().min(0).max(1_000_000),
   }),
   approvals: z.object({
-    /** Expenses at or above this amount (₦) need a second person to approve. */
+    /** FIN-004: expenses at or above this amount (₦) need the owner's approval (0 = no limit). */
     expenseAmount: z.number().min(0).max(1_000_000_000),
   }),
   documents: z.object({

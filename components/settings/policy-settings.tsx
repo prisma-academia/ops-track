@@ -147,7 +147,7 @@ export function PolicySettings() {
           <CardTitle className="text-base">Controls</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <Num id="exp-approval" label="Expenses from this amount need a second approver" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
+          <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
             onChange={(v) => setPolicy({ ...policy, approvals: { expenseAmount: v } })} />
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}

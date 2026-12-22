@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { assertCanApprove } from "@/lib/auth/sod";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { applyExpenseStatus } from "@/lib/finance/expense-approval";
+import { applyExpenseStatus, assertExpenseDecision } from "@/lib/finance/expense-approval";
 
 const UpdateExpenseSchema = z.object({
   status: z.enum(["PENDING", "APPROVED", "REJECTED"]),
@@ -37,14 +36,8 @@ export async function PATCH(
     if (!expense) {
       throw new DomainError(404, "not_found", "Expense not found.");
     }
-    if (body.status !== "PENDING" || expense.status !== "PENDING") {
-      assertCanApprove({
-        actor,
-        permission: PERMISSIONS.TENANT_EXPENSES_WRITE.key,
-        recordedById: expense.recordedById,
-        what: "an expense",
-      });
-    }
+    // FIN-004: legal transitions only, separation of duties, owner above the policy threshold.
+    await assertExpenseDecision(actor, expense, body.status, PERMISSIONS.TENANT_EXPENSES_WRITE.key);
 
     await applyExpenseStatus(prisma, {
       expenseId,

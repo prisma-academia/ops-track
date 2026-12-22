@@ -120,6 +120,7 @@ export const ERROR_CATALOGUE = {
   capacity_reached: 403,
   csrf: 403,
   forbidden: 403,
+  owner_approval_required: 403,
   grant_exceeds_own: 403,
   module_disabled: 403,
   platform_managed: 403,

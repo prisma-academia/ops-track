@@ -211,6 +211,7 @@ model Tenant {
   transactions           Transaction[]
   transportLossLogs      TransportLossLog[]
   tripIncidents          TripIncident[]
+  tripSettlements        TripSettlement[]
   dippingSessions        DippingSession[]
   dippingClosings        DippingClosing[]
   truckMaintenance       TruckMaintenanceHistory[]
@@ -1593,6 +1594,47 @@ model TripIncident {
   @@map("fleet_trip_incidents")
 }
 
+/// FLT-005: a trip's settlement. Paid is derived from payments, never stored.
+enum SettlementStatus {
+  COMPUTED
+  APPROVED
+  DISPUTED
+}
+
+/// FLT-005 (W8, US-10.1): gross fee, itemised deductions and net, frozen on approval.
+model TripSettlement {
+  id            String       @id @default(uuid())
+  tenantId      String
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId   String       @unique
+  transport     Transport    @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  transporterId String?
+  transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: SetNull)
+
+  status           SettlementStatus @default(COMPUTED)
+  feeGross         Decimal          @db.Decimal(14, 2)
+  deductionsTotal  Decimal          @db.Decimal(14, 2)
+  /// Negative when deductions exceed the fee: the transporter owes the company.
+  feeNet           Decimal          @db.Decimal(14, 2)
+  /// { gross: Line[], deductions: Line[] } as computed by lib/fleet/settlement-formula.ts.
+  lines            Json
+  /// The settings the figures were computed under (fleet settings, origin fee).
+  settingsSnapshot Json
+
+  computedAt    DateTime
+  computedById  String
+  approvedAt    DateTime?
+  approvedById  String?
+  disputeReason String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, transporterId, status])
+  @@map("fleet_trip_settlements")
+}
+
 enum LossLogSource {
   MANUAL_LOG
   DELIVERY_VARIANCE
@@ -1739,6 +1781,8 @@ model Transporter {
   transports           Transport[]
   transactions         Transaction[]
   transportInvitations TransportInvitation[]
+
+  settlements TripSettlement[]
 
   @@index([tenantId])
   @@map("fleet_transporters")
@@ -1900,6 +1944,7 @@ model Transport {
   incidents         TripIncident[]
   transactions      Transaction[]
   transportTripLegs TransportTripLeg[]
+  settlement        TripSettlement?
 
   @@index([tenantId])
   @@index([orderId])

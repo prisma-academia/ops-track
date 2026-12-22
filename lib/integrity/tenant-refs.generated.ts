@@ -900,6 +900,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "fleet_transports"
   },
   {
+    model: "TripSettlement",
+    table: "fleet_trip_settlements",
+    column: "transporterId",
+    relation: "transporter",
+    parentModel: "Transporter",
+    parentTable: "fleet_transporters"
+  },
+  {
+    model: "TripSettlement",
+    table: "fleet_trip_settlements",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
     model: "Truck",
     table: "fleet_trucks",
     column: "transporterId",

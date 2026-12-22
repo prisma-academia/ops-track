@@ -12,7 +12,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  *  3. amounts at or above the policy's owner threshold need the owner,
  *  4. below that, a user with an approval limit can approve up to it.
  */
-export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "payment.review";
+export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "payment.review" | "settlement.approve";
 
 type Rule = { what: string; sod: boolean; amountLimited: boolean; ownerThreshold?: (p: Awaited<ReturnType<typeof getTenantPolicy>>) => number };
 
@@ -20,6 +20,8 @@ export const APPROVAL_RULES: Record<ApprovalRuleKey, Rule> = {
   "expense.approve": { what: "an expense", sod: true, amountLimited: true, ownerThreshold: (p) => p.approvals.expenseAmount },
   "expense.reject": { what: "an expense", sod: true, amountLimited: false },
   "payment.review": { what: "a payment", sod: true, amountLimited: true },
+  // FLT-005: the preparer of a trip settlement can't approve it; amounts follow approval limits.
+  "settlement.approve": { what: "a settlement", sod: true, amountLimited: true },
 };
 
 export type ApprovalActor = { userId: string; isOwner: boolean; permissions: ReadonlySet<string> };

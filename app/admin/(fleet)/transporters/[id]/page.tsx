@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -124,10 +125,17 @@ export default async function TransporterDetailPage({
   const serializedTransporter = JSON.parse(JSON.stringify(transporter));
 
   return (
-    <TransporterDetailsManager
-      transporter={serializedTransporter}
-      overviewRows={overviewRows}
-      stats={stats}
-    />
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <Link href={`/admin/transporters/${id}/statement`} className="text-sm font-medium underline-offset-4 hover:underline">
+          Statement and balance
+        </Link>
+      </div>
+      <TransporterDetailsManager
+        transporter={serializedTransporter}
+        overviewRows={overviewRows}
+        stats={stats}
+      />
+    </div>
   );
 }

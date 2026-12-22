@@ -200,6 +200,8 @@ export const ERROR_CATALOGUE = {
   over_capacity: 409,
   truck_busy: 409,
   driver_busy: 409,
+  trip_not_finished: 409,
+  trip_settled: 409,
   period_not_ended: 409,
   checklist_incomplete: 409,
   report_exists: 409,

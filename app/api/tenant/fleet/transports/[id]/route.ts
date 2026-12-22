@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { releaseSettlementForReopen } from "@/lib/fleet/settlement";
 import { assertAssignable } from "@/lib/fleet/dispatch";
 import { recordTransition } from "@/lib/state/machine";
 import { statusStamps, tripAction, tripFleetSettings } from "@/lib/fleet/trip";
@@ -86,6 +87,8 @@ export async function PATCH(
     }
     // FLT-003: reopening puts the truck and driver back on the road; they must be free.
     if (requestedAction === "reopen") {
+      // FLT-005: an approved settlement freezes the trip; a draft one is discarded.
+      await releaseSettlementForReopen(existing.id);
       await assertAssignable(prisma, actor.tenantId, [{ truckId: existing.truckId, driverId: existing.driverId, litersCarried: 0, isOneTime: existing.isOneTime }], { excludeTransportId: existing.id });
     }
 

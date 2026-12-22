@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { TripSettlement, type SettlementView } from "@/components/fleet/trip-settlement";
 import { TripIncidents } from "@/components/fleet/trip-incidents";
 import { TripMilestones } from "@/components/fleet/trip-milestones";
 import { requireTenantPage } from "@/lib/auth/page-guards";
@@ -96,6 +97,10 @@ export default async function TransportDetailsPage({
   const initialTab =
     tab === "distribution" || tab === "losses" || tab === "payments" ? tab : "overview";
 
+  const [settlementRow, paidAgg] = await Promise.all([
+    prisma.tripSettlement.findUnique({ where: { transportId: transport.id } }),
+    prisma.transaction.aggregate({ where: { tenantId: actor.tenantId, transportId: transport.id, type: "OUTFLOW", category: "TRANSPORT_PAYMENT" }, _sum: { amount: true } }),
+  ]);
   const incidents = await prisma.tripIncident.findMany({ where: { tenantId: actor.tenantId, transportId: transport.id }, orderBy: { occurredAt: "desc" } });
 
   return (
@@ -115,6 +120,26 @@ export default async function TransportDetailsPage({
         arrivedAt={transport.arrivedAt?.toISOString() ?? null}
         completedAt={transport.completedAt?.toISOString() ?? null}
         cancelledAt={transport.cancelledAt?.toISOString() ?? null}
+      />
+      <TripSettlement
+        transportId={transport.id}
+        finished={transport.status === "COMPLETED" || transport.status === "LOSS"}
+        settlement={
+          settlementRow
+            ? {
+                id: settlementRow.id,
+                status: settlementRow.status,
+                feeGross: Number(settlementRow.feeGross),
+                deductionsTotal: Number(settlementRow.deductionsTotal),
+                feeNet: Number(settlementRow.feeNet),
+                lines: settlementRow.lines as unknown as SettlementView["lines"],
+                computedAt: settlementRow.computedAt.toISOString(),
+                approvedAt: settlementRow.approvedAt?.toISOString() ?? null,
+                disputeReason: settlementRow.disputeReason,
+                paid: Number(paidAgg._sum.amount ?? 0),
+              }
+            : null
+        }
       />
       <TripIncidents
         transportId={transport.id}

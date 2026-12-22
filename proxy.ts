@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveHost } from "@/lib/auth/context";
 import { classifyHost, hostConfigFromEnv, originFor } from "@/lib/hosts";
-import { COOKIE_NAMES } from "@/lib/auth/session";
+import { sessionCookieNames, type SessionKind } from "@/lib/auth/session-token";
+
+/** A session cookie of this kind is present (any current or legacy name). Presence only: the guards validate it. */
+function hasSessionCookie(request: NextRequest, kind: SessionKind): boolean {
+  return sessionCookieNames(kind).some((name) => !!request.cookies.get(name)?.value);
+}
 import { apiAllowedOnHost } from "@/lib/routing/api-host-policy";
 
 const PUBLIC_PLATFORM = [
@@ -144,7 +149,7 @@ function handleAccount(request: NextRequest) {
 function handlePlatform(request: NextRequest) {
   const url = request.nextUrl;
   const path = url.pathname;
-  const hasSession = !!request.cookies.get(COOKIE_NAMES.platform)?.value;
+  const hasSession = hasSessionCookie(request, "PLATFORM");
   const cfg = hostConfigFromEnv();
 
   // DOM-002: the console host never serves tenant workspace or client portal pages.
@@ -180,7 +185,7 @@ function handleTenant(request: NextRequest) {
 function handleAdmin(request: NextRequest) {
   const url = request.nextUrl;
   const path = url.pathname;
-  const hasSession = !!request.cookies.get(COOKIE_NAMES.tenant)?.value;
+  const hasSession = hasSessionCookie(request, "TENANT");
 
   if (inList(path, PUBLIC_ADMIN)) {
     return NextResponse.next();
@@ -194,7 +199,7 @@ function handleAdmin(request: NextRequest) {
 function handleClient(request: NextRequest) {
   const url = request.nextUrl;
   const path = url.pathname;
-  const hasSession = !!request.cookies.get(COOKIE_NAMES.client)?.value;
+  const hasSession = hasSessionCookie(request, "CLIENT");
 
   if (path === "/") {
     if (hasSession) {

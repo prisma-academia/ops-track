@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { findUsableSession, sessionCookieNames, type SessionKind } from "@/lib/auth/session-token";
 import { getContext, type RequestContext } from "@/lib/db/tenant-context";
 import { basePrisma } from "@/lib/db/base-client";
 import { resolveHost } from "@/lib/auth/context";
@@ -18,13 +19,8 @@ import { resolveHost } from "@/lib/auth/context";
  * `basePrisma` — the same pool as `prisma` (H-7) — so there is no scoping and no recursion.
  */
 
-// Stable cookie names (kept local to avoid importing session.ts, which would
-// create an import cycle through lib/db/client).
-const COOKIE = {
-  platform: "__mt-platform-session",
-  tenant: "__mt-tenant-session",
-  client: "__mt-client-session",
-} as const;
+// Cookie names and session rules come from the dependency-free session-token
+// module (importing session.ts would create a cycle through lib/db/client).
 
 async function fromSession(): Promise<RequestContext | null> {
   let jar: { get(name: string): { value: string } | undefined };
@@ -45,16 +41,20 @@ async function fromSession(): Promise<RequestContext | null> {
   } catch {
     return null;
   }
-  const token =
-    hostMode === "platform"
-      ? jar.get(COOKIE.platform)?.value
-      : hostMode === "tenant"
-        ? (jar.get(COOKIE.tenant)?.value ?? jar.get(COOKIE.client)?.value)
-        : undefined;
+  const kinds: SessionKind[] = hostMode === "platform" ? ["PLATFORM"] : hostMode === "tenant" ? ["TENANT", "CLIENT"] : [];
+  let token: string | undefined;
+  for (const kind of kinds) {
+    for (const name of sessionCookieNames(kind)) {
+      token = jar.get(name)?.value;
+      if (token) break;
+    }
+    if (token) break;
+  }
   if (!token) return null;
 
-  const s = await basePrisma.session.findUnique({ where: { id: token } });
-  if (!s || s.revokedAt || s.expiresAt.getTime() < Date.now()) return null;
+  // SEC-012: hashed lookup with expiry, revocation and the idle limit.
+  const s = await findUsableSession<NonNullable<Awaited<ReturnType<typeof basePrisma.session.findUnique>>>>(basePrisma, token);
+  if (!s) return null;
 
   if (s.userType === "PLATFORM") {
     return hostMode === "platform" ? { mode: "platform", tenantId: null } : null;

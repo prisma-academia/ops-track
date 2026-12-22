@@ -1,23 +1,19 @@
 import { cookies, headers } from "next/headers";
 import { randomBytes } from "node:crypto";
+import {
+  ABSOLUTE_TTL_MS,
+  findUsableSession,
+  hashSessionToken,
+  isLegacyTokenShape,
+  sessionCookieName,
+  sessionCookieNames,
+} from "@/lib/auth/session-token";
 import { prisma } from "@/lib/db/client";
 import { env, isProd } from "@/lib/env";
 import type { SessionUserType, SessionScope } from "@/lib/generated/prisma/enums";
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
-
-export const COOKIE_NAMES = {
-  platform: "__mt-platform-session",
-  tenant: "__mt-tenant-session",
-  client: "__mt-client-session",
-} as const;
-
-export type CookieKind = keyof typeof COOKIE_NAMES;
-
 function cookieNameFor(userType: SessionUserType): string {
-  if (userType === "PLATFORM") return COOKIE_NAMES.platform;
-  if (userType === "TENANT") return COOKIE_NAMES.tenant;
-  return COOKIE_NAMES.client;
+  return sessionCookieName(userType);
 }
 
 function newToken(): string {
@@ -35,10 +31,11 @@ export type CreateSessionInput = {
 
 export async function createSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const expiresAt = new Date(Date.now() + ABSOLUTE_TTL_MS[input.userType]);
   await prisma.session.create({
     data: {
-      id: token,
+      id: hashSessionToken(token), // SEC-012: only the hash is stored
+      lastSeenAt: new Date(),
       userId: input.userId,
       userType: input.userType,
       tenantId: input.tenantId,
@@ -49,6 +46,10 @@ export async function createSession(input: CreateSessionInput): Promise<{ token:
     },
   });
   const jar = await cookies();
+  // Drop a cookie left under an older name so only the new one is sent.
+  for (const name of sessionCookieNames(input.userType)) {
+    if (name !== cookieNameFor(input.userType) && jar.get(name)) jar.delete(name);
+  }
   jar.set(cookieNameFor(input.userType), token, {
     httpOnly: true,
     sameSite: "lax",
@@ -77,7 +78,11 @@ function bearerFromAuthorization(value: string | null): string | null {
 
 export async function readSessionToken(userType: SessionUserType): Promise<string | null> {
   const jar = await cookies();
-  const cookieToken = jar.get(cookieNameFor(userType))?.value ?? null;
+  let cookieToken: string | null = null;
+  for (const name of sessionCookieNames(userType)) {
+    cookieToken = jar.get(name)?.value ?? null;
+    if (cookieToken) break;
+  }
 
   const h = await headers();
   const bearer = bearerFromAuthorization(h.get("authorization"));
@@ -99,11 +104,9 @@ export type LoadedSession = {
 };
 
 export async function getSession(token: string | null | undefined): Promise<LoadedSession | null> {
-  if (!token) return null;
-  const s = await prisma.session.findUnique({ where: { id: token } });
+  // SEC-012: hashed lookup, pre-hash upgrade, expiry, revocation, idle limit.
+  const s = await findUsableSession<NonNullable<Awaited<ReturnType<typeof prisma.session.findUnique>>>>(prisma, token);
   if (!s) return null;
-  if (s.revokedAt) return null;
-  if (s.expiresAt.getTime() < Date.now()) return null;
   return {
     id: s.id,
     userId: s.userId,
@@ -115,8 +118,9 @@ export async function getSession(token: string | null | undefined): Promise<Load
 }
 
 export async function revokeSession(token: string): Promise<void> {
+  const ids = [hashSessionToken(token), ...(isLegacyTokenShape(token) ? [token] : [])];
   await prisma.session.updateMany({
-    where: { id: token, revokedAt: null },
+    where: { id: { in: ids }, revokedAt: null },
     data: { revokedAt: new Date() },
   });
 }
@@ -149,16 +153,17 @@ export async function revokeAllSessionsForTenant(tenantId: string): Promise<void
 
 export async function clearSessionCookie(userType: SessionUserType): Promise<void> {
   const jar = await cookies();
-  const name = cookieNameFor(userType);
-  jar.set(name, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isProd,
-    path: "/",
-    expires: new Date(0),
-    domain: cookieDomain(userType),
-  });
-  jar.delete(name);
+  for (const name of sessionCookieNames(userType)) {
+    jar.set(name, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isProd,
+      path: "/",
+      expires: new Date(0),
+      domain: cookieDomain(userType),
+    });
+    jar.delete(name);
+  }
 }
 
 export { env };

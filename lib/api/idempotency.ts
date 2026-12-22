@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/client";
-import { COOKIE_NAMES } from "@/lib/auth/session";
+import { ALL_SESSION_COOKIE_NAMES } from "@/lib/auth/session-token";
 import { logger } from "@/lib/logger";
 
 /**
@@ -20,7 +20,7 @@ import { logger } from "@/lib/logger";
 const TTL_MS = 24 * 3600_000;
 const MAX_STORED_BYTES = 512 * 1024;
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,128}$/;
-const SESSION_COOKIES = Object.values(COOKIE_NAMES) as string[];
+const SESSION_COOKIES = ALL_SESSION_COOKIE_NAMES;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 

@@ -638,6 +638,7 @@ model OtpRequest {
 }
 
 model Session {
+  /// SEC-012: "h:" + sha256(token). Never the token itself (pre-hash rows are re-keyed on first use).
   id        String          @id
   userId    String
   userType  SessionUserType
@@ -646,6 +647,8 @@ model Session {
   issuedAt  DateTime        @default(now())
   expiresAt DateTime
   revokedAt DateTime?
+  /// SEC-012: last request seen (throttled); drives the idle timeout.
+  lastSeenAt DateTime?
   ip        String?
   userAgent String?
 

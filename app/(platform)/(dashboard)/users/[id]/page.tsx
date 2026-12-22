@@ -4,13 +4,15 @@ import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { PageHeader, Card } from "@/components/shell";
 import { ALL_PLATFORM_PERMISSION_KEYS, PERMISSIONS } from "@/lib/auth/permissions";
 import { UserDetailActions } from "./actions";
+import { StaffAccess } from "./access";
 
 export default async function PlatformUserDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePlatformPage(PERMISSIONS.PLATFORM_USERS_READ.key);
+  const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_USERS_READ.key);
+  const canWrite = actor.isSuperAdmin || actor.permissions.has(PERMISSIONS.PLATFORM_USERS_WRITE.key);
   const { id } = await params;
   const [user, roles] = await Promise.all([
     prisma.platformUser.findUnique({ where: { id } }),
@@ -23,7 +25,7 @@ export default async function PlatformUserDetailPage({
   if (!user) notFound();
   return (
     <div>
-      <PageHeader title={`${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email} backHref="/platform/users" />
+      <PageHeader title={`${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email} backHref="/users" />
       <div className="grid grid-cols-2 gap-4">
         <Card>
           <h2 className="text-sm font-semibold uppercase text-stone-500">Profile</h2>
@@ -53,6 +55,7 @@ export default async function PlatformUserDetailPage({
             <dt className="text-stone-500">Last login</dt>
             <dd>{user.lastLoginAt ? user.lastLoginAt.toLocaleString() : "Never"}</dd>
           </dl>
+          {canWrite ? <StaffAccess userId={user.id} active={user.status === "ACTIVE"} isSelf={user.id === actor.userId} /> : null}
         </Card>
         <Card>
           <h2 className="text-sm font-semibold uppercase text-stone-500">Permissions & actions</h2>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
-import { revokeAllSessionsForUser } from "@/lib/auth/session";
+import { cutAccess } from "@/lib/auth/offboard";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -39,7 +39,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       where: { id },
       data: { status: "SUSPENDED", bannedReason: reason, expoPushTokens: [] },
     });
-    await revokeAllSessionsForUser("TENANT", id);
+    // ID-006: sessions, reset links and hand-off codes all stop working.
+    await cutAccess("TENANT", id);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,

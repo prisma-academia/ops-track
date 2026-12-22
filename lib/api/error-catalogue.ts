@@ -133,6 +133,7 @@ export const ERROR_CATALOGUE = {
   tank_not_found: 404,
   tenant_not_found: 404,
   // 409: Conflicts with the current state
+  already_inactive: 409,
   account_exists: 409,
   already_banned: 409,
   already_paying: 409,
@@ -152,6 +153,7 @@ export const ERROR_CATALOGUE = {
   lead_already_converted: 409,
   name_taken: 409,
   not_banned: 409,
+  last_super_admin: 409,
   not_dead: 409,
   nothing_to_ack: 409,
   nothing_to_resume: 409,

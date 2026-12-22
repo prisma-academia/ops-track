@@ -5,7 +5,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { canWriteFleetUsers, canWriteStationUsers, requireAnyPermission } from "@/lib/auth/membership";
-import { revokeAllSessionsForUser } from "@/lib/auth/session";
+import { cutAccess } from "@/lib/auth/offboard";
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -36,7 +36,8 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
       // NOT-002: a suspended user gets no pushes; their sessions end now.
       data: { status: "SUSPENDED", expoPushTokens: [] },
     });
-    await revokeAllSessionsForUser("TENANT", id);
+    // ID-006: sessions, reset links and hand-off codes all stop working.
+    await cutAccess("TENANT", id);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,

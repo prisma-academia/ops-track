@@ -66,10 +66,7 @@ import {
   type DataTableFilterField,
 } from "@/components/tables";
 import { cn, formatTimeOnly } from "@/lib/utils";
-import {
-  resolveStationCostPerLiter,
-  sortAllocationsNewestFirst,
-} from "@/lib/station/pnl";
+import { buildCostBook } from "@/lib/station/pnl";
 
 // --- Types ---
 export interface Station {
@@ -200,27 +197,12 @@ export function SalesPnlManager({
   // Expense Inspection Sheet
   const [isExpenseSheetOpen, setIsExpenseSheetOpen] = React.useState(false);
 
-  // Pre-index allocations for fast cost resolution
-  const sortedAllocations = React.useMemo(
-    () => sortAllocationsNewestFirst(allocations),
-    [allocations]
+  // DM-006: weighted-average landed cost over the full history (not just the filtered range).
+  const costBook = React.useMemo(
+    () => buildCostBook(allocations, salesLogs, { useBenchmarkCost, benchmarkCost: parseFloat(benchmarkCost) }),
+    [allocations, salesLogs, useBenchmarkCost, benchmarkCost]
   );
-
-  const resolveCostPerLiter = React.useCallback(
-    (stationId: string, productType: string, saleDate: Date, sellingPrice: number) =>
-      resolveStationCostPerLiter(
-        sortedAllocations,
-        stationId,
-        productType,
-        saleDate,
-        sellingPrice,
-        {
-          useBenchmarkCost,
-          benchmarkCost: parseFloat(benchmarkCost),
-        }
-      ),
-    [sortedAllocations, useBenchmarkCost, benchmarkCost]
-  );
+  const resolveCostPerLiter = React.useCallback((log: SalesLogRow) => costBook.unitCost(log) ?? 0, [costBook]);
 
   // Filter Sales Logs
   const filteredSales = React.useMemo(() => {
@@ -284,8 +266,7 @@ export function SalesPnlManager({
     for (const log of filteredSales) {
       const vol = Number(log.litersSold || 0);
       const price = Number(log.pricePerLiter || 0);
-      const logDate = new Date(log.logDate);
-      const unitCost = resolveCostPerLiter(log.stationId, log.productType, logDate, price);
+      const unitCost = resolveCostPerLiter(log);
 
       liters += vol;
       rev += vol * price;
@@ -327,12 +308,7 @@ export function SalesPnlManager({
       const p = log.productType;
       const vol = Number(log.litersSold || 0);
       const price = Number(log.pricePerLiter || 0);
-      const unitCost = resolveCostPerLiter(
-        log.stationId,
-        log.productType,
-        new Date(log.logDate),
-        price
-      );
+      const unitCost = resolveCostPerLiter(log);
 
       const entry = map.get(p) || {
         product: p,
@@ -370,7 +346,7 @@ export function SalesPnlManager({
       const vol = Number(log.litersSold || 0);
       const soldPrice = Number(log.pricePerLiter || 0);
       const logDate = new Date(log.logDate);
-      const costPrice = resolveCostPerLiter(log.stationId, log.productType, logDate, soldPrice);
+      const costPrice = resolveCostPerLiter(log);
 
       const rev = vol * soldPrice;
       const cost = vol * costPrice;
@@ -737,14 +713,14 @@ export function SalesPnlManager({
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" className="h-9 w-full justify-between text-xs font-normal">
-                <span>{useBenchmarkCost ? `Override: ₦${benchmarkCost}/L` : "Auto (Waybill Deliveries)"}</span>
+                <span>{useBenchmarkCost ? `Override: ₦${benchmarkCost}/L` : "Weighted average (deliveries)"}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72 p-3 space-y-3" align="end">
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-foreground">Purchase Cost (COGS) Sourcing</p>
                 <p className="text-[11px] text-muted-foreground">
-                  By default, the cost is automatically derived from actual waybill delivery invoices for each station.
+                  By default, each sale is costed at the weighted-average landed cost (purchase + transport per litre) of the deliveries into that station&apos;s product before it.
                 </p>
               </div>
               <div className="flex items-center justify-between pt-1">
@@ -775,6 +751,12 @@ export function SalesPnlManager({
           </Popover>
         </div>
       </div>
+
+      {!useBenchmarkCost && costBook.uncostedLiters > 0 ? (
+        <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          {costBook.uncostedLiters.toLocaleString("en-NG", { maximumFractionDigits: 0 })} L sold have no delivery cost on record, so their cost counts as ₦0 and profit is overstated. Record the cost on the waybill allocations, or use the override to simulate a cost.
+        </p>
+      ) : null}
 
       {/* TWO STATS CARDS WITH CHARTS SIDE-BY-SIDE */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">

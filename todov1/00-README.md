@@ -34,6 +34,7 @@
 | 22 | [Subdomains & Platform Console](22-domains-and-platform-console.md) | product, engineering | Dedicated hosts (`app.`, `admin.`, `api.`, `{tenant}.`, `status.`), plus a robust admin, communication and support console |
 | 23 | [Self-serve lifecycle & billing on Yusr](23-self-serve-lifecycle-and-billing-yusr.md) | product, engineering, finance | Zero-touch signup → trial → pay → renew → dunning → suspend → reactivate → cancel/export/delete, on Yusr |
 | 24 | [Build log & decisions waiting for you](24-build-log-and-pending-decisions.md) | owner | **Start here when you're back:** decisions D-01..D-16 and build progress |
+| 25 | [Secrets rotation & Dokploy hardening](25-secrets-rotation-and-hardening.md) | ops | Per-secret rotation steps, incident playbooks, quarterly hardening checklist (OPS-014) |
 
 **Fast paths**
 - *Leadership (15 min):* 01 → 02 §1–3 → 13 §6 → 18 (gantt) → 20 §3.

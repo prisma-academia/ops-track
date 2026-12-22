@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 /** ID-006: offboard (deactivate) or restore a platform staff account. */
-export function StaffAccess({ userId, active, isSelf }: { userId: string; active: boolean; isSelf: boolean }) {
+export function StaffAccess({ userId, active, isSelf, mfaOn = false }: { userId: string; active: boolean; isSelf: boolean; mfaOn?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +28,18 @@ export function StaffAccess({ userId, active, isSelf }: { userId: string; active
     setPending(true);
     setError(null);
     const res = active ? await apiDelete(endpoint) : await apiPatch(endpoint, { status: "ACTIVE" });
+    setPending(false);
+    if (res.error) {
+      setError(res.error.message);
+      return;
+    }
+    router.refresh();
+  }
+
+  async function resetMfa() {
+    setPending(true);
+    setError(null);
+    const res = await apiDelete(`${endpoint}/mfa`);
     setPending(false);
     if (res.error) {
       setError(res.error.message);
@@ -67,6 +79,27 @@ export function StaffAccess({ userId, active, isSelf }: { userId: string; active
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {mfaOn && active ? (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="outline" size="sm" className="w-fit" disabled={pending}>
+              Reset two-step sign-in
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Reset their authenticator?</AlertDialogTitle>
+              <AlertDialogDescription>
+                For a lost or replaced phone. They are signed out and sign in with their password only until they set up two-step sign-in again.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={resetMfa}>Reset</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

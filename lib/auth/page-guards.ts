@@ -25,6 +25,7 @@ export async function requirePlatformPage(
 ): Promise<PlatformActor> {
   const session = await getSession(await readSessionToken("PLATFORM"));
   if (!session || session.userType !== "PLATFORM") redirect("/auth/login");
+  if (session.scope === "MFA_PENDING") redirect("/auth/mfa");
   if (session.scope === "MUST_CHANGE_PASSWORD") {
     redirect("/auth/change-password");
   }
@@ -154,6 +155,6 @@ export async function redirectIfAuthenticated(
   const { type, dest } = DASHBOARD_BY_AREA[area];
   const session = await getSession(await readSessionToken(type));
   if (!session) return;
-  if (session.scope === "MUST_CHANGE_PASSWORD") return;
+  if (session.scope === "MUST_CHANGE_PASSWORD" || session.scope === "MFA_PENDING") return;
   redirect(dest);
 }

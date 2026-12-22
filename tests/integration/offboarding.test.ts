@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const actor = { userId: "", isSuperAdmin: true, permissions: new Set<string>() };
 vi.mock("@/lib/api/csrf-guard", () => ({ requireCsrf: vi.fn(async () => undefined) }));
+vi.mock("@/lib/auth/step-up", () => ({ requirePlatformStepUp: vi.fn(async () => undefined) }));
 vi.mock("@/lib/auth/guards", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth/guards")>()),
   requirePlatformActor: vi.fn(async () => actor),

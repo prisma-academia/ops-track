@@ -42,6 +42,8 @@ export default async function PlatformUserDetailPage({
             <dd>{user.phone ?? "—"}</dd>
             <dt className="text-stone-500">Status</dt>
             <dd>{user.status}</dd>
+            <dt className="text-stone-500">Two-step sign-in</dt>
+            <dd>{user.mfaEnabledAt ? "on" : "off"}</dd>
             <dt className="text-stone-500">Super admin</dt>
             <dd>{user.isSuperAdmin ? "yes" : "no"}</dd>
             <dt className="text-stone-500">Must change password</dt>
@@ -55,7 +57,7 @@ export default async function PlatformUserDetailPage({
             <dt className="text-stone-500">Last login</dt>
             <dd>{user.lastLoginAt ? user.lastLoginAt.toLocaleString() : "Never"}</dd>
           </dl>
-          {canWrite ? <StaffAccess userId={user.id} active={user.status === "ACTIVE"} isSelf={user.id === actor.userId} /> : null}
+          {canWrite ? <StaffAccess userId={user.id} active={user.status === "ACTIVE"} isSelf={user.id === actor.userId} mfaOn={!!user.mfaEnabledAt} /> : null}
         </Card>
         <Card>
           <h2 className="text-sm font-semibold uppercase text-stone-500">Permissions & actions</h2>

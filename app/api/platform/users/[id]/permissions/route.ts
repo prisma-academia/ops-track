@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { requirePlatformStepUp } from "@/lib/auth/step-up";
 import { ALL_PLATFORM_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
@@ -14,6 +15,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   try {
     await requireCsrf(request);
     const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_USERS_WRITE.key);
+    await requirePlatformStepUp(actor.userId); // ID-005
     const { id } = await ctx.params;
     const body = Body.parse(await request.json());
     const meta = requestMeta(request);

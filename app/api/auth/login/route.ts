@@ -93,7 +93,9 @@ async function loginPlatform(email: string, password: string, meta: { ip: string
     data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
 
-  const scope = user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
+  // ID-005: with an authenticator on, the password alone only reaches the code screen.
+  const mfaRequired = !!user.mfaEnabledAt;
+  const scope = mfaRequired ? "MFA_PENDING" : user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
   await createSession({
     userId: user.id,
     userType: "PLATFORM",
@@ -112,6 +114,7 @@ async function loginPlatform(email: string, password: string, meta: { ip: string
     ip: meta.ip,
     userAgent: meta.userAgent,
   });
+  if (mfaRequired) return { mfaRequired: true, mustChangePassword: user.mustChangePassword, redirect: "/auth/mfa" };
   return { mustChangePassword: user.mustChangePassword, redirect: user.mustChangePassword ? "/auth/change-password" : "/dashboard" };
 }
 

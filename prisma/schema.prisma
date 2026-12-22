@@ -82,6 +82,8 @@ enum SessionUserType {
 enum SessionScope {
   FULL
   MUST_CHANGE_PASSWORD
+  /// ID-005: password accepted, authenticator code still owed.
+  MFA_PENDING
 }
 
 enum OtpPurpose {
@@ -306,6 +308,13 @@ model PlatformUser {
   lastLoginAt         DateTime?
   failedLoginAttempts Int        @default(0)
   lockedUntil         DateTime?
+  /// ID-005: TOTP secret, AES-GCM encrypted (lib/crypto/secret-box.ts). Set at setup; live once mfaEnabledAt is set.
+  mfaSecretEnc        String?
+  mfaEnabledAt        DateTime?
+  /// Last accepted 30 s step, so a code cannot be replayed.
+  mfaLastStep         Int?
+  /// sha256 of each unused recovery code.
+  mfaRecoveryHashes   String[]   @default([])
 }
 
 model TenantUser {
@@ -651,6 +660,8 @@ model Session {
   issuedAt   DateTime        @default(now())
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// ID-005: last authenticator check on this session (sign-in or step-up).
+  mfaAt      DateTime?
   /// SEC-012: last request seen (throttled); drives the idle timeout.
   lastSeenAt DateTime?
   ip         String?

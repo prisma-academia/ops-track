@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { requirePlatformStepUp } from "@/lib/auth/step-up";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -16,6 +17,7 @@ import { cutAccess } from "@/lib/auth/offboard";
 async function load(request: Request, ctx: { params: Promise<{ id: string }> }, action: string) {
   await requireCsrf(request);
   const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_USERS_WRITE.key);
+  await requirePlatformStepUp(actor.userId); // ID-005
   const { id } = await ctx.params;
   const user = await prisma.platformUser.findUnique({ where: { id } });
   if (!user) throw new DomainError(404, "not_found", "User not found.");

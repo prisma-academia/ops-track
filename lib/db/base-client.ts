@@ -19,7 +19,8 @@ function makeBase() {
     // SEC-005: credential hashes are never returned unless a query opts in
     // with `omit: { passwordHash: false }` (login / password change only).
     omit: {
-      platformUser: { passwordHash: true },
+      // ID-005: authenticator seeds and recovery hashes likewise stay out of default reads.
+      platformUser: { passwordHash: true, mfaSecretEnc: true, mfaRecoveryHashes: true },
       tenantUser: { passwordHash: true },
       client: { passwordHash: true },
     },

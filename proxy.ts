@@ -13,6 +13,7 @@ const PUBLIC_PLATFORM = [
   "/",
   "/auth/login",
   "/auth/change-password",
+  "/auth/mfa",
   "/auth/register",
   "/auth/forgot-password",
   "/auth/reset-password",

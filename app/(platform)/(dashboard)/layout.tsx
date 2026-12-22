@@ -4,6 +4,7 @@ import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
+import { StepUpDialog } from "@/components/auth/step-up-dialog";
 import { COMPANY_NAME, COMPANY_LOGO } from "@/lib/branding";
 
 const NAV = [
@@ -17,6 +18,7 @@ const NAV = [
   { href: "/activity", title: "Audit Logs", icon: "Activity01Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/health", title: "System Health", icon: "Activity02Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/integrity", title: "Data Integrity", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
+  { href: "/security", title: "My Security", icon: "ShieldCheckIcon", permission: null },
   { href: "/settings", title: "Settings", icon: "Settings01Icon", permission: null },
 ];
 
@@ -47,6 +49,7 @@ export default async function PlatformDashboardLayout({ children }: { children: 
       logoutContext="platform"
     >
       <UnauthorizedToast />
+      <StepUpDialog />
       {children}
     </DashboardLayoutShell>
   );

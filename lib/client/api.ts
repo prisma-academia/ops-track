@@ -109,6 +109,14 @@ function announcePlanLimit(message: string) {
   window.dispatchEvent(new CustomEvent(PLAN_LIMIT_EVENT, { detail: { message } }));
 }
 
+/** ID-005: window event a mounted <StepUpDialog> turns into an authenticator prompt. */
+export const STEP_UP_EVENT = "opstrack:step-up";
+
+function announceStepUp(message: string) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(STEP_UP_EVENT, { detail: { message } }));
+}
+
 async function request<T>(method: string, url: string, body: unknown, init: ApiInit = {}): Promise<ApiResponse<T>> {
   const isWrite = method !== "GET";
   const idemKey = method === "POST" && init.idempotencyKey !== false ? (init.idempotencyKey || newIdempotencyKey()) : null;
@@ -154,6 +162,7 @@ async function request<T>(method: string, url: string, body: unknown, init: ApiI
         if (envelope.error) {
           envelope.error = { ...envelope.error, status: res.status, requestId };
           if (envelope.error.code === "plan_limit_reached") announcePlanLimit(envelope.error.message);
+          if (envelope.error.code === "step_up_required") announceStepUp(envelope.error.message);
         }
         return envelope;
       }

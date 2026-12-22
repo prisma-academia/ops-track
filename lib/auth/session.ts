@@ -101,6 +101,8 @@ export type LoadedSession = {
   tenantId: string | null;
   scope: SessionScope;
   expiresAt: Date;
+  /** ID-005: last authenticator check on this session. */
+  mfaAt: Date | null;
 };
 
 export async function getSession(token: string | null | undefined): Promise<LoadedSession | null> {
@@ -114,6 +116,7 @@ export async function getSession(token: string | null | undefined): Promise<Load
     tenantId: s.tenantId,
     scope: s.scope,
     expiresAt: s.expiresAt,
+    mfaAt: s.mfaAt ?? null,
   };
 }
 

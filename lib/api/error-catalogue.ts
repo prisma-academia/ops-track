@@ -101,6 +101,9 @@ export const ERROR_CATALOGUE = {
   weak_password: 400,
   wrong_host: 400,
   // 401: Not signed in, or credentials/codes rejected
+  mfa_invalid: 401,
+  mfa_locked: 401,
+  unauthenticated: 401,
   handoff_invalid: 401,
   invalid_credentials: 401,
   no_password: 401,
@@ -110,6 +113,7 @@ export const ERROR_CATALOGUE = {
   insufficient_deposit: 402,
   plan_limit_reached: 402,
   // 403: Signed in but not allowed
+  step_up_required: 403,
   approval_forbidden: 403,
   branch_not_allowed: 403,
   capacity_reached: 403,
@@ -133,6 +137,9 @@ export const ERROR_CATALOGUE = {
   tank_not_found: 404,
   tenant_not_found: 404,
   // 409: Conflicts with the current state
+  mfa_already_enabled: 409,
+  mfa_not_enabled: 409,
+  mfa_not_started: 409,
   already_inactive: 409,
   account_exists: 409,
   already_banned: 409,

@@ -1,31 +1,80 @@
-FROM node:20-alpine
+# syntax=docker/dockerfile:1.7
+# OPS-001 / SEC-010: multi-stage build. No secrets are baked into any layer;
+# every runtime value comes from Dokploy environment variables.
+#
+# Targets:
+#   web      (default) Next.js standalone server, non-root, tini, HEALTHCHECK
+#   worker   outbox relay + scheduled jobs (ARCH-006), same app code
+#   migrate  one-shot `prisma migrate deploy` (Dokploy "migrate" app, see todov1/21)
+# Keep `web` as the LAST stage: it is the default target.
 
+ARG NODE_VERSION=24-alpine
+
+FROM node:${NODE_VERSION} AS base
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
 
-# Install dependencies
-COPY package*.json ./
-RUN npm ci
+# ---- dependencies (cached on lockfile) --------------------------------------
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
-# Copy the rest of the application code
+# ---- build ------------------------------------------------------------------
+FROM base AS build
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Build-time only: env validation is skipped and the DB URL is a non-secret
+# placeholder (nothing connects during build). Neither reaches the runner.
+ARG NEXT_DEPLOYMENT_ID
+ENV NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID} \
+    SKIP_ENV_VALIDATION=1 \
+    DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build \
+    NODE_OPTIONS=--max-old-space-size=4096
+RUN npx prisma generate && npx next build && npm run build:worker
 
-# Build the application (this also runs prisma generate based on package.json)
-ENV NODE_OPTIONS="--max-old-space-size=4096"
-ENV DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
-ENV APP_DOMAIN="localhost:3000"
-ENV SESSION_SECRET="dummy_secret_min_16_chars!"
-ENV OTP_PEPPER="dummy_pepper!"
-ENV PLATFORM_ADMIN_EMAIL="admin@example.com"
-ENV PLATFORM_ADMIN_PASSWORD="dummy_password123!"
-ENV SMTP_HOST="dummy"
-ENV SMTP_PORT="587"
-ENV SMTP_USER="dummy"
-ENV SMTP_PASS="dummy"
-ENV SMTP_FROM="dummy@example.com"
-RUN npm run build
+# ---- migrate (one-shot) -----------------------------------------------------
+FROM base AS migrate
+ENV NODE_ENV=production
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json prisma.config.ts ./
+COPY prisma ./prisma
+USER node
+CMD ["npx", "prisma", "migrate", "deploy"]
 
-# Expose the port Next.js runs on
+# ---- worker (runtime) -------------------------------------------------------
+# Runs on the standalone server's node_modules plus a bundled worker.cjs.
+FROM node:${NODE_VERSION} AS worker
+RUN apk add --no-cache tini libc6-compat
+WORKDIR /app
+ENV NODE_ENV=production \
+    SERVICE_NAME=opstrack-worker \
+    WORKER_HEALTH_PORT=3001
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/dist/worker.cjs ./worker.cjs
+USER node
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${WORKER_HEALTH_PORT}/health" >/dev/null || exit 1
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "worker.cjs"]
+
+# ---- web (runtime) ----------------------------------------------------------
+FROM node:${NODE_VERSION} AS web
+RUN apk add --no-cache tini libc6-compat
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+USER node
 EXPOSE 3000
-
-# Start the application
-CMD ["npm", "start"]
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/api/health/live" >/dev/null || exit 1
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "server.js"]

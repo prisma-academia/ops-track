@@ -42,8 +42,11 @@ export async function purgeExpired(now = new Date(), cfg: RetentionConfig = DEFA
       ? 0
       : (await prisma.webhookEvent.deleteMany({ where: { processedAt: { lt: before(now, cfg.webhookEventDays) }, lastError: null } })).count;
   const idempotency = (await prisma.idempotencyRecord.deleteMany({ where: { expiresAt: { lt: now } } })).count;
+  // DOM-005: hand-off codes live 60 s; keep a day for the audit trail.
+  const handoffCodes = (await prisma.handoffCode.deleteMany({ where: { expiresAt: { lt: before(now, 1) } } })).count;
   const report = {
     idempotencyRecords: idempotency,
+    handoffCodes,
     sessions: sessions.count,
     otpRequests: otps.count,
     passwordResetTokens: resets.count,

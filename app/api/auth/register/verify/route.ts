@@ -16,6 +16,8 @@ import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import { isDisposableEmail, signupDailyCap } from "@/lib/auth/signup-guard";
 import { RegisterBody } from "../start/route";
 import { urls } from "@/lib/hosts";
+import { mintHandoff } from "@/lib/auth/handoff";
+import { requestMeta } from "@/lib/auth/audit";
 
 const QUARANTINE_DAYS = 90;
 
@@ -151,7 +153,15 @@ export async function POST(request: Request) {
       }),
     });
 
-    return ok({ redirectUrl: loginUrl });
+    // SS-003 / DOM-005: land the new owner on their workspace already signed
+    // in (single-use, 60 s, this browser only). The e-mail keeps the login link.
+    const code = await mintHandoff(prisma, {
+      tenantId: created.tenant.id,
+      userId: created.owner.id,
+      userType: "TENANT",
+      userAgent: requestMeta(request).userAgent,
+    }).catch(() => null);
+    return ok({ redirectUrl: code ? `${urls.tenant(body.slug, "/admin/auth/handoff")}#code=${code}` : loginUrl });
   } catch (e) {
     return handleError(e);
   }

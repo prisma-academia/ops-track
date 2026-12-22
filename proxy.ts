@@ -22,6 +22,7 @@ const PUBLIC_ADMIN = [
   "/admin/auth/change-password",
   "/admin/auth/forgot-password",
   "/admin/auth/reset-password",
+  "/admin/auth/handoff", // DOM-005: exchanges a one-time code for a session
 ];
 const PUBLIC_CLIENT = [
   "/auth/login",

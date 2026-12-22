@@ -92,6 +92,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["Session", "auth infrastructure; read via basePrisma before any context exists"],
   ["PasswordResetToken", "auth infrastructure; looked up by token hash pre-login"],
   ["OtpRequest", "auth infrastructure; looked up pre-login"],
+  ["HandoffCode", "auth infrastructure; redeemed by code hash pre-login, always filtered by explicit tenantId"],
   ["TenantModule", "platform-owned entitlement rows; always filtered by explicit tenantId"],
   ["TenantSubscription", "platform-owned billing rows; always filtered by explicit tenantId"],
   ["OutboxEvent", "infrastructure; tenantId set explicitly by enqueue(); the relay is platform-wide"],

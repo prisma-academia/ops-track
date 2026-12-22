@@ -657,6 +657,24 @@ model Session {
   @@index([expiresAt])
 }
 
+/// DOM-005: single-use code that carries a sign-in from one host to the
+/// tenant host (e.g. self-serve sign-up on app. → {slug}.). Valid 60 s.
+model HandoffCode {
+  /// "h:" + sha256(code). The code itself is never stored.
+  id        String          @id
+  tenantId  String
+  userId    String
+  userType  SessionUserType
+  /// sha256 of the minting browser's user agent; redemption must match.
+  uaHash    String?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime        @default(now())
+
+  @@index([expiresAt])
+  @@map("handoff_codes")
+}
+
 model Template {
   id          String   @id @default(cuid())
   tenantId    String

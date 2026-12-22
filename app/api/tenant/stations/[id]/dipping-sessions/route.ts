@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { requiresOpeningGapConfirmation } from "@/lib/dipping/expected-opening";
 import { fetchExpectedOpeningForNewSession } from "@/lib/dipping/session-context";
@@ -40,6 +41,8 @@ export async function POST(
     if (!tank || tank.stationId !== stationId || tank.tenantId !== actor.tenantId) {
       throw new DomainError(404, "not_found", "Tank not found.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, new Date());
 
     // Check if there is already an open session
     const activeSession = await prisma.dippingSession.findFirst({

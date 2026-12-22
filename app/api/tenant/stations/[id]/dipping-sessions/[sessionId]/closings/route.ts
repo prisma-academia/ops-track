@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { requiresEmptyTankConfirmation } from "@/lib/dipping/expected-opening";
 
 const CloseSessionSchema = z.object({
@@ -36,6 +37,8 @@ export async function POST(
     if (!session || session.tenantId !== actor.tenantId || session.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Session not found.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, new Date());
 
     if (session.status === "COMPLETED") {
       throw new DomainError(400, "session_completed", "Cannot add closings to a completed session.");

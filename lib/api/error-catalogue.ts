@@ -138,6 +138,11 @@ export const ERROR_CATALOGUE = {
   tank_not_found: 404,
   tenant_not_found: 404,
   // 409: Conflicts with the current state
+  invalid_transition: 409,
+  stale_version: 409,
+  day_not_ready: 409,
+  day_frozen: 409,
+  self_approval: 403,
   document_expired: 409,
   mfa_already_enabled: 409,
   mfa_not_enabled: 409,

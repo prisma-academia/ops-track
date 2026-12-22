@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context";
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
@@ -51,6 +52,8 @@ export async function POST(
     if (!salesLog) {
       throw new DomainError(404, "not_found", "No sales report is linked to this dipping.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, salesLog.logDate.toISOString().slice(0, 10));
 
     const expectedOpening = await fetchExpectedOpeningBeforeSession(prisma, session);
     if (expectedOpening == null) {

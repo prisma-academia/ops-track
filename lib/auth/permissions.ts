@@ -31,6 +31,8 @@ export const PERMISSIONS = {
   TENANT_SHIFTS_WRITE: { key: "tenant.shifts:write", module: "tenant.shifts", description: "Manage shifts" },
   TENANT_DIPPINGS_READ: { key: "tenant.dippings:read", module: "tenant.dippings", description: "View dippings" },
   TENANT_DIPPINGS_WRITE: { key: "tenant.dippings:write", module: "tenant.dippings", description: "Manage dippings" },
+  TENANT_STATION_DAY_OPERATE: { key: "tenant.station-day:operate", module: "tenant.station-day", description: "Open, close and submit station days" },
+  TENANT_STATION_DAY_APPROVE: { key: "tenant.station-day:approve", module: "tenant.station-day", description: "Review, return and approve station days" },
   TENANT_PRICES_READ: { key: "tenant.prices:read", module: "tenant.prices", description: "View prices" },
   TENANT_PRICES_WRITE: { key: "tenant.prices:write", module: "tenant.prices", description: "Manage prices" },
   TENANT_EXPENSES_READ: { key: "tenant.expenses:read", module: "tenant.expenses", description: "View expenses" },

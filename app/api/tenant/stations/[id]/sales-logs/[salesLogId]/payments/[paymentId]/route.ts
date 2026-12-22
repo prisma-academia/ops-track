@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { sendPushNotification } from "@/lib/notifications";
 import { firstBankIds, rollupSalesLogStatus, salesPaymentInclude, sumsFromPayments } from "@/lib/sales/payments";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
@@ -41,6 +42,8 @@ export async function PATCH(
     if (!payment || payment.salesLog.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Payment not found.");
     }
+    // STN-001: verifying payments is the reviewer's job, so it stays open until the day is approved.
+    await assertDayEditable(actor.tenantId, stationId, payment.salesLog.logDate.toISOString().slice(0, 10), { reviewing: !!body.status });
 
     if (body.receiptUrl !== undefined && !body.status) {
       const updated = await prisma.salesPayment.update({
@@ -242,6 +245,8 @@ export async function DELETE(
     if (!payment || payment.salesLog.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Payment not found.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, payment.salesLog.logDate.toISOString().slice(0, 10));
     if (payment.status !== "REJECTED") {
       throw new DomainError(
         400,

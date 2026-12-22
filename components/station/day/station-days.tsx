@@ -1,0 +1,280 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CalendarCheck, CircleAlert, CircleCheck, CircleDot, Clock, Lock, RotateCcw, Undo2 } from "lucide-react";
+import { apiGet, apiPost } from "@/lib/client/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+/** STN-001: open, close, submit, review and approve the station's days. */
+
+type Status = "OPEN" | "CLOSING" | "SUBMITTED" | "UNDER_REVIEW" | "RETURNED" | "APPROVED" | "REOPENED" | "LOCKED";
+type Action = "start_close" | "cancel_close" | "submit" | "start_review" | "approve" | "return" | "reopen" | "lock";
+type Day = { id: string; businessDate: string; status: Status; version: number; note: string | null; actions: Action[] };
+type Summary = {
+  tanks: Array<{ tankId: string; name: string; product: string; litresSold: number; closingLitres: number | null; endOfDayClosed: boolean; needsClosing: boolean }>;
+  sales: { count: number; litres: number; amount: number };
+  payments: { pos: number; transfer: number; credit: number; pending: number; rejected: number };
+  pendingSales: number;
+  expectedCash: number;
+};
+type Detail = Day & { summary: Summary | null; summaryIsLive: boolean; history: Array<{ action: string; to: string; reason: string | null; at: string; by: string }> };
+
+const STATUS: Record<Status, { label: string; Icon: typeof CircleDot; tone: string }> = {
+  OPEN: { label: "Open", Icon: CircleDot, tone: "text-sky-600 dark:text-sky-400" },
+  CLOSING: { label: "Closing", Icon: Clock, tone: "text-amber-600 dark:text-amber-400" },
+  SUBMITTED: { label: "Submitted", Icon: CalendarCheck, tone: "text-indigo-600 dark:text-indigo-400" },
+  UNDER_REVIEW: { label: "Under review", Icon: CalendarCheck, tone: "text-indigo-600 dark:text-indigo-400" },
+  RETURNED: { label: "Returned for fixes", Icon: CircleAlert, tone: "text-red-600 dark:text-red-400" },
+  APPROVED: { label: "Approved", Icon: CircleCheck, tone: "text-emerald-600 dark:text-emerald-400" },
+  REOPENED: { label: "Reopened", Icon: RotateCcw, tone: "text-amber-600 dark:text-amber-400" },
+  LOCKED: { label: "Locked", Icon: Lock, tone: "text-muted-foreground" },
+};
+const ACTION: Record<Action, { label: string; variant: "default" | "outline" | "ghost"; needsReason?: boolean }> = {
+  start_close: { label: "Start closing", variant: "default" },
+  cancel_close: { label: "Cancel closing", variant: "ghost" },
+  submit: { label: "Submit day", variant: "default" },
+  start_review: { label: "Start review", variant: "outline" },
+  approve: { label: "Approve", variant: "default" },
+  return: { label: "Return for fixes", variant: "outline", needsReason: true },
+  reopen: { label: "Reopen", variant: "outline", needsReason: true },
+  lock: { label: "Lock now", variant: "ghost" },
+};
+
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+const litres = (n: number) => `${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })} L`;
+const dateLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-NG", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+function StatusLabel({ status }: { status: Status }) {
+  const s = STATUS[status];
+  return (
+    <span className="inline-flex items-center gap-1 text-sm">
+      <s.Icon className={`size-4 ${s.tone}`} aria-hidden />
+      {s.label}
+    </span>
+  );
+}
+
+export function StationDays({ stationId, canOperate }: { stationId: string; canOperate: boolean }) {
+  const [days, setDays] = useState<Day[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [reasonFor, setReasonFor] = useState<Action | null>(null);
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const base = `/api/tenant/stations/${stationId}/days`;
+
+  const loadDays = useCallback(async () => {
+    const res = await apiGet<Day[]>(base);
+    if (res.error) return setError(res.error.message);
+    setDays(res.data ?? []);
+    return res.data ?? [];
+  }, [base]);
+
+  const loadDetail = useCallback(async (id: string) => {
+    const res = await apiGet<Detail>(`${base}/${id}`);
+    if (res.error) setError(res.error.message);
+    else setDetail(res.data);
+  }, [base]);
+
+  useEffect(() => {
+    let live = true;
+    void apiGet<Day[]>(base).then((res) => {
+      if (!live) return;
+      if (res.error) return setError(res.error.message);
+      const list = res.data ?? [];
+      setDays(list);
+      if (list[0]) setSelected(list[0].id);
+    });
+    return () => {
+      live = false;
+    };
+  }, [base]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let live = true;
+    void apiGet<Detail>(`${base}/${selected}`).then((res) => {
+      if (!live) return;
+      if (res.error) setError(res.error.message);
+      else setDetail(res.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [base, selected]);
+
+  async function openToday() {
+    setPending(true);
+    setError(null);
+    const res = await apiPost<Day>(base, {});
+    setPending(false);
+    if (res.error) return setError(res.error.message);
+    await loadDays();
+    if (res.data) setSelected(res.data.id);
+  }
+
+  async function act(action: Action) {
+    if (!detail) return;
+    if (ACTION[action].needsReason && reasonFor !== action) {
+      setReasonFor(action);
+      setReason("");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const res = await apiPost<Day>(`${base}/${detail.id}/actions`, { action, version: detail.version, reason: ACTION[action].needsReason ? reason : undefined });
+    setPending(false);
+    if (res.error) return setError(res.error.message);
+    setReasonFor(null);
+    await Promise.all([loadDays(), loadDetail(detail.id)]);
+  }
+
+  const s = detail?.summary;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div>
+          <CardTitle className="text-base">Station days</CardTitle>
+          <CardDescription>Open the day, close it with end-of-day dips, then submit it for review. Submitted days can&apos;t be edited until returned or reopened.</CardDescription>
+        </div>
+        {canOperate ? (
+          <Button size="sm" onClick={() => void openToday()} disabled={pending}>
+            Open today
+          </Button>
+        ) : null}
+      </CardHeader>
+      <CardContent className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+        <nav aria-label="Station days" className="flex flex-col gap-1">
+          {days === null ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
+          ) : days.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No days opened yet.</p>
+          ) : (
+            days.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setSelected(d.id)}
+                aria-current={selected === d.id ? "true" : undefined}
+                className={`flex flex-col items-start rounded-md px-3 py-2 text-left hover:bg-muted ${selected === d.id ? "bg-muted" : ""}`}
+              >
+                <span className="text-sm font-medium">{dateLabel(d.businessDate)}</span>
+                <StatusLabel status={d.status} />
+              </button>
+            ))
+          )}
+        </nav>
+
+        <section aria-live="polite" className="flex min-w-0 flex-col gap-5">
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          {!detail ? null : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">{dateLabel(detail.businessDate)}</h3>
+                  <StatusLabel status={detail.status} />
+                  {detail.note && (detail.status === "RETURNED" || detail.status === "REOPENED") ? (
+                    <p className="mt-1 text-sm text-muted-foreground">Reason: {detail.note}</p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {detail.actions.map((a) => (
+                    <Button key={a} size="sm" variant={ACTION[a].variant} disabled={pending} onClick={() => void act(a)}>
+                      {a === "return" ? <Undo2 className="size-4" aria-hidden /> : null}
+                      {ACTION[a].label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {reasonFor ? (
+                <div className="flex flex-wrap items-end gap-2 rounded-md border border-border p-3">
+                  <div className="flex min-w-64 flex-1 flex-col gap-1">
+                    <Label htmlFor="day-reason" className="text-xs">Reason ({ACTION[reasonFor].label.toLowerCase()})</Label>
+                    <Input id="day-reason" autoFocus value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+                  </div>
+                  <Button size="sm" disabled={pending || !reason.trim()} onClick={() => void act(reasonFor)}>Confirm</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setReasonFor(null)}>Cancel</Button>
+                </div>
+              ) : null}
+
+              {s ? (
+                <>
+                  <p className="text-xs text-muted-foreground">{detail.summaryIsLive ? "Totals so far, updated as records come in." : "Totals as submitted."}</p>
+                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      ["Litres sold", litres(s.sales.litres)],
+                      ["Sales value", naira(s.sales.amount)],
+                      ["POS + transfer", naira(s.payments.pos + s.payments.transfer)],
+                      ["Expected cash", naira(s.expectedCash)],
+                    ].map(([k, v]) => (
+                      <div key={k} className="rounded-md border border-border p-3">
+                        <dt className="text-xs text-muted-foreground">{k}</dt>
+                        <dd className="font-mono text-sm font-semibold">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {s.pendingSales + s.payments.pending > 0 ? (
+                    <p className="inline-flex items-center gap-1 text-sm">
+                      <Clock className="size-4 text-amber-500" aria-hidden />
+                      {s.pendingSales + s.payments.pending} sale or payment record{s.pendingSales + s.payments.pending === 1 ? "" : "s"} still to verify before approval.
+                    </p>
+                  ) : null}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-muted-foreground">
+                          <th className="pb-2 font-medium">Tank</th>
+                          <th className="pb-2 font-medium">Sold</th>
+                          <th className="pb-2 font-medium">Last dip</th>
+                          <th className="pb-2 font-medium">End of day</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {s.tanks.map((t) => (
+                          <tr key={t.tankId}>
+                            <td className="py-2 pr-3">{t.name} <span className="text-xs text-muted-foreground">{t.product}</span></td>
+                            <td className="py-2 pr-3 font-mono">{litres(t.litresSold)}</td>
+                            <td className="py-2 pr-3 font-mono">{t.closingLitres === null ? "—" : litres(t.closingLitres)}</td>
+                            <td className="py-2">
+                              {t.endOfDayClosed ? (
+                                <span className="inline-flex items-center gap-1"><CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />Closed</span>
+                              ) : t.needsClosing ? (
+                                <span className="inline-flex items-center gap-1"><CircleAlert className="size-4 text-red-600 dark:text-red-400" aria-hidden />Needs closing dip</span>
+                              ) : (
+                                <span className="text-muted-foreground">Not used</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : null}
+
+              {detail.history.length ? (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-muted-foreground">History ({detail.history.length})</summary>
+                  <ol className="mt-2 flex flex-col gap-1">
+                    {detail.history.map((h, i) => (
+                      <li key={i}>
+                        <span className="font-medium">{ACTION[h.action as Action]?.label ?? "Opened"}</span>
+                        <span className="text-muted-foreground"> by {h.by}, {new Date(h.at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</span>
+                        {h.reason ? <span className="text-muted-foreground">: {h.reason}</span> : null}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ) : null}
+            </>
+          )}
+        </section>
+      </CardContent>
+    </Card>
+  );
+}

@@ -155,6 +155,8 @@ model Tenant {
   // Internal platform admin notes (not visible to tenant)
   notes String?
 
+  stateTransitions           StateTransition[]
+  stationDays                StationDay[]
   policies                   TenantPolicy[]
   complianceDocuments        ComplianceDocument[]
   integrityFindings          IntegrityFinding[]
@@ -894,6 +896,7 @@ model Station {
   updatedAt      DateTime     @updatedAt
 
   // Relations
+  days                   StationDay[]
   staff                  TenantUser[]          @relation("StationStaff")
   bankAccountAssignments StationBankAccount[]
   tanks                  Tank[]
@@ -2766,4 +2769,65 @@ model TenantPolicy {
   @@unique([tenantId, version])
   @@index([tenantId, effectiveFrom])
   @@map("tenant_policies")
+}
+
+/// STN-001 (L3): one operating day per station per business date.
+enum StationDayStatus {
+  OPEN
+  CLOSING
+  SUBMITTED
+  UNDER_REVIEW
+  RETURNED
+  APPROVED
+  REOPENED
+  LOCKED
+}
+
+model StationDay {
+  id            String           @id @default(uuid())
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId     String
+  station       Station          @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  /// Calendar date in the tenant's time zone (TEN-003 policy).
+  businessDate  DateTime         @db.Date
+  status        StationDayStatus @default(OPEN)
+  /// Bumped on every transition; clients send it back to avoid acting on a stale screen.
+  version       Int              @default(1)
+  openedById    String?
+  openedAt      DateTime         @default(now())
+  submittedById String?
+  submittedAt   DateTime?
+  reviewerId    String?
+  approvedById  String?
+  approvedAt    DateTime?
+  lockedAt      DateTime?
+  /// Totals computed at submission: tanks, sales, payments, expected cash.
+  summary       Json?
+  note          String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([stationId, businessDate])
+  @@index([tenantId, status])
+  @@index([tenantId, businessDate])
+  @@map("station_days")
+}
+
+/// ARCH-004: every state change of a machine-driven aggregate, in order.
+model StateTransition {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aggregateType String
+  aggregateId   String
+  action        String
+  fromState     String?
+  toState       String
+  actorId       String?
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, aggregateType, aggregateId, createdAt])
+  @@map("state_transitions")
 }

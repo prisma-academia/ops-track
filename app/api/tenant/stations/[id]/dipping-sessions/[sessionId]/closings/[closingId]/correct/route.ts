@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { assertDippingCorrectionVolumes } from "@/lib/dipping/validate-correction";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
@@ -52,6 +53,8 @@ export async function POST(
     }
 
     const closing = session.closings[closingIndex];
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, closing.recordedAt);
     const oldOpeningInterval =
       closingIndex === 0
         ? session.openingLiters.toNumber()

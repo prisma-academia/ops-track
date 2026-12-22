@@ -1,4 +1,5 @@
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDayEditable } from "@/lib/station/day";
 import { DomainError, handleError } from "@/lib/api/errors";
 import { ok } from "@/lib/api/respond";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -59,6 +60,8 @@ export async function PUT(
     if (!salesLog || salesLog.tenantId !== actor.tenantId || salesLog.stationId !== stationId) {
       throw new DomainError(404, "not_found", "Sales log not found.");
     }
+    // STN-001: no changes to a date whose station day is submitted or later.
+    await assertDayEditable(actor.tenantId, stationId, salesLog.logDate.toISOString().slice(0, 10));
 
     if (salesLog.status === "APPROVED") {
       throw new DomainError(400, "already_approved", "Cannot edit an approved sales report.");

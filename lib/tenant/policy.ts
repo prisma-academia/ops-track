@@ -37,6 +37,12 @@ export const PolicySchema = z.object({
     /** FLT-007 / D-43: expired licence, insurance or road-worthiness stops dispatch. */
     blockDispatchOnExpired: z.boolean(),
   }),
+  stationDay: z.object({
+    /** STN-001: approved days lock automatically this many days after their date (0 = never). */
+    lockAfterDays: z.number().int().min(0).max(90),
+    /** STN-001 / D-46: an owner may approve a day they submitted themselves (small stations). */
+    ownerMaySelfApprove: z.boolean(),
+  }),
 });
 export type TenantPolicyDoc = z.infer<typeof PolicySchema>;
 
@@ -51,6 +57,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   },
   approvals: { expenseAmount: 100_000 },
   documents: { blockDispatchOnExpired: true },
+  stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
 };
 
 type Plain = Record<string, unknown>;

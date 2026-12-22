@@ -4,6 +4,7 @@ import { requireTenantActor, withTenantContext } from "@/lib/auth/guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertDispatchable } from "@/lib/fleet/compliance";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string, invId: string }> }) {
   try {
@@ -24,6 +25,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (invitation.status !== "PENDING") {
         return NextResponse.json({ error: "Invitation is not pending" }, { status: 400 });
       }
+
+      // FLT-007: no dispatch with an expired licence, insurance or road-worthiness.
+      await assertDispatchable(prisma, actor.tenantId, [{ truckId: invitation.truckId, driverId: invitation.driverId }]);
 
       // Convert invitation to Transport
       const transport = await prisma.transport.create({

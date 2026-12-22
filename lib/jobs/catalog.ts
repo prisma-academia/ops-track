@@ -6,6 +6,7 @@ import type { Job } from "./runner";
 import { generateAllBriefs } from "@/lib/ai/brief/generate";
 import { previousLocalDate } from "@/lib/ai/brief/facts";
 import { runIntegrity } from "@/lib/integrity/run";
+import { runComplianceAlerts } from "@/lib/fleet/compliance";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -20,5 +21,7 @@ export const JOBS: Job[] = [
   // AX-1: yesterday's brief for every active tenant (template unless the tenant enabled AI).
   // DM-011: nightly data-integrity checks → findings in the console (/integrity).
   { name: "integrity", schedule: { kind: "daily", at: "02:30" }, run: (now) => runIntegrity(now) },
+  // FLT-007: document expiry alerts (30/14/7 days, and on expiry).
+  { name: "compliance-alerts", schedule: { kind: "daily", at: "07:00" }, run: (now) => runComplianceAlerts(now) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
 ];

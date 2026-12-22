@@ -7,6 +7,7 @@ import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { assertOrderLinkCapacity, asOrderLookupClient } from "@/lib/fleet/transport-order";
+import { assertDispatchable } from "@/lib/fleet/compliance";
 
 const CreateTransportSchema = z.object({
   orderId: z.string().optional().nullable(),
@@ -86,6 +87,9 @@ export async function POST(request: Request) {
       if (body.orderId) {
         await assertOrderLinkCapacity(asOrderLookupClient(tx), actor.tenantId, body.orderId, newLiters);
       }
+
+      // FLT-007: no dispatch with an expired licence, insurance or road-worthiness.
+      await assertDispatchable(tx, actor.tenantId, body.assignments.filter((a) => !a.isOneTime));
 
       const results = [];
       for (const assignment of body.assignments) {

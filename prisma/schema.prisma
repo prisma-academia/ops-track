@@ -155,6 +155,7 @@ model Tenant {
   // Internal platform admin notes (not visible to tenant)
   notes String?
 
+  complianceDocuments        ComplianceDocument[]
   integrityFindings          IntegrityFinding[]
   users                      TenantUser[]
   clients                    Client[]
@@ -1587,6 +1588,7 @@ model Truck {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
+  complianceDocuments  ComplianceDocument[]
   transports           Transport[]
   maintenanceHistory   TruckMaintenanceHistory[]
   transactions         Transaction[]
@@ -1633,6 +1635,7 @@ model Driver {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
+  complianceDocuments  ComplianceDocument[]
   transports           Transport[]
   driverAssignments    DriverAssignment[]
   transportInvitations TransportInvitation[]
@@ -2705,4 +2708,40 @@ model IntegrityFinding {
   @@index([resolvedAt, severity])
   @@index([tenantId])
   @@map("integrity_findings")
+}
+
+/// FLT-007: driver/truck compliance documents (L20). The latest document of a
+/// blocking type that has expired stops the truck or driver being dispatched.
+enum ComplianceDocType {
+  DRIVER_LICENCE
+  TRUCK_INSURANCE
+  TRUCK_ROADWORTHINESS
+  TRUCK_PERMIT
+  OTHER
+}
+
+model ComplianceDocument {
+  id          String            @id @default(uuid())
+  tenantId    String
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type        ComplianceDocType
+  truckId     String?
+  truck       Truck?            @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  driverId    String?
+  driver      Driver?           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  number      String?
+  issuedAt    DateTime?         @db.Date
+  expiresAt   DateTime          @db.Date
+  fileUrl     String?
+  notes       String?
+  /// Last expiry alert sent: 30, 14, 7 days before, or 0 (expired). Reset when the expiry date changes.
+  alertedAt   Int?
+  createdById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([tenantId, expiresAt])
+  @@index([truckId])
+  @@index([driverId])
+  @@map("fleet_compliance_documents")
 }

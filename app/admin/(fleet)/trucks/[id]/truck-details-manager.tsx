@@ -18,8 +18,11 @@ import {
 
 export function TruckDetailsManager({
   truck,
+  documents,
 }: {
   truck: any;
+  /** FLT-007: compliance documents section. */
+  documents?: React.ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -133,6 +136,7 @@ export function TruckDetailsManager({
           <TabsList className="h-4 px-1.5 py-2 justify-start md:w-auto gap-1">
             <TabsTrigger value="overview" className="px-6 py-4 text-[15px] font-semibold">Overview</TabsTrigger>
             <TabsTrigger value="transports" className="px-6 py-4 text-[15px] font-semibold">Transport History ({transports.length})</TabsTrigger>
+            {documents ? <TabsTrigger value="documents" className="px-6 py-4 text-[15px] font-semibold">Documents</TabsTrigger> : null}
             <TabsTrigger value="maintenance" className="px-6 py-4 text-[15px] font-semibold">Maintenance History</TabsTrigger>
           </TabsList>
         </div>
@@ -220,6 +224,11 @@ export function TruckDetailsManager({
             </div>
           </Card>
         </TabsContent>
+        {documents ? (
+          <TabsContent value="documents" className="mt-0 animate-in fade-in duration-500">
+            {documents}
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

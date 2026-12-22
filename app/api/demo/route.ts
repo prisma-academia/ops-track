@@ -6,6 +6,8 @@ import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
+import { verifyCaptcha } from "@/lib/auth/signup-guard";
+import { DomainError } from "@/lib/api/domain-error";
 import { escapeHtml as e } from "@/lib/email/templates";
 import { urls } from "@/lib/hosts";
 
@@ -22,6 +24,9 @@ const Body = z.object({
   country:      z.string().max(100).optional(),
   interestedIn: z.array(z.string()).default([]),
   message:      z.string().max(2000).optional(),
+  stationCount: z.number().int().min(0).max(100_000).optional(),
+  truckCount:   z.number().int().min(0).max(100_000).optional(),
+  captchaToken: z.string().max(4096).optional(),
   // Honeypot — must be empty
   _hp:          z.string().max(0).optional(),
 });
@@ -40,6 +45,10 @@ export async function POST(request: Request) {
     }
 
     const body = Body.parse(raw);
+    // PLAT-002: same Turnstile check as sign-up (no-op until TURNSTILE_SECRET_KEY is set).
+    if (!(await verifyCaptcha(body.captchaToken, ip === "unknown" ? null : ip))) {
+      throw new DomainError(400, "captcha_failed", "Please complete the security check and try again.");
+    }
 
     const demoRequest = await prisma.demoRequest.create({
       data: {
@@ -52,6 +61,8 @@ export async function POST(request: Request) {
         country:      body.country ?? null,
         interestedIn: body.interestedIn,
         message:      body.message ?? null,
+        stationCount: body.stationCount ?? null,
+        truckCount:   body.truckCount ?? null,
         status:       "PENDING",
       },
     });

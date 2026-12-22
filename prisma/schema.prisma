@@ -271,6 +271,9 @@ model DemoRequest {
   industry     String? // "Fuel Retail", "Logistics", "Transport", "Other"
   country      String?
   interestedIn String[] @default([]) // ["STATION", "FLEET"]
+  /// PLAT-002: sizing answers from the demo form (were collected but dropped).
+  stationCount Int?
+  truckCount   Int?
   message      String?
 
   // Platform admin fields

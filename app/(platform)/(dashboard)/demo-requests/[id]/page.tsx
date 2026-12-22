@@ -21,6 +21,8 @@ export default async function DemoRequestDetailPage({ params }: { params: Promis
         email={req.email}
         phone={req.phone}
         companySize={req.companySize}
+        stationCount={req.stationCount}
+        truckCount={req.truckCount}
         industry={req.industry}
         country={req.country}
         interestedIn={req.interestedIn}

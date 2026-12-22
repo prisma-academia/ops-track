@@ -64,7 +64,16 @@ export function usePaginatedQuery<T>({
     [additionalParams]
   );
 
+  // UX-006: only the latest request may update state; older ones are aborted.
+  const seqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   const fetchPage = useCallback(async (currentPage: number, currentTake: number) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++seqRef.current;
     setIsLoading(true);
     setError(null);
 
@@ -78,9 +87,9 @@ export function usePaginatedQuery<T>({
         if (value) url.searchParams.set(key, value);
       });
 
-      const res = await apiGet<PaginatedEnvelope<T>>(url.pathname + url.search);
+      const res = await apiGet<PaginatedEnvelope<T>>(url.pathname + url.search, { signal: controller.signal });
 
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || seq !== seqRef.current || res.error?.code === "aborted") return;
 
       hasFetchedRef.current = true;
       if (res.error) {
@@ -95,7 +104,7 @@ export function usePaginatedQuery<T>({
     } catch (err: any) {
       if (isMountedRef.current) setError(err.message || "Failed to fetch data");
     } finally {
-      if (isMountedRef.current) setIsLoading(false);
+      if (isMountedRef.current && seq === seqRef.current) setIsLoading(false);
     }
   }, [baseUrl, serializedParams]);
 

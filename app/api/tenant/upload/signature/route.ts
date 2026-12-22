@@ -3,69 +3,31 @@ import { requireTenantActor } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { createPresignedUpload, isAllowedReceiptType, s3Configured } from "@/lib/storage/s3";
-import crypto from "crypto";
+import { isAllowedReceiptType } from "@/lib/storage/s3";
+import { proxyTicket, storageConfigured } from "@/lib/storage/store";
 
 const Body = z.object({
   contentType: z.string().optional(),
 });
 
+/**
+ * Start a receipt upload (station screens). Any signed-in tenant user.
+ * SEC-015: no storage credential or signature leaves the server any more; the
+ * ticket points the client at /api/tenant/upload/direct, which checks size
+ * and the file's bytes before storing it.
+ */
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
-
-    // Any tenant user can upload basic media/receipts if they are authenticated.
-    const actor = await requireTenantActor();
-
-    let contentType = "application/octet-stream";
-    try {
-      const parsed = Body.parse(await request.json());
-      if (parsed.contentType) contentType = parsed.contentType;
-    } catch {
-      // Body may be empty or invalid JSON; fallback to default
+    await requireTenantActor();
+    const { contentType } = Body.parse(await request.json().catch(() => ({})));
+    if (contentType && !isAllowedReceiptType(contentType)) {
+      throw new DomainError(400, "bad_type", "Upload a photo (JPG, PNG, WebP) or a PDF.");
     }
-
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-    const apiKey = process.env.CLOUDINARY_API_KEY;
-    const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-    if (cloudName && apiKey && apiSecret) {
-      // Return Cloudinary signature
-      const timestamp = Math.round(new Date().getTime() / 1000);
-      const signature = crypto
-        .createHash("sha1")
-        .update(`timestamp=${timestamp}${apiSecret}`)
-        .digest("hex");
-
-      const endpoint =
-        contentType === "application/pdf" || contentType.toLowerCase().endsWith("pdf")
-          ? "auto"
-          : "image";
-
-      return ok({
-        uploadType: "cloudinary",
-        url: `https://api.cloudinary.com/v1_1/${cloudName}/${endpoint}/upload`,
-        apiKey,
-        timestamp,
-        signature,
-      });
+    if (!storageConfigured()) {
+      throw new DomainError(503, "storage_unconfigured", "Object storage is not configured.");
     }
-
-    if (!s3Configured()) {
-      throw new DomainError(
-        503,
-        "storage_unconfigured",
-        "Object storage is not configured.",
-      );
-    }
-
-    const presigned = await createPresignedUpload({
-      tenantId: actor.tenantId,
-      contentType: isAllowedReceiptType(contentType) ? contentType : "application/pdf",
-      kind: "receipt",
-    });
-
-    return ok({ uploadType: "s3", ...presigned });
+    return ok(proxyTicket("receipt"));
   } catch (e) {
     return handleError(e);
   }

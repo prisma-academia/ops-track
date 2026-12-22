@@ -61,6 +61,7 @@ export const ERROR_CATALOGUE = {
   invalid_tank: 400,
   invalid_tanks: 400,
   invalid_token: 400,
+  invalid_kind: 400,
   invalid_type: 400,
   invalid_vehicle: 400,
   invalid_volume: 400,

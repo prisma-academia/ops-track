@@ -39,6 +39,7 @@ import { apiPost } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { PaymentConfirmDialog, type PaymentSummaryRow } from "@/components/fleet/payments/payment-dialogs";
+import { uploadThroughServer } from "@/lib/client-upload";
 
 function SummaryRow({ label, value, emphasis }: { label: string; value: string; emphasis?: boolean }) {
   return (
@@ -115,39 +116,19 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
           (file.name.toLowerCase().endsWith(".pdf")
             ? "application/pdf"
             : "image/png");
-        const res = await apiPost<any>("/api/tenant/fleet/payments/upload", { contentType: fileType });
+        const res = await apiPost<{ uploadType: "proxy"; url: string }>("/api/tenant/fleet/payments/upload", { contentType: fileType });
         if (res.error || !res.data) {
           setUploadError(res.error?.message ?? "Upload could not be started.");
           return;
         }
 
         let publicUrl = "";
-        if (res.data.uploadType === "cloudinary") {
-          const formDataObj = new FormData();
-          formDataObj.append("file", file);
-          formDataObj.append("api_key", res.data.apiKey);
-          formDataObj.append("timestamp", res.data.timestamp.toString());
-          formDataObj.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formDataObj });
-          if (!uploadRes.ok) {
-            setUploadError("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": fileType },
-            body: file,
-          });
-          if (!put.ok) {
-            setUploadError("S3 Upload failed.");
-            return;
-          }
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          setUploadError(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
         setFormData((prev) => ({ ...prev, receiptUrl: publicUrl }));
       } catch (err: any) {
         setUploadError(err.message || "Failed to upload.");

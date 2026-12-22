@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { uploadThroughServer } from "@/lib/client-upload";
 
 interface EditPaymentDialogProps {
   open: boolean;
@@ -61,15 +62,7 @@ export function EditPaymentDialog({
     setUploading(true);
     try {
       // Get presigned URL / Cloudinary signature
-      const uploadRes = await apiPost<{
-        uploadType: "cloudinary" | "s3";
-        url?: string;
-        apiKey?: string;
-        timestamp?: number;
-        signature?: string;
-        key?: string;
-        publicUrl?: string;
-      }>("/api/tenant/fleet/payments/upload", {
+      const uploadRes = await apiPost<{ uploadType: "proxy"; url: string }>("/api/tenant/fleet/payments/upload", {
         contentType: fileType,
       });
 
@@ -80,34 +73,12 @@ export function EditPaymentDialog({
 
       const data = uploadRes.data!;
 
-      if (data.uploadType === "cloudinary") {
-        // Upload to Cloudinary
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("api_key", data.apiKey!);
-        formData.append("timestamp", String(data.timestamp));
-        formData.append("signature", data.signature!);
-        const cloudRes = await fetch(data.url!, {
-          method: "POST",
-          body: formData,
-        });
-        const cloudJson = await cloudRes.json();
-        if (cloudJson.secure_url) {
-          setReceiptUrl(cloudJson.secure_url);
-          setReceiptPreview(cloudJson.secure_url);
-        } else {
-          throw new Error("Cloudinary upload failed.");
-        }
-      } else {
-        // Upload to S3
-        await fetch(data.url!, {
-          method: "PUT",
-          headers: { "Content-Type": fileType },
-          body: file,
-        });
-        setReceiptUrl(data.publicUrl!);
-        setReceiptPreview(data.publicUrl!);
+      const up = await uploadThroughServer(data.url!, file);
+      if (!up.ok) {
+        throw new Error(up.message);
       }
+      setReceiptUrl(up.publicUrl);
+      setReceiptPreview(up.publicUrl);
 
       toast.success("Receipt uploaded.");
     } catch {

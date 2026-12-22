@@ -18,6 +18,7 @@ import { apiPatch, apiPost } from "@/lib/client/api";
 import { toast } from "sonner";
 import { useFileUpload } from "@/hooks/use-file-upload";
 import nigerianLocations from "@/constant/nigerian-locations.json";
+import { uploadThroughServer } from "@/lib/client-upload";
 
 const formSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
@@ -118,7 +119,7 @@ export function EditOrgForm({
       setErrorMsg(null);
       setUploadingLogo(true);
       try {
-        const res = await apiPost<any>("/api/tenant/organizations/logo", { contentType: file.type });
+        const res = await apiPost<{ uploadType: "proxy"; url: string }>("/api/tenant/organizations/logo", { contentType: file.type });
         if (res.error || !res.data) {
           setErrorMsg(res.error?.message ?? "Upload could not be started.");
           return;
@@ -127,34 +128,12 @@ export function EditOrgForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            setErrorMsg("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            setErrorMsg("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          throw new Error(up.message);
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setLogoKey(publicId);
         setLogoUrl(publicUrl);

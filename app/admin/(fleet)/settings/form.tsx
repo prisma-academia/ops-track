@@ -21,11 +21,11 @@ import {
 import { CurrencySelect } from "@/components/ui/currency-select";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { LocaleSelect } from "@/components/ui/locale-select";
+import { uploadThroughServer } from "@/lib/client-upload";
 
 /** What the branding upload endpoint returns (app/api/tenant/settings/logo; used for logo, background and signature). */
-type UploadTicket =
-  | { uploadType: "cloudinary"; url: string; apiKey: string; timestamp: number; signature: string }
-  | { uploadType: "s3"; url: string; key: string; publicUrl: string };
+/** SEC-015: the file is posted to `url` on our server, which checks and stores it. */
+type UploadTicket = { uploadType: "proxy"; url: string };
 
 type Initial = {
   name: string;
@@ -114,34 +114,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setLogoKey(publicId);
         setLogoUrl(publicUrl);
@@ -172,34 +151,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setBackgroundKey(publicId);
         setBackgroundUrl(publicUrl);
@@ -230,34 +188,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setSignatureKey(publicId);
         setSignatureUrl(publicUrl);

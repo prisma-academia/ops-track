@@ -12,6 +12,7 @@ import { POST as openShift } from "@/app/api/tenant/stations/[id]/shifts/route";
 import { POST as closeShift } from "@/app/api/tenant/stations/[id]/shifts/[shiftId]/close/route";
 import { actOnDay, computeDaySummary, openDay } from "@/lib/station/day";
 import { saveTenantPolicy, DEFAULT_POLICY } from "@/lib/tenant/policy";
+import { addTender } from "@/lib/station/tenders";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { makeTenant, prisma, uniq } from "./helpers";
 
@@ -86,6 +87,22 @@ describe("STN-003 meter readings", () => {
     await runWithContext({ mode: "tenant-admin", tenantId: f.tenantId }, async () => {
       const day = await prisma.stationDay.findFirstOrThrow({ where: { stationId: f.station.id } });
       expect((await actOnDay(actor!, day.id, "submit")).status).toBe("SUBMITTED");
+      // STN-005: meters show litres the dips don't → one inventory exception for the tank.
+      const raised = await prisma.ticket.findMany({ where: { stationDayId: day.id }, include: { varianceLog: true } });
+      expect(raised).toHaveLength(1);
+      expect(raised[0]).toMatchObject({ category: "INVENTORY_VARIANCE", status: "OPEN" });
+      expect(raised[0].varianceLog?.varianceType).toBe("DIP_VS_METER");
+      // Returned, dips recorded to match the meters, resubmitted: the exception resolves itself instead of duplicating.
+      await actOnDay(actor!, day.id, "return", { reason: "Record the dips" });
+      const meterLitres = (await computeDaySummary(f.tenantId, f.station.id, DAY, "Africa/Lagos")).meters.litres;
+      const session = await prisma.dippingSession.create({ data: { tenantId: f.tenantId, tankId: f.tank.id, stationId: f.station.id, openingLiters: 20000, pricePerLiter: 0, openedAt: new Date(`${DAY}T07:00:00+01:00`), status: "COMPLETED" } });
+      const sale = await prisma.salesLog.create({ data: { tenantId: f.tenantId, stationId: f.station.id, recordedById: f.owner.id, productType: "PMS", litersSold: meterLitres, pricePerLiter: 0, amountPos: 0, amountTransfer: 0, logDate: new Date(`${DAY}T00:00:00Z`) } });
+      await prisma.dippingClosing.create({ data: { tenantId: f.tenantId, sessionId: session.id, closingLiters: 20000 - meterLitres, reason: "END_OF_DAY", appliedPrice: 0, recordedAt: new Date(`${DAY}T21:00:00+01:00`), generateddeliveryId: sale.id } });
+      await addTender(actor!, f.station.id, day.id, { method: "CASH", amount: 0 });
+      await actOnDay(actor!, day.id, "submit");
+      const after = await prisma.ticket.findMany({ where: { stationDayId: day.id } });
+      expect(after).toHaveLength(1);
+      expect(after[0]).toMatchObject({ status: "RESOLVED", remark: expect.stringContaining("Within tolerance") });
     });
     // The submitted date refuses new shifts.
     const late = await open(f.n1.id, 600);

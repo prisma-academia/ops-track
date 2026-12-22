@@ -19,6 +19,11 @@ export async function GET(_request: Request, ctx: Ctx) {
     const live = !FROZEN.has(day.status) || !day.summary;
     const policy = await getTenantPolicy(actor.tenantId);
     const summary = live ? await computeDaySummary(actor.tenantId, stationId, day.businessDate.toISOString().slice(0, 10), policy.timezone) : day.summary;
+    const exceptions = await prisma.ticket.findMany({
+      where: { tenantId: actor.tenantId, stationDayId: day.id },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, category: true, title: true, description: true, status: true, remark: true },
+    });
     const history = await prisma.stateTransition.findMany({ where: { tenantId: actor.tenantId, aggregateType: "StationDay", aggregateId: day.id }, orderBy: { createdAt: "asc" } });
     const people = await prisma.tenantUser.findMany({
       where: { tenantId: actor.tenantId, id: { in: history.map((h) => h.actorId).filter((x): x is string => !!x) } },
@@ -29,6 +34,7 @@ export async function GET(_request: Request, ctx: Ctx) {
       ...serialiseDay(day, actor),
       summary,
       summaryIsLive: live,
+      exceptions,
       history: history.map((h) => ({ action: h.action, from: h.fromState, to: h.toState, reason: h.reason, at: h.createdAt, by: h.actorId ? (name.get(h.actorId) ?? "Former user") : "System" })),
     });
   } catch (e) {

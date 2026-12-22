@@ -1139,6 +1139,12 @@ model Ticket {
 
   varianceLog VarianceLog?
 
+  /// STN-005: the station day that raised this exception, and a stable key so a
+  /// resubmitted day updates its exceptions instead of duplicating them.
+  stationDayId String?
+  stationDay   StationDay? @relation(fields: [stationDayId], references: [id], onDelete: SetNull)
+  sourceKey    String?     @unique
+
   @@index([tenantId])
   @@index([stationId])
   @@index([raisedById])
@@ -1150,6 +1156,7 @@ model Ticket {
 enum VarianceType {
   TANK_DIPPING
   WAYBILL_DELIVERY
+  DIP_VS_METER
 }
 
 model VarianceLog {
@@ -2817,6 +2824,7 @@ model StationDay {
   /// STN-004: why tenders were short or over beyond the policy tolerance.
   shortExplanation String?
   tenders          StationDayTender[]
+  exceptions       Ticket[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 

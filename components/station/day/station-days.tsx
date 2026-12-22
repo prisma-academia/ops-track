@@ -24,7 +24,8 @@ type Summary = {
   expectedCash: number;
 };
 type Detail = Day & {
-  shortExplanation?: string | null; summary: Summary | null; summaryIsLive: boolean; history: Array<{ action: string; to: string; reason: string | null; at: string; by: string }> };
+  shortExplanation?: string | null;
+  exceptions?: Array<{ id: string; category: string; title: string; description: string; status: string; remark: string | null }>; summary: Summary | null; summaryIsLive: boolean; history: Array<{ action: string; to: string; reason: string | null; at: string; by: string }> };
 
 const STATUS: Record<Status, { label: string; Icon: typeof CircleDot; tone: string }> = {
   OPEN: { label: "Open", Icon: CircleDot, tone: "text-sky-600 dark:text-sky-400" },
@@ -290,6 +291,30 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
                 />
               ) : null}
               {detail.shortExplanation ? <p className="text-sm text-muted-foreground">Short/over explanation: {detail.shortExplanation}</p> : null}
+
+              {detail.exceptions?.length ? (
+                <section className="flex flex-col gap-2" aria-label="Exceptions raised">
+                  <h4 className="font-medium">Exceptions</h4>
+                  <ul className="flex flex-col gap-2">
+                    {detail.exceptions.map((x) => (
+                      <li key={x.id} className="rounded-md border border-border p-3 text-sm">
+                        <p className="flex items-center gap-1 font-medium">
+                          {x.status === "OPEN" || x.status === "PENDING_APPROVAL" ? (
+                            <CircleAlert className="size-4 text-red-600 dark:text-red-400" aria-hidden />
+                          ) : (
+                            <CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                          )}
+                          {x.title}
+                          <span className="ml-auto text-xs font-normal text-muted-foreground">{x.status.replace(/_/g, " ").toLowerCase()}</span>
+                        </p>
+                        <p className="mt-1 text-muted-foreground">{x.description}</p>
+                        {x.remark ? <p className="mt-1 text-xs text-muted-foreground">{x.remark}</p> : null}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">Exceptions are followed up under Tickets; they don&apos;t stop approval.</p>
+                </section>
+              ) : null}
 
               {detail.history.length ? (
                 <details className="text-sm">

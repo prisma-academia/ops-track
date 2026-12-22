@@ -9,6 +9,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
 import { enqueue } from "@/lib/outbox";
 import { meterSummary, type MeterSummary } from "./meters";
 import { tenderTotals, type TenderTotals } from "./tenders";
+import { syncDayExceptions } from "./variance";
 
 /**
  * STN-001 (L3): the station day. One row per station per business date in the
@@ -298,6 +299,19 @@ export async function actOnDay(
       },
     });
     if (!updated.count) throw new DomainError(409, "stale_version", "This day changed since you opened it. Refresh and try again.");
+    if (action === "submit") {
+      // STN-005: differences beyond tolerance become exceptions, in the same transaction.
+      await syncDayExceptions(tx, {
+        tenantId: actor.tenantId,
+        stationId: day.stationId,
+        dayId: day.id,
+        date,
+        raisedById: userId ?? day.openedById ?? day.submittedById ?? "",
+        summary: summary!,
+        policy,
+        explanation: opts.reason?.trim() || null,
+      });
+    }
     await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "StationDay", aggregateId: day.id, action, fromState: day.status, toState: to, actorId: userId, reason: opts.reason });
     const event = EVENT[action];
     if (event) {

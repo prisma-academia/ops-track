@@ -7,6 +7,8 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { idempotent } from "@/lib/api/idempotency";
+import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
+import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
 
 const CreateDippingSchema = z.object({
   tankId: z.string().min(1),
@@ -159,6 +161,19 @@ async function postHandler(
       }
     }
 
+    // PRC-001: a price on a dip is only a price change when it differs, and only a price admin may make it.
+    let priceUpdated = false;
+    if (body.pricePerLiter !== undefined) {
+      const current = await findPriceAt(prisma, { tenantId: actor.tenantId, stationId, productType: tank.productType });
+      if (!current || !pricesMatch(current.pricePerLiter, body.pricePerLiter)) {
+        if (!isPriceAdmin(actor)) {
+          throw new DomainError(409, current ? "price_changed" : "price_control_missing", current ? `The price for ${tank.productType} is ₦${current.pricePerLiter.toLocaleString("en-NG")}/L. Ask a manager to change it in Price Control.` : `No selling price is configured for ${tank.productType} at this station. Ask a manager to set it in Price Control.`);
+        }
+        await setPriceInline(actor, { stationId, productType: tank.productType, pricePerLiter: body.pricePerLiter }, "DIPPING", prisma);
+        priceUpdated = true;
+      }
+    }
+
     // Execute actions
     const result = await prisma.$transaction(async (tx) => {
       // Validate capacity inside transaction to prevent race conditions
@@ -172,19 +187,6 @@ async function postHandler(
       const newLevel = body.dippingLiters;
       if (newLevel > Number(latestTank.capacity)) {
         throw new DomainError(400, "capacity_exceeded", `Dipping volume (${body.dippingLiters} L) would push tank "${latestTank.name}" to ${newLevel.toLocaleString()} L, exceeding capacity of ${Number(latestTank.capacity).toLocaleString()} L.`);
-      }
-
-      // If pricePerLiter is provided, create a new PriceControl entry
-      if (body.pricePerLiter !== undefined) {
-        await tx.priceControl.create({
-          data: {
-            tenantId: actor.tenantId,
-            stationId,
-            productType: tank.productType,
-            pricePerLiter: body.pricePerLiter,
-            effectiveFrom: new Date(),
-          },
-        });
       }
 
       // Create TankDipping record
@@ -219,7 +221,7 @@ async function postHandler(
         tankId: body.tankId,
         dippingLiters: body.dippingLiters,
         reason: body.reason,
-        priceUpdated: body.pricePerLiter !== undefined,
+        priceUpdated,
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,

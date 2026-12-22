@@ -228,6 +228,7 @@ model Tenant {
   aiSettings             TenantAiSettings?
   aiInteractions         AiInteraction[]
   aiInsights             AiInsight[]
+  priceChanges           PriceChange[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -367,6 +368,8 @@ model TenantUser {
   stockMovements          StockMovement[]
   createdNotifications    NotificationMessage[]
   managedClientFuelOrders ClientFuelOrder[]     @relation("FuelOrderManager")
+  priceChangesProposed    PriceChange[]         @relation("PriceChangeProposedBy")
+  priceChangesDecided     PriceChange[]         @relation("PriceChangeDecidedBy")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -915,6 +918,7 @@ model Station {
   deliveries      Delivery[]       @relation("StationSales")
   transactions    Transaction[]
   dippingSessions DippingSession[]
+  priceChanges    PriceChange[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -949,6 +953,52 @@ model Tank {
 }
 
 // Track historical and current pricing setup per station (org sets its own prices)
+enum PriceChangeStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum PriceChangeSource {
+  PRICE_CONTROL
+  BULK
+  SESSION_OPEN
+  DIPPING
+}
+
+/// PRC-001 (L16): every price change, proposed then approved (or applied at once when within the
+/// allowed deviation by a price admin). Approval writes the PriceControl row; nothing else does.
+model PriceChange {
+  id             String            @id @default(uuid())
+  tenantId       String
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId      String
+  station        Station           @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  productType    ProductType
+  pricePerLiter  Decimal           @db.Decimal(10, 2)
+  previousPrice  Decimal?          @db.Decimal(10, 2)
+  deviationPct   Decimal?          @db.Decimal(7, 2)
+  effectiveFrom  DateTime
+  status         PriceChangeStatus @default(PROPOSED)
+  source         PriceChangeSource @default(PRICE_CONTROL)
+  batchId        String?
+  reason         String?           @db.Text
+  proposedById   String
+  proposedBy     TenantUser        @relation("PriceChangeProposedBy", fields: [proposedById], references: [id], onDelete: Restrict)
+  decidedById    String?
+  decidedBy      TenantUser?       @relation("PriceChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt      DateTime?
+  decisionNote   String?           @db.Text
+  priceControlId String?           @unique
+  priceControl   PriceControl?     @relation(fields: [priceControlId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+
+  @@index([tenantId, status])
+  @@index([stationId, productType])
+  @@map("price_changes")
+}
+
 model PriceControl {
   id             String        @id @default(uuid())
   tenantId       String
@@ -960,6 +1010,7 @@ model PriceControl {
   productType    ProductType
   pricePerLiter  Decimal       @db.Decimal(10, 2)
   effectiveFrom  DateTime      @default(now())
+  priceChange    PriceChange?
 
   @@index([tenantId])
   @@index([organizationId])

@@ -37,6 +37,12 @@ export const PolicySchema = z.object({
     /** FLT-007 / D-43: expired licence, insurance or road-worthiness stops dispatch. */
     blockDispatchOnExpired: z.boolean(),
   }),
+  pricing: z.object({
+    /** PRC-001: a price admin's change within this % of the current price applies at once; beyond it needs a second person. */
+    autoApprovePct: z.number().min(0).max(100),
+    /** PRC-001: how far back (hours) a non-owner may date a price change. */
+    backdateHours: z.number().min(0).max(72),
+  }),
   stationDay: z.object({
     /** STN-001: approved days lock automatically this many days after their date (0 = never). */
     lockAfterDays: z.number().int().min(0).max(90),
@@ -57,6 +63,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   },
   approvals: { expenseAmount: 100_000 },
   documents: { blockDispatchOnExpired: true },
+  pricing: { autoApprovePct: 10, backdateHours: 2 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
 };
 

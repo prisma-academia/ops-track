@@ -196,7 +196,7 @@ export function UpdatePricesManager({
       effectiveFrom = new Date(effectiveDateTime).toISOString()
     }
 
-    const res = await apiPost("/api/tenant/prices/bulk", {
+    const res = await apiPost<{ applied: number; pending: number }>("/api/tenant/prices/bulk", {
       prices: pricesPayload,
       stationIds: selectedStationIds,
       effectiveFrom,
@@ -209,9 +209,16 @@ export function UpdatePricesManager({
       return
     }
 
-    toast.success(
-      `Price changes applied and notifications dispatched to ${selectedStationIds.length} station(s)`
-    )
+    // PRC-001: big jumps wait for a second person's approval.
+    const applied = res.data?.applied ?? 0
+    const pending = res.data?.pending ?? 0
+    if (pending && !applied) {
+      toast.info(`${pending} price change${pending === 1 ? "" : "s"} sent for approval. Prices stay as they are until approved.`)
+    } else if (pending) {
+      toast.success(`${applied} price change${applied === 1 ? "" : "s"} applied; ${pending} sent for approval.`)
+    } else {
+      toast.success(`Prices updated at ${selectedStationIds.length} station(s); station managers notified.`)
+    }
     setShowConfirmDialog(false)
     router.push("/admin/station/prices")
     router.refresh()

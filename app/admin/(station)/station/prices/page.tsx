@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
+import { PriceApprovals } from "@/components/pricing/price-approvals";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { PricesManager } from "./prices-manager";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
@@ -64,6 +65,7 @@ export default async function PricesPage() {
         createHref="/admin/station/prices/update"
         createLabel="Update Prices"
       />
+      <PriceApprovals canDecide={hasPermission(actor, PERMISSIONS.TENANT_PRICES_WRITE.key)} isOwner={actor.isOwner} />
       <PricesManager
         stations={serializedStations}
         currentPrices={serializedPrices}

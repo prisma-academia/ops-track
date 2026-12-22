@@ -348,6 +348,38 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "TenantUser"
   },
   {
+    model: "PriceChange",
+    table: "price_changes",
+    column: "decidedById",
+    relation: "decidedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "PriceChange",
+    table: "price_changes",
+    column: "priceControlId",
+    relation: "priceControl",
+    parentModel: "PriceControl",
+    parentTable: "price_controls"
+  },
+  {
+    model: "PriceChange",
+    table: "price_changes",
+    column: "proposedById",
+    relation: "proposedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "PriceChange",
+    table: "price_changes",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "PriceControl",
     table: "price_controls",
     column: "organizationId",

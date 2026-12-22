@@ -6,11 +6,14 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { notifyStationManagersPriceChange } from "@/lib/notifications/price-notifications";
+import { proposePrices } from "@/lib/pricing/price-service";
+import { notifyPriceApprovers } from "@/lib/pricing/price-events";
 
 const SetPriceSchema = z.object({
   productType: z.enum(["PMS", "AGO", "DPK", "LPG"]),
   pricePerLiter: z.coerce.number().positive(),
   effectiveFrom: z.string().transform((v) => new Date(v)).optional(),
+  reason: z.string().trim().max(500).optional(),
 });
 
 export async function GET(
@@ -53,41 +56,39 @@ export async function POST(
       throw new DomainError(404, "not_found", "Station not found.");
     }
 
-    const priceControl = await prisma.priceControl.create({
-      data: {
-        tenantId: actor.tenantId,
-        stationId,
-        productType: body.productType,
-        pricePerLiter: body.pricePerLiter,
-        effectiveFrom: body.effectiveFrom ?? new Date(),
-      },
-    });
+    // PRC-001: through the price service; a big jump (or a proposer without price rights) waits for approval.
+    const [change] = await prisma.$transaction((tx) => proposePrices(actor, { items: [{ stationId, productType: body.productType, pricePerLiter: body.pricePerLiter }], effectiveFrom: body.effectiveFrom, reason: body.reason }, tx));
 
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
-      action: "price_control.create",
+      action: change.status === "APPROVED" ? "price_control.create" : "price_change.propose",
       tenantId: actor.tenantId,
-      targetType: "PriceControl",
-      targetId: priceControl.id,
+      targetType: "PriceChange",
+      targetId: change.id,
       after: {
-        productType: priceControl.productType,
-        pricePerLiter: priceControl.pricePerLiter,
-        effectiveFrom: priceControl.effectiveFrom,
+        productType: change.productType,
+        pricePerLiter: change.pricePerLiter,
+        effectiveFrom: change.effectiveFrom,
+        status: change.status,
+        deviationPct: change.deviationPct,
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
 
-    await notifyStationManagersPriceChange({
-      tenantId: actor.tenantId,
-      actorId: actor.userId,
-      station: { id: station.id, name: station.name },
-      prices: { [body.productType]: body.pricePerLiter },
-      effectiveDate: body.effectiveFrom,
-    });
-
-    return ok({ priceControl });
+    if (change.status === "APPROVED") {
+      await notifyStationManagersPriceChange({
+        tenantId: actor.tenantId,
+        actorId: actor.userId,
+        station: { id: station.id, name: station.name },
+        prices: { [body.productType]: body.pricePerLiter },
+        effectiveDate: change.effectiveFrom,
+      });
+    } else {
+      await notifyPriceApprovers(actor.tenantId, actor.userId, 1);
+    }
+    return ok({ priceChange: change });
   } catch (e) {
     return handleError(e);
   }

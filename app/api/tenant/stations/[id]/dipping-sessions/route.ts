@@ -10,6 +10,7 @@ import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { requiresOpeningGapConfirmation } from "@/lib/dipping/expected-opening";
 import { fetchExpectedOpeningForNewSession } from "@/lib/dipping/session-context";
 import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
+import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
 
 const OpenSessionSchema = z.object({
   clientId: z.string().optional(),
@@ -147,7 +148,7 @@ export async function POST(
       stationId,
       productType: tank.productType,
     });
-    const canSetPrice = actor.isOwner || actor.permissions.has(PERMISSIONS.TENANT_PRICES_WRITE.key);
+    const canSetPrice = isPriceAdmin(actor);
     const priceChanged = !current || !pricesMatch(current.pricePerLiter, body.pricePerLiter);
     if (priceChanged && !canSetPrice) {
       throw new DomainError(
@@ -159,20 +160,12 @@ export async function POST(
       );
     }
     const sessionPrice = priceChanged ? body.pricePerLiter : current!.pricePerLiter;
+    // PRC-001: a price admin's new price goes through the price service (a big jump waits for approval: 409).
+    if (priceChanged) {
+      await setPriceInline(actor, { stationId, productType: tank.productType, pricePerLiter: sessionPrice }, "SESSION_OPEN", prisma);
+    }
 
     const session = await prisma.$transaction(async (tx) => {
-      // Only a price manager's new price creates a price control row.
-      if (priceChanged) {
-        await tx.priceControl.create({
-          data: {
-            tenantId: actor.tenantId,
-            stationId,
-            productType: tank.productType,
-            pricePerLiter: sessionPrice,
-          },
-        });
-      }
-
       // Check if session with client ID already exists
       let existingSession = null;
       if (body.clientId) {

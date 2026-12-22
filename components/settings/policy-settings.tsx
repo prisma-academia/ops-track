@@ -20,6 +20,7 @@ type Policy = {
   tolerances: { transitLossPct: Record<Product, number>; stockVariancePct: Record<Product, number>; cashShort: number };
   approvals: { expenseAmount: number };
   documents: { blockDispatchOnExpired: boolean };
+  pricing: { autoApprovePct: number; backdateHours: number };
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -149,6 +150,10 @@ export function PolicySettings() {
         <CardContent className="flex flex-col gap-5">
           <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
             onChange={(v) => setPolicy({ ...policy, approvals: { expenseAmount: v } })} />
+          <Num id="price-auto" label="Price changes larger than this need a second person's approval" step="1" suffix="%" value={policy.pricing.autoApprovePct}
+            onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
+          <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}
+            onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, backdateHours: v } })} />
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}
               onCheckedChange={(v) => setPolicy({ ...policy, documents: { blockDispatchOnExpired: v } })} />

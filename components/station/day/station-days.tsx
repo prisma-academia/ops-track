@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DayTenders } from "./day-tenders";
 
 /** STN-001: open, close, submit, review and approve the station's days. */
 
@@ -16,12 +17,14 @@ type Day = { id: string; businessDate: string; status: Status; version: number; 
 type Summary = {
   tanks: Array<{ tankId: string; name: string; product: string; litresSold: number; closingLitres: number | null; endOfDayClosed: boolean; needsClosing: boolean; meterLitres?: number; dipMinusMeter?: number }>;
   meters?: { litres: number; openShifts: Array<{ nozzle: string; pump: string }> };
+  tenders?: { total: number; shortOver: number };
   sales: { count: number; litres: number; amount: number };
   payments: { pos: number; transfer: number; credit: number; pending: number; rejected: number };
   pendingSales: number;
   expectedCash: number;
 };
-type Detail = Day & { summary: Summary | null; summaryIsLive: boolean; history: Array<{ action: string; to: string; reason: string | null; at: string; by: string }> };
+type Detail = Day & {
+  shortExplanation?: string | null; summary: Summary | null; summaryIsLive: boolean; history: Array<{ action: string; to: string; reason: string | null; at: string; by: string }> };
 
 const STATUS: Record<Status, { label: string; Icon: typeof CircleDot; tone: string }> = {
   OPEN: { label: "Open", Icon: CircleDot, tone: "text-sky-600 dark:text-sky-400" },
@@ -127,9 +130,16 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
     }
     setPending(true);
     setError(null);
-    const res = await apiPost<Day>(`${base}/${detail.id}/actions`, { action, version: detail.version, reason: ACTION[action].needsReason ? reason : undefined });
+    const withReason = ACTION[action].needsReason || reasonFor === action;
+    const res = await apiPost<Day>(`${base}/${detail.id}/actions`, { action, version: detail.version, reason: withReason ? reason : undefined });
     setPending(false);
-    if (res.error) return setError(res.error.message);
+    if (res.error) {
+      if (res.error.code === "explanation_required") {
+        setReasonFor(action);
+        setReason("");
+      }
+      return setError(res.error.message);
+    }
     setReasonFor(null);
     await Promise.all([loadDays(), loadDetail(detail.id)]);
   }
@@ -196,7 +206,7 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
               {reasonFor ? (
                 <div className="flex flex-wrap items-end gap-2 rounded-md border border-border p-3">
                   <div className="flex min-w-64 flex-1 flex-col gap-1">
-                    <Label htmlFor="day-reason" className="text-xs">Reason ({ACTION[reasonFor].label.toLowerCase()})</Label>
+                    <Label htmlFor="day-reason" className="text-xs">{reasonFor === "submit" ? "Explain the short or over" : `Reason (${ACTION[reasonFor].label.toLowerCase()})`}</Label>
                     <Input id="day-reason" autoFocus value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
                   </div>
                   <Button size="sm" disabled={pending || !reason.trim()} onClick={() => void act(reasonFor)}>Confirm</Button>
@@ -268,6 +278,18 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
                   </div>
                 </>
               ) : null}
+
+              {s ? (
+                <DayTenders
+                  base={base}
+                  dayId={detail.id}
+                  editable={canOperate && ["OPEN", "CLOSING", "RETURNED", "REOPENED"].includes(detail.status)}
+                  salesValue={s.sales.amount}
+                  recorded={{ pos: s.payments.pos, transfer: s.payments.transfer }}
+                  onChange={() => void loadDetail(detail.id)}
+                />
+              ) : null}
+              {detail.shortExplanation ? <p className="text-sm text-muted-foreground">Short/over explanation: {detail.shortExplanation}</p> : null}
 
               {detail.history.length ? (
                 <details className="text-sm">

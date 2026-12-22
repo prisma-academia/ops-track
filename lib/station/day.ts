@@ -8,6 +8,7 @@ import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { enqueue } from "@/lib/outbox";
 import { meterSummary, type MeterSummary } from "./meters";
+import { tenderTotals, type TenderTotals } from "./tenders";
 
 /**
  * STN-001 (L3): the station day. One row per station per business date in the
@@ -88,6 +89,8 @@ export type DaySummary = {
   pendingSales: number;
   expectedCash: number;
   meters: MeterSummary;
+  /** STN-004: tenders entered for the day; shortOver = tenders − sales value (negative = short). */
+  tenders: TenderTotals & { shortOver: number };
   computedAt: string;
 };
 
@@ -108,6 +111,8 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
     }),
     meterSummary(tenantId, stationId, asDate(day)),
   ]);
+  const dayRow = await prisma.stationDay.findUnique({ where: { stationId_businessDate: { stationId, businessDate: asDate(day) } }, select: { id: true } });
+  const tenders = dayRow ? await tenderTotals(dayRow.id) : { count: 0, total: 0, byMethod: {} };
 
   const openTank = new Set(openSessions.map((s) => s.tankId));
   const lines: TankLine[] = tanks.map((t) => {
@@ -162,6 +167,7 @@ export async function computeDaySummary(tenantId: string, stationId: string, day
     pendingSales,
     expectedCash: r2(amount - pos - transfer - credit),
     meters,
+    tenders: { ...tenders, shortOver: r2(tenders.total - amount) },
     computedAt: new Date().toISOString(),
   };
 }
@@ -249,6 +255,15 @@ export async function actOnDay(
   if (action === "submit") {
     const missing = summary!.tanks.filter((t) => t.needsClosing).map((t) => t.name);
     if (missing.length) throw new DomainError(409, "day_not_ready", `Record the end-of-day dip for ${missing.join(", ")} first.`);
+    // STN-004: tenders must be entered, and a short or over beyond tolerance needs an explanation.
+    if (summary!.sales.count > 0 && summary!.tenders.count === 0) {
+      throw new DomainError(409, "day_not_ready", "Enter how the day's sales were paid (cash, POS, transfer…) first.");
+    }
+    const gap = summary!.tenders.shortOver;
+    if (summary!.sales.count > 0 && Math.abs(gap) > policy.tolerances.cashShort && !opts.reason?.trim()) {
+      const word = gap < 0 ? "short" : "over";
+      throw new DomainError(409, "explanation_required", `Tenders are ${word} by ₦${Math.abs(gap).toLocaleString("en-NG")}, beyond the ₦${policy.tolerances.cashShort.toLocaleString("en-NG")} tolerance. Explain why before submitting.`);
+    }
     // STN-003: in meter or hybrid mode every nozzle shift of the day must be closed with a reading.
     if (policy.measurementMode !== "DIP" && summary!.meters.openShifts.length) {
       const list = summary!.meters.openShifts.map((o) => `${o.pump} ${o.nozzle}`).join(", ");
@@ -274,7 +289,7 @@ export async function actOnDay(
         status: to,
         version: { increment: 1 },
         ...(summary ? { summary } : {}),
-        ...(action === "submit" ? { submittedById: userId, submittedAt: now } : {}),
+        ...(action === "submit" ? { submittedById: userId, submittedAt: now, shortExplanation: opts.reason?.trim() || null } : {}),
         ...(action === "start_review" ? { reviewerId: userId } : {}),
         ...(action === "approve" ? { approvedById: userId, approvedAt: now, reviewerId: day.reviewerId ?? userId } : {}),
         ...(action === "reopen" ? { approvedById: null, approvedAt: null } : {}),

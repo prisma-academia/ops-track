@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { actOnDay, assertDayEditable, autoLockDays, openDay, stationDayMachine } from "@/lib/station/day";
+import { addTender, removeTender } from "@/lib/station/tenders";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { drainOutbox } from "@/lib/outbox/relay";
 import { outboxRegistry } from "@/lib/outbox/registry";
@@ -63,12 +64,23 @@ describe("STN-001 station day", () => {
       });
       await prisma.dippingClosing.create({ data: { tenantId: f.tenantId, sessionId: session.id, closingLiters: 16000, reason: "END_OF_DAY", appliedPrice: 950, recordedAt: at("21:00"), generateddeliveryId: sale.id } });
 
+      // STN-004: no tenders → can't submit; ₦60,000 short beyond the ₦1,000 tolerance → needs an explanation.
+      await expect(actOnDay(f.operator, day.id, "submit")).rejects.toMatchObject({ code: "day_not_ready", message: expect.stringContaining("paid") });
+      const cash = await addTender(f.operator, f.station.id, day.id, { method: "CASH", amount: 2_240_000 });
+      await addTender(f.operator, f.station.id, day.id, { method: "POS", amount: 1_000_000, reference: "Terminal 1" });
+      await addTender(f.operator, f.station.id, day.id, { method: "TRANSFER", amount: 500_000 });
+      await expect(actOnDay(f.operator, day.id, "submit")).rejects.toMatchObject({ code: "explanation_required", message: expect.stringContaining("short by ₦60,000") });
+      await removeTender(f.operator, f.station.id, day.id, cash.id);
+      await addTender(f.operator, f.station.id, day.id, { method: "CASH", amount: 2_300_000 });
+
       const submitted = await actOnDay(f.operator, day.id, "submit", { version: 2 });
       expect(submitted.status).toBe("SUBMITTED");
       const summary = submitted.summary as { sales: { litres: number; amount: number }; expectedCash: number; tanks: Array<{ litresSold: number }> };
       expect(summary.sales).toMatchObject({ litres: 4000, amount: 3_800_000 });
       expect(summary.expectedCash).toBe(2_300_000);
       expect(summary.tanks[0].litresSold).toBe(4000);
+      expect((submitted.summary as { tenders: { total: number; shortOver: number } }).tenders).toMatchObject({ total: 3_800_000, shortOver: 0 });
+      await expect(addTender(f.operator, f.station.id, day.id, { method: "CASH", amount: 1 })).rejects.toMatchObject({ code: "day_frozen" });
 
       // The date is frozen for data entry, but payments can still be verified.
       await expect(assertDayEditable(f.tenantId, f.station.id, at("12:00"))).rejects.toMatchObject({ code: "day_frozen" });

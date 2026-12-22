@@ -155,6 +155,7 @@ model Tenant {
   // Internal platform admin notes (not visible to tenant)
   notes String?
 
+  stationDayTenders          StationDayTender[]
   stateTransitions           StateTransition[]
   stationDays                StationDay[]
   policies                   TenantPolicy[]
@@ -2792,29 +2793,32 @@ enum StationDayStatus {
 }
 
 model StationDay {
-  id            String           @id @default(uuid())
-  tenantId      String
-  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stationId     String
-  station       Station          @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  id               String             @id @default(uuid())
+  tenantId         String
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId        String
+  station          Station            @relation(fields: [stationId], references: [id], onDelete: Cascade)
   /// Calendar date in the tenant's time zone (TEN-003 policy).
-  businessDate  DateTime         @db.Date
-  status        StationDayStatus @default(OPEN)
+  businessDate     DateTime           @db.Date
+  status           StationDayStatus   @default(OPEN)
   /// Bumped on every transition; clients send it back to avoid acting on a stale screen.
-  version       Int              @default(1)
-  openedById    String?
-  openedAt      DateTime         @default(now())
-  submittedById String?
-  submittedAt   DateTime?
-  reviewerId    String?
-  approvedById  String?
-  approvedAt    DateTime?
-  lockedAt      DateTime?
+  version          Int                @default(1)
+  openedById       String?
+  openedAt         DateTime           @default(now())
+  submittedById    String?
+  submittedAt      DateTime?
+  reviewerId       String?
+  approvedById     String?
+  approvedAt       DateTime?
+  lockedAt         DateTime?
   /// Totals computed at submission: tanks, sales, payments, expected cash.
-  summary       Json?
-  note          String?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  summary          Json?
+  note             String?
+  /// STN-004: why tenders were short or over beyond the policy tolerance.
+  shortExplanation String?
+  tenders          StationDayTender[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
   @@unique([stationId, businessDate])
   @@index([tenantId, status])
@@ -2838,4 +2842,34 @@ model StateTransition {
 
   @@index([tenantId, aggregateType, aggregateId, createdAt])
   @@map("state_transitions")
+}
+
+/// STN-004 (US-3.4): how the day's sales were paid.
+enum TenderMethod {
+  CASH
+  POS
+  TRANSFER
+  CLIENT_ACCOUNT
+  VOUCHER
+  CREDIT_SALE
+}
+
+model StationDayTender {
+  id          String       @id @default(uuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dayId       String
+  day         StationDay   @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  method      TenderMethod
+  amount      Decimal      @db.Decimal(14, 2)
+  /// POS terminal, transfer reference, voucher number, client name.
+  reference   String?
+  evidenceUrl String?
+  note        String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  @@index([tenantId])
+  @@index([dayId])
+  @@map("station_day_tenders")
 }

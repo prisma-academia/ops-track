@@ -532,6 +532,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "stations"
   },
   {
+    model: "StationDayTender",
+    table: "station_day_tenders",
+    column: "dayId",
+    relation: "day",
+    parentModel: "StationDay",
+    parentTable: "station_days"
+  },
+  {
     model: "StockMovement",
     table: "stock_movements",
     column: "recordedById",

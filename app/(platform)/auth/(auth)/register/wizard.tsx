@@ -10,6 +10,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { apiPost, apiGet } from "@/lib/client/api";
+import { CaptchaWidget, CAPTCHA_SITE_KEY } from "@/components/captcha-widget";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
@@ -149,6 +150,13 @@ export function RegisterWizard() {
   const [company, setCompany] = useState<CompanyValues | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
+  // SS-001: single-use captcha token; remounting the widget fetches a new one.
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const resetCaptcha = () => {
+    setCaptcha(null);
+    setCaptchaKey((k) => k + 1);
+  };
   const [isResending, setIsResending] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
 
@@ -193,18 +201,26 @@ export function RegisterWizard() {
           />
         ) : null}
 
+        {step === "company" || step === "otp" ? <CaptchaWidget key={captchaKey} onToken={setCaptcha} /> : null}
+
         {step === "company" ? (
           <CompanyForm
             initial={company}
             onBack={() => setStep("account")}
             onSubmit={async (v) => {
               if (!account) return;
+              if (CAPTCHA_SITE_KEY && !captcha) {
+                toast.error("Please complete the security check.");
+                return;
+              }
               setPending(true);
               const res = await apiPost("/api/auth/register/start", {
                 ...account,
                 ...v,
+                captchaToken: captcha ?? undefined,
               });
               setPending(false);
+              resetCaptcha();
               if (res.error) {
                 toast.error(res.error.message);
                 return;
@@ -251,12 +267,18 @@ export function RegisterWizard() {
                 disabled={pending || isResending || resendTimer > 0}
                 onClick={async () => {
                   if (!account || !company) return;
+                  if (CAPTCHA_SITE_KEY && !captcha) {
+                    toast.error("Please complete the security check.");
+                    return;
+                  }
                   setIsResending(true);
                   const res = await apiPost("/api/auth/register/start", {
                     ...account,
                     ...company,
+                    captchaToken: captcha ?? undefined,
                   });
                   setIsResending(false);
+                  resetCaptcha();
                   if (res.error) {
                     toast.error(res.error.message);
                   } else {

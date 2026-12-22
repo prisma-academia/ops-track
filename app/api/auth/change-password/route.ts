@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
 
     if (session.userType === "PLATFORM") {
-      const user = await prisma.platformUser.findUnique({ where: { id: session.userId } });
+      const user = await prisma.platformUser.findUnique({ where: { id: session.userId }, omit: { passwordHash: false } });
       if (!user) throw new DomainError(401, "unauthorized", "User not found.");
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw new DomainError(401, "invalid_credentials", "Current password incorrect.");
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     }
 
     if (session.userType === "TENANT") {
-      const user = await prisma.tenantUser.findUnique({ where: { id: session.userId } });
+      const user = await prisma.tenantUser.findUnique({ where: { id: session.userId }, omit: { passwordHash: false } });
       if (!user) throw new DomainError(401, "unauthorized", "User not found.");
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw new DomainError(401, "invalid_credentials", "Current password incorrect.");
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
     }
 
     if (session.userType === "CLIENT") {
-      const user = await prisma.client.findUnique({ where: { id: session.userId } });
+      const user = await prisma.client.findUnique({ where: { id: session.userId }, omit: { passwordHash: false } });
       if (!user || !user.passwordHash) throw new DomainError(401, "unauthorized", "User not found.");
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw new DomainError(401, "invalid_credentials", "Current password incorrect.");

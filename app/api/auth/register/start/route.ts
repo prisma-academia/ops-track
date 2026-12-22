@@ -7,6 +7,8 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
+import { assertSignupAllowed } from "@/lib/auth/signup-guard";
+import { clientIpFrom } from "@/lib/net/client-ip";
 
 const QUARANTINE_DAYS = 90;
 
@@ -29,6 +31,8 @@ export const RegisterBody = z.object({
   region: z.string().max(100).optional(),
   postalCode: z.string().max(40).optional(),
   country: z.string().max(2).optional(),
+  // SS-001: Turnstile token (required only when TURNSTILE_SECRET_KEY is set).
+  captchaToken: z.string().max(2048).optional(),
 });
 
 export async function POST(request: Request) {
@@ -36,6 +40,7 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const body = RegisterBody.parse(await request.json());
     await enforceRateLimit(RATE_PRESETS.REGISTER, [body.email.toLowerCase(), body.slug]);
+    await assertSignupAllowed({ email: body.email, ip: clientIpFrom(request.headers), captchaToken: body.captchaToken });
 
     const policy = validatePolicy(body.password);
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);

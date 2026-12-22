@@ -7,7 +7,6 @@ import { sendEmail } from "@/lib/email/send";
 import { passwordResetEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant, PLATFORM_EMAIL_BRAND, type EmailBrand } from "@/lib/email/branding";
 import { tenantHttpOrigin } from "@/lib/url/tenant";
-import { env } from "@/lib/env";
 import { displayName } from "@/lib/auth/display";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -17,6 +16,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import type { SessionUserType } from "@/lib/generated/prisma/enums";
 import { issuePasswordResetOtp } from "@/lib/auth/password-reset-otp";
+import { urls } from "@/lib/hosts";
 
 const Body = z.object({
   email: z.email(),
@@ -33,7 +33,7 @@ function wantsOtpCode(request: Request, channel?: "otp" | "link"): boolean {
 const RESET_TTL_MS = 1000 * 60 * 60;
 
 function platformOrigin(): string {
-  return `http://${env.APP_DOMAIN}`;
+  return urls.platform("");
 }
 
 async function queuePasswordReset(input: {

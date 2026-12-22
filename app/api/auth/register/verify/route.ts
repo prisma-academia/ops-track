@@ -7,13 +7,15 @@ import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/per
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { runWithContext } from "@/lib/db/tenant-context";
+import { provisionSubscription } from "@/lib/billing/provision";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
+import { isDisposableEmail, signupDailyCap } from "@/lib/auth/signup-guard";
 import { RegisterBody } from "../start/route";
+import { urls } from "@/lib/hosts";
 
 const QUARANTINE_DAYS = 90;
 
@@ -26,6 +28,15 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const body = VerifyBody.parse(await request.json());
     await enforceRateLimit(RATE_PRESETS.REGISTER, [body.email.toLowerCase(), body.slug]);
+
+    if (isDisposableEmail(body.email)) {
+      throw new DomainError(400, "email_not_allowed", "Please use a work or personal e-mail address, not a temporary one.");
+    }
+    // SEC-016: platform-wide brake on new workspaces per 24 h.
+    const recent = await prisma.tenant.count({ where: { createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+    if (recent >= signupDailyCap()) {
+      throw new DomainError(503, "signup_paused", "Sign-ups are paused for a moment. Please try again later or contact us.");
+    }
 
     const policy = validatePolicy(body.password);
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
@@ -88,6 +99,11 @@ export async function POST(request: Request) {
           },
         });
       }
+      // SS-002: self-serve signups start a trial subscription (billing on).
+      const provisioned = await provisionSubscription(tx, tenant.id, { trialEndsAt: null, source: "self_serve" });
+      if (provisioned?.trialEndsAt) {
+        await tx.tenant.update({ where: { id: tenant.id }, data: { trialStartedAt: new Date(), trialEndsAt: provisioned.trialEndsAt } });
+      }
       const owner = await tx.tenantUser.create({
         data: {
           tenantId: tenant.id,
@@ -122,7 +138,7 @@ export async function POST(request: Request) {
 
     await recordPassword("TENANT", created.owner.id, passwordHash);
 
-    const loginUrl = `http://${body.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+    const loginUrl = urls.tenant(body.slug, "/admin/auth/login");
     await sendEmail({
       to: body.email,
       subject: `Welcome to ${body.name}`,

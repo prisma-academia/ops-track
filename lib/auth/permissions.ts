@@ -8,6 +8,8 @@ export const PERMISSIONS = {
   PLATFORM_ROLES_WRITE: { key: "platform.roles:write", module: "platform.roles", description: "Modify platform role templates" },
   PLATFORM_ACTIVITY_READ: { key: "platform.activity:read", module: "platform.activity", description: "View platform-wide activity log" },
   PLATFORM_SETTINGS_WRITE: { key: "platform.settings:write", module: "platform.settings", description: "Modify platform settings" },
+  PLATFORM_BILLING_READ: { key: "platform.billing:read", module: "platform.billing", description: "View billing, invoices and payment exceptions" },
+  PLATFORM_BILLING_WRITE: { key: "platform.billing:write", module: "platform.billing", description: "Manage prices, credit, extensions and payment exceptions" },
   // Tenant-scope
   TENANT_USERS_READ: { key: "tenant.users:read", module: "tenant.users", description: "View tenant users" },
   TENANT_USERS_WRITE: { key: "tenant.users:write", module: "tenant.users", description: "Invite / modify tenant users" },
@@ -147,7 +149,9 @@ export const MOBILE_EQUIVALENT_PERMISSIONS: Partial<Record<PermissionKey, readon
   [PERMISSIONS.TENANT_TICKETS_WRITE.key]: [PERMISSIONS.MOBILE_TENANT_TICKETS_WRITE.key],
   [PERMISSIONS.TENANT_NOTIFICATIONS_READ.key]: [PERMISSIONS.MOBILE_TENANT_NOTIFICATIONS_READ.key],
   [PERMISSIONS.TENANT_CLIENTS_READ.key]: ALL_MOBILE_PERMISSION_KEYS,
-  [PERMISSIONS.TENANT_CLIENTS_WRITE.key]: ALL_MOBILE_PERMISSION_KEYS,
+  // SEC-007: client management (create clients, reset their passwords,
+  // vehicles…) is web-only. Field dispensing is authorised separately in
+  // POST /api/tenant/clients/dispense.
 };
 
 export function isFleetPermissionKey(key: string): boolean {

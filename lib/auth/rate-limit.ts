@@ -1,5 +1,5 @@
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import { RateLimiterMemory, RateLimiterRedis, RateLimiterRes, type RateLimiterAbstract } from "rate-limiter-flexible";
+import { getRedis, pingRedis } from "@/lib/redis/client";
 import { prisma } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -43,11 +43,11 @@ export function isLocked(lockedUntil: Date | null | undefined): boolean {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Upstash sliding-window rate limiting for auth endpoints (PRD §11, §16.4).   */
+/* OPS-010: request rate limiting on the shared Redis (rate-limiter-flexible). */
 /*                                                                            */
-/* Fails OPEN: if Upstash is unconfigured or unreachable, requests proceed —   */
-/* the DB LoginAttempt lockout above is the durable backstop for credentials,  */
-/* and failing closed on a Redis outage would be a self-inflicted DoS.         */
+/* Never fails open: with no REDIS_URL, or while Redis is unreachable, an      */
+/* in-memory limiter per instance takes over (insurance limiter). The DB       */
+/* LoginAttempt lockout above stays the durable backstop for credentials.     */
 /* -------------------------------------------------------------------------- */
 
 export type RateLimitPreset = {
@@ -65,42 +65,26 @@ export const RATE_PRESETS = {
   REGISTER: { name: "register", limit: 5, windowSeconds: 30 * 60 },
 } as const satisfies Record<string, RateLimitPreset>;
 
-let redis: Redis | null = null;
-const limiters = new Map<string, Ratelimit>();
+const limiters = new Map<string, RateLimiterAbstract>();
 
-function getRedis(): Redis | null {
+function getLimiter(preset: RateLimitPreset): RateLimiterAbstract | null {
   if (!env.RATE_LIMIT_ENABLED) return null;
-  if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) return null;
-  if (!redis) {
-    redis = new Redis({
-      url: env.UPSTASH_REDIS_REST_URL,
-      token: env.UPSTASH_REDIS_REST_TOKEN,
-    });
-  }
-  return redis;
-}
-
-function getLimiter(preset: RateLimitPreset): Ratelimit | null {
-  const r = getRedis();
-  if (!r) return null;
   let limiter = limiters.get(preset.name);
   if (!limiter) {
-    limiter = new Ratelimit({
-      redis: r,
-      limiter: Ratelimit.slidingWindow(preset.limit, `${preset.windowSeconds} s`),
-      prefix: `rl:${preset.name}`,
-      analytics: false,
-    });
+    const opts = { keyPrefix: `rl:${preset.name}`, points: preset.limit, duration: preset.windowSeconds };
+    const memory = new RateLimiterMemory(opts);
+    const redis = getRedis();
+    limiter = redis
+      ? new RateLimiterRedis({ ...opts, storeClient: redis, rejectIfRedisNotReady: true, insuranceLimiter: memory })
+      : memory;
     limiters.set(preset.name, limiter);
   }
   return limiter;
 }
 
 /**
- * Enforce a sliding-window limit. Throws DomainError(429) when the caller is
- * over the limit. Fails open (returns) if Upstash is unconfigured/unreachable.
- *
- * `keyParts` are joined to form the bucket key — pass e.g. [ip, identifier].
+ * Enforce a fixed-window limit. Throws DomainError(429) when the caller is
+ * over the limit. `keyParts` are joined to form the bucket key, e.g. [ip, email].
  */
 export async function enforceRateLimit(
   preset: RateLimitPreset,
@@ -110,28 +94,20 @@ export async function enforceRateLimit(
   if (!limiter) return;
   const key = keyParts.filter(Boolean).join("|") || "anon";
   try {
-    const { success } = await limiter.limit(key);
-    if (!success) {
+    await limiter.consume(key, 1);
+  } catch (e) {
+    if (e instanceof RateLimiterRes) {
       throw new DomainError(
         429,
         "rate_limited",
         "Too many requests. Please wait a few minutes and try again."
       );
     }
-  } catch (e) {
-    if (e instanceof DomainError) throw e;
-    logger.warn({ err: e, preset: preset.name }, "rate_limit_check_failed_open");
+    // Store error without an insurance verdict: log and allow this one request.
+    logger.warn({ err: e, preset: preset.name }, "rate_limit_check_failed");
   }
 }
 
 export async function checkRedisHealth(): Promise<boolean> {
-  const r = getRedis();
-  if (!r) return false;
-  try {
-    await r.ping();
-    return true;
-  } catch (e) {
-    console.error("Redis Health Check Failed:", e);
-    return false;
-  }
+  return pingRedis();
 }

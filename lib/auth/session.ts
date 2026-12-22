@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/client";
-import { env, isProd, apexHostname } from "@/lib/env";
+import { env, isProd } from "@/lib/env";
 import type { SessionUserType, SessionScope } from "@/lib/generated/prisma/enums";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
@@ -62,7 +62,10 @@ export async function createSession(input: CreateSessionInput): Promise<{ token:
 
 function cookieDomain(userType: SessionUserType): string | undefined {
   if (!isProd) return undefined;
-  if (userType === "PLATFORM") return apexHostname();
+  // DOM-004 / SEC-011: every session cookie is host-only. The platform cookie
+  // used to be Domain=<apex>, which sent platform sessions to every tenant
+  // subdomain. The console now lives on its own host (admin.<apex>).
+  void userType;
   return undefined;
 }
 

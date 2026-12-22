@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import type { ActorType } from "@/lib/generated/prisma/enums";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { clientIpFrom } from "@/lib/net/client-ip";
 
 export type AuditInput = {
   actorType: ActorType;
@@ -36,7 +37,6 @@ export async function audit(input: AuditInput): Promise<void> {
 
 export function requestMeta(req: Request): { ip: string | null; userAgent: string | null } {
   const ua = req.headers.get("user-agent");
-  const xf = req.headers.get("x-forwarded-for");
-  const ip = xf ? xf.split(",")[0].trim() : null;
-  return { ip, userAgent: ua };
+  // SEC-018: trusted-proxy aware; the left-most XFF entry is client-forgeable.
+  return { ip: clientIpFrom(req.headers), userAgent: ua };
 }

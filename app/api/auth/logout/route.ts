@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { readSessionToken, revokeSession, COOKIE_NAMES } from "@/lib/auth/session";
+import { readSessionToken, revokeSession, getSession, COOKIE_NAMES } from "@/lib/auth/session";
+import { enterContext } from "@/lib/db/tenant-context";
+import { unregisterPushToken } from "@/lib/notifications/push-tokens";
 import { resolveHost } from "@/lib/auth/context";
 import { isProd } from "@/lib/env";
 import { handleError } from "@/lib/api/errors";
@@ -21,6 +23,16 @@ export async function POST(request: Request) {
       cookieName = COOKIE_NAMES.platform;
     } else if (isAdmin) {
       const token = await readSessionToken("TENANT");
+      // NOT-002: the mobile app sends its Expo token so this device stops
+      // receiving pushes for the account that is logging out.
+      const pushToken = h.get("x-expo-push-token");
+      if (token && pushToken) {
+        const session = await getSession(token);
+        if (session?.userType === "TENANT" && session.tenantId) {
+          enterContext({ mode: "tenant-admin", tenantId: session.tenantId });
+          await unregisterPushToken(session.userId, pushToken).catch(() => undefined);
+        }
+      }
       if (token) await revokeSession(token);
       cookieName = COOKIE_NAMES.tenant;
     } else {

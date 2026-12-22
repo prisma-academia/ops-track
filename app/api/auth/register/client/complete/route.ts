@@ -8,6 +8,7 @@ import { createSession } from "@/lib/auth/session";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
 import { ok } from "@/lib/api/respond";
+import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { enterContext } from "@/lib/db/tenant-context";
@@ -36,6 +37,8 @@ export async function POST(request: Request) {
       throw new DomainError(403, "tenant_blocked", "Workspace is not active.");
     }
     enterContext({ mode: "tenant-client", tenantId: tenant.id });
+    // BIL-005: check before the OTP is consumed so a retry after an upgrade works.
+    await assertWithinPlanLimit(tenant.id, "clients");
 
     const normalized = email.toLowerCase();
     const otpResult = await verifyOtp({
@@ -80,7 +83,7 @@ export async function POST(request: Request) {
       return c;
     });
 
-    await recordPassword("CLIENT", client.id, client.passwordHash!);
+    await recordPassword("CLIENT", client.id, pending.passwordHash);
     await createSession({
       userId: client.id,
       userType: "CLIENT",

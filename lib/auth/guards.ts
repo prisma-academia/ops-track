@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
 import { runWithContext, enterContext } from "@/lib/db/tenant-context";
 import { getSession, readSessionToken } from "@/lib/auth/session";
+import { resolveHost } from "@/lib/auth/context";
+import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
 import {
   PERMISSIONS,
   MOBILE_EQUIVALENT_PERMISSIONS,
@@ -21,6 +23,10 @@ export class AuthError extends Error {
 }
 
 export async function requirePlatformActor(permission?: PermissionKey): Promise<PlatformActor> {
+  // DOM-002: the platform console and its API only answer on PLATFORM_HOST.
+  if (resolveHost((await headers()).get("host")).mode !== "platform") {
+    throw new AuthError(404, "Not found.");
+  }
   const token = await readSessionToken("PLATFORM");
   const session = await getSession(token);
   if (!session || session.userType !== "PLATFORM") {
@@ -76,6 +82,9 @@ export async function requireTenantActor(
   if (module && tenant && !tenant.activeModules.includes(module)) {
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);
   }
+  // BIL-012: rebind with the billing write policy (read-only states).
+  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId));
+  if (writePolicy) enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy });
 
   const actor: TenantActor = {
     kind: "tenant",
@@ -122,6 +131,8 @@ export async function requireClientActor(): Promise<ClientActor> {
   if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
     throw new AuthError(401, "Client not found or inactive.");
   }
+  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId));
+  if (writePolicy) enterContext({ mode: "tenant-client", tenantId: session.tenantId, writePolicy });
   return { kind: "client", clientId: client.id, tenantId: client.tenantId };
 }
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
-import { verifyPassword } from "@/lib/auth/password";
+import { burnPasswordCheck, verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
 import {
   recordLoginAttempt,
@@ -12,7 +12,7 @@ import {
   RATE_PRESETS,
 } from "@/lib/auth/rate-limit";
 import { audit, requestMeta } from "@/lib/auth/audit";
-import { resolveHost, resolveTenantFromHeaders } from "@/lib/auth/context";
+import { resolveTenantFromHeaders } from "@/lib/auth/context";
 import { enterContext } from "@/lib/db/tenant-context";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -21,7 +21,8 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
 
 const Body = z.object({
-  email: z.email(),
+  // SEC-013: one canonical form, so lockout counters cannot be split by case/whitespace.
+  email: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.email()),
   password: z.string().min(1),
   surface: z.enum(["tenant_admin", "tenant_client"]).optional(),
 });
@@ -62,8 +63,10 @@ export async function POST(request: Request) {
 async function loginPlatform(email: string, password: string, meta: { ip: string | null; userAgent: string | null }) {
   const user = await prisma.platformUser.findUnique({
     where: { email: email.toLowerCase() },
+    omit: { passwordHash: false },
   });
   if (!user || user.status !== "ACTIVE") {
+    await burnPasswordCheck(password);
     await recordLoginAttempt(email, "platform", false, meta.ip);
     throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
   }
@@ -120,9 +123,11 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
 
   const user = await prisma.tenantUser.findUnique({
     where: { tenantId_email: { tenantId: tenant.id, email: email.toLowerCase() } },
+    omit: { passwordHash: false },
     include: { stations: true },
   });
   if (!user || user.status !== "ACTIVE") {
+    await burnPasswordCheck(password);
     await recordLoginAttempt(`${slug}:${email}`, "tenant-admin", false, meta.ip);
     throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
   }
@@ -210,8 +215,10 @@ async function loginClient(
 
   const user = await prisma.client.findUnique({
     where: { tenantId_email: { tenantId: tenant.id, email: normalized } },
+    omit: { passwordHash: false },
   });
   if (!user || user.status !== "ACTIVE") {
+    await burnPasswordCheck(password);
     await recordLoginAttempt(identifier, "tenant-client", false, meta.ip);
     throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
   }

@@ -34,9 +34,14 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const parsed = Body.parse(await request.json());
     const password = "password" in parsed ? parsed.password : parsed.newPassword;
-    const rateKey = "token" in parsed ? parsed.token : `${parsed.email}:${parsed.otp}`;
+    // SEC-001: never put the guessed secret in the limiter key. Limit per IP
+    // and per account separately; the durable per-account OTP failure budget
+    // lives in findActiveOtpReset().
     const meta = requestMeta(request);
-    await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, [meta.ip, rateKey]);
+    await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, ["ip", meta.ip]);
+    if ("email" in parsed) {
+      await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, ["acct", parsed.email.toLowerCase()]);
+    }
     const policy = validatePolicy(password);
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
 
@@ -61,7 +66,7 @@ export async function POST(request: Request) {
           where: { email: parsed.email.toLowerCase() },
         });
         if (user?.status === "ACTIVE") {
-          row = await findActiveOtpReset({ userType: "PLATFORM", userId: user.id, code: parsed.otp });
+          row = await findActiveOtpReset({ userType: "PLATFORM", userId: user.id, code: parsed.otp, ip: meta.ip });
         }
       } else if (ctx.mode === "tenant") {
         const tenant = await prisma.tenant.findUnique({ where: { slug: ctx.slug } });
@@ -72,7 +77,7 @@ export async function POST(request: Request) {
               where: { tenantId_email: { tenantId: tenant.id, email: parsed.email.toLowerCase() } },
             });
             if (client?.status === "ACTIVE") {
-              row = await findActiveOtpReset({ userType: "CLIENT", userId: client.id, code: parsed.otp });
+              row = await findActiveOtpReset({ userType: "CLIENT", userId: client.id, code: parsed.otp, ip: meta.ip });
             }
           } else {
             enterContext({ mode: "tenant-admin", tenantId: tenant.id });
@@ -80,7 +85,7 @@ export async function POST(request: Request) {
               where: { tenantId_email: { tenantId: tenant.id, email: parsed.email.toLowerCase() } },
             });
             if (user?.status === "ACTIVE") {
-              row = await findActiveOtpReset({ userType: "TENANT", userId: user.id, code: parsed.otp });
+              row = await findActiveOtpReset({ userType: "TENANT", userId: user.id, code: parsed.otp, ip: meta.ip });
             }
           }
         }

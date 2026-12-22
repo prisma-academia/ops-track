@@ -189,6 +189,7 @@ export const ERROR_CATALOGUE = {
   duplicate_slip: 409,
   discharge_recorded: 409,
   period_closed: 409,
+  approval_limit_exceeded: 403,
   period_not_ended: 409,
   checklist_incomplete: 409,
   report_exists: 409,

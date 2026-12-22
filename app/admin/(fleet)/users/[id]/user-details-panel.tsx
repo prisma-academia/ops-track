@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { UserDetailActions } from "@/app/(platform)/(dashboard)/users/[id]/actions";
 import { UserSecurityCard } from "./security-actions";
+import { ApprovalLimitCard } from "./approval-limit-card";
 
 export function UserDetailsPanel({
   profile,
@@ -15,6 +16,7 @@ export function UserDetailsPanel({
   allPermissions,
   roles,
   moduleContext = "FLEET",
+  approvalLimit,
 }: {
   profile: ReactNode;
   userId: string;
@@ -26,6 +28,8 @@ export function UserDetailsPanel({
   allPermissions: readonly string[];
   roles: { id: string; name: string; permissions: string[]; module: string }[];
   moduleContext?: "STATION" | "FLEET";
+  /** ID-002: shown to the owner for non-owner users (undefined hides the card). */
+  approvalLimit?: { value: number | null; canEdit: boolean };
 }) {
   const [isEditMode, setIsEditMode] = useState(false);
 
@@ -43,6 +47,7 @@ export function UserDetailsPanel({
           onEditPermissions={() => setIsEditMode(true)}
         />
       </div>
+      {approvalLimit?.canEdit && !isOwner ? <ApprovalLimitCard userId={userId} initial={approvalLimit.value} /> : null}
       <UserDetailActions
         userId={userId}
         scope="tenant"

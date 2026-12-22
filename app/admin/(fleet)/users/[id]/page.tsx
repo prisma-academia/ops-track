@@ -36,6 +36,7 @@ export default async function TenantUserDetailPage({
         allPermissions={ALL_FLEET_PERMISSION_KEYS}
         roles={roles}
         moduleContext="FLEET"
+        approvalLimit={{ value: user.approvalLimit != null ? Number(user.approvalLimit) : null, canEdit: actor.isOwner }}
         profile={
           <Card className="border-border/40 shadow-sm lg:col-span-2">
             <CardHeader className="pb-4 border-b border-border/40">

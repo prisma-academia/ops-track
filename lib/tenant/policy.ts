@@ -32,6 +32,8 @@ export const PolicySchema = z.object({
   approvals: z.object({
     /** FIN-004: expenses at or above this amount (₦) need the owner's approval (0 = no limit). */
     expenseAmount: z.number().min(0).max(1_000_000_000),
+    /** ID-002: may the owner approve items they recorded themselves? (true suits one-person businesses.) */
+    ownerMaySelfApprove: z.boolean(),
   }),
   documents: z.object({
     /** FLT-007 / D-43: expired licence, insurance or road-worthiness stops dispatch. */
@@ -65,7 +67,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
     stockVariancePct: { PMS: 0.5, AGO: 0.5, DPK: 0.5, LPG: 1 },
     cashShort: 1000,
   },
-  approvals: { expenseAmount: 100_000 },
+  approvals: { expenseAmount: 100_000, ownerMaySelfApprove: true },
   documents: { blockDispatchOnExpired: true },
   pricing: { autoApprovePct: 10, backdateHours: 2 },
   cash: { lodgementConfirmDays: 3 },

@@ -1,28 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { assertCanApprove } from "@/lib/auth/sod";
+import { APPROVAL_RULES, decideApproval, type ApprovalFacts } from "@/lib/auth/approvals";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 
 const KEY = PERMISSIONS.TENANT_EXPENSES_WRITE.key;
+const facts = (f: Partial<ApprovalFacts> = {}): ApprovalFacts => ({ permission: KEY, recordedById: "x", amount: null, ownerMaySelfApprove: true, ownerThreshold: 0, userLimit: null, ...f });
+const staff = (perms: string[] = [KEY]) => ({ userId: "u", isOwner: false, permissions: new Set(perms) });
+const owner = { userId: "o", isOwner: true, permissions: new Set<string>() };
+const approve = APPROVAL_RULES["expense.approve"];
+const code = (d: ReturnType<typeof decideApproval>) => (d.ok ? "ok" : d.code);
 
-describe("SEC-007 segregation of duties", () => {
+describe("SEC-007 / ID-002 approval rules", () => {
   it("blocks self-approval", () => {
-    expect(() =>
-      assertCanApprove({ actor: { userId: "u", isOwner: false, permissions: new Set([KEY]) }, permission: KEY, recordedById: "u", what: "an expense" }),
-    ).toThrow(/recorded yourself/);
+    expect(code(decideApproval(approve, staff(), facts({ recordedById: "u" })))).toBe("sod_self_review");
   });
   it("blocks approvers who only hold mobile permissions", () => {
-    expect(() =>
-      assertCanApprove({ actor: { userId: "u", isOwner: false, permissions: new Set(["mobile.tenant.expenses:write"]) }, permission: KEY, recordedById: "x", what: "an expense" }),
-    ).toThrow(/permission/);
+    expect(code(decideApproval(approve, staff(["mobile.tenant.expenses:write"]), facts()))).toBe("approval_forbidden");
   });
   it("allows a different user holding the web permission", () => {
-    expect(() =>
-      assertCanApprove({ actor: { userId: "u", isOwner: false, permissions: new Set([KEY]) }, permission: KEY, recordedById: "x", what: "an expense" }),
-    ).not.toThrow();
+    expect(code(decideApproval(approve, staff(), facts()))).toBe("ok");
   });
-  it("exempts the owner", () => {
-    expect(() =>
-      assertCanApprove({ actor: { userId: "o", isOwner: true, permissions: new Set() }, permission: KEY, recordedById: "o", what: "an expense" }),
-    ).not.toThrow();
+  it("exempts the owner, unless the tenant turns the exemption off", () => {
+    expect(code(decideApproval(approve, owner, facts({ recordedById: "o" })))).toBe("ok");
+    expect(code(decideApproval(approve, owner, facts({ recordedById: "o", ownerMaySelfApprove: false })))).toBe("sod_self_review");
+  });
+  it("sends amounts at or above the owner threshold to the owner", () => {
+    expect(code(decideApproval(approve, staff(), facts({ amount: 100_000, ownerThreshold: 100_000 })))).toBe("owner_approval_required");
+    expect(code(decideApproval(approve, owner, facts({ amount: 5_000_000, ownerThreshold: 100_000 })))).toBe("ok");
+  });
+  it("holds each approver to their own limit below the owner threshold", () => {
+    expect(code(decideApproval(approve, staff(), facts({ amount: 60_000, ownerThreshold: 100_000, userLimit: 50_000 })))).toBe("approval_limit_exceeded");
+    expect(code(decideApproval(approve, staff(), facts({ amount: 50_000, ownerThreshold: 100_000, userLimit: 50_000 })))).toBe("ok");
+    expect(code(decideApproval(approve, staff(), facts({ amount: 90_000, ownerThreshold: 100_000, userLimit: null })))).toBe("ok");
+  });
+  it("rejections aren't amount-limited", () => {
+    expect(code(decideApproval(APPROVAL_RULES["expense.reject"], staff(), facts({ amount: 9_000_000, ownerThreshold: 100_000, userLimit: 10 })))).toBe("ok");
   });
 });

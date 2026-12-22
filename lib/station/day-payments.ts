@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
-import { assertCanApprove } from "@/lib/auth/sod";
+import { assertApproval } from "@/lib/auth/approvals";
 import { reviewSalesPayment } from "@/lib/sales/review-payment";
 import { assertDayEditable } from "./day";
 
@@ -68,7 +68,7 @@ export async function bulkReviewDayPayments(actor: TenantActor, stationId: strin
       continue;
     }
     try {
-      assertCanApprove({ actor, permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key, recordedById: p.salesLog.recordedById, what: "a payment" });
+      await assertApproval(actor, "payment.review", { permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key, recordedById: p.salesLog.recordedById, amount: Number(p.amount) });
       // Re-read the sale inside the loop: an earlier payment of the same sale may have changed its status.
       const sale = await prisma.salesLog.findUniqueOrThrow({ where: { id: p.salesLogId } });
       await reviewSalesPayment(actor, stationId, { ...p, salesLog: sale }, input.status, input.reason ?? null);

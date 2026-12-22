@@ -8,7 +8,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { sendPushNotification } from "@/lib/notifications";
 import { firstBankIds, rollupSalesLogStatus, salesPaymentInclude, sumsFromPayments } from "@/lib/sales/payments";
-import { assertCanApprove } from "@/lib/auth/sod";
+import { assertApproval } from "@/lib/auth/approvals";
 import { reviewSalesPayment } from "@/lib/sales/review-payment";
 
 const PatchPaymentSchema = z.object({
@@ -69,11 +69,10 @@ export async function PATCH(
     }
 
     const reviewStatus = body.status;
-    assertCanApprove({
-      actor,
+    await assertApproval(actor, "payment.review", {
       permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key,
       recordedById: payment.salesLog.recordedById,
-      what: "a payment",
+      amount: Number(payment.amount),
     });
 
     if (reviewStatus === "REJECTED" && !body.reason?.trim()) {

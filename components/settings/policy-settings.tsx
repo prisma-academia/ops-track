@@ -18,7 +18,7 @@ type Policy = {
   timezone: string;
   measurementMode: "DIP" | "HYBRID" | "METER";
   tolerances: { transitLossPct: Record<Product, number>; stockVariancePct: Record<Product, number>; cashShort: number };
-  approvals: { expenseAmount: number };
+  approvals: { expenseAmount: number; ownerMaySelfApprove: boolean };
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
@@ -150,7 +150,7 @@ export function PolicySettings() {
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
-            onChange={(v) => setPolicy({ ...policy, approvals: { expenseAmount: v } })} />
+            onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, expenseAmount: v } })} />
           <Num id="price-auto" label="Price changes larger than this need a second person's approval" step="1" suffix="%" value={policy.pricing.autoApprovePct}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
           <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}
@@ -163,6 +163,14 @@ export function PolicySettings() {
             <div>
               <Label htmlFor="doc-block">Block dispatch when documents have expired</Label>
               <p className="text-xs text-muted-foreground">Driver&apos;s licence, insurance and road-worthiness. When off, expiry alerts still go out.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <Switch id="owner-self" checked={policy.approvals.ownerMaySelfApprove}
+              onCheckedChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, ownerMaySelfApprove: v } })} />
+            <div>
+              <Label htmlFor="owner-self">The owner may approve expenses and payments they recorded</Label>
+              <p className="text-xs text-muted-foreground">Turn off once someone else can approve, so every entry is checked by a second person. Per-user approval limits are set on each user&apos;s page.</p>
             </div>
           </div>
         </CardContent>

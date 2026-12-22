@@ -3,9 +3,8 @@ import { assertPeriodOpen } from "@/lib/finance/periods";
 import { FinanceService } from "@/lib/finance/finance-service";
 import type { ExpenseStatus } from "@/lib/generated/prisma/client";
 import type { PermissionKey, TenantActor } from "@/lib/auth/permissions";
-import { assertCanApprove } from "@/lib/auth/sod";
+import { assertApproval } from "@/lib/auth/approvals";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
-import { getTenantPolicy } from "@/lib/tenant/policy";
 
 /**
  * FIN-004 (L11): an expense is submitted (PENDING), then approved or rejected;
@@ -35,14 +34,8 @@ export async function assertExpenseDecision(
   if (target === expense.status) return false;
   expenseMachine.next(expense.status, ACTION_FOR[target]);
   if (target === "PENDING") return true; // resubmission by whoever can write expenses
-  assertCanApprove({ actor, permission, recordedById: expense.recordedById, what: "an expense" });
-  if (target === "APPROVED") {
-    const policy = await getTenantPolicy(expense.tenantId);
-    const limit = policy.approvals.expenseAmount;
-    if (limit > 0 && Number(expense.amount) >= limit && !actor.isOwner) {
-      throw new DomainError(403, "owner_approval_required", `Expenses of ₦${limit.toLocaleString("en-NG")} or more need the owner's approval.`);
-    }
-  }
+  // ID-002: permission, maker ≠ checker, owner threshold and the approver's own limit.
+  await assertApproval(actor, target === "APPROVED" ? "expense.approve" : "expense.reject", { permission, recordedById: expense.recordedById, amount: Number(expense.amount) });
   return true;
 }
 

@@ -348,6 +348,8 @@ model TenantUser {
   fleetPermissions    String[]       @default([])
   /// NOT-003: { announcements: {email, push}, alerts: {email, push}, quietHours: {start, end} | null }. Null = defaults.
   notificationPrefs   Json?
+  /// ID-002: the largest amount (₦) this user may approve; null = up to the owner threshold. Owners are unlimited.
+  approvalLimit       Decimal?       @db.Decimal(14, 2)
   createdAt           DateTime       @default(now())
   lastLoginAt         DateTime?
   failedLoginAttempts Int            @default(0)

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
 import { getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
@@ -424,6 +425,7 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
     >
       <UnauthorizedToast />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
+      <AnnouncementBanners />
       {children}
     </DashboardLayoutShell>
   );

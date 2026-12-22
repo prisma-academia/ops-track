@@ -22,6 +22,7 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "PriceControl",
   "PriceChange",
   "CashMovement",
+  "AnnouncementDismissal",
   "SalesLog",
   "SalesPayment",
   "SalesPaymentReview",
@@ -123,6 +124,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["JobRun", "worker schedule slots (platform jobs)"],
   ["PlatformSetting", "console-managed platform-wide settings"],
   ["IdempotencyRecord", "request replay store keyed by a hash of the caller's credential"],
+  ["Announcement", "console banners targeted at segments of tenants"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

@@ -230,6 +230,7 @@ model Tenant {
   aiInsights             AiInsight[]
   priceChanges           PriceChange[]
   cashMovements          CashMovement[]
+  announcementDismissals AnnouncementDismissal[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -300,20 +301,20 @@ model DemoRequest {
 }
 
 model PlatformUser {
-  id                  String     @id @default(cuid())
-  email               String     @unique
+  id                  String         @id @default(cuid())
+  email               String         @unique
   passwordHash        String
-  mustChangePassword  Boolean    @default(true)
-  status              UserStatus @default(ACTIVE)
+  mustChangePassword  Boolean        @default(true)
+  status              UserStatus     @default(ACTIVE)
   firstName           String?
   lastName            String?
   otherName           String?
   phone               String?
-  isSuperAdmin        Boolean    @default(false)
-  permissions         String[]   @default([])
-  createdAt           DateTime   @default(now())
+  isSuperAdmin        Boolean        @default(false)
+  permissions         String[]       @default([])
+  createdAt           DateTime       @default(now())
   lastLoginAt         DateTime?
-  failedLoginAttempts Int        @default(0)
+  failedLoginAttempts Int            @default(0)
   lockedUntil         DateTime?
   /// ID-005: TOTP secret, AES-GCM encrypted (lib/crypto/secret-box.ts). Set at setup; live once mfaEnabledAt is set.
   mfaSecretEnc        String?
@@ -321,7 +322,8 @@ model PlatformUser {
   /// Last accepted 30 s step, so a code cannot be replayed.
   mfaLastStep         Int?
   /// sha256 of each unused recovery code.
-  mfaRecoveryHashes   String[]   @default([])
+  mfaRecoveryHashes   String[]       @default([])
+  announcements       Announcement[] @relation("AnnouncementCreatedBy")
 }
 
 model TenantUser {
@@ -2990,4 +2992,48 @@ model StationDayTender {
   @@index([tenantId])
   @@index([dayId])
   @@map("station_day_tenders")
+}
+
+enum AnnouncementTone {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+/// CON-005: a banner the platform shows inside tenant workspaces, to a segment, for a time window.
+model Announcement {
+  id          String                  @id @default(uuid())
+  title       String
+  body        String                  @db.Text
+  tone        AnnouncementTone        @default(INFO)
+  /// { planCodes?: string[], subscriptionStatuses?: string[], modules?: ("STATION"|"FLEET")[], tenantIds?: string[], ownersOnly?: boolean }; empty = everyone.
+  audience    Json                    @default("{}")
+  linkUrl     String?
+  linkLabel   String?
+  dismissible Boolean                 @default(true)
+  startsAt    DateTime
+  endsAt      DateTime?
+  archivedAt  DateTime?
+  createdById String
+  createdBy   PlatformUser            @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  dismissals  AnnouncementDismissal[]
+
+  @@index([startsAt, endsAt])
+  @@map("announcements")
+}
+
+model AnnouncementDismissal {
+  id             String       @id @default(uuid())
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  dismissedAt    DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([tenantId])
+  @@map("announcement_dismissals")
 }

@@ -1,5 +1,6 @@
 import { resolveActiveOrgId } from "@/lib/auth/org-scope"
 import { MorningBriefCard } from "@/components/ai/morning-brief-card"
+import { OnboardingChecklist } from "@/components/tenant/onboarding-checklist"
 import { canReadBrief, latestBrief } from "@/lib/ai/tenant-api"
 import { requireTenantPage } from "@/lib/auth/page-guards"
 import { prisma } from "@/lib/db/client"
@@ -83,6 +84,7 @@ export default async function DashboardPage({
         </CardHeader>
       </Card>
 
+      <OnboardingChecklist tenantId={actor.tenantId} module="STATION" isOwner={actor.isOwner} />
       <MorningBriefCard initial={brief} canRebuild={actor.isOwner} />
 
       <Suspense 

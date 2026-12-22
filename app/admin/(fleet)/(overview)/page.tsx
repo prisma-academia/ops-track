@@ -1,5 +1,6 @@
 import { requireTenantPage } from "@/lib/auth/page-guards"
 import { MorningBriefCard } from "@/components/ai/morning-brief-card"
+import { OnboardingChecklist } from "@/components/tenant/onboarding-checklist"
 import { canReadBrief, latestBrief } from "@/lib/ai/tenant-api"
 import { PERMISSIONS } from "@/lib/auth/permissions"
 import { parseOverviewPeriod } from "@/lib/overview-period"
@@ -75,6 +76,7 @@ export default async function FleetOverviewPage({
         </CardHeader>
       </Card>
 
+      <OnboardingChecklist tenantId={actor.tenantId} module="FLEET" isOwner={actor.isOwner} />
       <MorningBriefCard initial={brief} canRebuild={actor.isOwner} />
 
       <section className="grid gap-3 md:grid-cols-2 space-y-3">

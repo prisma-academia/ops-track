@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // A stray lockfile in a parent folder must not become the tracing root.
   outputFileTracingRoot: path.resolve(process.cwd()),
+  // DOM-006: in development every surface is a *.localhost subdomain
+  // (admin., app., api., <tenant>.). Next blocks dev assets (HMR, /_next dev
+  // endpoints) for origins other than "localhost" unless they are listed.
+  // Dev-server only; no effect on production builds.
+  allowedDevOrigins: ["*.localhost"],
   turbopack: { root: path.resolve(process.cwd()) },
   serverExternalPackages: ["argon2", "ioredis"],
   poweredByHeader: false,

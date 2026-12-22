@@ -1,11 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { findUsableSession, hashSessionToken, type StoredSession } from "@/lib/auth/session-token";
 import { asPlatform, makeTenant, prisma } from "./helpers";
 
 type Row = StoredSession & { tenantId: string | null };
 
 describe("SEC-012 hashed sessions against Postgres", () => {
+  // Other suites (retention) count sessions globally: leave none behind.
+  afterEach(() => asPlatform(() => prisma.session.deleteMany({ where: { userId: { in: ["u1", "u2", "p1"] } } })));
+
   it("upgrades a pre-hash row in place and keeps working with the same token", async () => {
     const t = await makeTenant();
     const token = randomBytes(32).toString("base64url");

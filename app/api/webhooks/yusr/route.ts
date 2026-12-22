@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { logger } from "@/lib/logger";
-import { verifyYusrWebhook, type YusrEvent } from "@/lib/payments/yusr/webhook";
+import { verifyYusrWebhook, yusrModeFromEnv, type YusrEvent } from "@/lib/payments/yusr/webhook";
 import { processYusrEvent } from "@/lib/billing/process-yusr-event";
 import { reportError } from "@/lib/observability/glitchtip";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
  * BIL-002: Yusr platform-billing webhook (served on api.<domain>).
  * Verify on the raw body → store once per event id → apply → 200.
  * A processing failure returns 500 so Yusr retries (~22 h); the stored row
- * is reprocessed on the retry because it is not marked processed.
+ * is reprocessed on the retry because it is not marked processed, and the
+ * worker's webhook-retry job re-runs it too (ARCH-013).
  */
 export async function POST(request: Request) {
   const secret = process.env.YUSR_WEBHOOK_SECRET;
@@ -54,9 +55,7 @@ export async function POST(request: Request) {
   if (row.processedAt) return NextResponse.json({ received: true, duplicate: true });
 
   try {
-    const key = process.env.YUSR_SECRET_KEY;
-    const mode = key ? (key.startsWith("sk_live_") ? "live" : "test") : undefined;
-    const outcome = await processYusrEvent(row.id, mode);
+    const outcome = await processYusrEvent(row.id, yusrModeFromEnv());
     // Receipt e-mails were queued with the payment; send them after responding.
     drainSoon();
     return NextResponse.json({ received: true, outcome });

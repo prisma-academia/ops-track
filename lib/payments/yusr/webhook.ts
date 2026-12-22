@@ -53,3 +53,9 @@ export type YusrEvent = {
   mode: "test" | "live";
   data: { transaction?: import("./client").YusrTransaction; settlement?: Record<string, unknown> };
 };
+
+/** Live or test, from the platform's Yusr secret key (undefined when unset). */
+export function yusrModeFromEnv(key: string | undefined = process.env.YUSR_SECRET_KEY): "live" | "test" | undefined {
+  if (!key) return undefined;
+  return key.startsWith("sk_live_") ? "live" : "test";
+}

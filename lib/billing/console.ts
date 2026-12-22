@@ -6,6 +6,7 @@ import { invalidateTenantAccess } from "./access";
 import { EntitlementsSchema } from "./entitlements";
 import { koboJson, ZERO } from "./money";
 import { processYusrEvent } from "./process-yusr-event";
+import { yusrModeFromEnv } from "@/lib/payments/yusr/webhook";
 
 /**
  * BIL-014 / BIL-004 / CON-002: console billing operations. Call in platform
@@ -75,7 +76,7 @@ export async function retryWebhookEvent(id: string) {
   const e = await prisma.webhookEvent.findUnique({ where: { id } });
   if (!e) throw new DomainError(404, "not_found", "Event not found.");
   if (e.processedAt) throw new DomainError(409, "already_processed", "This event was already processed.");
-  return processYusrEvent(id);
+  return processYusrEvent(id, yusrModeFromEnv());
 }
 
 export async function acknowledgeException(id: string, by: string) {

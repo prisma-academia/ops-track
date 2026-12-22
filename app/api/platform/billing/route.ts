@@ -1,4 +1,5 @@
 import { ok } from "@/lib/api/respond";
+import { yusrModeFromEnv } from "@/lib/payments/yusr/webhook";
 import { handleError } from "@/lib/api/errors";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { billingMetrics, catalogueForConsole, deadOutboxEvents, exceptionsQueue } from "@/lib/billing/console";
@@ -14,7 +15,7 @@ export async function GET() {
     return ok({
       selfServeEnabled: selfServeBillingEnabled(),
       yusrConfigured: !!process.env.YUSR_SECRET_KEY && !!process.env.YUSR_WEBHOOK_SECRET,
-      yusrMode: process.env.YUSR_SECRET_KEY?.startsWith("sk_live_") ? "live" : process.env.YUSR_SECRET_KEY ? "test" : null,
+      yusrMode: yusrModeFromEnv() ?? null,
       metrics,
       exceptions,
       catalogue,

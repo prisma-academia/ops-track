@@ -16,6 +16,7 @@ const NAV = [
   { href: "/role-templates", title: "Roles", icon: "Shield01Icon", permission: PERMISSIONS.PLATFORM_ROLES_READ.key },
   { href: "/activity", title: "Audit Logs", icon: "Activity01Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/health", title: "System Health", icon: "Activity02Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
+  { href: "/integrity", title: "Data Integrity", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/settings", title: "Settings", icon: "Settings01Icon", permission: null },
 ];
 

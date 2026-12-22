@@ -96,6 +96,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["TenantModule", "platform-owned entitlement rows; always filtered by explicit tenantId"],
   ["TenantSubscription", "platform-owned billing rows; always filtered by explicit tenantId"],
   ["OutboxEvent", "infrastructure; tenantId set explicitly by enqueue(); the relay is platform-wide"],
+  ["IntegrityFinding", "platform-owned; written by the nightly integrity job, read in the console"],
 ]);
 
 /**

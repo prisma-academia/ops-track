@@ -5,6 +5,7 @@ import { retryPendingWebhooks } from "@/lib/billing/webhook-retry";
 import type { Job } from "./runner";
 import { generateAllBriefs } from "@/lib/ai/brief/generate";
 import { previousLocalDate } from "@/lib/ai/brief/facts";
+import { runIntegrity } from "@/lib/integrity/run";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -17,5 +18,7 @@ export const JOBS: Job[] = [
   // ARCH-013: re-run stored payment webhooks that failed (with backoff).
   { name: "webhook-retry", schedule: { kind: "every", minutes: 10 }, run: (now) => retryPendingWebhooks(now) },
   // AX-1: yesterday's brief for every active tenant (template unless the tenant enabled AI).
+  // DM-011: nightly data-integrity checks → findings in the console (/integrity).
+  { name: "integrity", schedule: { kind: "daily", at: "02:30" }, run: (now) => runIntegrity(now) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
 ];

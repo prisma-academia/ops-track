@@ -153,6 +153,7 @@ model Tenant {
   // Internal platform admin notes (not visible to tenant)
   notes String?
 
+  integrityFindings          IntegrityFinding[]
   users                      TenantUser[]
   clients                    Client[]
   clientStationAccesses      ClientStationAccess[]
@@ -642,18 +643,18 @@ model OtpRequest {
 
 model Session {
   /// SEC-012: "h:" + sha256(token). Never the token itself (pre-hash rows are re-keyed on first use).
-  id        String          @id
-  userId    String
-  userType  SessionUserType
-  tenantId  String?
-  scope     SessionScope    @default(FULL)
-  issuedAt  DateTime        @default(now())
-  expiresAt DateTime
-  revokedAt DateTime?
+  id         String          @id
+  userId     String
+  userType   SessionUserType
+  tenantId   String?
+  scope      SessionScope    @default(FULL)
+  issuedAt   DateTime        @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
   /// SEC-012: last request seen (throttled); drives the idle timeout.
   lastSeenAt DateTime?
-  ip        String?
-  userAgent String?
+  ip         String?
+  userAgent  String?
 
   @@index([userId, userType])
   @@index([tenantId])
@@ -2670,4 +2671,27 @@ model PlatformSetting {
   value       Json
   updatedById String?
   updatedAt   DateTime @updatedAt
+}
+
+/// DM-011: findings from the nightly data-integrity job (platform-owned; read in the console).
+/// One row per (rule, subject). A later run that no longer sees it sets resolvedAt.
+model IntegrityFinding {
+  id          String    @id @default(uuid())
+  /// e.g. cross_tenant:Delivery.transportId, tank_negative_stock
+  rule        String
+  /// critical | warning
+  severity    String
+  tenantId    String?
+  tenant      Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subjectType String
+  subjectId   String
+  detail      Json?
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@unique([rule, subjectType, subjectId])
+  @@index([resolvedAt, severity])
+  @@index([tenantId])
+  @@map("integrity_findings")
 }

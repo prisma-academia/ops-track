@@ -44,9 +44,12 @@ export async function purgeExpired(now = new Date(), cfg: RetentionConfig = DEFA
   const idempotency = (await prisma.idempotencyRecord.deleteMany({ where: { expiresAt: { lt: now } } })).count;
   // DOM-005: hand-off codes live 60 s; keep a day for the audit trail.
   const handoffCodes = (await prisma.handoffCode.deleteMany({ where: { expiresAt: { lt: before(now, 1) } } })).count;
+  // DM-011: resolved integrity findings are kept 180 days.
+  const integrityFindings = (await prisma.integrityFinding.deleteMany({ where: { resolvedAt: { lt: before(now, 180) } } })).count;
   const report = {
     idempotencyRecords: idempotency,
     handoffCodes,
+    integrityFindings,
     sessions: sessions.count,
     otpRequests: otps.count,
     passwordResetTokens: resets.count,

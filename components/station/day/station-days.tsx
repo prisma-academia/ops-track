@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DayTenders } from "./day-tenders";
+import { DayPayments } from "./day-payments";
 
 /** STN-001: open, close, submit, review and approve the station's days. */
 
@@ -62,9 +63,25 @@ function StatusLabel({ status }: { status: Status }) {
   );
 }
 
-export function StationDays({ stationId, canOperate }: { stationId: string; canOperate: boolean }) {
+export function StationDays({
+  stationId,
+  canOperate,
+  canReview = false,
+  isOwner = false,
+  initialDayId,
+  hideList = false,
+}: {
+  stationId: string;
+  canOperate: boolean;
+  /** STN-006: may verify payments (shifts:write). */
+  canReview?: boolean;
+  isOwner?: boolean;
+  /** STN-006: open this day first (from the review board). */
+  initialDayId?: string;
+  hideList?: boolean;
+}) {
   const [days, setDays] = useState<Day[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialDayId ?? null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [reasonFor, setReasonFor] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
@@ -92,7 +109,7 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
       if (res.error) return setError(res.error.message);
       const list = res.data ?? [];
       setDays(list);
-      if (list[0]) setSelected(list[0].id);
+      if (list[0]) setSelected((cur) => cur ?? list[0].id);
     });
     return () => {
       live = false;
@@ -160,8 +177,8 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
           </Button>
         ) : null}
       </CardHeader>
-      <CardContent className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-        <nav aria-label="Station days" className="flex flex-col gap-1">
+      <CardContent className={hideList ? "flex flex-col gap-6" : "grid gap-6 lg:grid-cols-[16rem_1fr]"}>
+        <nav aria-label="Station days" className={hideList ? "hidden" : "flex flex-col gap-1"}>
           {days === null ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : days.length === 0 ? (
@@ -290,6 +307,7 @@ export function StationDays({ stationId, canOperate }: { stationId: string; canO
                   onChange={() => void loadDetail(detail.id)}
                 />
               ) : null}
+              <DayPayments base={base} dayId={detail.id} canReview={canReview} isOwner={isOwner} onChange={() => void loadDetail(detail.id)} />
               {detail.shortExplanation ? <p className="text-sm text-muted-foreground">Short/over explanation: {detail.shortExplanation}</p> : null}
 
               {detail.exceptions?.length ? (

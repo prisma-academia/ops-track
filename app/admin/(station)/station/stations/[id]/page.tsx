@@ -140,7 +140,7 @@ export default async function StationDetailPage({
         canEditTank={canEditTank}
         initialLedger={ledgerSummary}
       />
-      {canSeeDays ? <StationDays stationId={id} canOperate={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} /> : null}
+      {canSeeDays ? <StationDays stationId={id} canOperate={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} canReview={hasPermission(actor, PERMISSIONS.TENANT_SHIFTS_WRITE.key)} isOwner={actor.isOwner} /> : null}
     </div>
   );
 }

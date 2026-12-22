@@ -8,9 +8,8 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { sendPushNotification } from "@/lib/notifications";
 import { firstBankIds, rollupSalesLogStatus, salesPaymentInclude, sumsFromPayments } from "@/lib/sales/payments";
-import { StockMovementService } from "@/lib/inventory/stock-movement-service";
-import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
 import { assertCanApprove } from "@/lib/auth/sod";
+import { reviewSalesPayment } from "@/lib/sales/review-payment";
 
 const PatchPaymentSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED"]).optional(),
@@ -83,77 +82,7 @@ export async function PATCH(
 
     const methodLabel = payment.method === "POS" ? "POS" : "Transfer";
 
-    const updatedPayment = await prisma.$transaction(async (tx) => {
-      const updated = await tx.salesPayment.update({
-        where: { id: paymentId },
-        data: {
-          status: reviewStatus,
-          reason: body.reason || null,
-        },
-        include: salesPaymentInclude,
-      });
-
-      await tx.salesPaymentReview.create({
-        data: {
-          tenantId: actor.tenantId,
-          paymentId,
-          status: reviewStatus,
-          reason: body.reason || null,
-          reviewedById: actor.userId,
-        },
-      });
-
-      const allPayments = await tx.salesPayment.findMany({ where: { salesLogId } });
-      const rollup = rollupSalesLogStatus(allPayments);
-
-      await tx.salesLog.update({
-        where: { id: salesLogId },
-        data: {
-          status: rollup,
-          reason: reviewStatus === "REJECTED" ? body.reason || null : payment.salesLog.reason,
-          approvedById: actor.userId,
-          approvedAt: new Date(),
-        },
-      });
-
-      if (rollup === "APPROVED" && payment.salesLog.status !== "APPROVED" && Number(payment.salesLog.litersSold) > 0) {
-        let tankId: string | null = null;
-        if (payment.salesLog.dippingClosingId) {
-          const closing = await tx.dippingClosing.findUnique({
-            where: { id: payment.salesLog.dippingClosingId },
-            include: { session: true },
-          });
-          if (closing) tankId = closing.session.tankId;
-        }
-        if (!tankId) {
-          const tank = await tx.tank.findFirst({
-            where: { 
-              stationId, 
-              tenantId: actor.tenantId, 
-              productType: payment.salesLog.productType as never 
-            },
-            orderBy: { currentLiters: "desc" },
-          });
-          if (tank) tankId = tank.id;
-        }
-
-        if (tankId) {
-          await StockMovementService.recordRetailSale(tx as never, {
-            tenantId: actor.tenantId,
-            stationId,
-            tankId,
-            productType: payment.salesLog.productType as never,
-            quantity: Number(payment.salesLog.litersSold),
-            referenceId: salesLogId,
-            notes: `Retail sale ${payment.salesLog.dippingClosingId ? "from dipping" : ""} approved`,
-            recordedById: actor.userId,
-          });
-          await reconcileTankCurrentLiters(tx as never, tankId);
-        }
-      }
-
-      return updated;
-    });
+    const updatedPayment = await reviewSalesPayment(actor, stationId, payment, reviewStatus, body.reason);
 
     const salesLog = await prisma.salesLog.findUnique({
       where: { id: salesLogId },

@@ -337,6 +337,8 @@ model TenantUser {
   activeModules       AppModule[]    @default([STATION, FLEET])
   stationPermissions  String[]       @default([])
   fleetPermissions    String[]       @default([])
+  /// NOT-003: { announcements: {email, push}, alerts: {email, push}, quietHours: {start, end} | null }. Null = defaults.
+  notificationPrefs   Json?
   createdAt           DateTime       @default(now())
   lastLoginAt         DateTime?
   failedLoginAttempts Int            @default(0)

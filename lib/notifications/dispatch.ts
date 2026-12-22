@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { DomainError } from "@/lib/api/domain-error";
 import { enqueue } from "@/lib/outbox";
 import { drainSoon } from "@/lib/outbox/run";
+import { categoryOf, readPrefs, wantsEmail, wantsPush } from "./preferences";
 import type {
   AppModule,
   NotificationAudienceType,
@@ -128,6 +129,8 @@ export async function resolveAudience(input: {
 
 export const NOTIFICATION_EVENT = "notification.dispatch";
 const MAX_DELIVERY_ATTEMPTS = 5;
+const OPTED_OUT = "Turned off by the recipient.";
+const PUSH_TZ = process.env.JOBS_TZ || "Africa/Lagos";
 const PROVIDER_MISSING: Partial<Record<NotificationChannel, string>> = {
   SMS: "SMS provider is not configured.",
   MESSAGE: "Message provider is not configured.",
@@ -158,10 +161,16 @@ export async function queueNotificationMessage(message: NotificationMessage) {
   const enabled = new Set(settings.filter((s) => s.enabled).map((s) => s.channel));
   const channels = message.channels.filter((channel) => enabled.has(channel));
   const now = new Date();
+  // NOT-003: a recipient who turned e-mail off for this kind of message gets an honest SKIPPED row.
+  const category = categoryOf(message);
+  const prefRows = channels.includes("EMAIL")
+    ? await prisma.tenantUser.findMany({ where: { id: { in: recipients.map((r) => r.id) }, tenantId: message.tenantId }, select: { id: true, notificationPrefs: true } })
+    : [];
+  const noEmail = new Set(prefRows.filter((u) => !wantsEmail(readPrefs(u.notificationPrefs), category)).map((u) => u.id));
 
   const rows = recipients.flatMap((user) =>
     channels.map((channel) => {
-      const missing = PROVIDER_MISSING[channel];
+      const missing = PROVIDER_MISSING[channel] ?? (channel === "EMAIL" && noEmail.has(user.id) ? OPTED_OUT : undefined);
       return {
         tenantId: message.tenantId,
         messageId: message.id,
@@ -256,8 +265,16 @@ export async function pushNotificationMessage(event: { payload: unknown }): Prom
   if (!message) return;
   const inApp = await prisma.notificationDelivery.findMany({ where: { messageId, channel: "IN_APP", status: "SENT" }, select: { userId: true } });
   if (!inApp.length) return;
-  const users = await prisma.tenantUser.findMany({ where: { id: { in: inApp.map((d) => d.userId) }, tenantId: message.tenantId }, select: { expoPushTokens: true } });
-  const tokens = Array.from(new Set(users.flatMap((u) => u.expoPushTokens).filter(Boolean)));
+  const users = await prisma.tenantUser.findMany({
+    where: { id: { in: inApp.map((d) => d.userId) }, tenantId: message.tenantId },
+    select: { expoPushTokens: true, notificationPrefs: true },
+  });
+  // NOT-003: per-category push choice and quiet hours (announcements wait; alerts still push).
+  const category = categoryOf(message);
+  const now = new Date();
+  const tokens = Array.from(
+    new Set(users.filter((u) => wantsPush(readPrefs(u.notificationPrefs), category, now, PUSH_TZ)).flatMap((u) => u.expoPushTokens).filter(Boolean)),
+  );
   if (!tokens.length) return;
   try {
     await sendPushNotification(tokens, message.title, message.body, { type: "inbox", messageId: message.id, module: message.module });

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PageHeader } from "@/components/shell";
 import { TenantProfileView } from "@/components/profile/tenant-profile-view";
+import { NotificationPreferences } from "@/components/profile/notification-preferences";
 
 export default async function FleetProfilePage() {
   const actor = await requireTenantPage(undefined, "FLEET");
@@ -68,6 +69,7 @@ export default async function FleetProfilePage() {
     <div className="space-y-6">
       <PageHeader title="My Profile" backHref="/admin" />
       <TenantProfileView initialUser={initialUser} />
+      <NotificationPreferences />
     </div>
   );
 }

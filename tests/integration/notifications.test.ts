@@ -84,3 +84,29 @@ describe("NOT-001 queued notifications", () => {
     vi.mocked(sendEmail).mockImplementation(async () => undefined);
   });
 });
+
+describe("NOT-003 preferences", () => {
+  it("skips e-mail for a user who turned it off and holds announcement pushes in quiet hours", async () => {
+    vi.mocked(sendEmail).mockClear();
+    vi.mocked(sendPushNotification).mockClear();
+    const { users, asTenant, draft } = await setup([`p-${uniq("")}@x.ng`, `q-${uniq("")}@x.ng`]);
+    // User 1: no announcement e-mail, and quiet all day so announcement pushes wait.
+    await asPlatform(() =>
+      prisma.tenantUser.update({
+        where: { id: users[1].id },
+        data: { notificationPrefs: { announcements: { email: false, push: true }, alerts: { email: true, push: true }, quietHours: { start: "00:00", end: "23:59" } } },
+      }),
+    );
+    await asTenant(() => queueNotificationMessage(draft));
+    const rows = await asPlatform(() => prisma.notificationDelivery.findMany({ where: { messageId: draft.id, channel: "EMAIL" } }));
+    expect(rows.find((r) => r.userId === users[1].id)).toMatchObject({ status: "SKIPPED", error: "Turned off by the recipient." });
+    expect(rows.find((r) => r.userId === users[0].id)?.status).toBe("PENDING");
+    expect(await asPlatform(() => prisma.notificationDelivery.count({ where: { messageId: draft.id, channel: "IN_APP", status: "SENT" } }))).toBe(2);
+
+    await drainAt(new Date().toISOString());
+    expect(vi.mocked(sendEmail).mock.calls.filter(([m]) => m.to === users[1].email)).toHaveLength(0);
+    const pushed = vi.mocked(sendPushNotification).mock.calls.flatMap(([tokens]) => tokens as string[]);
+    expect(pushed).toContain(users[0].expoPushTokens[0]);
+    expect(pushed).not.toContain(users[1].expoPushTokens[0]);
+  });
+});

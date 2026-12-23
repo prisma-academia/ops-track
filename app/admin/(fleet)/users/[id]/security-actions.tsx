@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { generateRandomPassword, validatePolicy } from "@/lib/auth/password-policy";
 import { Ban, KeyRound, Pencil, RefreshCw, ShieldAlert } from "lucide-react";
+import { useConfirm } from "@/components/ds";
 
 export function UserSecurityCard({
   userId,
@@ -39,6 +40,7 @@ export function UserSecurityCard({
 }) {
   const router = useRouter();
   const isBanned = status === "SUSPENDED";
+  const [confirm, confirmDialog] = useConfirm();
 
   const [resetOpen, setResetOpen] = useState(false);
   const [password, setPassword] = useState("");
@@ -119,7 +121,7 @@ export function UserSecurityCard({
   }
 
   async function confirmUnban() {
-    if (!confirm("Restore this user's access?")) return;
+    if (!(await confirm({ title: "Restore this user's access?", description: "They can sign in again straight away.", confirmLabel: "Restore access" }))) return;
     setBanPending(true);
     setBanError(null);
     setInfo(null);
@@ -135,6 +137,7 @@ export function UserSecurityCard({
 
   return (
     <>
+      {confirmDialog}
       <Card className="border-border/40 shadow-sm h-full">
         <CardHeader className="pb-4 border-b border-border/40">
           <CardTitle className="text-lg font-semibold text-foreground flex items-center gap-2">

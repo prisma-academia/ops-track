@@ -40,7 +40,7 @@ describe("CMD-001 command center", () => {
     await asPlatform(async () => {
       const o = await commandOverview({ tenantId: t.id, userId: "u1", orgId: null, modules: ["STATION", "FLEET"] }, new Date("2026-12-22T09:00:00Z"));
       expect(o.hasData).toBe(false);
-      expect(o.trips).toEqual({ inTransit: 0 });
+      expect(o.trips).toMatchObject({ inTransit: 0, completedYesterday: 0, openIncidents: 0 });
     });
   });
 });

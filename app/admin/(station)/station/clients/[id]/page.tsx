@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
+import { CreditHold } from "./credit-hold";
 import { PageHeader } from "@/components/shell";
 import { ClientResetPasswordAction } from "./reset-action";
 import { ClientDetailManager } from "./client-detail-manager";
@@ -71,6 +72,7 @@ export default async function ClientDetailPage({
   // Serialize BigDecimals / Dates for client component
   const serializedClient = {
     ...client,
+    creditHoldAt: client.creditHoldAt?.toISOString() ?? null,
     depositBalance: Number(client.depositBalance),
     outstandingDebt: Number(client.outstandingDebt),
     creditLimit: Number(client.creditLimit),
@@ -115,6 +117,9 @@ export default async function ClientDetailPage({
         backHref="/admin/station/clients"
         action={<ClientResetPasswordAction clientId={client.id} />}
       />
+      {client.billingModel === "POSTPAID" ? (
+        <CreditHold clientId={client.id} holdAt={client.creditHoldAt?.toISOString() ?? null} reason={client.creditHoldReason} source={client.creditHoldSource} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
+      ) : null}
       <ClientDetailManager client={serializedClient} allStations={allStations} />
     </div>
   );

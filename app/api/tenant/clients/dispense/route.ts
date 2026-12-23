@@ -129,6 +129,10 @@ async function postHandler(request: Request) {
     if (client.status !== "ACTIVE") {
       throw new DomainError(400, "client_inactive", "Client account is suspended or inactive.");
     }
+    // FIN-003: on credit hold (overdue invoices or put on hold by hand).
+    if (client.billingModel === "POSTPAID" && client.creditHoldAt) {
+      throw new DomainError(402, "credit_hold", `Credit is on hold for this account: ${client.creditHoldReason ?? "overdue invoices"} Settle the account or ask the station manager.`);
+    }
 
     // 2. Verify Vehicle
     const vehicle = await prisma.clientVehicle.findUnique({

@@ -14,6 +14,7 @@ import { archiveLongSuspended } from "@/lib/tenant/lifecycle";
 import { escalateOverdue } from "@/lib/exceptions/service";
 import { rebuildKpis } from "@/lib/read-models/kpi";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
+import { runCollections } from "@/lib/commercial/collections";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -43,6 +44,6 @@ export const JOBS: Job[] = [
   // DM-008: safety net for the KPI read models (events keep them current): re-project the last 3 days.
   { name: "kpi-refresh", schedule: { kind: "daily", at: "01:30" }, run: (now) => rebuildKpis({ from: new Date(now.getTime() - 3 * 86_400_000).toISOString().slice(0, 10) }) },
   // FIN-001: draft postpaid invoices for finished cycles; issued invoices past due go overdue.
-  { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await markOverdueInvoices(now)) }) },
+  { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await markOverdueInvoices(now)), ...(await runCollections(now)) }) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
 ];

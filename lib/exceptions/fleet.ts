@@ -13,7 +13,7 @@ import { dueAtFor } from "./rules";
  */
 export type FleetException = {
   id: string;
-  source: "trip_incident" | "document_expiry";
+  source: "trip_incident" | "document_expiry" | "receipt_shortage";
   title: string;
   kind: string;
   severity: ExceptionSeverity;
@@ -30,11 +30,41 @@ const INCIDENT_SEVERITY: Record<IncidentType, ExceptionSeverity> = {
 
 /** Blocking documents that expired or expire within this many days are listed. */
 export const DOC_WARN_DAYS = 7;
+/**
+ * EXC-001: disputed receipts (three-way match, INV-001) are listed for this
+ * many days after the match. There is no "settled" state on a receipt yet, so
+ * the window keeps old disputes from staying in the inbox forever.
+ */
+export const RECEIPT_DISPUTE_DAYS = 30;
+
+type MatchSnapshot = { chargeable?: number; shortage?: number; attribution?: string; reasons?: string[]; product?: string };
+const ATTRIBUTION: Record<string, string> = { TRANSPORTER: "the transporter", SUPPLIER: "the supplier", UNASSIGNED: "nobody yet (supplier type not set)" };
+
+/** Pure: an inbox row for a disputed receipt. */
+export function receiptShortageRow(a: { id: string; matchedAt: Date; snapshot: MatchSnapshot | null; waybillId: string; waybillNumber: string | null; station: string }, now: Date): FleetException {
+  const s = a.snapshot ?? {};
+  const chargeable = Number(s.chargeable ?? 0);
+  const severity: ExceptionSeverity = chargeable > 0 ? "HIGH" : "MEDIUM";
+  const dueAt = dueAtFor(severity, a.matchedAt);
+  const what = chargeable > 0 ? `${chargeable.toLocaleString("en-NG")} L chargeable shortage` : s.reasons?.[0]?.replace(/\.$/, "") ?? "receipt doesn't match the waybill";
+  return {
+    id: `receipt:${a.id}`,
+    source: "receipt_shortage",
+    title: `${a.station}: ${what} on waybill ${a.waybillNumber ?? "(no number)"}${chargeable > 0 && s.attribution ? `, chargeable to ${ATTRIBUTION[s.attribution] ?? s.attribution.toLowerCase()}` : ""}`,
+    kind: "Receipt shortage",
+    severity,
+    dueAt,
+    overdue: dueAt < now,
+    where: a.station,
+    href: `/admin/station/waybills/${a.waybillId}`,
+    createdAt: a.matchedAt,
+  };
+}
 
 export async function fleetExceptions(tenantId: string, now = new Date()): Promise<FleetException[]> {
   const today = businessToday(now);
   const horizon = new Date(today.getTime() + DOC_WARN_DAYS * 86_400_000);
-  const [incidents, docs] = await Promise.all([
+  const [incidents, docs, disputed] = await Promise.all([
     prisma.tripIncident.findMany({
       where: { tenantId, status: "OPEN" },
       select: { id: true, type: true, occurredAt: true, createdAt: true, location: true, transportId: true, transport: { select: { destination: true, truck: { select: { name: true } }, oneTimeTruckPlate: true } } },
@@ -46,6 +76,12 @@ export async function fleetExceptions(tenantId: string, now = new Date()): Promi
       orderBy: { expiresAt: "desc" },
       select: { id: true, type: true, expiresAt: true, createdAt: true, truckId: true, driverId: true, truck: { select: { name: true } }, driver: { select: { firstName: true, lastName: true } } },
       take: 5000,
+    }),
+    prisma.waybillAllocation.findMany({
+      where: { tenantId, matchStatus: "DISPUTED", status: { not: "CANCELLED" }, matchedAt: { gte: new Date(now.getTime() - RECEIPT_DISPUTE_DAYS * 86_400_000) } },
+      select: { id: true, matchedAt: true, matchSnapshot: true, waybillId: true, waybill: { select: { number: true } }, station: { select: { name: true } } },
+      orderBy: { matchedAt: "asc" },
+      take: 500,
     }),
   ]);
 
@@ -90,6 +126,10 @@ export async function fleetExceptions(tenantId: string, now = new Date()): Promi
       href: d.truckId ? `/admin/fleet/trucks/${d.truckId}` : `/admin/fleet/drivers/${d.driverId}`,
       createdAt: d.createdAt,
     });
+  }
+  for (const a of disputed) {
+    if (!a.matchedAt) continue;
+    out.push(receiptShortageRow({ id: a.id, matchedAt: a.matchedAt, snapshot: a.matchSnapshot as MatchSnapshot | null, waybillId: a.waybillId, waybillNumber: a.waybill.number, station: a.station.name }, now));
   }
   return out;
 }

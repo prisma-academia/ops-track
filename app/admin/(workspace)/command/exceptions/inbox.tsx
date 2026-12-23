@@ -25,7 +25,7 @@ type Item = {
   actions: Action[];
 };
 type FleetItem = {
-  id: string; source: "trip_incident" | "document_expiry"; title: string; kind: string; severity: Severity;
+  id: string; source: "trip_incident" | "document_expiry" | "receipt_shortage"; title: string; kind: string; severity: Severity;
   dueAt: string; overdue: boolean; where: string; href: string;
 };
 type Person = { id: string; firstName: string | null; lastName: string | null };
@@ -230,7 +230,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                 </p>
               </div>
               {r.type === "fleet" ? (
-                <Link href={r.item.href} className="shrink-0 text-sm text-primary hover:underline">{r.item.source === "trip_incident" ? "Open the trip" : "Renew"}</Link>
+                <Link href={r.item.href} className="shrink-0 text-sm text-primary hover:underline">{r.item.source === "trip_incident" ? "Open the trip" : r.item.source === "receipt_shortage" ? "Open the waybill" : "Renew"}</Link>
               ) : canAct ? (
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {r.item.actions.filter((a) => !((a === "verify" || a === "reject_resolution") && r.item.resolvedById === me)).map((a) => (

@@ -6,6 +6,7 @@ import { applyTenantTransitionTx } from "@/lib/tenant/lifecycle";
 import { enqueueBillingNotice } from "@/lib/billing/comms";
 import { adjustCredit } from "@/lib/billing/console";
 import { grantCouponTx } from "@/lib/billing/coupons";
+import { voidInvoice } from "@/lib/billing/console-invoices";
 import { formatNaira } from "@/lib/billing/money";
 import { assignStaffRole, platformActorFromDb, type AssignableStaffRole } from "@/lib/auth/staff-role-assign";
 import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, type StaffRole } from "@/lib/auth/staff-roles";
@@ -74,6 +75,15 @@ export const APPROVAL_KINDS = {
       if (!a.tenantId || !code) throw new DomainError(409, "approval_closed", "This request no longer names a coupon.");
       // The executor runs inside decideApproval's transaction; the types differ only in how they are derived.
       return grantCouponTx(tx as unknown as Parameters<typeof grantCouponTx>[0], a.tenantId, code, a.requestedById, now);
+    }) as Executor,
+  },
+  // CON-004: voiding an invoice of ₦100,000 or more (lib/billing/four-eyes-rules.ts).
+  "billing.invoice_void": {
+    label: "Void a large invoice",
+    permission: PERMISSIONS.PLATFORM_BILLING_WRITE.key,
+    execute: (async (tx, a, approverId, now) => {
+      const reason = (a.payload as { reason?: string } | null)?.reason ?? a.reason;
+      return voidInvoice(a.targetId, `${reason} (approved by a second staff member)`, approverId, now, tx);
     }) as Executor,
   },
 } satisfies Record<string, { label: string; permission: PermissionKey; execute: Executor }>;
@@ -238,6 +248,11 @@ function detailOf(r: PlatformApproval): string | null {
   if (r.kind === "billing.coupon_grant") {
     const p = (r.payload as { code?: string; describe?: string } | null) ?? {};
     return p.describe ?? (p.code ? `Coupon ${p.code}` : null);
+  }
+  if (r.kind === "billing.invoice_void") {
+    const p = (r.payload as { number?: string | null; totalKobo?: string } | null) ?? {};
+    const total = p.totalKobo && /^\d+$/.test(p.totalKobo) ? ` (${formatNaira(BigInt(p.totalKobo))})` : "";
+    return `Void invoice ${p.number ?? "draft"}${total}`;
   }
   if (r.kind === "staff.set_role") {
     const role = (r.payload as { role?: string; fromRole?: string } | null) ?? {};

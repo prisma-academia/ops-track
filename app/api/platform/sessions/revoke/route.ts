@@ -4,7 +4,7 @@ import { requirePlatformStepUp } from "@/lib/auth/step-up";
 import { defineRoute } from "@/lib/api/define-route";
 import { currentPlatformSessionId, revokeStaffSession, RevokeStaffSessionInput } from "@/lib/platform/staff-sessions";
 
-/** CON-001: sign a staff session out (users:write and a fresh two-step check; only an owner signs out an owner). */
+/** CON-001 / CON-012: the one route that signs a staff session out (Settings and Security & audit) (users:write and a fresh two-step check; only an owner signs out an owner). */
 export const POST = defineRoute({
   auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_USERS_WRITE.key },
   body: RevokeStaffSessionInput,
@@ -18,7 +18,7 @@ export const POST = defineRoute({
       action: "platform_session.revoke",
       targetType: "PlatformUser",
       targetId: r.userId,
-      after: { sessionHandle: body.handle, sessionIp: r.ip },
+      after: { sessionHandle: body.handle, sessionIp: r.ip, reason: body.reason ?? null },
       ip: meta.ip,
       userAgent: meta.userAgent,
     });

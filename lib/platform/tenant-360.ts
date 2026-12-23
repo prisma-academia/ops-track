@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { tenantEntitlements, usageFor } from "@/lib/billing/limits";
+import { aiCreditsLimit } from "@/lib/tenant/entitlements";
 import { formatNaira, ZERO } from "@/lib/billing/money";
 import { CONSOLE_ACTION_INFO, consoleActionsFor } from "./tenant-actions";
 import { listApprovals } from "./four-eyes";
@@ -66,7 +67,9 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
   if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-  const [sub, invoices, credit, lastLogin, failedActions7d, openCriticalFindings, transitions, approvals, entitlements, usage, notes, tickets, creditEntries] = await Promise.all([
+  // CON-003: AI credits this month (successful calls), counted the way the AI gateway counts them.
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [sub, invoices, credit, lastLogin, failedActions7d, openCriticalFindings, transitions, approvals, entitlements, usage, notes, tickets, creditEntries, aiLimit, aiUsed] = await Promise.all([
     prisma.billingSubscription.findUnique({ where: { tenantId }, include: { planVersion: { include: { plan: true } } } }),
     prisma.billingInvoice.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 8 }),
     prisma.tenantCreditEntry.aggregate({ where: { tenantId }, _sum: { amountKobo: true } }),
@@ -80,6 +83,8 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
     listTenantNotes(tenantId, 50),
     prisma.supportTicket.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, number: true, subject: true, status: true, priority: true, channel: true, createdAt: true, resolvedAt: true } }),
     prisma.tenantCreditEntry.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, type: true, amountKobo: true, note: true, createdById: true, createdAt: true } }),
+    aiCreditsLimit(tenantId),
+    prisma.aiInteraction.count({ where: { tenantId, ok: true, createdAt: { gte: monthStart } } }),
   ]);
 
   const limits = USAGE_KEYS.map((key, i) => ({ key, used: usage[i], limit: entitlements ? entitlements[key] : null }));
@@ -152,7 +157,8 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
         createdAt: i.createdAt.toISOString(),
       })),
     },
-    usage: limits,
+    // AI credits are shown with the limits but do not count towards the health score.
+    usage: [...limits.map((l) => ({ ...l, key: l.key as string })), { key: "aiCredits", used: aiUsed, limit: aiLimit }],
     health,
     notes,
     timeline: buildTimeline({

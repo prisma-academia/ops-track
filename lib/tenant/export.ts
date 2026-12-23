@@ -6,7 +6,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { urls } from "@/lib/hosts";
 import { buildZip, type ZipEntry } from "@/lib/shared/zip";
-import { presignPrivateGet, s3Configured, uploadPrivateExport } from "@/lib/storage/s3";
+import { deleteObject, presignPrivateGet, s3Configured, uploadPrivateExport } from "@/lib/storage/s3";
 import { enqueueBillingNotice } from "@/lib/billing/comms";
 
 /**
@@ -142,6 +142,32 @@ export async function buildWorkspaceArchive(tenantId: string, now = new Date()):
         manifest.entities.push({ name: model, file: `data/${file}`, rows: 0, truncated: false, error: "could_not_read" });
       }
     }
+    // CON-009: the workspace's support requests and the replies it saw. Staff-only
+    // internal notes and the staff members' ids stay with OpsTrack.
+    try {
+      const tickets = await prisma.supportTicket.findMany({
+        where: { tenantId },
+        orderBy: { number: "asc" },
+        take: MAX_ROWS_PER_ENTITY,
+        select: { id: true, number: true, channel: true, status: true, priority: true, subject: true, requesterName: true, requesterEmail: true, requesterPhone: true, firstRespondedAt: true, resolvedAt: true, closedAt: true, csatScore: true, csatComment: true, createdAt: true },
+      });
+      const messages = tickets.length
+        ? await prisma.supportTicketMessage.findMany({
+            where: { tenantId, internal: false, ticketId: { in: tickets.map((t) => t.id) } },
+            orderBy: [{ ticketId: "asc" }, { createdAt: "asc" }],
+            take: MAX_ROWS_PER_ENTITY,
+            select: { ticketId: true, authorType: true, authorName: true, body: true, channel: true, createdAt: true },
+          })
+        : [];
+      const numberOf = new Map(tickets.map((t) => [t.id, t.number]));
+      if (tickets.length) entries.push({ name: "data/support_tickets.csv", data: toCsv(tickets.map((t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== "id")))) });
+      if (messages.length) entries.push({ name: "data/support_ticket_messages.csv", data: toCsv(messages.map(({ ticketId, ...m }) => ({ ticketNumber: numberOf.get(ticketId) ?? "", ...m }))) });
+      manifest.entities.push({ name: "SupportTicket", file: "data/support_tickets.csv", rows: tickets.length, truncated: tickets.length >= MAX_ROWS_PER_ENTITY });
+      manifest.entities.push({ name: "SupportTicketMessage", file: "data/support_ticket_messages.csv", rows: messages.length, truncated: messages.length >= MAX_ROWS_PER_ENTITY });
+    } catch (err) {
+      logger.warn({ err, tenantId }, "workspace_export_support_failed");
+      manifest.entities.push({ name: "SupportTicket", file: "data/support_tickets.csv", rows: 0, truncated: false, error: "could_not_read" });
+    }
     manifest.attachments = attachments.length;
     if (attachments.length) entries.push({ name: "attachments.csv", data: toCsv(attachments) });
     if (manifest.entities.some((e) => e.truncated)) manifest.notes.push(`Tables over ${MAX_ROWS_PER_ENTITY} rows are cut at that size; ask support for the full copy.`);
@@ -237,8 +263,37 @@ export async function exportForDownload(tenantId: string, exportId: string, now 
 /* ---------------- worker ---------------- */
 
 /** Worker job: build queued exports (and retry stuck or failed ones). Platform context. */
-export async function runQueuedExports(now = new Date(), opts: { limit?: number } = {}): Promise<{ built: number; failed: number }> {
-  const out = { built: 0, failed: 0 };
+/**
+ * BIL-011: once a download link has expired, the archive is removed: the
+ * object in the private bucket is deleted and inline content cleared. The row
+ * stays (it shows as expired, and the owner can ask for a new export). An
+ * object that cannot be deleted keeps its key and is tried again next run.
+ */
+export async function purgeExpiredExports(now = new Date(), limit = 20): Promise<number> {
+  const due = await prisma.workspaceExport.findMany({
+    where: { status: "READY", expiresAt: { lte: now }, OR: [{ objectKey: { not: null } }, { content: { not: null } }] },
+    select: { id: true, tenantId: true, objectKey: true },
+    orderBy: { expiresAt: "asc" },
+    take: limit,
+  });
+  let purged = 0;
+  for (const e of due) {
+    if (e.objectKey && s3Configured()) {
+      try {
+        await deleteObject(e.objectKey, "private");
+      } catch (err) {
+        logger.warn({ err, exportId: e.id, tenantId: e.tenantId }, "workspace_export_purge_failed");
+        continue;
+      }
+    }
+    await prisma.workspaceExport.updateMany({ where: { id: e.id, tenantId: e.tenantId }, data: { objectKey: null, content: null } });
+    purged++;
+  }
+  return purged;
+}
+
+export async function runQueuedExports(now = new Date(), opts: { limit?: number } = {}): Promise<{ built: number; failed: number; expiredPurged?: number }> {
+  const out: { built: number; failed: number; expiredPurged?: number } = { built: 0, failed: 0 };
   const due = await prisma.workspaceExport.findMany({
     where: {
       attempts: { lt: MAX_ATTEMPTS },
@@ -282,6 +337,11 @@ export async function runQueuedExports(now = new Date(), opts: { limit?: number 
       // A failed attempt goes back in the queue until it runs out of attempts.
       await prisma.workspaceExport.updateMany({ where: { id: job.id, attempts: { lt: MAX_ATTEMPTS } }, data: { status: "QUEUED" } }).catch(() => undefined);
     }
+  }
+  try {
+    out.expiredPurged = await purgeExpiredExports(now);
+  } catch (err) {
+    logger.warn({ err }, "workspace_export_purge_run_failed");
   }
   return out;
 }

@@ -195,12 +195,18 @@ export function SettlementsCard({ canWrite }: { canWrite: boolean }) {
           Each payout Yusr made to the platform account, with its fees. Every line is checked against the payment we recorded; a statement that does not add up waits here for review.
           {counts.NEEDS_REVIEW ? ` ${counts.NEEDS_REVIEW} need review.` : ""}
         </p>
-        <select aria-label="Settlement status" className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Any status</option>
-          <option value="NEEDS_REVIEW">Needs review</option>
-          <option value="MATCHED">Reconciled</option>
-          <option value="REVIEWED">Reviewed</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Settlement status" className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Any status</option>
+            <option value="NEEDS_REVIEW">Needs review</option>
+            <option value="MATCHED">Reconciled</option>
+            <option value="REVIEWED">Reviewed</option>
+          </select>
+          {/* BIL-015: every line of the statements shown (status filter applies), for finance. */}
+          <Button asChild size="sm" variant="outline">
+            <a href={`/api/platform/billing/settlements/export${status ? `?status=${encodeURIComponent(status)}` : ""}`}>Export CSV</a>
+          </Button>
+        </div>
         {!rows ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : rows.length === 0 ? (

@@ -301,10 +301,12 @@ function InvoiceDetailPanel({ id, canWrite, onChanged }: { id: string; canWrite:
   async function doVoid() {
     if (reason.trim().length < 5) return toast.error("Give a reason (5+ characters); it is kept in the audit log.");
     setBusy(true);
-    const r = await apiPost(`/api/platform/billing/invoices/${id}/void`, { reason });
+    const r = await apiPost<{ outcome: "done" | "approval_requested" }>(`/api/platform/billing/invoices/${id}/void`, { reason });
     setBusy(false);
     if (r.error) return toast.error(r.error.message);
-    toast.success("Invoice voided.");
+    // CON-004: invoices of ₦100,000 or more need a second staff member.
+    if (r.data?.outcome === "approval_requested") toast.success("Sent for approval. A different staff member has to approve the void on the Approvals page.");
+    else toast.success("Invoice voided.");
     setReason("");
     await load();
     onChanged();

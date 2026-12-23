@@ -1,9 +1,11 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { TenantStatusBadge } from "../_components/tenant-status-badge";
 
 export type TenantRow = {
@@ -17,6 +19,17 @@ export type TenantRow = {
   trialEndsAt: string | null;
   hasActiveSub: boolean;
   subEndsAt: string | null;
+  /** CON-003 health (null for archived or pending-deletion workspaces). */
+  healthScore: number | null;
+  healthGrade: Grade | null;
+  healthSignals: string[];
+};
+
+type Grade = "good" | "watch" | "at_risk";
+const GRADE: Record<Grade, { label: string; variant: "default" | "secondary" | "destructive" }> = {
+  good: { label: "Good", variant: "default" },
+  watch: { label: "Watch", variant: "secondary" },
+  at_risk: { label: "At risk", variant: "destructive" },
 };
 
 function initials(name: string) {
@@ -85,6 +98,23 @@ const columns: ColumnDef<TenantRow>[] = [
     },
   },
   {
+    id: "health",
+    header: "Health",
+    // Sortable: unknown health sorts last either way.
+    accessorFn: (t) => t.healthScore ?? -1,
+    sortDescFirst: false,
+    cell: ({ row }) => {
+      const t = row.original;
+      if (t.healthGrade === null || t.healthScore === null) return <span className="text-xs text-muted-foreground">—</span>;
+      return (
+        <span className="flex items-center gap-1.5" title={t.healthSignals.join("; ") || "No warning signs"}>
+          <Badge variant={GRADE[t.healthGrade].variant}>{GRADE[t.healthGrade].label}</Badge>
+          <span className="text-xs tabular-nums text-muted-foreground">{t.healthScore}</span>
+        </span>
+      );
+    },
+  },
+  {
     accessorKey: "createdAt",
     header: "Created",
     cell: (info) => (
@@ -96,10 +126,23 @@ const columns: ColumnDef<TenantRow>[] = [
 ];
 
 export function TenantsTable({ data }: { data: TenantRow[] }) {
+  const [grade, setGrade] = useState<Grade | "all">("all");
+  const rows = useMemo(() => (grade === "all" ? data : data.filter((t) => t.healthGrade === grade)), [data, grade]);
+  const count = (g: Grade) => data.filter((t) => t.healthGrade === g).length;
+  const filterNode = (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by health">
+      {(["all", "at_risk", "watch", "good"] as const).map((g) => (
+        <Button key={g} size="sm" variant={grade === g ? "default" : "outline"} aria-pressed={grade === g} onClick={() => setGrade(g)}>
+          {g === "all" ? `All (${data.length})` : `${GRADE[g].label} (${count(g)})`}
+        </Button>
+      ))}
+    </div>
+  );
   return (
     <DataTable
       columns={columns}
-      data={data}
+      data={rows}
+      filterNode={filterNode}
       rowHref={(t) => `/tenants/${t.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name…"

@@ -34,7 +34,7 @@ const human = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, (c
 
 const HEALTH_TONE = { good: "success", watch: "warning", at_risk: "danger" } as const;
 const HEALTH_LABEL = { good: "Healthy", watch: "Watch", at_risk: "At risk" } as const;
-const USAGE_LABEL: Record<string, string> = { stations: "Stations", trucks: "Active trucks", users: "Active users", clients: "Active clients" };
+const USAGE_LABEL: Record<string, string> = { stations: "Stations", trucks: "Active trucks", users: "Active users", clients: "Active clients", aiCredits: "AI credits this month" };
 
 export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant360; viewerId: string; canWrite: boolean }) {
   const { lifecycle, health, billing, usage, history, approvals } = data;

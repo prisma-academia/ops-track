@@ -21,6 +21,9 @@ import type { Prisma } from "@/lib/generated/prisma/client";
  *      before the cascade from the tenant reaches the referencing row),
  *   4. delete the tenant; everything else cascades. ActivityLog rows stay,
  *      detached (tenantId set null by its foreign key).
+ *   5. platform rows that hold the tenant id as a plain column (no foreign
+ *      key) are removed too: outbox events (their payloads can carry names
+ *      and numbers) and the console's staff notes about the workspace.
  */
 const RETENTION_YEARS = 6;
 export const DELETED_BUYER_LABEL = "Deleted workspace";
@@ -77,6 +80,18 @@ export function deleteOrder(edges: ReadonlyArray<{ child: string; parent: string
 
 const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
+/**
+ * TEN-004: retained invoices whose retention period has ended are removed
+ * (todov1/23 §3.4: kept 6 years after the period, then deleted). Returns the
+ * number removed. Batched so one run never holds a long lock.
+ */
+export async function purgeExpiredRetainedInvoices(now: Date, batch = 500): Promise<number> {
+  const due = await basePrisma.retainedBillingInvoice.findMany({ where: { retainUntil: { lte: now } }, select: { id: true }, orderBy: { retainUntil: "asc" }, take: batch });
+  if (!due.length) return 0;
+  const { count } = await basePrisma.retainedBillingInvoice.deleteMany({ where: { id: { in: due.map((d) => d.id) }, retainUntil: { lte: now } } });
+  return count;
+}
+
 export async function purgeTenant(tenantId: string, now: Date): Promise<PurgeResult> {
   return basePrisma.$transaction(
     async (tx) => {
@@ -127,6 +142,9 @@ export async function purgeTenant(tenantId: string, now: Date): Promise<PurgeRes
       }
       // Console switches set for this workspace mean nothing once it is gone.
       await tx.featureFlag.deleteMany({ where: { tenantId } });
+      // TEN-004: rows keyed by a plain tenant id (no cascade reaches them).
+      await tx.outboxEvent.deleteMany({ where: { tenantId } });
+      await tx.platformNote.deleteMany({ where: { tenantId } });
       await tx.tenant.delete({ where: { id: tenantId } });
       return { deleted: true, retainedInvoices: invoices.length, exportKeys };
     },

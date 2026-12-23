@@ -160,10 +160,17 @@ function SignInsTab({ canWrite }: { canWrite: boolean }) {
   useEffect(() => {
     void load();
   }, [load]);
+  async function unlock(kind: string, id: string, who: string) {
+    const reason = prompt(`Lift the sign-in lockout for ${who} now? Say why (recorded in the audit log).`);
+    if (!reason) return;
+    const res = await apiPost("/api/platform/security/locked-accounts/unlock", { kind, id, reason });
+    if (res.error) setError(res.error.message);
+    await load();
+  }
   async function revoke(ref: string, staff: string) {
     const reason = prompt(`Sign ${staff} out of this session now? Say why (recorded in the audit log).`);
     if (!reason) return;
-    const res = await apiPost(`/api/platform/security/sessions/${ref}/revoke`, { reason });
+    const res = await apiPost("/api/platform/sessions/revoke", { handle: ref, reason });
     if (res.error) setError(res.error.message);
     await load();
   }
@@ -238,6 +245,7 @@ function SignInsTab({ canWrite }: { canWrite: boolean }) {
                     <TableHead>Kind</TableHead>
                     <TableHead>Workspace</TableHead>
                     <TableHead>Locked until</TableHead>
+                    <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -247,11 +255,12 @@ function SignInsTab({ canWrite }: { canWrite: boolean }) {
                       <TableCell>{LOCK_KIND[l.kind]}</TableCell>
                       <TableCell>{l.tenantName ?? "—"}</TableCell>
                       <TableCell className="whitespace-nowrap">{when(l.lockedUntil)}</TableCell>
+                      <TableCell>{canWrite && <Button size="sm" variant="outline" onClick={() => void unlock(l.kind, l.id, l.who)}>Unlock</Button>}</TableCell>
                     </TableRow>
                   ))}
                   {data.locked.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center text-muted-foreground">No account is locked out.</TableCell>
+                      <TableCell colSpan={5} className="text-center text-muted-foreground">No account is locked out.</TableCell>
                     </TableRow>
                   )}
                 </TableBody>

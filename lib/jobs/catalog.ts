@@ -24,6 +24,7 @@ import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
 import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
+import { runSupportAlerts } from "@/lib/platform/support-alerts";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
@@ -96,4 +97,6 @@ export const JOBS: Job[] = [
   { name: "pos-settlement-overdue", schedule: { kind: "daily", at: "08:10" }, run: (now) => flagOverduePosSettlements(now) },
   // COM-002: fill approval requests past their window are closed as expired.
   { name: "client-fill-expiry", schedule: { kind: "every", minutes: 10 }, run: (now) => expireStaleApprovals(now) },
+  // CON-009: e-mail staff about new support tickets and tickets past their SLA target (once each).
+  { name: "support-alerts", schedule: { kind: "every", minutes: 10 }, run: (now) => runSupportAlerts(now) },
 ];

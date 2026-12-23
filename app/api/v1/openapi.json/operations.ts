@@ -99,10 +99,14 @@ import * as staffSessions from "@/app/api/platform/sessions/route";
 import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
-import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
 import * as billingSettlements from "@/app/api/platform/billing/settlements/route";
 import * as billingSettlement from "@/app/api/platform/billing/settlements/[id]/route";
 import * as billingSettlementReview from "@/app/api/platform/billing/settlements/[id]/review/route";
+import * as billingSettlementsExport from "@/app/api/platform/billing/settlements/export/route";
+import * as billingRevenue from "@/app/api/platform/billing/revenue/route";
+import * as billingRevenueExport from "@/app/api/platform/billing/revenue/export/route";
+import * as securityUnlockAccount from "@/app/api/platform/security/locked-accounts/unlock/route";
+import * as consoleSearchRoute from "@/app/api/platform/search/route";
 import * as aiOps from "@/app/api/platform/ai-ops/route";
 import * as tenantSupportTickets from "@/app/api/tenant/support/tickets/route";
 import * as tenantSupportTicket from "@/app/api/tenant/support/tickets/[id]/route";
@@ -493,7 +497,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/sessions/revoke", tag: "Console", summary: "Sign a staff session out (fresh two-step check)", spec: staffSessionRevoke.POST.spec },
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
-  { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
   { method: "GET", path: "/platform/billing/settlements", tag: "Console", summary: "Yusr settlement statements with fees, net and how many lines reconciled", spec: billingSettlements.GET.spec },
   { method: "GET", path: "/platform/billing/settlements/[id]", tag: "Console", summary: "One settlement statement line by line, matched to payments, invoices and workspaces", spec: billingSettlement.GET.spec },
   { method: "POST", path: "/platform/billing/settlements/[id]/review", tag: "Console", summary: "Mark a settlement that did not reconcile as reviewed (note audited)", spec: billingSettlementReview.POST.spec },
@@ -829,4 +832,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/client/alerts", tag: "Client portal", summary: "The prepaid low-balance alert: amount, last sent, balance now", spec: clientLowBalanceAlerts.GET.spec },
   { method: "PATCH", path: "/client/alerts", tag: "Client portal", summary: "Set or switch off the prepaid low-balance alert amount", spec: clientLowBalanceAlerts.PATCH.spec },
   { method: "GET", path: "/client/analytics/export", tag: "Client portal", summary: "Use per vehicle over the analytics window as CSV (audited)", spec: clientAnalyticsCsvExport.GET.spec },
+  { method: "GET", path: "/platform/billing/settlements/export", tag: "Console", summary: "Settlement statements line by line as CSV (date range, status; audited)", spec: billingSettlementsExport.GET.spec },
+  { method: "GET", path: "/platform/billing/revenue", tag: "Console", summary: "Revenue report: MRR by plan, and invoiced, collected and MRR movement per month", spec: billingRevenue.GET.spec },
+  { method: "GET", path: "/platform/billing/revenue/export", tag: "Console", summary: "The month-by-month revenue report as CSV (audited)", spec: billingRevenueExport.GET.spec },
+  { method: "POST", path: "/platform/security/locked-accounts/unlock", tag: "Console", summary: "Lift a sign-in lockout (staff, workspace user or customer; reason audited)", spec: securityUnlockAccount.POST.spec },
+  { method: "GET", path: "/platform/search", tag: "Console", summary: "Console search: workspaces, invoice numbers and support tickets (by permission)", spec: consoleSearchRoute.GET.spec },
 ];

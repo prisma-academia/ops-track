@@ -1,6 +1,7 @@
 import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { OperationsConsole } from "./operations-console";
+import { HealthStrip } from "./health-strip";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function OperationsPage() {
           Background queue, scheduled jobs, payment webhooks, switches and maintenance mode. Every action is recorded in the audit log.
         </p>
       </div>
+      <HealthStrip />
       <OperationsConsole
         canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key)}
         canReplay={hasPermission(actor, PERMISSIONS.PLATFORM_BILLING_WRITE.key)}

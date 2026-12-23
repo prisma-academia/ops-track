@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/client/api";
 import { CouponsCard, InvoicesCard, PaymentsCard } from "./billing-ops";
 import { SettlementsCard } from "./settlements-card";
+import { RevenueCard } from "./revenue-card";
 import { formatNaira } from "@/lib/billing/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -528,6 +529,8 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
           </div>
         </CardContent>
       </Card>
+
+      <RevenueCard />
 
       <InvoicesCard canWrite={canWrite} />
 

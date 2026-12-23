@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { netTransferLitres } from "@/lib/inventory/transfers";
 
 /**
  * INV-002 (US-5.3): product can be discharged into a tank while its session
@@ -7,16 +8,19 @@ import { prisma } from "@/lib/db/client";
  *   previous reading + litres received in between − this reading
  *
  * Receipts are timed by when the after-dip was recorded (dischargedAt).
+ * INV-003: inter-station transfers count the same way (in − out), so a
+ * transfer out doesn't show up as litres sold.
  */
 
-type Db = Pick<typeof prisma, "waybillDipping">;
+type Db = Pick<typeof prisma, "waybillDipping" | "stockTransfer">;
 
 export async function receiptLitres(db: Db, input: { tenantId: string; tankId: string; after: Date; upTo: Date }): Promise<number> {
   const rows = await db.waybillDipping.findMany({
     where: { tenantId: input.tenantId, tankId: input.tankId, afterLiters: { not: null }, dischargedAt: { gt: input.after, lte: input.upTo } },
     select: { beforeLiters: true, afterLiters: true },
   });
-  return rows.reduce((sum, r) => sum + (Number(r.afterLiters) - Number(r.beforeLiters)), 0);
+  const waybills = rows.reduce((sum, r) => sum + (Number(r.afterLiters) - Number(r.beforeLiters)), 0);
+  return waybills + (await netTransferLitres(db, input));
 }
 
 /** Same sum over rows already loaded (admin lists). */

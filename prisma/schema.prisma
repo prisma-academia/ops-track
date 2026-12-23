@@ -317,6 +317,10 @@ model Tenant {
   posTerminals           PosTerminal[]
   bankStatements         BankStatement[]
   bankStatementLines     BankStatementLine[]
+  stockTransfers         StockTransfer[]
+  shiftHandovers         ShiftHandover[]
+  litreTests             LitreTest[]
+  tankForecasts          TankForecast[]
   locations              Location[]
   lanes                  Lane[]
   rateCards              RateCard[]
@@ -1211,6 +1215,11 @@ model Station {
   locations       Location[]
   tankReadings    TankReading[]
   posTerminals    PosTerminal[]
+  transfersOut    StockTransfer[]  @relation("StockTransferFromStation")
+  transfersIn     StockTransfer[]  @relation("StockTransferToStation")
+  shiftHandovers  ShiftHandover[]
+  litreTests      LitreTest[]
+  tankForecasts   TankForecast[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1240,6 +1249,9 @@ model Tank {
   stockMovements  StockMovement[]
   strappingCharts TankStrappingChart[]
   readings        TankReading[]
+  transfersOut    StockTransfer[]      @relation("StockTransferFromTank")
+  transfersIn     StockTransfer[]      @relation("StockTransferToTank")
+  forecast        TankForecast?
 
   @@index([tenantId])
   @@index([stationId])
@@ -1699,7 +1711,8 @@ model Nozzle {
   status   AssetStatus @default(ACTIVE)
 
   shiftLogs    ShiftLog[]
-  faultTickets Ticket[]   @relation("TicketNozzle")
+  faultTickets Ticket[]    @relation("TicketNozzle")
+  litreTests   LitreTest[]
 
   @@index([tenantId])
   @@index([pumpId])
@@ -5145,4 +5158,178 @@ model BankStatementLine {
   @@index([tenantId, bankAccountId, status, valueDate])
   @@index([statementId])
   @@map("bank_statement_lines")
+}
+
+// INV-003 (US-5.6): stock moved between two stations of the tenant. The source
+// tank is drawn when it is sent (in transit), the destination tank filled when
+// it is received; the difference is the transit variance.
+enum StockTransferStatus {
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model StockTransfer {
+  id              String              @id @default(uuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productType     ProductType
+  status          StockTransferStatus @default(IN_TRANSIT)
+  fromStationId   String
+  fromStation     Station             @relation("StockTransferFromStation", fields: [fromStationId], references: [id], onDelete: Cascade)
+  fromTankId      String
+  fromTank        Tank                @relation("StockTransferFromTank", fields: [fromTankId], references: [id], onDelete: Cascade)
+  toStationId     String
+  toStation       Station             @relation("StockTransferToStation", fields: [toStationId], references: [id], onDelete: Cascade)
+  /// Chosen when sent or, at the latest, on receipt.
+  toTankId        String?
+  toTank          Tank?               @relation("StockTransferToTank", fields: [toTankId], references: [id], onDelete: SetNull)
+  litresSent      Decimal             @db.Decimal(12, 2)
+  litresReceived  Decimal?            @db.Decimal(12, 2)
+  /// received - sent (negative = lost in transit).
+  varianceLitres  Decimal?            @db.Decimal(12, 2)
+  /// Transit-loss tolerance of the product (% of litres sent) applied on receipt.
+  tolerancePct    Decimal?            @db.Decimal(5, 2)
+  withinTolerance Boolean?
+  /// Truck, delivery note or other reference.
+  reference       String?
+  note            String?
+  sentAt          DateTime
+  sentById        String
+  receivedAt      DateTime?
+  receivedById    String?
+  receiveNote     String?
+  cancelledAt     DateTime?
+  cancelledById   String?
+  cancelReason    String?
+  /// Exception raised for a shortage beyond tolerance.
+  ticketId        String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([tenantId, status])
+  @@index([fromTankId, sentAt])
+  @@index([toTankId, receivedAt])
+  @@index([tenantId, toStationId, status])
+  @@map("stock_transfers")
+}
+
+// STN-009 (US-3.9): one supervisor hands the station over to the next: cash
+// counted against the cash recorded as in the tills, plus open issues. The
+// receiver accepts or disputes; a difference beyond tolerance is flagged.
+enum ShiftHandoverStatus {
+  PENDING
+  ACCEPTED
+  DISPUTED
+  CANCELLED
+}
+
+model ShiftHandover {
+  id            String              @id @default(uuid())
+  tenantId      String
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId     String
+  station       Station             @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  status        ShiftHandoverStatus @default(PENDING)
+  fromUserId    String
+  toUserId      String
+  /// Cash in the tills by the station records when handed over.
+  cashExpected  Decimal             @db.Decimal(18, 2)
+  cashCounted   Decimal             @db.Decimal(18, 2)
+  /// counted - expected (negative = short).
+  difference    Decimal             @db.Decimal(18, 2)
+  /// The cash-short tolerance (NGN) in force.
+  tolerance     Decimal             @db.Decimal(18, 2)
+  flagged       Boolean             @default(false)
+  /// [{ text, ticketId? }]: open issues handed over.
+  openIssues    Json                @default("[]")
+  note          String?
+  handedAt      DateTime            @default(now())
+  /// The receiver's own count, when they recount.
+  receiverCount Decimal?            @db.Decimal(18, 2)
+  decidedAt     DateTime?
+  decisionNote  String?
+  ticketId      String?
+  createdAt     DateTime            @default(now())
+
+  @@index([tenantId, stationId, handedAt])
+  @@index([tenantId, toUserId, status])
+  @@map("shift_handovers")
+}
+
+// STN-011 (US-3.11): a litre test (a calibrated measure filled from a nozzle)
+// or a calibration visit. Deviation = (measured - pump reading) / pump reading.
+enum LitreTestKind {
+  LITRE_TEST
+  CALIBRATION
+}
+
+model LitreTest {
+  id                String        @id @default(uuid())
+  tenantId          String
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId         String
+  station           Station       @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  nozzleId          String
+  nozzle            Nozzle        @relation(fields: [nozzleId], references: [id], onDelete: Cascade)
+  kind              LitreTestKind @default(LITRE_TEST)
+  testedAt          DateTime
+  /// What the pump showed (litres).
+  pumpLitres        Decimal       @db.Decimal(10, 3)
+  /// What the calibrated measure holds (litres).
+  measuredLitres    Decimal       @db.Decimal(10, 3)
+  /// (measured - pump) / pump x 100; negative = under-dispensing.
+  deviationPct      Decimal       @db.Decimal(7, 3)
+  tolerancePct      Decimal       @db.Decimal(5, 2)
+  withinTolerance   Boolean
+  /// Who tested: staff, or an outside officer or calibration company.
+  testedBy          String?
+  certificateNumber String?
+  certificateUrl    String?
+  nextDueAt         DateTime?     @db.Date
+  /// Last due alert sent: 7 days before, or 0 (overdue). Reset by the next test.
+  alertedAt         Int?
+  note              String?
+  recordedById      String
+  ticketId          String?
+  createdAt         DateTime      @default(now())
+
+  @@index([tenantId, stationId, testedAt])
+  @@index([nozzleId, testedAt])
+  @@index([tenantId, nextDueAt])
+  @@map("litre_tests")
+}
+
+// INV-004 (US-5.5, AX-4): days of cover and a reorder suggestion per tank,
+// worked out by the worker from recent sales with weekday seasonality.
+model TankForecast {
+  id             String      @id @default(uuid())
+  tenantId       String
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId      String
+  station        Station     @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  tankId         String      @unique
+  tank           Tank        @relation(fields: [tankId], references: [id], onDelete: Cascade)
+  productType    ProductType
+  computedAt     DateTime
+  /// Trading days with sales in the window.
+  sampleDays     Int
+  avgDailyLitres Decimal     @db.Decimal(12, 2)
+  /// Mon..Sun multipliers on the average (1 = an average day).
+  weekdayFactors Json
+  currentLiters  Decimal     @db.Decimal(12, 2)
+  capacity       Decimal     @db.Decimal(12, 2)
+  /// null when there are no sales to forecast from.
+  daysOfCover    Decimal?    @db.Decimal(8, 2)
+  runOutAt       DateTime?   @db.Date
+  reorderLitres  Decimal?    @db.Decimal(12, 2)
+  /// Last day to order so the delivery lands before the safety stock is used.
+  orderBy        DateTime?   @db.Date
+  /// NONE, LOW (order soon), HIGH (order now), NO_DATA
+  urgency        String
+  /// Plain-language explanation of the numbers (AX-4).
+  basis          String      @db.Text
+
+  @@index([tenantId, stationId])
+  @@map("tank_forecasts")
 }

@@ -79,6 +79,9 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
         ],
       },
       { key: "waybills", title: "Receipts (Waybills)", href: "/admin/station/waybills", icon: "TruckDeliveryIcon", module: "STATION", feature: "operations", permission: P.TENANT_WAYBILLS_READ.key },
+      // INV-003: stock moved between the tenant's stations; INV-004: days of cover and reorder suggestions.
+      { key: "stockTransfers", title: "Transfers", href: "/admin/station/transfers", icon: "TankerTruckIcon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
+      { key: "daysOfCover", title: "Days of cover", href: "/admin/station/reorder", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
       { key: "prices", title: "Price Control", href: "/admin/station/prices", icon: "AnalyticsUpIcon", module: "STATION", feature: "operations", permission: P.TENANT_PRICES_READ.key },
       { key: "clients", title: "Clients & Dispense", href: "/admin/station/clients", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_CLIENTS_READ.key },
       {

@@ -24,6 +24,8 @@ import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
 import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
+import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
+import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -71,4 +73,8 @@ export const JOBS: Job[] = [
   { name: "read-models-nightly", schedule: { kind: "daily", at: "01:45" }, run: async (now) => ({ orderPnl: await rebuildOrderPnl({ from: new Date(now.getTime() - 120 * 86_400_000).toISOString().slice(0, 10) }), ageing: await rebuildAgeing({ now }) }) },
   // DM-010: next months' partitions for tables already converted; weekly reminder when one passes ~20M rows.
   { name: "partition-maintenance", schedule: { kind: "daily", at: "04:15" }, run: (now) => runPartitionMaintenance(now) },
+  // INV-004 (AX-4): days of cover and reorder suggestions per tank, from the last 28 days of sales.
+  { name: "tank-forecasts", schedule: { kind: "daily", at: "04:30" }, run: (now) => refreshAllTankForecasts(now) },
+  // STN-011: litre tests due within 7 days, or overdue, are announced (once per stage).
+  { name: "litre-test-due", schedule: { kind: "daily", at: "07:15" }, run: (now) => runLitreTestDueAlerts(now) },
 ];

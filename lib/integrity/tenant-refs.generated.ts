@@ -492,6 +492,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "ledger_accounts"
   },
   {
+    model: "LitreTest",
+    table: "litre_tests",
+    column: "nozzleId",
+    relation: "nozzle",
+    parentModel: "Nozzle",
+    parentTable: "nozzles"
+  },
+  {
+    model: "LitreTest",
+    table: "litre_tests",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "Location",
     table: "locations",
     column: "depotId",
@@ -764,6 +780,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "devices"
   },
   {
+    model: "ShiftHandover",
+    table: "shift_handovers",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "ShiftLog",
     table: "shift_logs",
     column: "attendantId",
@@ -866,6 +890,36 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "ticket",
     parentModel: "SupportTicket",
     parentTable: "support_tickets"
+    model: "StockTransfer",
+    table: "stock_transfers",
+    column: "fromStationId",
+    relation: "fromStation",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "StockTransfer",
+    table: "stock_transfers",
+    column: "fromTankId",
+    relation: "fromTank",
+    parentModel: "Tank",
+    parentTable: "tanks"
+  },
+  {
+    model: "StockTransfer",
+    table: "stock_transfers",
+    column: "toStationId",
+    relation: "toStation",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "StockTransfer",
+    table: "stock_transfers",
+    column: "toTankId",
+    relation: "toTank",
+    parentModel: "Tank",
+    parentTable: "tanks"
   },
   {
     model: "Tank",
@@ -886,6 +940,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "TankDipping",
     table: "tank_dippings",
+    column: "tankId",
+    relation: "tank",
+    parentModel: "Tank",
+    parentTable: "tanks"
+  },
+  {
+    model: "TankForecast",
+    table: "tank_forecasts",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "TankForecast",
+    table: "tank_forecasts",
     column: "tankId",
     relation: "tank",
     parentModel: "Tank",

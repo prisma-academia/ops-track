@@ -388,6 +388,9 @@ export const ERROR_CATALOGUE = {
   driver_link_invalid: 410,
   driver_phone_missing: 409,
   whatsapp_not_configured: 503,
+  // INV-003: sending more than the tank's book level; STN-009: one pending handover per station
+  insufficient_stock: 409,
+  handover_pending: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

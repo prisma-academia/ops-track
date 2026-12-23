@@ -13,7 +13,7 @@ import { meterSummary } from "./meters";
  * from. A station's readings for a business date, per tank, are the day's
  * tank sheet:
  *
- *   opening + receipts − meter sales = book;   closing dip − book = variance
+ *   opening + receipts ± transfers − meter sales = book;   closing dip − book = variance
  *
  * The legacy session tables still drive sales; this is the per-day view the
  * station day and the reviewer read.
@@ -113,6 +113,8 @@ export type TankSheetLine = {
   openingCarried: boolean;
   opening15: number | null;
   receipts: number;
+  /** INV-003: net litres moved by inter-station transfers (in − out); counted like receipts. */
+  transfers: number;
   /** Last end-of-day reading, or the last reading of the day when the tank wasn't closed (final = false). */
   closing: number | null;
   closingFinal: boolean;
@@ -137,7 +139,7 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
   const policy = await getTenantPolicy(tenantId);
   const { start, end } = dayWindow(day, policy.timezone);
   const date = toDbDate(day as BusinessDate);
-  const [tanks, readings, receipts, meters] = await Promise.all([
+  const [tanks, readings, receipts, meters, transfers] = await Promise.all([
     prisma.tank.findMany({ where: { tenantId, stationId, status: "ACTIVE" }, select: { id: true, name: true, productType: true }, orderBy: { name: "asc" } }),
     prisma.tankReading.findMany({ where: { tenantId, stationId, businessDate: date }, orderBy: { recordedAt: "asc" } }),
     prisma.stockMovement.groupBy({
@@ -146,6 +148,11 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
       _sum: { quantity: true },
     }),
     meterSummary(tenantId, stationId, date),
+    prisma.stockMovement.groupBy({
+      by: ["tankId"],
+      where: { tenantId, stationId, movementType: "TRANSFER", affectsBook: true, recordedAt: { gte: start, lt: end } },
+      _sum: { quantity: true },
+    }),
   ]);
   const tankIds = tanks.map((t) => t.id);
   const before = tankIds.length
@@ -158,6 +165,7 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
     : [];
   const carried = new Map(before.map((b) => [b.tankId, b]));
   const received = new Map(receipts.map((r) => [r.tankId, Number(r._sum.quantity ?? 0)]));
+  const moved = new Map(transfers.map((r) => [r.tankId, Number(r._sum.quantity ?? 0)]));
   const limits = policy.tolerances.stockVariancePct as Record<string, number>;
 
   const lines: TankSheetLine[] = tanks.map((t) => {
@@ -169,9 +177,10 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
     const closingRow = closings[closings.length - 1] ?? mine[mine.length - 1] ?? null;
     const closing = closingRow ? Number(closingRow.liters) : null;
     const rec = r2(received.get(t.id) ?? 0);
+    const xfer = r2(moved.get(t.id) ?? 0);
     const meterSales = meters.byTank[t.id] ?? 0;
-    const dipSales = opening !== null && closing !== null ? r2(opening + rec - closing) : null;
-    const book = opening !== null && meterSales > 0 ? r2(opening + rec - meterSales) : null;
+    const dipSales = opening !== null && closing !== null ? r2(opening + rec + xfer - closing) : null;
+    const book = opening !== null && meterSales > 0 ? r2(opening + rec + xfer - meterSales) : null;
     const variance = book !== null && closing !== null ? r2(closing - book) : null;
     const variancePct = variance !== null && meterSales > 0 ? r2((variance / meterSales) * 100) : null;
     const tolerancePct = limits[t.productType] ?? 0.5;
@@ -183,6 +192,7 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
       openingCarried: !openingRow && opening !== null,
       opening15: openingRow ? n(openingRow.liters15) : prev ? n(prev.liters15) : null,
       receipts: rec,
+      transfers: xfer,
       closing,
       closingFinal: closingRow?.kind === "CLOSING",
       closing15: closingRow ? n(closingRow.liters15) : null,

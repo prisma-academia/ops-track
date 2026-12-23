@@ -147,6 +147,13 @@ import * as tripDriverLink from "@/app/api/tenant/fleet/transports/[id]/driver-l
 import * as driverTripCard from "@/app/api/tenant/driver-trip/[token]/route";
 import * as driverTripCheckIns from "@/app/api/tenant/driver-trip/[token]/check-ins/route";
 import * as driverTripPod from "@/app/api/tenant/driver-trip/[token]/pod/route";
+import * as stockTransfers from "@/app/api/tenant/stock-transfers/route";
+import * as stockTransfer from "@/app/api/tenant/stock-transfers/[id]/route";
+import * as stationHandovers from "@/app/api/tenant/stations/[id]/handovers/route";
+import * as stationHandover from "@/app/api/tenant/stations/[id]/handovers/[handoverId]/route";
+import * as litreTests from "@/app/api/tenant/stations/[id]/litre-tests/route";
+import * as compliancePack from "@/app/api/tenant/stations/[id]/compliance-pack/route";
+import * as tankForecasts from "@/app/api/tenant/forecasts/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -341,4 +348,15 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/driver-trip/[token]", tag: "Driver", summary: "The driver's trip card (signed trip link, no account)", spec: driverTripCard.GET.spec },
   { method: "POST", path: "/tenant/driver-trip/[token]/check-ins", tag: "Driver", summary: "Driver check-in with location (at depot, loaded, departed, arrived); safe to resend", spec: driverTripCheckIns.POST.spec },
   { method: "POST", path: "/tenant/driver-trip/[token]/pod", tag: "Driver", summary: "Driver proof of delivery (receiver, litres, signature); receiver gets a WhatsApp copy", spec: driverTripPod.POST.spec },
+  { method: "GET", path: "/tenant/stock-transfers", tag: "Receipts", summary: "Inter-station transfers (optionally one station's) and the stations and tanks for the forms", spec: stockTransfers.GET.spec },
+  { method: "POST", path: "/tenant/stock-transfers", tag: "Receipts", summary: "Send product from a tank to another station (in transit; the source book goes down)", spec: stockTransfers.POST.spec },
+  { method: "POST", path: "/tenant/stock-transfers/[id]", tag: "Receipts", summary: "Receive a transfer (variance vs sent; beyond tolerance raises an exception) or cancel it in transit", spec: stockTransfer.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/handovers", tag: "Station", summary: "Shift handovers: expected cash in the tills, who can take over, open exceptions, history", spec: stationHandovers.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/handovers", tag: "Station", summary: "Hand the station over to the next supervisor (cash counted and open issues)", spec: stationHandovers.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/handovers/[handoverId]", tag: "Station", summary: "Accept, dispute or cancel a pending shift handover", spec: stationHandover.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/litre-tests", tag: "Station", summary: "Litre tests per nozzle: latest result, next due, and the test log", spec: litreTests.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/litre-tests", tag: "Station", summary: "Record a litre test or calibration on a nozzle (a failure raises an equipment fault)", spec: litreTests.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/compliance-pack", tag: "Station", summary: "Compliance pack for a period: litre tests, strapping charts, approved prices (format=csv for the test log)", spec: compliancePack.GET.spec },
+  { method: "GET", path: "/tenant/forecasts", tag: "Station", summary: "Days of cover and reorder suggestion per tank, with the basis of each figure", spec: tankForecasts.GET.spec },
+  { method: "POST", path: "/tenant/forecasts", tag: "Station", summary: "Work the tank forecasts out again now", spec: tankForecasts.POST.spec },
 ];

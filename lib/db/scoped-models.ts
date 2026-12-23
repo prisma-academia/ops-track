@@ -134,6 +134,11 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "DriverTripLink",
   "DriverCheckIn",
   "TripProofOfDelivery",
+  // INV-003 transfers, STN-009 handovers, STN-011 litre tests, INV-004 tank forecasts (the forecast and due-alert jobs run in platform context)
+  "StockTransfer",
+  "ShiftHandover",
+  "LitreTest",
+  "TankForecast",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

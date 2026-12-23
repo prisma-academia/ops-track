@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { REMINDER_DAYS, collectionStage, daysPastDue, type CollectionStage } from "@/lib/commercial/dunning-rules";
+import { REMINDER_COOLDOWN_HOURS } from "@/lib/finance/reminders";
 import { clientName } from "../invoices/labels";
+import { RemindButton } from "./remind-button";
 
 export const metadata = { title: "Collections" };
 
@@ -20,6 +22,9 @@ const STAGE_LABEL: Record<CollectionStage, string> = { due: "Not yet due", overd
 export default async function CollectionsPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_CLIENTS_READ.key, "STATION");
   const now = new Date();
+  // FIN-003: "Remind" for client managers, once a day per invoice.
+  const canRemind = hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key);
+  const remindAfter = now.getTime() - REMINDER_COOLDOWN_HOURS * 3_600_000;
   const open = await prisma.clientInvoice.findMany({
     where: { tenantId: actor.tenantId, status: { in: ["ISSUED", "UNPAID", "PART_PAID", "OVERDUE"] } },
     select: {
@@ -85,7 +90,7 @@ export default async function CollectionsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted-foreground">
-                    <tr><th className="px-4 py-2">Invoice</th><th className="px-4 py-2">Due</th><th className="px-4 py-2">Days late</th><th className="px-4 py-2">Stage</th><th className="px-4 py-2">Reminders</th><th className="px-4 py-2 text-right">Owed</th></tr>
+                    <tr><th className="px-4 py-2">Invoice</th><th className="px-4 py-2">Due</th><th className="px-4 py-2">Days late</th><th className="px-4 py-2">Stage</th><th className="px-4 py-2">Reminders</th><th className="px-4 py-2 text-right">Owed</th>{canRemind ? <th className="px-4 py-2"><span className="sr-only">Actions</span></th> : null}</tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {g.invoices.map((i) => {
@@ -98,6 +103,13 @@ export default async function CollectionsPage() {
                           <td className="px-4 py-2"><Badge variant="outline" className={stage === "hold" || stage === "final" ? "border-destructive/40 text-destructive" : ""}>{STAGE_LABEL[stage]}</Badge></td>
                           <td className="px-4 py-2 whitespace-nowrap">{i.remindersSent} of {REMINDER_DAYS.length}{i.lastReminderAt ? ` · last ${formatDate(i.lastReminderAt)}` : ""}</td>
                           <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.owed)}</td>
+                          {canRemind ? (
+                            <td className="px-4 py-2 text-right">
+                              {g.client.email && (!i.lastReminderAt || i.lastReminderAt.getTime() < remindAfter)
+                                ? <RemindButton invoiceId={i.id} invoiceNumber={i.invoiceNumber} email={g.client.email} />
+                                : <span className="text-xs text-muted-foreground">{g.client.email ? "Reminded today" : "No e-mail"}</span>}
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })}

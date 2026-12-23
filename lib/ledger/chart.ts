@@ -40,6 +40,8 @@ export const DEFAULT_CHART: readonly ChartEntry[] = [
   { code: "5100", name: "Transport cost", type: "EXPENSE" },
   { code: "5200", name: "Product losses", type: "EXPENSE" },
   { code: "6000", name: "Operating expenses", type: "EXPENSE", subtype: "opex" },
+  // FIN-007/FIN-008: what the acquirer keeps from POS settlements.
+  { code: "6010", name: "Bank and card charges", type: "EXPENSE", subtype: "opex" },
 ];
 
 export type AccountCode = (typeof DEFAULT_CHART)[number]["code"];

@@ -16,6 +16,7 @@ import {
   orderPayablePrismaInclude,
 } from "@/lib/fleet/suppliers";
 import { reverseTaxJournalsQuietly, voidTaxEntries } from "@/lib/tax/entries";
+import { reverseFleetPaymentQuietly } from "@/lib/ledger/fleet-payments";
 
 const MetadataSchema = z.object({
   description: z.string().optional().nullable(),
@@ -322,6 +323,7 @@ export async function DELETE(
     });
 
     await reverseTaxJournalsQuietly(actor.tenantId, voidedTax, "Supplier payment WHT deleted", actor.userId);
+    await reverseFleetPaymentQuietly(actor.tenantId, id, actor.userId);
     // FLT-001: order status follows its trips and payments.
     await syncOrderStatus(transaction.orderId);
     return ok({ deleted: true });

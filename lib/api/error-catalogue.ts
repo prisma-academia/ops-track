@@ -433,6 +433,9 @@ export const ERROR_CATALOGUE = {
   // DM-004: role added by hand twice; undo of a merge that is not (or no longer) merged.
   party_role_exists: 409,
   party_not_merged: 409,
+  // FIN-003: "Send reminder now" twice in a day; a client with no e-mail address.
+  reminder_too_soon: 409,
+  no_email: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

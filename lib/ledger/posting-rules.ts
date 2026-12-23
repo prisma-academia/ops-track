@@ -124,6 +124,25 @@ export const lodgementMade = (i: { stationId: string; amount: DecimalInput }): R
 export const lodgementCleared = (i: { stationId: string; amount: DecimalInput }): RuleOutput =>
   out("CashMovement", "Lodgement cleared", [dr("1100", amt(i.amount, "Amount"), { stationId: i.stationId }), cr("1010", amt(i.amount, "Amount"), { stationId: i.stationId })]);
 
+/**
+ * FIN-007/FIN-008: POS takings settled by the acquirer. The station day put
+ * the takings in POS settlement receivable 1150; the bank credit clears it,
+ * and what the acquirer kept is a card charge: Dr bank 1100 (received) +
+ * Dr bank and card charges 6010 (expected − received) / Cr 1150 (expected).
+ * A credit above the takings reduces the charges (Cr 6010).
+ */
+export function posSettled(i: { stationId: string; expected: DecimalInput; received: DecimalInput; memo?: string | null }): RuleOutput {
+  const expected = amt(i.expected, "POS takings");
+  const received = amt(i.received, "Amount received");
+  const fee = expected.minus(received);
+  const s = { stationId: i.stationId, memo: i.memo ?? null };
+  return out("PosSettlement", "POS takings settled", [
+    dr("1100", received, s),
+    fee.isNegative() ? cr("6010", fee.negated(), { ...s, memo: "POS settled above takings" }) : dr("6010", fee, { ...s, memo: "POS card charges" }),
+    cr("1150", expected, s),
+  ]);
+}
+
 // ── Expenses ────────────────────────────────────────────────────────────────
 
 /** Expense paid: Dr operating expenses 6000 (or owner drawings 3100 when personal) / Cr cash 1000 or bank 1100. */
@@ -145,9 +164,12 @@ export function ownerDrawing(i: { amount: DecimalInput; paidFrom: "cash" | "bank
 
 // ── Fleet and supply ────────────────────────────────────────────────────────
 
-/** Supplier paid in advance: Dr supplier prepayments 1400 / Cr bank 1100. */
-export const supplierPrepayment = (i: { amount: DecimalInput; supplierId: string; orderId?: string }): RuleOutput =>
-  out("SupplierPayment", "Supplier prepayment", [dr("1400", amt(i.amount, "Amount"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null }), cr("1100", amt(i.amount, "Amount"), { orderId: i.orderId ?? null })]);
+/** Supplier paid in advance: Dr supplier prepayments 1400 / Cr bank 1100 (cash on hand 1000 when paid in cash). */
+export const supplierPrepayment = (i: { amount: DecimalInput; supplierId: string; orderId?: string | null; paidFrom?: "cash" | "bank"; memo?: string | null }): RuleOutput =>
+  out("SupplierPayment", "Supplier prepayment", [
+    dr("1400", amt(i.amount, "Amount"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null, memo: i.memo ?? null }),
+    cr(i.paidFrom === "cash" ? "1000" : "1100", amt(i.amount, "Amount"), { orderId: i.orderId ?? null, memo: i.memo ?? null }),
+  ]);
 
 /** Product lifted at depot (trip loaded): Dr in transit 1310 / Cr prepayment 1400 (or payable 2000 when bought on credit). */
 export function productLifted(i: { landedCost: DecimalInput; litres: DecimalInput; supplierId: string; tripId: string; orderId?: string; productCode: string; prepaid: boolean }): RuleOutput {
@@ -189,9 +211,12 @@ export function tripSettled(i: { tripId: string; transporterId: string; gross: D
   ]);
 }
 
-/** Transporter paid: Dr transporter payable 2010 / Cr bank 1100. */
-export const transporterPaid = (i: { amount: DecimalInput; transporterId: string }): RuleOutput =>
-  out("TransportPayment", "Transporter paid", [dr("2010", amt(i.amount, "Amount"), { partyType: "Transporter", partyId: i.transporterId }), cr("1100", amt(i.amount, "Amount"))]);
+/** Transporter paid: Dr transporter payable 2010 / Cr bank 1100 (cash on hand 1000 when paid in cash). */
+export const transporterPaid = (i: { amount: DecimalInput; transporterId: string; tripId?: string | null; paidFrom?: "cash" | "bank"; memo?: string | null }): RuleOutput =>
+  out("TransportPayment", "Transporter paid", [
+    dr("2010", amt(i.amount, "Amount"), { partyType: "Transporter", partyId: i.transporterId, tripId: i.tripId ?? null, memo: i.memo ?? null }),
+    cr(i.paidFrom === "cash" ? "1000" : "1100", amt(i.amount, "Amount"), { tripId: i.tripId ?? null, memo: i.memo ?? null }),
+  ]);
 
 // ── Clients ─────────────────────────────────────────────────────────────────
 

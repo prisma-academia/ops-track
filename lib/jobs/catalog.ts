@@ -31,6 +31,7 @@ import { purgeWebhookLog } from "@/lib/webhooks/deliver";
 import { syncAllParties } from "@/lib/parties/sync";
 import { runOfferExpiryReminders } from "@/lib/fleet/transporter-portal/offer-alerts";
 import { runFleetAlerts } from "@/lib/fleet/fleet-alerts";
+import { flagOverduePosSettlements } from "@/lib/finance/pos-terminals";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -90,4 +91,6 @@ export const JOBS: Job[] = [
   { name: "transporter-offer-reminders", schedule: { kind: "every", minutes: 15 }, run: (now) => runOfferExpiryReminders(now) },
   // FLT-008 / FLT-009 follow-up: unlifted product over 60 days (weekly), yesterday's outlier trips, trucks waiting past the free time.
   { name: "fleet-alerts", schedule: { kind: "daily", at: "07:30" }, run: (now) => runFleetAlerts(now) },
+  // FIN-008: POS takings not settled by the acquirer in time (where the statement shows it) become exceptions.
+  { name: "pos-settlement-overdue", schedule: { kind: "daily", at: "08:10" }, run: (now) => flagOverduePosSettlements(now) },
 ];

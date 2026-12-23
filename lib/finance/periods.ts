@@ -37,17 +37,21 @@ export type CheckItem = { key: string; label: string; open: number; href: string
 /** What still stands between this month and a clean close. */
 export async function periodChecklist(tenantId: string, period: string, timeZone: string): Promise<CheckItem[]> {
   const { start, end } = periodWindow(period, timeZone);
-  const [days, trips, expenses, cash] = await Promise.all([
-    prisma.stationDay.count({ where: { tenantId, businessDate: { gte: new Date(`${period}-01T00:00:00Z`), lt: new Date(`${nextPeriod(period)}-01T00:00:00Z`) }, status: { notIn: ["APPROVED", "LOCKED"] } } }),
+  const monthDates = { gte: new Date(`${period}-01T00:00:00Z`), lt: new Date(`${nextPeriod(period)}-01T00:00:00Z`) };
+  const [days, trips, expenses, cash, bank] = await Promise.all([
+    prisma.stationDay.count({ where: { tenantId, businessDate: monthDates, status: { notIn: ["APPROVED", "LOCKED"] } } }),
     prisma.transport.count({ where: { tenantId, status: "IN_TRANSIT", createdAt: { gte: start, lt: end } } }),
     prisma.expense.count({ where: { tenantId, status: "PENDING", createdAt: { gte: start, lt: end } } }),
     prisma.cashMovement.count({ where: { tenantId, status: "RECORDED", occurredAt: { gte: start, lt: end } } }),
+    // FIN-007: every imported statement line dated in the month is matched, explained or set aside.
+    prisma.bankStatementLine.count({ where: { tenantId, status: "UNMATCHED", valueDate: monthDates } }),
   ]);
   return [
     { key: "station_days", label: "Station days approved", open: days, href: "/admin/station/day-review" },
     { key: "trips", label: "Trips settled (none still in transit)", open: trips, href: "/admin/transports" },
     { key: "expenses", label: "Expenses decided", open: expenses, href: "/admin/station/expenses" },
     { key: "cash", label: "Cash drops and lodgements confirmed", open: cash, href: "/admin/station" },
+    { key: "bank", label: "Bank statements reconciled", open: bank, href: "/admin/finance/bank-reconciliation" },
   ];
 }
 

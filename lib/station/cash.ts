@@ -3,6 +3,7 @@ import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { DomainError } from "@/lib/api/domain-error";
 import { PERMISSIONS, hasPermission, type TenantActor } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { postLodgementQuietly } from "@/lib/ledger/cash-custody";
 
 /**
  * STN-008 (US-4.1, W2): cash custody at a station.
@@ -68,7 +69,7 @@ export async function recordCash(actor: TenantActor, stationId: string, input: C
     if (dup) throw new DomainError(409, "duplicate_slip", "This teller or slip number has already been recorded for that bank account.");
   }
   try {
-    return await prisma.cashMovement.create({
+    const row = await prisma.cashMovement.create({
       data: {
         tenantId: actor.tenantId,
         stationId,
@@ -82,6 +83,9 @@ export async function recordCash(actor: TenantActor, stationId: string, input: C
         recordedById: actor.userId,
       },
     });
+    // FIN-007 / D-53: a lodgement moves cash on hand to cash in transit in the books.
+    if (row.type === "LODGEMENT") await postLodgementQuietly(row.id);
+    return row;
   } catch (err) {
     if ((err as { code?: string }).code === "P2002") throw new DomainError(409, "duplicate_slip", "This teller or slip number has already been recorded for that bank account.");
     throw err;
@@ -103,7 +107,10 @@ export async function decideCash(actor: TenantActor, id: string, action: "confir
     if (action === "dispute" && !note?.trim()) throw new DomainError(400, "reason_required", "Say what doesn't match the bank.");
   }
   const status = action === "confirm" ? "CONFIRMED" : action === "dispute" ? "DISPUTED" : "VOIDED";
-  return prisma.cashMovement.update({ where: { id }, data: { status, decidedById: actor.userId, decidedAt: new Date(), decisionNote: note?.trim() || null } });
+  const row = await prisma.cashMovement.update({ where: { id }, data: { status, decidedById: actor.userId, decidedAt: new Date(), decisionNote: note?.trim() || null } });
+  // FIN-007 / D-53: confirmed → cleared to the bank; voided → the lodgement journal is reversed.
+  if (row.type === "LODGEMENT") await postLodgementQuietly(row.id);
+  return row;
 }
 
 /** Job: lodgements not confirmed in time become exceptions (once each). */

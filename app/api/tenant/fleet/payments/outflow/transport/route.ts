@@ -13,6 +13,7 @@ import {
   hasPartialLegPayments,
 } from "@/lib/fleet/transport-fees";
 import { idempotent } from "@/lib/api/idempotency";
+import { postFleetPaymentQuietly } from "@/lib/ledger/fleet-payments";
 
 const TransportPaymentSchema = z.object({
   transportId: z.string().min(1, "Transport is required"),
@@ -207,6 +208,8 @@ async function postHandler(request: Request) {
       userAgent: meta.userAgent,
     });
 
+    // DM-003: Dr transporter payables / Cr bank (or cash), after the payment commits.
+    await postFleetPaymentQuietly(transaction.id);
     return ok({ transaction });
   } catch (e) {
     return handleError(e);

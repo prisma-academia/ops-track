@@ -6,7 +6,9 @@
  * (none otherwise), an approved expense with exactly one, and an online
  * client payment with one journal per part (receivables, wallet credit),
  * and an approved trip settlement with one. FIN-011: every live tax entry
- * with its journal, and cancelled ones with theirs reversed.
+ * with its journal, and cancelled ones with theirs reversed. FIN-007: every
+ * lodgement (made / cleared / voided) and every POS settlement match; fleet
+ * supplier and transporter payments (cash part).
  */
 import "dotenv/config";
 import { prisma } from "../lib/db/client";
@@ -16,6 +18,9 @@ import { syncExpense } from "../lib/ledger/expense";
 import { syncClientCredit, syncClientPayment } from "../lib/ledger/client-payments";
 import { syncSettlement } from "../lib/ledger/settlement";
 import { reverseTaxJournalsQuietly, syncTaxEntry } from "../lib/tax/entries";
+import { syncLodgement } from "../lib/ledger/cash-custody";
+import { syncPosSettlement } from "../lib/ledger/pos-settlement";
+import { syncFleetPayment } from "../lib/ledger/fleet-payments";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -131,6 +136,38 @@ async function main() {
     for (const v of voided.filter((x) => stillPosted.has(x.journalId!))) await reverseTaxJournalsQuietly(v.tenantId, [v], "Tax source cancelled (ledger sync)");
     console.log(`Checked ${unposted.length} unposted tax entr${unposted.length === 1 ? "y" : "ies"} and ${stillPosted.size} cancelled one(s) to reverse, ${taxFailed} failed.`);
     failed += taxFailed;
+
+    // FIN-007: lodgements, POS settlements; FIN-011: the cash part of fleet payments.
+    const atRange = from || to ? { gte: from ? new Date(`${from}T00:00:00Z`) : undefined, lt: to ? new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) : undefined } : undefined;
+    const lodgements = await prisma.cashMovement.findMany({ where: { type: "LODGEMENT", ...(tenantId ? { tenantId } : {}), ...(atRange ? { occurredAt: atRange } : {}) }, select: { id: true } });
+    const posMatched = await prisma.bankStatementLine.findMany({
+      where: { matchKind: "POS_SETTLEMENT", ...(tenantId ? { tenantId } : {}), ...(atRange ? { valueDate: atRange } : {}) },
+      select: { id: true },
+    });
+    // Plus lines whose POS journal is still live although the match was undone.
+    const posLive = await prisma.journal.findMany({ where: { sourceType: "PosSettlement", status: "POSTED", reversalOfId: null, ...(tenantId ? { tenantId } : {}) }, select: { sourceId: true } });
+    const posTodo = [...new Set([...posMatched.map((l) => l.id), ...posLive.flatMap((j) => (j.sourceId ? [j.sourceId] : []))])].map((id) => ({ id }));
+    const payments2 = await prisma.transaction.findMany({
+      where: { type: "OUTFLOW", category: { in: ["SUPPLIER_PAYMENT", "TRANSPORT_PAYMENT"] }, ...(tenantId ? { tenantId } : {}), ...range },
+      select: { id: true },
+    });
+    let cashFailed = 0;
+    for (const [what, ids, run] of [
+      ["Lodgement", lodgements.map((x) => x.id), syncLodgement],
+      ["POS line", posTodo.map((x) => x.id), syncPosSettlement],
+      ["Fleet payment", payments2.map((x) => x.id), syncFleetPayment],
+    ] as const) {
+      for (const id of ids) {
+        try {
+          await (run as (id: string) => Promise<unknown>)(id);
+        } catch (err) {
+          cashFailed++;
+          console.error(`${what} ${id}: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+    }
+    console.log(`Checked ${lodgements.length} lodgement(s), ${posTodo.length} POS settlement line(s) and ${payments2.length} fleet payment(s), ${cashFailed} failed.`);
+    failed += cashFailed;
     if (failed) process.exitCode = 1;
   });
 }

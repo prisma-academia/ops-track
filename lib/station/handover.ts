@@ -4,7 +4,9 @@ import { DomainError } from "@/lib/api/domain-error";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { ACTIVE_EXCEPTION_STATUSES, EXCEPTION_RULES, dueAtFor } from "@/lib/exceptions/rules";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { enqueue } from "@/lib/outbox";
 import { cashPosition } from "./cash";
+import { HANDOVER_DECIDED_EVENT, HANDOVER_REQUESTED_EVENT } from "./handover-events";
 
 /**
  * STN-009 (US-3.9): shift handover between supervisors.
@@ -115,20 +117,25 @@ export async function createHandover(actor: TenantActor, stationId: string, inpu
     ...(input.issues ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 20).map((text) => ({ text: text.slice(0, 300) })),
     ...tickets.map((t) => ({ text: t.title, ticketId: t.id })),
   ];
-  return prisma.shiftHandover.create({
-    data: {
-      tenantId: actor.tenantId,
-      stationId,
-      fromUserId: actor.userId,
-      toUserId: input.toUserId,
-      cashExpected: expected,
-      cashCounted: input.cashCounted,
-      difference,
-      tolerance,
-      flagged,
-      openIssues: issues as unknown as Prisma.InputJsonValue,
-      note: input.note?.trim() || null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const created = await tx.shiftHandover.create({
+      data: {
+        tenantId: actor.tenantId,
+        stationId,
+        fromUserId: actor.userId,
+        toUserId: input.toUserId,
+        cashExpected: expected,
+        cashCounted: input.cashCounted,
+        difference,
+        tolerance,
+        flagged,
+        openIssues: issues as unknown as Prisma.InputJsonValue,
+        note: input.note?.trim() || null,
+      },
+    });
+    // STN-009: tell the incoming supervisor a handover waits for them.
+    await enqueue(tx, { type: HANDOVER_REQUESTED_EVENT, tenantId: actor.tenantId, aggregateType: "ShiftHandover", aggregateId: created.id, payload: { stationId }, dedupeKey: `shift-handover:${created.id}:requested` });
+    return created;
   });
 }
 
@@ -183,6 +190,8 @@ export async function decideHandover(actor: TenantActor, id: string, input: Hand
       ticketId = ticket.id;
       await tx.shiftHandover.update({ where: { id }, data: { ticketId } });
     }
+    // STN-009: tell the outgoing supervisor how it was settled.
+    await enqueue(tx, { type: HANDOVER_DECIDED_EVENT, tenantId: h.tenantId, aggregateType: "ShiftHandover", aggregateId: id, payload: { stationId: h.stationId, status }, dedupeKey: `shift-handover:${id}:decided` });
     return { id, status, flagged, ticketId };
   });
 }

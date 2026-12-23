@@ -30,6 +30,25 @@ export function pumpStatusAfter(step: FaultStep, current: AssetStatus, otherFaul
   return "ACTIVE";
 }
 
+/**
+ * Pure: how a fault's pump stands, in words, for the ticket page and the inbox.
+ * Null for other categories or when the ticket has no pump.
+ */
+export function pumpRepairState(category: string, ticketStatus: string, pumpStatus: AssetStatus | null | undefined): { label: string; tone: "bad" | "warn" | "good" | "muted"; hint: string } | null {
+  if (category !== "EQUIPMENT_FAULT" || !pumpStatus) return null;
+  const closed = ticketStatus === "CLOSED" || ticketStatus === "REJECTED";
+  switch (pumpStatus) {
+    case "ISSUE":
+      return { label: "Out of service", tone: "bad", hint: "Waiting for someone to start the repair." };
+    case "MAINTENANCE":
+      return { label: "Under repair", tone: "warn", hint: closed ? "Another fault on this pump is still open." : "Goes back into service once the fix is verified." };
+    case "OFFLINE":
+      return { label: "Offline", tone: "muted", hint: "Switched offline by hand; the fault flow doesn't move it." };
+    default:
+      return { label: "In service", tone: "good", hint: closed ? "Back in service after the fix was verified." : "The pump is still selling." };
+  }
+}
+
 /** Apply a fault step to the ticket's pump inside the caller's transaction. */
 export async function applyPumpStep(
   tx: Tx,

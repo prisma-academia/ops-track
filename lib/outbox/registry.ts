@@ -11,6 +11,7 @@ import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
 import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
 import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
 import { fanoutWebhooks } from "@/lib/webhooks/fanout";
+import { HANDOVER_DECIDED_EVENT, HANDOVER_REQUESTED_EVENT, notifyHandover } from "@/lib/station/handover-events";
 
 /**
  * ARCH-005: event type → subscribers. Add a subscriber here; never call side
@@ -39,6 +40,9 @@ export function outboxRegistry(): Registry {
     // COM-002: client receipts and void notices.
     [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
     [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],
+    // STN-009: shift handover notices to the incoming and outgoing supervisors.
+    [HANDOVER_REQUESTED_EVENT]: [{ name: "shift-handover-notify", handle: notifyHandover }],
+    [HANDOVER_DECIDED_EVENT]: [{ name: "shift-handover-notify", handle: notifyHandover }],
   };
   // ARCH-014: every event with a public type also fans out to webhook endpoints.
   // Idempotent: the registry object is kept, so this must not add a second copy on later calls.

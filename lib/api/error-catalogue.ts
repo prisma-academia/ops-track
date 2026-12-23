@@ -269,6 +269,11 @@ export const ERROR_CATALOGUE = {
   template_system_locked: 400,
   template_lint_failed: 400,
   template_base_locale_required: 400,
+  // CON-012: impersonation log and data subject requests
+  impersonation_active: 409,
+  impersonation_ended: 409,
+  dsr_closed: 409,
+  dsr_identity_unverified: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

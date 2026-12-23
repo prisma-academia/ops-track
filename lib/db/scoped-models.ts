@@ -126,6 +126,8 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["TenantSubscription", "platform-owned billing rows; always filtered by explicit tenantId"],
   ["OutboxEvent", "infrastructure; tenantId set explicitly by enqueue(); the relay is platform-wide"],
   ["IntegrityFinding", "platform-owned; written by the nightly integrity job, read in the console"],
+  ["ImpersonationLog", "CON-012: platform-owned record of support sessions; written and read in the console"],
+  ["DataSubjectRequest", "CON-012: platform-owned NDPA request tracker; tenantId names the person's workspace, read in the console"],
 ]);
 
 /**
@@ -151,6 +153,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["Announcement", "console banners targeted at segments of tenants"],
   ["CommsTemplate", "CON-007: console-managed message templates shared by all tenants"],
   ["CommsTemplateVersion", "CON-007: versions of the platform message templates"],
+  ["DataSubjectRequestAction", "CON-012: append-only steps on a console-managed data subject request"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

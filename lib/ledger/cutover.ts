@@ -3,6 +3,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { buildCostBook, type StationPnlSaleInput } from "@/lib/station/pnl";
 import { cashPosition } from "@/lib/station/cash";
 import { transporterBalance } from "@/lib/fleet/settlement";
+import { formatSupplierRow } from "@/lib/fleet/suppliers";
 import { money, moneyString, quantity, roundMoney } from "@/lib/shared/money";
 import { toDbDate, type BusinessDate } from "@/lib/shared/time";
 import { DEFAULT_CHART } from "./chart";
@@ -12,7 +13,8 @@ import { openingBalances, type OpeningLine } from "./posting-rules";
 /**
  * DM-009 (cut-over): strike opening balances at a date, then let events post
  * from there. The proposal is built from what the app already knows (client
- * debts and wallets, transporter balances, station cash, stock in tanks at
+ * debts and wallets, supplier balances and deposits, transporter balances,
+ * station cash, stock in tanks at
  * weighted-average landed cost) plus a zero line per bank account for finance
  * to fill from statements. Finance reviews and edits before posting; anything
  * that doesn't balance goes to opening balance equity. Posting is once only.
@@ -84,6 +86,18 @@ export async function proposeOpeningBalances(tenantId: string, asOf: BusinessDat
     const v = money(bal.balance);
     if (v.gt(0)) lines.push({ code: "2010", side: "credit", amount: moneyString(v), partyType: "Transporter", partyId: t.id, label: `${t.name}: we owe`, source: "Approved settlements less payments" });
     if (v.lt(0)) lines.push({ code: "1220", side: "debit", amount: moneyString(v.negated()), partyType: "Transporter", partyId: t.id, label: `${t.name}: owes us`, source: "Deductions over fees" });
+  }
+  const suppliers = await prisma.supplier.findMany({
+    where: { tenantId },
+    select: {
+      id: true, name: true, supplierType: true, outstandingBalance: true, depositBalance: true,
+      orders: { select: { litersOrdered: true, pricePerLitre: true, loadingCostPerLitre: true, supplierShortageLiters: true, paymentPaid: true, transports: { select: { deliveries: { select: { litersReceived: true } } } } } },
+    },
+  });
+  for (const sup of suppliers) {
+    const row = formatSupplierRow(sup);
+    if (row.outstandingBalance > 0) lines.push({ code: "2000", side: "credit", amount: moneyString(row.outstandingBalance), partyType: "Supplier", partyId: sup.id, label: `${sup.name}: we owe`, source: "Order value less payments" });
+    if (row.depositBalance > 0) lines.push({ code: "1400", side: "debit", amount: moneyString(row.depositBalance), partyType: "Supplier", partyId: sup.id, label: `${sup.name}: deposit held`, source: "Supplier deposit" });
   }
   lines.push(...(await stockLines(tenantId, asOf)));
   return lines;

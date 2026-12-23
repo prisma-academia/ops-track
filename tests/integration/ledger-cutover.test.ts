@@ -35,6 +35,9 @@ describe("DM-009 ledger cut-over", () => {
       const tr = await prisma.transporter.create({ data: { tenantId: t.id, name: "Sahel Haulage" } });
       const trip = await prisma.transport.create({ data: { tenantId: t.id, transporterId: tr.id, destination: "Kano", ratePerLiter: 3, litersCarried: 33_000, status: "COMPLETED" } });
       await prisma.tripSettlement.create({ data: { tenantId: t.id, transportId: trip.id, transporterId: tr.id, status: "APPROVED", feeGross: 100000, deductionsTotal: 0, feeNet: 100000, lines: {}, settingsSnapshot: {}, computedAt: new Date("2026-11-25T10:00:00Z"), computedById: clerk.id, approvedAt: new Date("2026-11-26T10:00:00Z"), approvedById: owner.id } });
+      const sup = await prisma.supplier.create({ data: { tenantId: t.id, name: "DEPOT ONE", depositBalance: 25000 } });
+      // 1,000 L at ₦800 + ₦20 loading = ₦820,000, ₦700,000 paid → ₦120,000 owed.
+      await prisma.order.create({ data: { tenantId: t.id, supplierId: sup.id, reference: uniq("PO-"), productType: "PMS", litersOrdered: 1000, pricePerLitre: 800, loadingCostPerLitre: 20, paymentPaid: 700000 } as never });
       await prisma.bankAccount.create({ data: { tenantId: t.id, scope: "STATION", accountName: "Cutover Fuels Ltd", accountNumber: "0123456789", bankName: "Example Bank" } });
       return { owner, clerk };
     });
@@ -47,7 +50,7 @@ describe("DM-009 ledger cut-over", () => {
     const proposal = (await (await GET(req("GET", undefined, "?asOf=2026-11-30"))).json()) as { data: { cutoverDate: string | null; lines: Line[] } };
     expect(proposal.data.cutoverDate).toBeNull();
     const by = (code: string) => proposal.data.lines.filter((l) => l.code === code).map((l) => l.amount);
-    expect({ bank: by("1100"), owes: by("1200"), wallet: by("2100"), transporter: by("2010"), stock: by("1300") }).toEqual({ bank: ["0.00"], owes: ["50000.00"], wallet: ["10000.00"], transporter: ["100000.00"], stock: ["1800000.00"] });
+    expect({ bank: by("1100"), owes: by("1200"), wallet: by("2100"), transporter: by("2010"), stock: by("1300"), supplier: by("2000"), deposit: by("1400") }).toEqual({ bank: ["0.00"], owes: ["50000.00"], wallet: ["10000.00"], transporter: ["100000.00"], stock: ["1800000.00"], supplier: ["120000.00"], deposit: ["25000.00"] });
 
     // The owner fills in the bank statement balance and posts.
     const lines = proposal.data.lines.map((p: Line & { source?: string }) => {
@@ -59,7 +62,7 @@ describe("DM-009 ledger cut-over", () => {
     const posted = await POST(req("POST", { asOf: "2026-11-30", lines }));
     expect(posted.status).toBe(201);
     const tb = await asPlatform(() => trialBalance(t.id));
-    expect(Object.fromEntries(tb.rows.map((r) => [r.code, Number(r.balance)]))).toMatchObject({ "1100": 200000, "1200": 50000, "2100": 10000, "2010": 100000, "1300": 1800000, "3900": 1940000 });
+    expect(Object.fromEntries(tb.rows.map((r) => [r.code, Number(r.balance)]))).toMatchObject({ "1100": 200000, "1200": 50000, "2100": 10000, "2010": 100000, "1300": 1800000, "2000": 120000, "1400": 25000, "3900": 1845000 });
     expect(tb.debit).toBe(tb.credit);
 
     // Once only; and the ledger now starts at the cut-over.

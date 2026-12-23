@@ -6,7 +6,8 @@ import { formatNaira } from "./money";
 import { enqueue } from "@/lib/outbox";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { renderWithFallback } from "@/lib/comms/templates";
-import { billingTemplateKey, type BillingTemplateKind } from "@/lib/comms/catalogue";
+import { BILLING_VARIABLES, billingStarter, billingTemplateKey, type BillingTemplateKind } from "@/lib/comms/catalogue";
+import { renderTemplate } from "@/lib/shared/message-template";
 
 /**
  * BIL-013: lifecycle messages (email for now; WhatsApp/in-app via the
@@ -24,6 +25,8 @@ export type NoticeContext = {
   invoiceNumber?: string | null;
   date?: Date | null;
   daysLeft?: number;
+  /** BIL-011/013: link for the notice's one action (e.g. the export download). */
+  actionUrl?: string | null;
 };
 
 const d = (x?: Date | null) => (x ? x.toDateString() : "");
@@ -73,6 +76,11 @@ export function billingMessage(kind: BillingNotice, c: NoticeContext): { subject
         title: "Subscription ended",
         body: `The subscription for ${c.tenantName} has ended. You can still export your data or resubscribe at any time: ${c.billingUrl}`,
       };
+    default: {
+      // BIL-013: newer kinds keep their built-in words only in the template catalogue.
+      const r = renderTemplate("EMAIL", BILLING_VARIABLES, billingStarter(kind).email, billingTemplateData(c), { lenient: true });
+      return { subject: r.subject ?? r.title ?? "OpsTrack", title: r.title ?? "", body: r.body };
+    }
   }
 }
 
@@ -87,6 +95,7 @@ export function billingTemplateData(c: NoticeContext): Record<string, string> {
     date: d(c.date),
     daysLeft: c.daysLeft === undefined ? "" : String(c.daysLeft),
     daysLeftText: c.daysLeft === undefined ? "" : `${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"}`,
+    actionUrl: c.actionUrl ?? "",
   };
 }
 
@@ -113,17 +122,17 @@ export const BILLING_NOTICE_EVENT = "billing.notice";
 
 type NoticePayload = {
   kind: BillingNotice;
-  ctx: { planName?: string; amountKobo?: string; invoiceNumber?: string | null; date?: string | null; daysLeft?: number };
+  ctx: { planName?: string; amountKobo?: string; invoiceNumber?: string | null; date?: string | null; daysLeft?: number; actionUrl?: string | null };
 };
 
-/** Enqueue inside the transaction that caused the notice. `dedupeKey` = one e-mail per fact. */
+/** Enqueue inside the transaction that caused the notice. `dedupeKey` = one e-mail per fact. Returns 1 when queued, 0 when it already was. */
 export async function enqueueBillingNotice(
   db: Parameters<typeof enqueue>[0],
   tenantId: string,
   kind: BillingNotice,
   ctx: Omit<NoticeContext, "tenantName" | "billingUrl">,
   dedupeKey: string,
-): Promise<void> {
+): Promise<number> {
   const payload: NoticePayload = {
     kind,
     ctx: {
@@ -132,9 +141,10 @@ export async function enqueueBillingNotice(
       invoiceNumber: ctx.invoiceNumber ?? null,
       date: ctx.date ? ctx.date.toISOString() : null,
       daysLeft: ctx.daysLeft,
+      actionUrl: ctx.actionUrl ?? null,
     },
   };
-  await enqueue(db, { type: BILLING_NOTICE_EVENT, tenantId, aggregateType: "Tenant", aggregateId: tenantId, payload, dedupeKey: `billing:${dedupeKey}` });
+  return enqueue(db, { type: BILLING_NOTICE_EVENT, tenantId, aggregateType: "Tenant", aggregateId: tenantId, payload, dedupeKey: `billing:${dedupeKey}` });
 }
 
 /**
@@ -159,6 +169,7 @@ export async function deliverBillingNotice(event: { id: string; tenantId: string
     invoiceNumber: p.ctx.invoiceNumber,
     date: p.ctx.date ? new Date(p.ctx.date) : null,
     daysLeft: p.ctx.daysLeft,
+    actionUrl: p.ctx.actionUrl ?? null,
   }, parseTenantSettings(tenant.settingsJson).locale);
   // BIL-013: the same notice in the owners' in-app inbox (once per event).
   await deliverInAppOnce(event.id, event.tenantId, tenant.activeModules, owners.map((o) => o.id), inApp);

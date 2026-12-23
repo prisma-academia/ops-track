@@ -17,6 +17,7 @@ import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoic
 import { runCollections } from "@/lib/commercial/collections";
 import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
+import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -52,4 +53,6 @@ export const JOBS: Job[] = [
   { name: "backup-freshness", schedule: { kind: "daily", at: "09:00" }, enabled: backupCheckConfigured, run: (now) => runBackupFreshnessCheck(now) },
   // CON-006: console broadcasts: start due campaigns and send the next throttled batch.
   { name: "comms-broadcasts", schedule: { kind: "every", minutes: 1 }, run: (now) => runBroadcasts(now) },
+  // BIL-013: T-7 and T-1 warnings before a workspace waiting for deletion is deleted.
+  { name: "tenant-deletion-warnings", schedule: { kind: "daily", at: "08:30" }, run: (now) => sendDeletionWarnings(now) },
 ];

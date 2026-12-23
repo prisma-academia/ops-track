@@ -2,6 +2,7 @@ import { logger } from "@/lib/logger";
 import type { Tx } from "./activation";
 import { selfServeBillingEnabled } from "./access";
 import { getBillingPolicy } from "./policy";
+import { enqueueBillingNotice } from "./comms";
 
 const DAY = 86_400_000;
 
@@ -37,5 +38,7 @@ export async function provisionSubscription(
   await tx.billingSubscription.create({
     data: { tenantId, planVersionId: version.id, status: code === "trial" ? "TRIALING" : "ACTIVE", trialEndsAt },
   });
+  // BIL-013: day-0 welcome, committed with the workspace (todov1/23 §1).
+  if (code === "trial") await enqueueBillingNotice(tx, tenantId, "welcome", { date: trialEndsAt }, `welcome:${tenantId}`);
   return { trialEndsAt };
 }

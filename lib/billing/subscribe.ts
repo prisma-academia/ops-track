@@ -6,6 +6,7 @@ import type { ItemSet } from "./activation";
 import { addInterval, prorate, type LineInput } from "./invoice-builder";
 import { issueInvoiceTx, voidOpenUnpaidInvoices } from "./invoices";
 import { transition, type SubStatus } from "./lifecycle";
+import { enqueueBillingNotice } from "./comms";
 
 /**
  * BIL-007/BIL-010: choosing or changing a plan. Plans change only when the
@@ -119,10 +120,13 @@ export async function cancelSubscription(tenantId: string, now = new Date()): Pr
     const next = transition(sub.status as SubStatus, "OWNER_CANCEL");
     if (sub.status === "ACTIVE") {
       await tx.billingSubscription.update({ where: { id: sub.id }, data: { cancelAtPeriodEnd: true, scheduledChange: Prisma.DbNull } });
+      // BIL-013: confirm the cancellation and its end date.
+      await enqueueBillingNotice(tx, tenantId, "cancel_scheduled", { date: sub.currentPeriodEnd }, `cancel_scheduled:${sub.id}:${now.toISOString()}`);
       return { status: "ACTIVE", effectiveAt: sub.currentPeriodEnd?.toISOString() ?? null };
     }
     await tx.billingSubscription.update({ where: { id: sub.id }, data: { status: next, cancelledAt: now, cancelAtPeriodEnd: false } });
     await voidOpenUnpaidInvoices(tx, sub.id, ["SUBSCRIPTION", "RENEWAL", "PRORATION"]);
+    if (next === "CANCELLED") await enqueueBillingNotice(tx, tenantId, "cancelled", {}, `cancelled:${sub.id}:${now.toISOString()}`);
     return { status: next, effectiveAt: now.toISOString() };
   });
   invalidateTenantAccess(tenantId);

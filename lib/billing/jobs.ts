@@ -6,6 +6,7 @@ import { invalidateTenantAccess } from "./access";
 import { parseItems } from "./activation";
 import { startInvoicePayment } from "./checkout";
 import { enqueueBillingNotice } from "./comms";
+import { sendBillingFollowUps } from "./follow-ups";
 import { settleInvoiceFromCredit } from "./credit";
 import { addInterval, type LineInput } from "./invoice-builder";
 import { issueInvoice } from "./invoices";
@@ -30,6 +31,8 @@ export type CycleReport = {
   transitions: Record<string, number>;
   remindersSent: number;
   reissued: number;
+  /** BIL-013: reminders after the state changes (trial ended, overdue, suspended, win-back, renewal T-3/T-1). */
+  followUpsSent: number;
   errors: number;
 };
 
@@ -264,11 +267,12 @@ export async function reissueExpired(now: Date, yusr: YusrClient | null, report:
 export async function runBillingCycle(now = new Date(), deps: { yusr?: YusrClient | null; config?: BillingConfig } = {}): Promise<CycleReport> {
   const yusr = deps.yusr === undefined ? platformYusr() : deps.yusr;
   const cfg = deps.config ?? (await getBillingPolicy());
-  const report: CycleReport = { renewalsIssued: 0, settledFromCredit: 0, paymentsOpened: 0, transitions: {}, remindersSent: 0, reissued: 0, errors: 0 };
+  const report: CycleReport = { renewalsIssued: 0, settledFromCredit: 0, paymentsOpened: 0, transitions: {}, remindersSent: 0, reissued: 0, followUpsSent: 0, errors: 0 };
   await generateRenewals(now, yusr, report);
   await transitionStates(now, cfg, report);
   await sendTrialReminders(now, report);
   await reissueExpired(now, yusr, report);
+  await sendBillingFollowUps(now, report);
   logger.info({ report }, "billing_cycle_done");
   return report;
 }

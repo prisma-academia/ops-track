@@ -499,6 +499,8 @@ model Client {
   kycDocuments    ClientKycDocument[]
 
   @@unique([tenantId, email])
+  /// ARCH-012: target of composite (tenantId, id) foreign keys.
+  @@unique([tenantId, id])
   @@index([tenantId])
 }
 
@@ -604,6 +606,8 @@ model ClientFuelOrder {
   createdAt   DateTime           @default(now())
   invoiceLine ClientInvoiceLine?
 
+  /// ARCH-012: target of composite (tenantId, id) foreign keys.
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@index([stationId])
   @@index([clientId])
@@ -665,6 +669,8 @@ model ClientInvoice {
   updatedAt      DateTime               @updatedAt
 
   @@unique([tenantId, invoiceNumber])
+  /// ARCH-012: target of composite (tenantId, id) foreign keys.
+  @@unique([tenantId, id])
   @@index([tenantId, status, dueAt])
   @@index([clientId])
   @@map("client_invoices")
@@ -2673,6 +2679,8 @@ model NotificationMessage {
   updatedAt         DateTime                  @updatedAt
   deliveries        NotificationDelivery[]
 
+  /// ARCH-012: target of composite (tenantId, id) foreign keys.
+  @@unique([tenantId, id])
   @@index([tenantId, module, createdAt])
   @@index([createdById])
   @@map("notification_messages")

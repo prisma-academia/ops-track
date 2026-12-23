@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/client";
+import { withTenantRls } from "@/lib/db/rls";
 import { PERMISSIONS, hasPermission, type TenantActor } from "@/lib/auth/permissions";
 import { aiGloballyEnabled, tenantAiStatus } from "./gateway";
 import { BRIEF_KIND } from "./brief/generate";
@@ -29,7 +29,10 @@ export async function aiSettingsView(tenantId: string) {
 }
 
 export async function latestBrief(tenantId: string) {
-  const b = await prisma.aiInsight.findFirst({ where: { tenantId, kind: BRIEF_KIND, audience: "owner" }, orderBy: { forDate: "desc" } });
+  // ARCH-012: RLS pilot context "ai" (no-op unless switched on for the workspace).
+  const b = await withTenantRls("ai", (db) =>
+    db.aiInsight.findFirst({ where: { tenantId, kind: BRIEF_KIND, audience: "owner" }, orderBy: { forDate: "desc" } }),
+  );
   if (!b) return null;
   return { forDate: b.forDate, source: b.source, narrative: b.narrative, createdAt: b.createdAt.toISOString() };
 }

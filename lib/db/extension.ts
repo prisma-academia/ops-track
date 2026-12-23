@@ -1,6 +1,7 @@
 import { Prisma } from "@/lib/generated/prisma/client";
 import { resolveRequestContext } from "@/lib/db/resolve-context";
 import { isScopedModel } from "@/lib/db/scoped-models";
+import { isRlsContext } from "@/lib/db/rls-contexts";
 import type { WritePolicy } from "@/lib/db/tenant-context";
 import { BillingReadOnlyError } from "@/lib/billing/read-only-error";
 
@@ -202,6 +203,29 @@ export function tenantGuardExtension() {
       },
     },
     client: {
+      /**
+       * ARCH-012: bind the request's tenant and the opted-in RLS pilot
+       * contexts to the current transaction (`set_config(..., true)` = SET
+       * LOCAL). Call it only on a transaction client: `withTenantRls()` in
+       * `lib/db/rls.ts` does. The tenant always comes from the request
+       * context, never from the caller, and unknown context names are
+       * refused, so this is not a raw-SQL escape hatch.
+       */
+      async $bindTenantRls(contexts: readonly string[]): Promise<void> {
+        const ctx = await resolveRequestContext();
+        if (!ctx?.tenantId) {
+          throw new TenantScopeError("Row level security needs a tenant context; none is bound.");
+        }
+        for (const c of contexts) {
+          if (!isRlsContext(c)) throw new TenantScopeError(`Unknown row level security context "${c}".`);
+        }
+        // `$parent` is the client below this extension (on a transaction
+        // client: the same transaction), so the raw-SQL ban stays in force.
+        const parent = (Prisma.getExtensionContext(this) as unknown as {
+          $parent: { $executeRaw: (q: TemplateStringsArray, ...values: unknown[]) => Promise<number> };
+        }).$parent;
+        await parent.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.rls_contexts', ${contexts.join(",")}, true)`;
+      },
       $queryRaw() {
         throw new TenantScopeError(
           "Raw SQL is forbidden (AGENTS.md §16.2): no tenant-scope bypass."

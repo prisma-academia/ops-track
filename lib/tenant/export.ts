@@ -6,7 +6,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { urls } from "@/lib/hosts";
 import { buildZip, type ZipEntry } from "@/lib/shared/zip";
-import { presignPrivateGet, s3Configured, uploadPrivateExport } from "@/lib/storage/s3";
+import { deleteObject, presignPrivateGet, s3Configured, uploadPrivateExport } from "@/lib/storage/s3";
 import { enqueueBillingNotice } from "@/lib/billing/comms";
 
 /**
@@ -263,8 +263,37 @@ export async function exportForDownload(tenantId: string, exportId: string, now 
 /* ---------------- worker ---------------- */
 
 /** Worker job: build queued exports (and retry stuck or failed ones). Platform context. */
-export async function runQueuedExports(now = new Date(), opts: { limit?: number } = {}): Promise<{ built: number; failed: number }> {
-  const out = { built: 0, failed: 0 };
+/**
+ * BIL-011: once a download link has expired, the archive is removed: the
+ * object in the private bucket is deleted and inline content cleared. The row
+ * stays (it shows as expired, and the owner can ask for a new export). An
+ * object that cannot be deleted keeps its key and is tried again next run.
+ */
+export async function purgeExpiredExports(now = new Date(), limit = 20): Promise<number> {
+  const due = await prisma.workspaceExport.findMany({
+    where: { status: "READY", expiresAt: { lte: now }, OR: [{ objectKey: { not: null } }, { content: { not: null } }] },
+    select: { id: true, tenantId: true, objectKey: true },
+    orderBy: { expiresAt: "asc" },
+    take: limit,
+  });
+  let purged = 0;
+  for (const e of due) {
+    if (e.objectKey && s3Configured()) {
+      try {
+        await deleteObject(e.objectKey, "private");
+      } catch (err) {
+        logger.warn({ err, exportId: e.id, tenantId: e.tenantId }, "workspace_export_purge_failed");
+        continue;
+      }
+    }
+    await prisma.workspaceExport.updateMany({ where: { id: e.id, tenantId: e.tenantId }, data: { objectKey: null, content: null } });
+    purged++;
+  }
+  return purged;
+}
+
+export async function runQueuedExports(now = new Date(), opts: { limit?: number } = {}): Promise<{ built: number; failed: number; expiredPurged?: number }> {
+  const out: { built: number; failed: number; expiredPurged?: number } = { built: 0, failed: 0 };
   const due = await prisma.workspaceExport.findMany({
     where: {
       attempts: { lt: MAX_ATTEMPTS },
@@ -308,6 +337,11 @@ export async function runQueuedExports(now = new Date(), opts: { limit?: number 
       // A failed attempt goes back in the queue until it runs out of attempts.
       await prisma.workspaceExport.updateMany({ where: { id: job.id, attempts: { lt: MAX_ATTEMPTS } }, data: { status: "QUEUED" } }).catch(() => undefined);
     }
+  }
+  try {
+    out.expiredPurged = await purgeExpiredExports(now);
+  } catch (err) {
+    logger.warn({ err }, "workspace_export_purge_run_failed");
   }
   return out;
 }

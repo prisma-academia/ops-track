@@ -4,18 +4,21 @@ import { DomainError, handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { logger } from "@/lib/logger";
 import { MULTIPART_OVERHEAD_BYTES, readBodyLimited, sniffReceiptType } from "@/lib/storage/upload-guard";
-import { UPLOAD_RULES, storageConfigured, storeUpload } from "@/lib/storage/store";
+import { UPLOAD_RULES } from "@/lib/storage/store";
+import { s3Configured, uploadPrivateObject } from "@/lib/storage/s3";
 
 /**
  * COM-001: a client uploads a KYC document (photo or PDF, 8 MB). Same checks
  * as the staff upload path: size limit before reading, type from the bytes.
+ * Returns the object key, which the client then attaches with POST /api/client/kyc.
  */
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireClientActor();
     const rules = UPLOAD_RULES.kyc;
-    if (!storageConfigured()) throw new DomainError(503, "storage_unconfigured", "Object storage is not configured.");
+    // D-65: personal documents only go to private S3 storage, never to a public CDN.
+    if (!s3Configured()) throw new DomainError(503, "storage_unconfigured", "Private document storage is not configured.");
     const raw = await readBodyLimited(request, rules.maxBytes + MULTIPART_OVERHEAD_BYTES);
     let formData: FormData;
     try {
@@ -30,8 +33,8 @@ export async function POST(request: Request) {
     const contentType = sniffReceiptType(body.subarray(0, 16));
     if (!contentType || !rules.allowed(contentType)) throw new DomainError(400, "invalid_type", `Upload ${rules.label}.`);
     try {
-      const { publicUrl } = await storeUpload({ tenantId: actor.tenantId, kind: "kyc", contentType, body });
-      return ok({ publicUrl });
+      const { key } = await uploadPrivateObject({ tenantId: actor.tenantId, kind: "kyc", contentType, body });
+      return ok({ key });
     } catch (err) {
       if (err instanceof DomainError) throw err;
       logger.error({ err }, "kyc_upload_store_failed");

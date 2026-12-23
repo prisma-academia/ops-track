@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
@@ -185,4 +186,23 @@ export async function checkS3Health(): Promise<boolean> {
     console.error("S3 Health Check Failed:", e);
     return false;
   }
+}
+
+/** D-65: personal documents go to the private bucket and are never given a public link. */
+const privateBucket = () => env.S3_PRIVATE_BUCKET ?? env.S3_BUCKET!;
+
+export async function uploadPrivateObject(input: { tenantId: string; contentType: string; kind: PresignKind; body: Uint8Array | Buffer }): Promise<{ key: string }> {
+  const key = await buildObjectKey(input.tenantId, input.kind, input.contentType);
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: input.contentType, Body: input.body }));
+  return { key };
+}
+
+/** A link that opens a private object for a few minutes. */
+export async function presignPrivateGet(key: string, expiresIn = 300): Promise<string> {
+  return getSignedUrl(getPresignClient(), new GetObjectCommand({ Bucket: privateBucket(), Key: key }), { expiresIn });
+}
+
+/** Whether an object key was issued for this tenant and kind (keys look like tenants/<slug>-<tenantId>/<kind>/<random>.<ext>). */
+export function keyBelongsTo(key: string, tenantId: string, kind: PresignKind): boolean {
+  return /^tenants\/[a-z0-9-]*\/[a-z-]+\/[a-f0-9]{16}\.[a-z0-9]+$/.test(key) && key.split("/")[1].endsWith(`-${tenantId}`) && key.split("/")[2] === kind;
 }

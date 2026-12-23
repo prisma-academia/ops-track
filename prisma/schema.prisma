@@ -3536,7 +3536,10 @@ model ClientKycDocument {
   type       ClientKycType
   /// Registration or ID number on the document, if any.
   number     String?
-  url        String
+  /// D-65: object key in private storage; files open only through a short-lived signed link for staff.
+  storageKey String?
+  /// Legacy public link (none are written any more).
+  url        String?
   uploadedAt DateTime      @default(now())
 
   @@index([tenantId, clientId])

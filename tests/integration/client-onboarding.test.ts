@@ -14,6 +14,7 @@ import { runWithContext } from "@/lib/db/tenant-context";
 import { asPlatform, makeTenant, prisma, uniq } from "./helpers";
 
 const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e as { code: string }).code);
+const keyFor = (tenantId: string, n: number) => `tenants/onboarding-fuels-${tenantId}/kyc/${String(n).padStart(16, "0")}.pdf`;
 const json = (body: unknown) => new Request("http://opstrack.test/x", { method: "POST", body: JSON.stringify(body) });
 
 describe("COM-001 client onboarding", () => {
@@ -25,13 +26,17 @@ describe("COM-001 client onboarding", () => {
     await runWithContext({ mode: "tenant-client", tenantId: t.id }, async () => {
       // Can't submit without the required documents.
       expect((await kycSubmit(json({}))).status).toBe(400);
+      // A key from another workspace, or a made-up link, is refused.
+      expect((await kycAdd(json({ type: "TIN", key: keyFor("someone-else", 9) }))).status).toBe(400);
+      expect((await kycAdd(json({ type: "TIN", key: "https://evil.example.com/x.pdf" }))).status).toBe(400);
+      let n = 0;
       for (const type of ["CAC_CERTIFICATE", "TIN", "DIRECTOR_ID"]) {
-        expect((await kycAdd(json({ type, url: `https://files.example.com/${type}.pdf`, number: type === "TIN" ? "12345678-0001" : undefined }))).status).toBe(200);
+        expect((await kycAdd(json({ type, key: keyFor(t.id, ++n), number: type === "TIN" ? "12345678-0001" : undefined }))).status).toBe(200);
       }
       expect((await (await kycGet()).json()).data.missing).toEqual([]);
       expect((await kycSubmit(json({}))).status).toBe(200);
       // Once submitted, documents are frozen.
-      expect((await kycAdd(json({ type: "OTHER", url: "https://files.example.com/x.pdf" }))).status).toBe(409);
+      expect((await kycAdd(json({ type: "OTHER", key: keyFor(t.id, 99) }))).status).toBe(409);
     });
 
     await asPlatform(async () => {

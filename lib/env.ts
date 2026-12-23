@@ -40,6 +40,8 @@ const schema = z.object({
   /** Public S3/MinIO URL used only for presigned PUT links (must match what browsers/mobile can reach). */
   S3_PUBLIC_ENDPOINT: z.url().optional(),
   S3_PUBLIC_BASE_URL: z.url().optional(),
+  /** D-65: bucket for personal documents (KYC). No public access; read through signed links. Falls back to S3_BUCKET. */
+  S3_PRIVATE_BUCKET: z.string().min(1).optional(),
   // Path-style addressing (bucket in path, not subdomain). Required by MinIO
   // and most self-hosted gateways. Defaults to true whenever S3_ENDPOINT is set.
   S3_FORCE_PATH_STYLE: z

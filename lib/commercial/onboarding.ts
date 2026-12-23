@@ -2,6 +2,7 @@ import type { ClientAccountStage, ClientKycType } from "@/lib/generated/prisma/c
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
+import { keyBelongsTo } from "@/lib/storage/s3";
 
 /**
  * COM-001 (L14): client account onboarding. Self-signups start APPLIED, can
@@ -70,9 +71,10 @@ export async function actOnAccount(input: { tenantId: string; clientId: string; 
   return updated;
 }
 
-export async function addKycDocument(input: { tenantId: string; clientId: string; type: ClientKycType; url: string; number?: string }) {
+export async function addKycDocument(input: { tenantId: string; clientId: string; type: ClientKycType; storageKey: string; number?: string }) {
+  if (!keyBelongsTo(input.storageKey, input.tenantId, "kyc")) throw new DomainError(400, "validation_error", "Upload the document first.");
   const c = await prisma.client.findFirst({ where: { id: input.clientId, tenantId: input.tenantId }, select: { accountStage: true } });
   if (!c) throw new DomainError(404, "not_found", "Client not found.");
   if (c.accountStage !== "APPLIED") throw new DomainError(409, "invalid_transition", "Documents can be added while the application is being prepared.");
-  return prisma.clientKycDocument.create({ data: { tenantId: input.tenantId, clientId: input.clientId, type: input.type, url: input.url, number: input.number?.trim() || null } });
+  return prisma.clientKycDocument.create({ data: { tenantId: input.tenantId, clientId: input.clientId, type: input.type, storageKey: input.storageKey, number: input.number?.trim() || null } });
 }

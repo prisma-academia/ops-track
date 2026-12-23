@@ -120,7 +120,7 @@ export default async function ClientDetailPage({
         backHref="/admin/station/clients"
         action={<ClientResetPasswordAction clientId={client.id} />}
       />
-      <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: d.url, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
+      <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: `/api/tenant/clients/${client.id}/kyc/${d.id}`, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {client.billingModel === "POSTPAID" ? (
         <CreditHold clientId={client.id} holdAt={client.creditHoldAt?.toISOString() ?? null} reason={client.creditHoldReason} source={client.creditHoldSource} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       ) : null}

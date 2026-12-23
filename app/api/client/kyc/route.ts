@@ -22,7 +22,7 @@ export async function GET() {
 
 const Body = z.object({
   type: z.enum(["CAC_CERTIFICATE", "TIN", "DIRECTOR_ID", "OTHER"]),
-  url: z.string().url().max(2000),
+  key: z.string().max(300),
   number: z.string().trim().max(60).optional(),
 });
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const actor = await requireClientActor();
     const body = Body.parse(await request.json());
-    const doc = await addKycDocument({ tenantId: actor.tenantId, clientId: actor.clientId, ...body });
+    const doc = await addKycDocument({ tenantId: actor.tenantId, clientId: actor.clientId, type: body.type, storageKey: body.key, number: body.number });
     return ok({ document: { id: doc.id, type: doc.type, number: doc.number, uploadedAt: doc.uploadedAt } });
   } catch (e) {
     return handleError(e);

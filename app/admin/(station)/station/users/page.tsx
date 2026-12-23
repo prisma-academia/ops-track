@@ -1,3 +1,4 @@
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -83,6 +84,7 @@ export default async function StationUsersPage() {
   return (
     <div>
       <DataTableToolbar title="Users" createHref="/admin/station/users/new" createLabel="Invite user" />
+      <PlanLimitNotice tenantId={actor.tenantId} limit="users" isOwner={actor.isOwner} className="mb-4" />
       <TenantUsersTable
         initialData={rows}
         initialMeta={initialMeta}

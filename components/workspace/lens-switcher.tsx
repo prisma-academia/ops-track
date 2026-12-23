@@ -43,7 +43,7 @@ export function LensSwitcher({
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   variant === "stack" && "min-h-11 border border-border",
                   active
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-tenant-accent text-tenant-accent-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >

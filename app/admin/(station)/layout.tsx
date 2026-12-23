@@ -3,6 +3,7 @@ import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
 import { WhatsNew } from "@/components/tenant/whats-new";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
+import { TenantAccentStyle } from "@/components/tenant/tenant-accent";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { prisma } from "@/lib/db/client";
 import {
@@ -247,6 +248,7 @@ export default async function StationDashboardLayout({ children }: { children: R
       headerActions={<WhatsNew />}
     >
       <UnauthorizedToast />
+      <TenantAccentStyle colour={settings.primaryColor} />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       <AnnouncementBanners />
       {children}

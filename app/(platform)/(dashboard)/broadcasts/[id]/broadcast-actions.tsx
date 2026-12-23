@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { BROADCAST_CHANNEL_LABELS, type BroadcastAudience, type BroadcastChannel } from "@/lib/shared/broadcast";
 import { BroadcastFields, fromCampaign, toPayload, type FieldsState } from "../broadcast-fields";
 import { availableChannels } from "../new-broadcast-form";
+import { useConfirm } from "@/components/ds";
 
 type Campaign = { id: string; name: string; templateKey: string; status: string; channels: string[]; audience: BroadcastAudience; data: Record<string, string>; ratePerMinute: number; respectQuietHours: boolean };
 type Preview = {
@@ -32,6 +33,7 @@ export function BroadcastActions({ campaign, problems, templateChannels, plans, 
   const [startAt, setStartAt] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   async function run<T>(label: string, fn: () => Promise<{ data: T | null; error: { message: string } | null }>, onOk?: (d: T) => void) {
     setBusy(label);
@@ -49,14 +51,14 @@ export function BroadcastActions({ campaign, problems, templateChannels, plans, 
     run<{ results: { channel: string; ok: boolean; detail: string }[] }>("test", () => apiPost(`/api/platform/broadcasts/${campaign.id}/test`, { email: testEmail || null, phone: testPhone || null }), (d) =>
       setNote({ ok: d.results.every((r) => r.ok), text: d.results.map((r) => `${BROADCAST_CHANNEL_LABELS[r.channel as BroadcastChannel]}: ${r.detail}`).join(" ") }),
     );
-  const schedule = () => {
+  const schedule = async () => {
     const at = startAt ? new Date(startAt) : null;
     const msg = at ? `Send "${campaign.name}" at ${at.toLocaleString("en-NG")}?` : `Start sending "${campaign.name}" now?`;
-    if (!window.confirm(msg)) return;
+    if (!(await confirm({ title: msg, confirmLabel: at ? "Schedule" : "Send now" }))) return;
     void run("schedule", () => apiPost(`/api/platform/broadcasts/${campaign.id}/schedule`, { scheduledAt: at ? at.toISOString() : null }), () => setNote({ ok: true, text: at ? "Scheduled." : "Sending starts within a minute." }));
   };
-  const cancel = () => {
-    if (!window.confirm("Cancel this broadcast? Messages already sent stay sent; the rest are not sent.")) return;
+  const cancel = async () => {
+    if (!(await confirm({ title: "Cancel this broadcast?", description: "Messages already sent stay sent; the rest are not sent.", confirmLabel: "Cancel broadcast", cancelLabel: "Keep sending", destructive: true }))) return;
     void run<{ cancelled: number }>("cancel", () => apiPost(`/api/platform/broadcasts/${campaign.id}/cancel`, {}), (d) => setNote({ ok: true, text: `Cancelled. ${d.cancelled} waiting message${d.cancelled === 1 ? "" : "s"} will not be sent.` }));
   };
   const duplicate = () => run<{ campaign: { id: string } }>("duplicate", () => apiPost(`/api/platform/broadcasts/${campaign.id}/duplicate`, {}), (d) => router.push(`/broadcasts/${d.campaign.id}`));
@@ -66,6 +68,7 @@ export function BroadcastActions({ campaign, problems, templateChannels, plans, 
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {draft && problems.length > 0 && (
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
           <p className="font-medium">Not ready to send</p>

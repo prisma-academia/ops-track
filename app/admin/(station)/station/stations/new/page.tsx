@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { CreateStationForm } from "./create-form"; 
 import { fleetModuleFilter } from "@/lib/auth/org-scope";
 import { requestedScopeId } from "@/lib/workspace/scope-server";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 
 export default async function NewStationPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_STATIONS_WRITE.key);
@@ -66,7 +67,8 @@ export default async function NewStationPage() {
 
   return (
     <div className="space-y-6">
-      <CreateStationForm 
+      <PlanLimitNotice tenantId={actor.tenantId} limit="stations" isOwner={actor.isOwner} />
+      <CreateStationForm
         users={users} 
         organizations={organizations} 
         defaultOrgId={defaultOrgId}

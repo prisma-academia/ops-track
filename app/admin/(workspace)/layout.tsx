@@ -4,6 +4,7 @@ import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
 import { WhatsNew } from "@/components/tenant/whats-new";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
+import { TenantAccentStyle } from "@/components/tenant/tenant-accent";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { prisma } from "@/lib/db/client";
 import { parseTenantSettings } from "@/lib/tenant/settings";
@@ -129,6 +130,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       headerActions={<WhatsNew />}
     >
       <UnauthorizedToast />
+      <TenantAccentStyle colour={settings.primaryColor} />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       <AnnouncementBanners />
       {children}

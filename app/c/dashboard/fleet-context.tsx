@@ -6,6 +6,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { apiDelete } from "@/lib/client/api";
 import { prependUnique } from "./client-dashboard-model";
 import { DriverModal, TopUpModal, VehicleModal } from "./client-dashboard-modals";
+import { useConfirm } from "@/components/ds";
 
 export type FleetModal = "top-up" | "vehicle" | "driver";
 
@@ -44,19 +45,20 @@ export function FleetProvider({
   const [drivers, setDrivers] = useState<any[]>(initialDrivers);
   const [modal, setModal] = useState<FleetModal | null>(null);
   const close = () => setModal(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const api: FleetApi = {
     vehicles,
     drivers,
     openModal: setModal,
     removeVehicle: async (vehicleId) => {
-      if (!confirm("Are you sure you want to remove this vehicle from your active fleet?")) return;
+      if (!(await confirm({ title: "Remove this vehicle from your fleet?", description: "Drivers can no longer fuel it on your account.", confirmLabel: "Remove vehicle", destructive: true }))) return;
       const res = await apiDelete(`/api/client/vehicles/${vehicleId}`);
       if (!res.error) setVehicles(vehicles.filter((v) => v.id !== vehicleId));
       else alert(res.error.message);
     },
     removeDriver: async (driverId) => {
-      if (!confirm("Are you sure you want to remove this driver from your account?")) return;
+      if (!(await confirm({ title: "Remove this driver from your account?", description: "They can no longer fuel on your account.", confirmLabel: "Remove driver", destructive: true }))) return;
       const res = await apiDelete(`/api/client/drivers/${driverId}`);
       if (!res.error) setDrivers(drivers.filter((d) => d.id !== driverId));
       else alert(res.error.message);
@@ -66,6 +68,7 @@ export function FleetProvider({
   return (
     <FleetContext.Provider value={api}>
       {children}
+      {confirmDialog}
       {/* Always mounted so a half-filled form survives closing and reopening. */}
       <TopUpModal open={modal === "top-up"} onClose={close} billingModel={billingModel} />
       <VehicleModal

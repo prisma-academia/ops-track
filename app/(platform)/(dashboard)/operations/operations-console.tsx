@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useConfirm } from "@/components/ds";
 
 type Flag = {
   key: string;
@@ -106,12 +107,13 @@ function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; o
   const [message, setMessage] = useState(flag.global?.message ?? "");
   const [tenant, setTenant] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const isMaintenance = flag.kind === "maintenance";
   const globalOn = flag.effectiveGlobal;
 
   async function setGlobal(enabled: boolean) {
     const verb = isMaintenance ? (enabled ? "Lock every workspace" : "End maintenance") : `${enabled ? "Turn on" : "Turn off"} "${flag.label}" for every workspace`;
-    if (!confirm(`${verb}? You may be asked for your second factor.`)) return;
+    if (!(await confirm({ title: `${verb}?`, description: "You may be asked for your second factor.", confirmLabel: isMaintenance ? verb : enabled ? "Turn on" : "Turn off", destructive: isMaintenance && enabled }))) return;
     setBusy(true);
     const r = await apiPut(`/api/platform/operations/flags/${flag.key}`, { tenant: null, enabled, message: message || null });
     setBusy(false);
@@ -140,6 +142,7 @@ function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; o
 
   return (
     <div className="rounded-lg border p-4">
+      {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">

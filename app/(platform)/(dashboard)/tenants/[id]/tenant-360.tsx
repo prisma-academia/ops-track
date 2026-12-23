@@ -16,6 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ds";
 
 /**
  * CON-003: tenant 360° overview: health, lifecycle with the actions allowed
@@ -301,6 +302,7 @@ function ActionDialog({ tenantId, slug, action, onClose }: { tenantId: string; s
 export function ApprovalsCard({ approvals, viewerId, canWrite, showTenant = false }: { approvals: Approval[]; viewerId: string; canWrite: boolean; showTenant?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   async function decide(a: Approval, decision: "approve" | "reject" | "cancel") {
     let note: string | undefined;
@@ -313,7 +315,7 @@ export function ApprovalsCard({ approvals, viewerId, canWrite, showTenant = fals
       }
       note = r.trim();
     }
-    if (decision === "approve" && !window.confirm(`Approve "${a.label}"${a.tenantName ? ` for ${a.tenantName}` : ""}? It runs at once.`)) return;
+    if (decision === "approve" && !(await confirm({ title: `Approve "${a.label}"${a.tenantName ? ` for ${a.tenantName}` : ""}?`, description: "It runs at once.", confirmLabel: "Approve" }))) return;
     setBusy(a.id);
     const res = await apiPost(`/api/platform/approvals/${a.id}`, { decision, note });
     setBusy(null);
@@ -327,6 +329,7 @@ export function ApprovalsCard({ approvals, viewerId, canWrite, showTenant = fals
 
   return (
     <Card>
+      {confirmDialog}
       <CardHeader className="border-b border-border/40 pb-3">
         <CardTitle className="text-sm font-semibold">Approval requests</CardTitle>
         <CardDescription className="text-xs">Destructive actions need a second staff member. Requests expire after 72 hours.</CardDescription>

@@ -21,6 +21,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useConfirm } from "@/components/ds";
 
 interface ClientDetailProps {
   client: any;
@@ -49,6 +50,7 @@ type ClientDashboardLedgerEntry = {
 export function ClientDetailManager({ client: initialClient, allStations }: ClientDetailProps) {
   const router = useRouter();
   const [client, setClient] = useState(initialClient);
+  const [confirm, confirmDialog] = useConfirm();
   const [activeTab, setActiveTab] = useState<"overview" | "stations" | "vehicles" | "drivers" | "orders" | "ledger">("overview");
   const balanceValue = client.billingModel === "PREPAID"
     ? Number(client.depositBalance)
@@ -137,7 +139,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   // Handle Delete Vehicle
   const handleDeleteVehicle = async (vehicleId: string) => {
-    if (!confirm("Are you sure you want to remove or deactivate this vehicle?")) return;
+    if (!(await confirm({ title: "Remove this vehicle?", description: "If it has history it is deactivated instead of deleted.", confirmLabel: "Remove vehicle", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/vehicles/${vehicleId}`);
     if (res.error) {
       alert(res.error.message);
@@ -178,7 +180,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   // Handle Delete Driver
   const handleDeleteDriver = async (driverId: string) => {
-    if (!confirm("Are you sure you want to remove or deactivate this driver?")) return;
+    if (!(await confirm({ title: "Remove this driver?", description: "If they have history they are deactivated instead of deleted.", confirmLabel: "Remove driver", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/drivers/${driverId}`);
     if (res.error) {
       alert(res.error.message);
@@ -218,6 +220,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <section className="grid gap-3 xl:grid-cols-[1.1fr_1.2fr_1fr]">
         <Card className="flex min-h-40 flex-col justify-between p-4">
           <div className="flex items-center justify-between gap-2">

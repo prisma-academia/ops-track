@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useConfirm } from "@/components/ds";
 
 /** FLT-007: compliance documents on a truck or driver page. */
 
@@ -68,6 +69,7 @@ export function ComplianceDocuments({ truckId, driverId, canWrite }: { truckId?:
   const [form, setForm] = useState({ type: types[0], number: "", expiresAt: "", file: null as File | null });
   const [renewDate, setRenewDate] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -128,7 +130,7 @@ export function ComplianceDocuments({ truckId, driverId, canWrite }: { truckId?:
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Remove this document?")) return;
+    if (!(await confirm({ title: "Remove this document?", confirmLabel: "Remove document", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/fleet/compliance-documents/${id}`);
     if (res.error) return setError(res.error.message);
     await load();
@@ -136,6 +138,7 @@ export function ComplianceDocuments({ truckId, driverId, canWrite }: { truckId?:
 
   return (
     <Card>
+      {confirmDialog}
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div>
           <CardTitle className="text-base">Compliance documents</CardTitle>

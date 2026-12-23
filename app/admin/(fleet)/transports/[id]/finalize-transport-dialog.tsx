@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import SpinnerEllipsis from "@/components/spinner-ellipsis";
 import type { FinalizeView } from "./transport-checks";
+import { useConfirm } from "@/components/ds";
 
 /** The header's Finalize button (its colour warns about pending drops or shortage) and the readiness dialog. */
 export function FinalizeTransportButton({ transportId, view }: { transportId: string; view: FinalizeView }) {
@@ -18,6 +19,7 @@ export function FinalizeTransportButton({ transportId, view }: { transportId: st
   const [open, setOpen] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const openDialog = () => {
     setError(null);
@@ -30,7 +32,7 @@ export function FinalizeTransportButton({ transportId, view }: { transportId: st
       return;
     }
     const closingAsLoss = view.isCompleteLoadLoss;
-    if (!window.confirm(view.confirmMessage)) return;
+    if (!(await confirm({ title: closingAsLoss ? "Close as complete loss?" : "Finalize this transport?", description: view.confirmMessage, confirmLabel: closingAsLoss ? "Close as loss" : "Finalize", destructive: closingAsLoss }))) return;
 
     setIsFinalizing(true);
     setError(null);
@@ -95,6 +97,7 @@ export function FinalizeTransportButton({ transportId, view }: { transportId: st
   return (
     <>
       {trigger}
+      {confirmDialog}
       <Dialog
         open={open}
         onOpenChange={(next) => {

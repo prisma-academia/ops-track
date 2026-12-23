@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell";
 import { InviteTenantUserForm } from "@/app/admin/(fleet)/users/new/invite-form";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { redirect } from "next/navigation";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 
 export default async function NewStationUserPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_STATION_USERS_WRITE.key, "STATION");
@@ -30,6 +31,7 @@ export default async function NewStationUserPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Invite User" backHref="/admin/station/users" />
+      <PlanLimitNotice tenantId={actor.tenantId} limit="users" isOwner={actor.isOwner} />
       <InviteTenantUserForm
         roles={roles}
         allPermissions={ALL_STATION_PERMISSION_KEYS}

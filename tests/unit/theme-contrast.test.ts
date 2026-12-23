@@ -43,6 +43,7 @@ const PAIRS: Array<[string, string]> = [
   ["success-soft-foreground", "success-soft"], ["warning-soft-foreground", "warning-soft"],
   ["destructive-soft-foreground", "destructive-soft"], ["info-soft-foreground", "info-soft"], ["neutral-soft-foreground", "neutral-soft"],
   ["sidebar-foreground", "sidebar"], ["sidebar-primary-foreground", "sidebar-primary"],
+  ["link", "background"], ["link", "card"],
 ];
 
 describe("UX-001 theme contrast", () => {

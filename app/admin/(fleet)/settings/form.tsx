@@ -22,6 +22,24 @@ import { CurrencySelect } from "@/components/ui/currency-select";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { LocaleSelect } from "@/components/ui/locale-select";
 import { uploadThroughServer } from "@/lib/client-upload";
+import { accessibleForeground, isHexColour } from "@/lib/ui/contrast";
+
+/** UX-001: what the shell will do with the chosen colour: the foreground it picks and how readable it is. */
+function AccentPreview({ colour }: { colour: string }) {
+  if (!isHexColour(colour)) return null;
+  const fg = accessibleForeground(colour);
+  const readable = fg.ratio >= 4.5;
+  return (
+    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+      <span className="rounded-full px-3 py-1 font-medium" style={{ backgroundColor: colour, color: fg.colour }}>
+        Active tab
+      </span>
+      <span>
+        Text on it: {fg.ratio.toFixed(1)}:1 {readable ? "(readable)" : "(too low: pick a darker or lighter colour)"}
+      </span>
+    </div>
+  );
+}
 
 /** What the branding upload endpoint returns (app/api/tenant/settings/logo; used for logo, background and signature). */
 /** SEC-015: the file is posted to `url` on our server, which checks and stores it. */
@@ -343,6 +361,7 @@ export function SettingsForm({
                   <span className="text-xs font-mono">{primaryColor}</span>
                 </div>
               </div>
+              <AccentPreview colour={primaryColor} />
             </div>
           </div>
           

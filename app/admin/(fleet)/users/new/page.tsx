@@ -3,6 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, ALL_FLEET_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { PageHeader } from "@/components/shell";
 import { InviteTenantUserForm } from "./invite-form";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function NewTenantUserPage() {
@@ -16,6 +17,7 @@ export default async function NewTenantUserPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Invite User" />
+      <PlanLimitNotice tenantId={actor.tenantId} limit="users" isOwner={actor.isOwner} />
       <InviteTenantUserForm
         roles={roles}
         allPermissions={ALL_FLEET_PERMISSION_KEYS}

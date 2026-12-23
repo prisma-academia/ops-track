@@ -92,6 +92,7 @@ import * as clientSession from "@/app/api/client/sessions/[id]/route";
 import * as kioskDevice from "@/app/api/auth/kiosk/device/route";
 import * as reservedSlugs from "@/app/api/platform/reserved-slugs/route";
 import * as reservedSlug from "@/app/api/platform/reserved-slugs/[slug]/route";
+import * as trucksExport from "@/app/api/tenant/fleet/trucks/export/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -219,4 +220,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/reserved-slugs", tag: "Console", summary: "Workspace addresses blocked from sign-up and the console", spec: reservedSlugs.GET.spec },
   { method: "POST", path: "/platform/reserved-slugs", tag: "Console", summary: "Block a workspace address (reason audited)", spec: reservedSlugs.POST.spec },
   { method: "DELETE", path: "/platform/reserved-slugs/[slug]", tag: "Console", summary: "Release a blocked workspace address", spec: reservedSlug.DELETE.spec },
+  { method: "GET", path: "/tenant/fleet/trucks/export", tag: "Fleet master data", summary: "Every truck matching the table's search, filter and sort, as a streamed CSV (audited)", spec: trucksExport.GET.spec },
 ];

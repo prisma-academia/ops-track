@@ -61,6 +61,16 @@
   --destructive-soft: oklch(0.96 0.03 25);
   --destructive-soft-foreground: oklch(0.47 0.17 25);
   --destructive-border: oklch(0.82 0.08 25);
+  /* UX-001: text links in the brand orange, dark enough for 4.5:1 (11 §5.1: never #e76a2f for text) */
+  --link: oklch(0.52 0.15 41);
+  /* UX-001: tenant accent. Defaults to the brand; a tenant colour replaces it after a contrast check (lib/ui/contrast.ts) */
+  --tenant-accent: var(--primary);
+  --tenant-accent-foreground: var(--primary-foreground);
+  --tenant-accent-text: var(--link);
+  /* UX-001 motion tokens: durations (reduced motion zeroes them); easings are in @theme */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
   --border: oklch(0.9 0.006 240);
   --input: oklch(0.9 0.006 240);
   --ring: oklch(0.664 0.169 41 / 45%);
@@ -144,6 +154,7 @@
   --destructive-soft: oklch(0.26 0.06 25);
   --destructive-soft-foreground: oklch(0.86 0.09 25);
   --destructive-border: oklch(0.46 0.12 25);
+  --link: oklch(0.75 0.14 45);
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.72 0.16 41 / 50%);
@@ -204,6 +215,7 @@
   --neutral-soft-foreground: oklch(0.26 0.015 240);
   --warning-soft-foreground: oklch(0.34 0.09 60);
   --destructive-soft-foreground: oklch(0.4 0.16 25);
+  --link: oklch(0.45 0.15 41);
   --border: oklch(0.55 0.01 240);
   --input: oklch(0.45 0.01 240);
   --ring: oklch(0.17 0.06 265);
@@ -216,6 +228,11 @@
 
 /* UX-001: honour reduced motion everywhere. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -264,6 +281,10 @@
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-soft-foreground: var(--destructive-soft-foreground);
   --color-destructive-border: var(--destructive-border);
+  --color-link: var(--link);
+  --color-tenant-accent: var(--tenant-accent);
+  --color-tenant-accent-foreground: var(--tenant-accent-foreground);
+  --color-tenant-accent-text: var(--tenant-accent-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -301,6 +322,11 @@
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
   --shadow-2xl: var(--shadow-2xl);
+
+  /* UX-001 motion: `ease-standard`, `ease-enter`, `ease-exit` utilities */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
 @layer base {

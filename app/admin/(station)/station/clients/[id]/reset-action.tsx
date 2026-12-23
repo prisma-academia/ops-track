@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { apiPost } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ds";
 
 export function ClientResetPasswordAction({ clientId }: { clientId: string }) {
   const [pending, setPending] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   async function reset() {
-    if (!confirm("Reset this client’s password, email a temporary password, and sign them out?")) return;
+    if (!(await confirm({ title: "Reset this client’s password?", description: "A temporary password is emailed to them and they are signed out everywhere.", confirmLabel: "Reset and sign out", destructive: true }))) return;
     setPending(true);
     setError(null);
     setInfo(null);
@@ -25,6 +27,7 @@ export function ClientResetPasswordAction({ clientId }: { clientId: string }) {
 
   return (
     <div className="mt-6">
+      {confirmDialog}
       <Button variant="outline" onClick={reset} disabled={pending}>
         {pending ? "Resetting…" : "Reset password & sign out client"}
       </Button>

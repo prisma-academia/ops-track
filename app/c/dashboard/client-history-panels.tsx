@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { AppIcon } from "@/components/ui/app-icon";
 import { nairaAmount } from "./client-dashboard-model";
 import { LocalDate } from "./local-date";
+import { StatusBadge } from "@/components/ds";
+import { fillStatusLabel, fillStatusTone } from "../_components/fill-labels";
 
 export type FuelOrderRow = {
   id: string;
@@ -16,6 +18,7 @@ export type FuelOrderRow = {
   pricePerLiter: number;
   totalAmount: number;
   status: string;
+  decisionNote?: string | null;
   station?: { name: string } | null;
   vehicle?: { plateNumber: string } | null;
   driver?: { fullName: string } | null;
@@ -103,9 +106,7 @@ export function OrdersPanel({ orders }: { orders: FuelOrderRow[] }) {
           <td className="py-3 px-3 font-mono">₦{o.pricePerLiter}</td>
           <td className="py-3 px-3 font-mono font-bold text-foreground">{nairaAmount(o.totalAmount)}</td>
           <td className="py-3 px-3">
-            <Badge variant="outline" className="text-xs text-primary border-primary/30 bg-primary/10">
-              {o.status}
-            </Badge>
+            <StatusBadge status={fillStatusTone(o.status, o.decisionNote)}>{fillStatusLabel(o.status, o.decisionNote)}</StatusBadge>
           </td>
         </tr>
       ))}

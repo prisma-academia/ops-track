@@ -30,7 +30,7 @@ function FleetPanel({
   isEmpty: boolean;
   children: ReactNode;
 }) {
-  const { openModal } = useFleet();
+  const { openModal, canManage } = useFleet();
   return (
     <Card className="p-5 sm:p-6 space-y-4 rounded-2xl border-border bg-card">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
@@ -38,19 +38,23 @@ function FleetPanel({
           <h3 className="text-sm font-bold text-foreground">{title}</h3>
           <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
         </div>
-        <Button size="sm" onClick={() => openModal(modal)} className="gap-1.5 text-xs font-semibold shadow-xs">
-          <AppIcon icon={Plus} size={15} strokeWidth={2} />
-          {addLabel}
-        </Button>
+        {canManage ? (
+          <Button size="sm" onClick={() => openModal(modal)} className="gap-1.5 text-xs font-semibold shadow-xs">
+            <AppIcon icon={Plus} size={15} strokeWidth={2} />
+            {addLabel}
+          </Button>
+        ) : null}
       </div>
 
       {isEmpty ? (
         <div className="text-center py-12 space-y-3">
           <AppIcon icon={emptyIcon} size={32} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
           <p className="text-xs text-muted-foreground">{emptyText}</p>
-          <Button size="sm" variant="outline" onClick={() => openModal(modal)} className="text-xs gap-1.5">
-            <AppIcon icon={Plus} size={15} strokeWidth={2} /> {emptyAddLabel}
-          </Button>
+          {canManage ? (
+            <Button size="sm" variant="outline" onClick={() => openModal(modal)} className="text-xs gap-1.5">
+              <AppIcon icon={Plus} size={15} strokeWidth={2} /> {emptyAddLabel}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="overflow-x-auto">{children}</div>
@@ -74,7 +78,7 @@ function RemoveButton({ title, onClick }: { title: string; onClick: () => void }
 }
 
 export function VehiclesPanel() {
-  const { vehicles, removeVehicle } = useFleet();
+  const { vehicles, removeVehicle, canManage } = useFleet();
   return (
     <FleetPanel
       title="Registered Fleet Vehicles"
@@ -110,7 +114,7 @@ export function VehiclesPanel() {
               <td className="py-3 px-3 font-mono">{v.tankCapacity} Liters</td>
               <td className="py-3 px-3 font-mono">{v.dailyLimitLiters ? `${v.dailyLimitLiters} L` : "None"}</td>
               <td className="py-3 px-3 text-right">
-                <RemoveButton title="Remove vehicle" onClick={() => removeVehicle(v.id)} />
+                {canManage ? <RemoveButton title="Remove vehicle" onClick={() => removeVehicle(v.id)} /> : null}
               </td>
             </tr>
           ))}
@@ -121,7 +125,7 @@ export function VehiclesPanel() {
 }
 
 export function DriversPanel() {
-  const { drivers, removeDriver } = useFleet();
+  const { drivers, removeDriver, canManage } = useFleet();
   return (
     <FleetPanel
       title="Authorized Fleet Drivers"
@@ -149,7 +153,7 @@ export function DriversPanel() {
               <td className="py-3 px-3 font-mono">{d.phone}</td>
               <td className="py-3 px-3 font-mono">{d.licenseNumber || "—"}</td>
               <td className="py-3 px-3 text-right">
-                <RemoveButton title="Remove driver" onClick={() => removeDriver(d.id)} />
+                {canManage ? <RemoveButton title="Remove driver" onClick={() => removeDriver(d.id)} /> : null}
               </td>
             </tr>
           ))}

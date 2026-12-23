@@ -3,6 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { PageHeader } from "@/components/shell";
 import { BillingView } from "./billing-view";
+import { parseTenantSettings } from "@/lib/tenant/settings";
 import { WorkspaceData } from "./workspace-exit";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const upsellKey = (await searchParams).upsell ?? "";
   const upsell = UPSELL[upsellKey];
   const limitUpsell = LIMIT_UPSELL[upsellKey];
-  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { slug: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { slug: true, settingsJson: true } });
+  // SS-002: the plan the owner picked in the sign-up wizard is offered first when the trial ends.
+  const signupPlan = tenant ? parseTenantSettings(tenant.settingsJson).signupProfile?.chosenPlan ?? null : null;
 
   return (
     <div className="mx-auto w-full max-w-5xl">
@@ -47,7 +50,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           Only the workspace owner can see and manage billing.
         </p>
       ) : (
-        <BillingView />
+        <BillingView signupPlan={signupPlan} />
       )}
       {/* BIL-011: export and deletion work with or without self-serve billing. */}
       {actor.isOwner && tenant ? (

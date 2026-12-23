@@ -357,6 +357,8 @@ import * as financeInvoiceRemind from "@/app/api/tenant/finance/invoices/[id]/re
 import * as ledgerPnlExport from "@/app/api/tenant/ledger/pnl/export/route";
 import * as consoleBackupPartitions from "@/app/api/platform/backups/partitions/route";
 import * as feeVarianceExport from "@/app/api/tenant/ledger/fee-variance/export/route";
+import * as clientLowBalanceAlerts from "@/app/api/client/alerts/route";
+import * as clientAnalyticsCsvExport from "@/app/api/client/analytics/export/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -824,4 +826,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/ledger/pnl/export", tag: "Finance", summary: "Profit & Loss as CSV or XLSX: month summary, month by month, or the journal lines behind a figure (audited)", spec: ledgerPnlExport.GET.spec },
   { method: "GET", path: "/platform/backups/partitions", tag: "Console", summary: "Large tables: rows, size, partitions and whether one is due for conversion", spec: consoleBackupPartitions.GET.spec },
   { method: "GET", path: "/tenant/ledger/fee-variance/export", tag: "Finance", summary: "The transporter fee variance report as CSV or XLSX, with its fingerprint (owner only, audited)", spec: feeVarianceExport.GET.spec },
+  { method: "GET", path: "/client/alerts", tag: "Client portal", summary: "The prepaid low-balance alert: amount, last sent, balance now", spec: clientLowBalanceAlerts.GET.spec },
+  { method: "PATCH", path: "/client/alerts", tag: "Client portal", summary: "Set or switch off the prepaid low-balance alert amount", spec: clientLowBalanceAlerts.PATCH.spec },
+  { method: "GET", path: "/client/analytics/export", tag: "Client portal", summary: "Use per vehicle over the analytics window as CSV (audited)", spec: clientAnalyticsCsvExport.GET.spec },
 ];

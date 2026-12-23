@@ -26,7 +26,7 @@ export function ClientDashboardTabs({
   panels: { overview: ReactNode; stations: ReactNode; orders: ReactNode; ledger: ReactNode };
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
-  const { vehicles, drivers, openModal } = useFleet();
+  const { vehicles, drivers, openModal, canManage } = useFleet();
 
   const tabs = [
     { key: "overview", label: "Fleet Summary", icon: LayoutDashboard },
@@ -78,15 +78,19 @@ export function ClientDashboardTabs({
             </Button>
           )}
 
-          <Button onClick={() => openModal("vehicle")} variant="outline" size="sm" className="gap-1.5 text-xs font-medium border-border">
-            <AppIcon icon={Car} size={15} strokeWidth={2} />
-            Add Vehicle
-          </Button>
+          {canManage ? (
+            <>
+              <Button onClick={() => openModal("vehicle")} variant="outline" size="sm" className="gap-1.5 text-xs font-medium border-border">
+                <AppIcon icon={Car} size={15} strokeWidth={2} />
+                Add Vehicle
+              </Button>
 
-          <Button onClick={() => openModal("driver")} variant="outline" size="sm" className="gap-1.5 text-xs font-medium border-border">
-            <AppIcon icon={User} size={15} strokeWidth={2} />
-            Add Driver
-          </Button>
+              <Button onClick={() => openModal("driver")} variant="outline" size="sm" className="gap-1.5 text-xs font-medium border-border">
+                <AppIcon icon={User} size={15} strokeWidth={2} />
+                Add Driver
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
 

@@ -176,7 +176,7 @@ function PaymentPanel({ invoice, creditKobo, onDone }: { invoice: Invoice; credi
   );
 }
 
-export function BillingView() {
+export function BillingView({ signupPlan = null }: { signupPlan?: string | null } = {}) {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -358,6 +358,20 @@ export function BillingView() {
         </Card>
       )}
 
+      {(() => {
+        // SS-002: when the trial has ended (or is running out), offer the plan picked at sign-up first.
+        const picked = signupPlan ? data.catalogue.plans.find((p) => p.code === signupPlan) : undefined;
+        if (!picked || !sub || (sub.status !== "TRIAL_EXPIRED" && sub.status !== "TRIALING")) return null;
+        return (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4">
+            <p className="text-sm">
+              {sub.status === "TRIAL_EXPIRED" ? "Your trial has ended. " : ""}At sign-up you picked <span className="font-medium">{picked.name}</span> ({naira(picked.priceKobo)} / {picked.interval === "YEAR" ? "year" : "month"} + VAT).
+            </p>
+            <Button size="sm" disabled={busy === picked.code} onClick={() => choose(picked.code)}>{busy === picked.code ? "Working…" : `Continue with ${picked.name}`}</Button>
+          </div>
+        );
+      })()}
+
       {data.catalogue.plans.length > 0 && (
         <section aria-labelledby="plans-h" className="space-y-3">
           <h2 id="plans-h" className="text-lg font-semibold">
@@ -371,6 +385,7 @@ export function BillingView() {
                 <Card key={p.code} className={current ? "border-primary" : undefined}>
                   <CardHeader>
                     <CardTitle>{p.name}</CardTitle>
+                    {signupPlan === p.code && !current ? <p className="text-xs text-muted-foreground">Picked at sign-up</p> : null}
                   </CardHeader>
                   <CardContent className="space-y-3 text-sm">
                     <p>

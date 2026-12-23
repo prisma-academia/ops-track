@@ -32,6 +32,7 @@ import { syncAllParties } from "@/lib/parties/sync";
 import { runOfferExpiryReminders } from "@/lib/fleet/transporter-portal/offer-alerts";
 import { runFleetAlerts } from "@/lib/fleet/fleet-alerts";
 import { flagOverduePosSettlements } from "@/lib/finance/pos-terminals";
+import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -93,4 +94,6 @@ export const JOBS: Job[] = [
   { name: "fleet-alerts", schedule: { kind: "daily", at: "07:30" }, run: (now) => runFleetAlerts(now) },
   // FIN-008: POS takings not settled by the acquirer in time (where the statement shows it) become exceptions.
   { name: "pos-settlement-overdue", schedule: { kind: "daily", at: "08:10" }, run: (now) => flagOverduePosSettlements(now) },
+  // COM-002: fill approval requests past their window are closed as expired.
+  { name: "client-fill-expiry", schedule: { kind: "every", minutes: 10 }, run: (now) => expireStaleApprovals(now) },
 ];

@@ -21,6 +21,28 @@ export const accountMachine = defineMachine<ClientAccountStage, AccountAction>("
   close: { from: ["ACTIVE"], to: "CLOSED", label: "Close the account" },
 });
 
+/**
+ * COM-001 (L14): suspend or reactivate an approved account. The stage stays
+ * ACTIVE; the login status flips, so the client and its members can't sign in
+ * or fuel while suspended. Recorded as a state transition with a reason.
+ */
+export type SuspensionAction = "suspend" | "reactivate";
+export async function setAccountSuspension(input: { tenantId: string; clientId: string; action: SuspensionAction; actorId: string; reason?: string }) {
+  const c = await prisma.client.findFirst({ where: { id: input.clientId, tenantId: input.tenantId }, select: { id: true, accountStage: true, status: true } });
+  if (!c) throw new DomainError(404, "not_found", "Client not found.");
+  if (c.accountStage !== "ACTIVE") throw new DomainError(409, "invalid_transition", "Only an approved account can be suspended or reactivated.");
+  const reason = input.reason?.trim() || null;
+  const to = input.action === "suspend" ? "SUSPENDED" : "ACTIVE";
+  if (input.action === "suspend" && c.status !== "ACTIVE") throw new DomainError(409, "invalid_transition", "This account is already suspended.");
+  if (input.action === "reactivate" && c.status === "ACTIVE") throw new DomainError(409, "invalid_transition", "This account is already active.");
+  if (input.action === "suspend" && !reason) throw new DomainError(400, "remark_required", "Say why the account is suspended; the client sees it.");
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.client.update({ where: { id: c.id }, data: { status: to, stageReason: reason }, select: { id: true, accountStage: true, stageReason: true, billingModel: true, creditLimit: true, billingCycleDays: true, status: true } });
+    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientAccountStatus", aggregateId: c.id, action: input.action, fromState: c.status, toState: to, actorId: input.actorId, reason });
+    return row;
+  });
+}
+
 /** Client-list filters (COM-001): "applications" = being prepared or waiting for review. */
 export const CLIENT_STAGE_FILTERS = ["applications", "review", "active", "declined", "closed"] as const;
 export type ClientStageFilter = (typeof CLIENT_STAGE_FILTERS)[number];

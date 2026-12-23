@@ -23,6 +23,8 @@ export type MemberRole = (typeof MEMBER_ROLES)[number];
 export const INVITE_TTL_HOURS = 72;
 /** At most this many people on one account (owner not counted). */
 export const MAX_MEMBERS = 25;
+/** How long a self-service "forgot password" link works (shorter than an invite). */
+export const FORGOT_TTL_HOURS = 1;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const normalEmail = (e: string) => e.trim().toLowerCase();
@@ -50,12 +52,12 @@ export async function listMembers(tenantId: string, clientId: string): Promise<M
 }
 
 /** A new one-time link token: the raw value goes in the e-mail, only its hash is stored. */
-function newLinkToken(now: Date) {
+function newLinkToken(now: Date, ttlHours = INVITE_TTL_HOURS) {
   const token = randomBytes(32).toString("base64url");
-  return { token, hash: sha256(token), expiresAt: new Date(now.getTime() + INVITE_TTL_HOURS * 3_600_000) };
+  return { token, hash: sha256(token), expiresAt: new Date(now.getTime() + ttlHours * 3_600_000) };
 }
 
-async function sendSetPasswordLink(tenantId: string, member: { email: string; fullName: string }, token: string, kind: "invite" | "reset", accountName: string) {
+async function sendSetPasswordLink(tenantId: string, member: { email: string; fullName: string }, token: string, kind: "invite" | "reset" | "forgot", accountName: string) {
   try {
     const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
     if (!tenant) return;
@@ -64,7 +66,9 @@ async function sendSetPasswordLink(tenantId: string, member: { email: string; fu
     const body =
       kind === "invite"
         ? `${accountName} added you to its fuel account with ${tenant.name}. Set your password to sign in to the client portal.\nThe link works once and expires in ${INVITE_TTL_HOURS} hours.`
-        : `Your account admin sent you a link to set a new password for the ${tenant.name} client portal.\nThe link works once and expires in ${INVITE_TTL_HOURS} hours. If you didn't expect this, tell your account admin.`;
+        : kind === "forgot"
+          ? `Someone asked to reset the password of your ${tenant.name} client portal login.\nThe link works once and expires in ${FORGOT_TTL_HOURS} hour. If you didn't ask for this, ignore this e-mail: your password stays the same.`
+          : `Your account admin sent you a link to set a new password for the ${tenant.name} client portal.\nThe link works once and expires in ${INVITE_TTL_HOURS} hours. If you didn't expect this, tell your account admin.`;
     await sendEmail({
       to: member.email,
       subject: title,
@@ -78,6 +82,57 @@ async function sendSetPasswordLink(tenantId: string, member: { email: string; fu
 async function accountName(clientId: string) {
   const c = await prisma.client.findUnique({ where: { id: clientId }, select: { companyName: true, firstName: true, lastName: true, email: true } });
   return c?.companyName || [c?.firstName, c?.lastName].filter(Boolean).join(" ") || c?.email || "your company";
+}
+
+/** One e-mail signs in to one client login in a workspace: the account's own login or a member's. */
+export async function emailHasClientLogin(tenantId: string, email: string, exceptClientId?: string): Promise<boolean> {
+  const e = normalEmail(email);
+  const [client, member] = await Promise.all([
+    prisma.client.findFirst({ where: { tenantId, email: e, ...(exceptClientId ? { id: { not: exceptClientId } } : {}) }, select: { id: true } }),
+    prisma.clientMember.findFirst({ where: { tenantId, email: e }, select: { id: true } }),
+  ]);
+  return Boolean(client || member);
+}
+
+const ROLE_LABEL: Record<MemberRole, string> = { ADMIN: "Admin", FINANCE: "Finance", VIEWER: "Viewer" };
+
+/**
+ * COM-003: tell the account owner (the client's own login e-mail) when someone
+ * else adds a person or changes their access. Owners acting themselves get no mail.
+ */
+async function notifyOwner(actor: ClientActor, change: { kind: "invited" | "role" | "disabled" | "enabled"; member: { email: string; fullName: string; role: MemberRole } }) {
+  if (!actor.memberId) return;
+  try {
+    const [tenant, client, by] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: actor.tenantId } }),
+      prisma.client.findUnique({ where: { id: actor.clientId }, select: { email: true, firstName: true, lastName: true, companyName: true } }),
+      prisma.clientMember.findUnique({ where: { id: actor.memberId }, select: { fullName: true, email: true } }),
+    ]);
+    if (!tenant || !client) return;
+    const who = `${change.member.fullName} (${change.member.email})`;
+    const byName = by ? `${by.fullName} (${by.email})` : "An admin on your account";
+    const role = ROLE_LABEL[change.member.role];
+    const what = {
+      invited: { title: `${change.member.fullName} was invited to your account`, text: `${byName} invited ${who} to your fuel account with ${tenant.name} as ${role}.` },
+      role: { title: `${change.member.fullName}'s role changed`, text: `${byName} changed the role of ${who} to ${role}. They were signed out and sign in again with the new access.` },
+      disabled: { title: `${change.member.fullName}'s login was switched off`, text: `${byName} switched off the login of ${who}. They can no longer sign in to your account.` },
+      enabled: { title: `${change.member.fullName}'s login was switched on`, text: `${byName} switched the login of ${who} back on, as ${role}.` },
+    }[change.kind];
+    await sendEmail({
+      to: client.email,
+      subject: what.title,
+      html: notificationEmail({
+        name: [client.firstName, client.lastName].filter(Boolean).join(" ") || client.companyName,
+        title: what.title,
+        body: `${what.text}\nIf you didn't expect this, review the people on your account.`,
+        moduleLabel: tenant.name,
+        brand: emailBrandFromTenant(tenant),
+        action: { label: "Open Users", url: urls.tenant(tenant.slug, "/c/users") },
+      }),
+    });
+  } catch (err) {
+    logger.warn({ err, tenantId: actor.tenantId }, "client_member_owner_notice_failed");
+  }
 }
 
 export async function inviteMember(actor: ClientActor, input: { email: string; fullName: string; role: MemberRole }, now = new Date()) {
@@ -96,6 +151,7 @@ export async function inviteMember(actor: ClientActor, input: { email: string; f
     select: SELECT,
   });
   await sendSetPasswordLink(actor.tenantId, member, link.token, "invite", await accountName(actor.clientId));
+  await notifyOwner(actor, { kind: "invited", member });
   return view(member);
 }
 
@@ -120,6 +176,9 @@ export async function updateMember(actor: ClientActor, memberId: string, input: 
   const after = await prisma.clientMember.update({ where: { id: memberId }, data, select: SELECT });
   // A role change or switch-off takes effect at once: end their sessions.
   if (data.status === "DISABLED" || (data.role && data.role !== before.role)) await revokeAllSessionsForUser("CLIENT", memberId);
+  if (data.status === "DISABLED" && before.status !== "DISABLED") await notifyOwner(actor, { kind: "disabled", member: after });
+  else if (data.status && data.status !== "DISABLED" && before.status === "DISABLED") await notifyOwner(actor, { kind: "enabled", member: after });
+  else if (data.role && data.role !== before.role) await notifyOwner(actor, { kind: "role", member: after });
   return { before: view(before), after: view(after) };
 }
 
@@ -131,6 +190,24 @@ export async function resendMemberLink(actor: ClientActor, memberId: string, now
   await prisma.clientMember.update({ where: { id: memberId }, data: { inviteTokenHash: link.hash, inviteExpiresAt: link.expiresAt } });
   await sendSetPasswordLink(actor.tenantId, m, link.token, m.status === "INVITED" ? "invite" : "reset", await accountName(actor.clientId));
   return view({ ...m, inviteExpiresAt: link.expiresAt });
+}
+
+/**
+ * COM-003: "forgot password" for a member, from the public sign-in page. Only an
+ * active member who has set a password before, on an active account, gets a
+ * link (a short-lived one); everyone else is ignored so the page never says
+ * whether an address has a login. Returns the member id when a link was sent.
+ */
+export async function requestMemberPasswordReset(tenantId: string, email: string, now = new Date()): Promise<string | null> {
+  const m = await prisma.clientMember.findUnique({
+    where: { tenantId_email: { tenantId, email: normalEmail(email) } },
+    select: { id: true, email: true, fullName: true, status: true, passwordHash: true, clientId: true, client: { select: { status: true } } },
+  });
+  if (!m || m.status !== "ACTIVE" || !m.passwordHash || m.client.status !== "ACTIVE") return null;
+  const link = newLinkToken(now, FORGOT_TTL_HOURS);
+  await prisma.clientMember.update({ where: { id: m.id }, data: { inviteTokenHash: link.hash, inviteExpiresAt: link.expiresAt } });
+  await sendSetPasswordLink(tenantId, m, link.token, "forgot", await accountName(m.clientId));
+  return m.id;
 }
 
 /** Who a set-password link is for, without using it (the accept page shows the name). */

@@ -1,4 +1,8 @@
+import Link from "next/link";
 import { loadPortalPage } from "@/lib/client-portal/portal-context";
+import { getLowBalanceSettings } from "@/lib/commercial/low-balance";
+import { clientCan } from "@/lib/auth/permissions";
+import { LowBalanceAlert } from "./low-balance-alert";
 import { clientPayments } from "@/lib/client-portal/statement";
 import { paymentInstructions } from "@/lib/finance/pay-instructions";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -10,9 +14,14 @@ export const metadata = { title: "Payments" };
  * COM-004: where to pay and what was recorded. D-06: the portal takes no
  * payments; the client pays the station, which records it.
  */
-export default async function ClientPaymentsPage() {
+export default async function ClientPaymentsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const sp = await searchParams;
   const { actor, tenant, timeZone, postpaid } = await loadPortalPage();
-  const [{ payments, payTo }, pay] = await Promise.all([clientPayments(actor.tenantId, actor.clientId), paymentInstructions(actor.tenantId, actor.clientId)]);
+  const [{ payments, payTo, page, pages, total }, pay, lowBalance] = await Promise.all([
+    clientPayments(actor.tenantId, actor.clientId, Number(sp.page) || 1),
+    paymentInstructions(actor.tenantId, actor.clientId),
+    postpaid ? null : getLowBalanceSettings(actor.tenantId, actor.clientId),
+  ]);
   return (
     <PortalShell actor={actor} title={tenant.name} postpaid={postpaid}>
       <section className="rounded-xl border border-border bg-card p-4">
@@ -44,6 +53,7 @@ export default async function ClientPaymentsPage() {
           <p className="mt-3 text-sm text-muted-foreground">Ask {tenant.name} for their transfer details.</p>
         )}
       </section>
+      {lowBalance ? <LowBalanceAlert amount={lowBalance.amount} balance={lowBalance.balance} alertedAt={lowBalance.alertedAt} canEdit={clientCan(actor, "billing")} /> : null}
       <section className="rounded-xl border border-border bg-card">
         <header className="border-b border-border px-4 py-3"><h2 className="text-sm font-semibold">Payments recorded</h2></header>
         <ul className="divide-y divide-border text-sm">
@@ -55,6 +65,15 @@ export default async function ClientPaymentsPage() {
             </li>
           ))}
         </ul>
+        {pages > 1 ? (
+          <footer className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <span>Page {page} of {pages} · {total} payments</span>
+            <span className="flex gap-2">
+              {page > 1 ? <Link className="underline" href={`/payments?page=${page - 1}`}>Newer</Link> : null}
+              {page < pages ? <Link className="underline" href={`/payments?page=${page + 1}`}>Older</Link> : null}
+            </span>
+          </footer>
+        ) : null}
       </section>
     </PortalShell>
   );

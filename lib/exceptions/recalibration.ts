@@ -51,3 +51,32 @@ export async function raiseRecalibrationTasks(
   }
   return created;
 }
+
+/**
+ * A passing calibration on one of the pump's nozzles resolves its open
+ * recalibration tasks as "Calibrated" (someone else still verifies, as with
+ * any resolution). Returns the task ids resolved.
+ */
+export async function resolveRecalibrationTasks(
+  tx: Pick<Tx, "ticket" | "stateTransition">,
+  input: { tenantId: string; pumpId: string; litreTestId: string; actorId: string; now: Date },
+): Promise<string[]> {
+  const open = await tx.ticket.findMany({
+    where: {
+      tenantId: input.tenantId,
+      pumpId: input.pumpId,
+      category: "EQUIPMENT_FAULT",
+      sourceKey: { startsWith: "exception:", endsWith: `:recalibrate:${input.pumpId}` },
+      status: { in: ["OPEN", "APPROVED", "TRIAGED", "INVESTIGATING", "ESCALATED"] },
+    },
+    select: { id: true, status: true },
+  });
+  const remark = `Calibration recorded (litre test ${input.litreTestId}).`;
+  for (const t of open) {
+    await tx.ticket.update({ where: { id: t.id }, data: { status: "RESOLVED", resolutionType: "CALIBRATED", resolvedById: input.actorId, resolvedAt: input.now, remark } });
+    await tx.stateTransition.create({
+      data: { tenantId: input.tenantId, aggregateType: "Exception", aggregateId: t.id, action: "resolve", fromState: t.status, toState: "RESOLVED", actorId: input.actorId, reason: remark },
+    });
+  }
+  return open.map((t) => t.id);
+}

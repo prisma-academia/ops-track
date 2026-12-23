@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { EXCEPTION_RULES, dueAtFor } from "@/lib/exceptions/rules";
+import { resolveRecalibrationTasks } from "@/lib/exceptions/recalibration";
 import { addDays, businessDateOf, businessDayWindow, daysBetween, fromDbDate, toDbDate, type BusinessDate } from "@/lib/shared/time";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 
@@ -115,6 +116,8 @@ export async function recordLitreTest(actor: TenantActor, stationId: string, inp
       await tx.litreTest.update({ where: { id: test.id }, data: { ticketId: ticket.id } });
       return { ...test, ticketId: ticket.id };
     }
+    // EXC-001: a passing calibration resolves the pump's recalibration tasks (from a meter-error variance).
+    if (kind === "CALIBRATION") await resolveRecalibrationTasks(tx, { tenantId: actor.tenantId, pumpId: nozzle.pumpId, litreTestId: test.id, actorId: actor.userId, now: new Date() });
     return test;
   });
 }

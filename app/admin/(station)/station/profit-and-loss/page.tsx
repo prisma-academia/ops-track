@@ -8,6 +8,7 @@ import { businessDateOf, type BusinessDate } from "@/lib/shared/time";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/shell";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/ds";
 
 export const metadata = { title: "Profit & Loss" };
 
@@ -114,9 +115,7 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
           <Table caption="Not tied to a station (fleet, including the trips above, and company-wide)" label="Scope" rows={byStation.blocks.filter((b) => !b.key).map((b) => ({ ...b, name: "Fleet and company-wide" }))} />
         </>
       ) : (
-        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          Nothing is in the books for this month yet. Station days post when they&apos;re approved; earlier days can be brought in with the ledger sync.
-        </div>
+        <EmptyState title="Nothing in the books for this month yet" description="Station days post when they're approved; earlier days can be brought in with the ledger sync." />
       )}
     </div>
   );

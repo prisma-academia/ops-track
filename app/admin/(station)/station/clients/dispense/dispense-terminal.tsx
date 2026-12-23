@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
 import { Card } from "@/components/shell";
+import { WaitingFills } from "./waiting-fills";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
@@ -62,6 +63,9 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
   const [pricePerLiter, setPricePerLiter] = useState<string>("");
   const [odometerReading, setOdometerReading] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  // COM-002: the driver's PIN (4–5 digits) or the 6-digit code from their QR.
+  const [driverProof, setDriverProof] = useState<string>("");
+  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +166,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
       productType: selectedMatch.vehicle.fuelType,
       liters: numLiters,
       pricePerLiter: numPrice,
+      ...(/^\d{6}$/.test(driverProof) ? { driverCode: driverProof } : /^\d{4,5}$/.test(driverProof) ? { driverPin: driverProof } : {}),
       odometerReading: odometerReading ? Number(odometerReading) : null,
       notes: notes || null,
     };
@@ -170,7 +175,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
     if (pendingSubmission.current?.fingerprint !== fingerprint) {
       pendingSubmission.current = { key: newIdempotencyKey(), fingerprint };
     }
-    const res = await apiPost<{ order: any; billingModel: string; newBalance: number }>(
+    const res = await apiPost<{ order: any; status?: string; message?: string; billingModel: string; newBalance: number }>(
       "/api/tenant/clients/dispense",
       payload,
       { idempotencyKey: pendingSubmission.current.key, retries: 2, timeoutMs: 20_000 }
@@ -188,6 +193,18 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
       return;
     }
     pendingSubmission.current = null;
+    setDriverProof("");
+
+    // COM-002: over the client's approval rule, nothing is pumped yet.
+    if (res.data?.status === "PENDING_APPROVAL") {
+      setPendingNotice(`${numLiters} L for ${selectedMatch.vehicle.plateNumber} is waiting for ${selectedMatch.client.companyName ?? "the client"} to approve. Don't pump yet: it appears under "Waiting fills" below once approved.`);
+      setSelectedMatch(null);
+      setMatches([]);
+      setQuery("");
+      setLiters("");
+      return;
+    }
+    setPendingNotice(null);
 
     // Set Receipt
     setSuccessReceipt({
@@ -434,6 +451,18 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               )}
             </FormField>
 
+            <FormField label="Driver PIN or code" htmlFor="driverProof" description="The driver's 4–5 digit PIN, or the 6-digit code on their phone. Needed when the client has set one up.">
+              <TextInput
+                id="driverProof"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={6}
+                value={driverProof}
+                onChange={(e) => setDriverProof(e.target.value.replace(/\D/g, ""))}
+                className="text-base font-mono tracking-widest"
+              />
+            </FormField>
+
             {/* Liters & Unit Price */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField
@@ -459,17 +488,16 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               <FormField
                 label="Pump Price per Liter (₦)"
                 htmlFor="pricePerLiter"
-                description="Current branch pump price"
+                description="Set in Price Control; the server charges this price"
                 required
               >
                 <TextInput
                   id="pricePerLiter"
                   type="number"
-                  step="0.01"
-                  min="1"
                   value={pricePerLiter}
-                  onChange={(e) => setPricePerLiter(e.target.value)}
-                  className="text-base font-mono"
+                  readOnly
+                  aria-readonly="true"
+                  className="text-base font-mono bg-muted"
                   required
                 />
               </FormField>
@@ -549,6 +577,11 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
           </form>
         </Card>
       )}
+
+      {pendingNotice ? (
+        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{pendingNotice}</p>
+      ) : null}
+      <WaitingFills stationId={selectedStationId} />
 
       {/* 4. SUCCESS RECEIPT MODAL */}
       {successReceipt && (

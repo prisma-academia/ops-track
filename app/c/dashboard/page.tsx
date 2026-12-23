@@ -4,6 +4,9 @@ import { requireClientPage } from "@/lib/auth/page-guards";
 import { PageHeader } from "@/components/shell";
 import { LogoutButton } from "@/components/logout-button";
 import { ClientPortalDashboard } from "./client-portal-dashboard";
+import { AccountApplication } from "./account-application";
+import { FillApprovals } from "./fill-approvals";
+import { DriverPumpAccess } from "./driver-pump-access";
 
 export default async function ClientDashboardPage() {
   const actor = await requireClientPage();
@@ -97,6 +100,13 @@ export default async function ClientDashboardPage() {
           />
         }
       />
+      <AccountApplication tenantName={tenant.name} />
+      {client.accountStage === "ACTIVE" ? (
+        <>
+          <FillApprovals />
+          <DriverPumpAccess drivers={client.drivers.map((d) => ({ id: d.id, fullName: d.fullName }))} />
+        </>
+      ) : null}
       <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} />
     </div>
   );

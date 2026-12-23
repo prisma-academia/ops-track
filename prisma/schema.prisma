@@ -531,20 +531,25 @@ model ClientVehicle {
 }
 
 model ClientDriver {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   tenantId       String
-  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   clientId       String
-  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   fullName       String
   phone          String
   licenseNumber  String?
   idCardPhotoUrl String?
   driverPhotoUrl String?
   pinCodeHash    String?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  /// COM-002: sealed seed for the driver's rotating code (QR), and the last step used so a code works once.
+  authSecretEnc  String?
+  lastCodeStep   Int?
+  pinFailures    Int       @default(0)
+  pinLockedUntil DateTime?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   orders ClientFuelOrder[]
 
@@ -578,6 +583,11 @@ model ClientFuelOrder {
   odometerReading Decimal?              @db.Decimal(10, 2)
   driverPhotoUrl  String?
   notes           String?               @db.Text
+  /// COM-002: how the driver was checked at the pump (PIN, CODE or NONE), and the client admin's decision when approval was needed.
+  authMethod      String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  dispensedAt     DateTime?
 
   createdAt   DateTime           @default(now())
   invoiceLine ClientInvoiceLine?

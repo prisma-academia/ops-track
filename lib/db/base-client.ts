@@ -23,6 +23,8 @@ function makeBase() {
       platformUser: { passwordHash: true, mfaSecretEnc: true, mfaRecoveryHashes: true },
       tenantUser: { passwordHash: true },
       client: { passwordHash: true },
+      // COM-002: driver PIN hashes and rotating-code seeds.
+      clientDriver: { pinCodeHash: true, authSecretEnc: true },
     },
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });

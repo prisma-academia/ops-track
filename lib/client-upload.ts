@@ -32,11 +32,12 @@ export async function uploadThroughServer(url: string, file: File): Promise<Serv
     const formData = new FormData();
     formData.append("file", file, file.name);
     const res = await fetch(url, { method: "POST", credentials: "include", headers: { [CSRF_HEADER]: token }, body: formData });
-    const body = (await res.json().catch(() => null)) as ApiResponse<{ publicUrl: string; key?: string }> | null;
-    if (!res.ok || !body || body.error || !body.data?.publicUrl) {
+    const body = (await res.json().catch(() => null)) as ApiResponse<{ publicUrl?: string; key?: string }> | null;
+    // Private uploads (KYC, D-65) return only a key.
+    if (!res.ok || !body || body.error || !(body.data?.publicUrl || body.data?.key)) {
       return { ok: false, message: body?.error?.message ?? "Upload failed. Try again." };
     }
-    return { ok: true, publicUrl: body.data.publicUrl, key: body.data.key ?? body.data.publicUrl };
+    return { ok: true, publicUrl: body.data.publicUrl ?? "", key: body.data.key ?? body.data.publicUrl ?? "" };
   } catch {
     return { ok: false, message: "Upload failed. Check your connection and try again." };
   }

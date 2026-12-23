@@ -11,7 +11,7 @@ export default async function PlatformBillingPage() {
     <div className="space-y-6 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
-        <p className="text-sm text-muted-foreground">Revenue, payment exceptions, prices and per-workspace adjustments. Every change is audited.</p>
+        <p className="text-sm text-muted-foreground">Revenue, payment exceptions, invoices, Yusr payments, prices, coupons and per-workspace adjustments. Every change is audited.</p>
       </div>
       <BillingConsole canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_BILLING_WRITE.key)} />
     </div>

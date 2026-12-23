@@ -104,6 +104,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   // ARCH-009: offline sync
   "SyncCommand",
   "SyncChange",
+  // CON-004: coupon applied to a workspace
+  "BillingCouponRedemption",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([
@@ -155,6 +157,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["CommsTemplate", "CON-007: console-managed message templates shared by all tenants"],
   ["CommsTemplateVersion", "CON-007: versions of the platform message templates"],
   ["DataSubjectRequestAction", "CON-012: append-only steps on a console-managed data subject request"],
+  ["BillingCoupon", "CON-004: console-managed discount codes shared by all tenants"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

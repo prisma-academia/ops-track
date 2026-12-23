@@ -14,6 +14,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "BillingInvoice",
     table: "billing_invoices",
+    column: "couponRedemptionId",
+    relation: "couponRedemption",
+    parentModel: "BillingCouponRedemption",
+    parentTable: "billing_coupon_redemptions"
+  },
+  {
+    model: "BillingInvoice",
+    table: "billing_invoices",
     column: "subscriptionId",
     relation: "subscription",
     parentModel: "BillingSubscription",

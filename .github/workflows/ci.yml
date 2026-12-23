@@ -42,6 +42,8 @@ jobs:
           DATABASE_URL: postgresql://build:build@127.0.0.1:5432/build
       - name: Worker bundle (ARCH-006)
         run: npm run build:worker
+      - name: Import boundaries (ARCH-003, blocking)
+        run: npm run -s lint:boundaries
       - name: Lint (report only until the existing backlog of lint errors is cleared, QA-009)
         run: npx eslint . --max-warnings=-1
         continue-on-error: true

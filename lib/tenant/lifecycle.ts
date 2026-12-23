@@ -2,6 +2,7 @@ import type { TenantStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
+import { invalidateTenant } from "./gate-cache";
 
 /**
  * TEN-002 (L1): the workspace's own status, set by the platform or by the
@@ -43,11 +44,13 @@ export async function applyTenantTransition(
       : to === "ARCHIVED"
         ? { status: to, archivedAt: now, statusReason: reason }
         : { status: to, suspendedAt: null, archivedAt: null, statusReason: reason };
-  return db.$transaction(async (tx) => {
-    const updated = await tx.tenant.update({ where: { id: tenant.id }, data });
+  const updated = await db.$transaction(async (tx) => {
+    const row = await tx.tenant.update({ where: { id: tenant.id }, data });
     await recordTransition(tx, { tenantId: tenant.id, aggregateType: "Tenant", aggregateId: tenant.id, action: input.action, fromState: tenant.status, toState: to, actorId: input.actorId, reason });
-    return updated;
+    return row;
   });
+  invalidateTenant(tenant.id);
+  return updated;
 }
 
 /** Daily job: workspaces suspended for longer than the archive window are archived. */

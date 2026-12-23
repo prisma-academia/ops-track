@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidateTenant } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, assertTenantOwner, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -165,6 +166,8 @@ export async function PATCH(request: Request) {
         settingsJson: merged as object,
       },
     });
+    invalidateTenant(actor.tenantId);
+
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,

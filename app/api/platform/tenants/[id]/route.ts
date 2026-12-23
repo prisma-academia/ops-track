@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidateTenant } from "@/lib/tenant/gate-cache";
 import { applyTenantTransition } from "@/lib/tenant/lifecycle";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -147,6 +148,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       }
     }
 
+    invalidateTenant(id);
     await audit({
       actorType: "PLATFORM_USER",
       actorId: actor.userId,

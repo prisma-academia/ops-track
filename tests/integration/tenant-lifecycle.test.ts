@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyTenantTransition, archiveAfterDays, archiveLongSuspended, tenantMachine } from "@/lib/tenant/lifecycle";
+import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { asPlatform, makeTenant, prisma } from "./helpers";
 
 const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e as { code: string }).code);
@@ -41,6 +42,20 @@ describe("TEN-002 tenant lifecycle", () => {
       const [o, r] = await Promise.all([old, recent].map((x) => prisma.tenant.findUniqueOrThrow({ where: { id: x.id }, select: { status: true, archivedAt: true, statusReason: true } })));
       expect(o).toMatchObject({ status: "ARCHIVED", statusReason: "Suspended for more than 90 days" });
       expect(r.status).toBe("SUSPENDED");
+    });
+  });
+
+  it("ARCH-010: a status change is seen at once, not after the cache expires", async () => {
+    const t = await makeTenant("Cached Co");
+    await asPlatform(async () => {
+      expect((await loadTenantGate(t.id))?.status).toBe("ACTIVE");
+      // A write that bypasses the lifecycle is not seen until the cache expires…
+      await prisma.tenant.update({ where: { id: t.id }, data: { status: "ARCHIVED" } });
+      expect((await loadTenantGate(t.id))?.status).toBe("ACTIVE");
+      await prisma.tenant.update({ where: { id: t.id }, data: { status: "ACTIVE" } });
+      // …but a lifecycle change invalidates it immediately.
+      await applyTenantTransition({ tenantId: t.id, action: "suspend", reason: "Fraud review", actorId: "p1" });
+      expect((await loadTenantGate(t.id))?.status).toBe("SUSPENDED");
     });
   });
 });

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
 import { runWithContext, enterContext } from "@/lib/db/tenant-context";
 import { getSession, readSessionToken } from "@/lib/auth/session";
@@ -75,10 +76,8 @@ export async function requireTenantActor(
   if (!user || user.status !== "ACTIVE" || user.tenantId !== session.tenantId) {
     throw new AuthError(401, "User not found or inactive.");
   }
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: user.tenantId },
-    select: { activeModules: true, status: true, settingsJson: true }
-  });
+  // ARCH-010: cached 15 s per process (lib/tenant/gate-cache.ts).
+  const tenant = await loadTenantGate(user.tenantId);
   if (!tenant) throw new AuthError(401, "Authentication required.");
   // TEN-001: suspended / archived / maintenance apply to APIs too, not only pages.
   assertTenantOpen(tenant, "admin");

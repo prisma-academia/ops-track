@@ -1,8 +1,18 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
+import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { gateDecision } from "@/lib/tenant/gate";
 import { prisma } from "@/lib/db/client";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { enterContext } from "@/lib/db/tenant-context";
+
+/**
+ * ARCH-010: layout and page both call requireTenantPage in one render; these
+ * memo the session and user lookups for that render only (React cache), so a
+ * page costs one of each instead of one per caller.
+ */
+const sessionFor = cache((token: string | null | undefined) => getSession(token));
+const tenantUserById = cache((id: string) => prisma.tenantUser.findUnique({ where: { id } }));
 import {
   hasPermission,
   type PermissionKey,
@@ -50,7 +60,7 @@ export async function requireTenantPage(
   permission?: PermissionKey,
   module?: "FLEET" | "STATION"
 ): Promise<TenantActor> {
-  const session = await getSession(await readSessionToken("TENANT"));
+  const session = await sessionFor(await readSessionToken("TENANT"));
   if (!session || session.userType !== "TENANT" || !session.tenantId) {
     redirect("/admin/auth/login");
   }
@@ -58,24 +68,13 @@ export async function requireTenantPage(
     redirect("/admin/auth/change-password");
   }
   enterContext({ mode: "tenant-admin", tenantId: session.tenantId });
-  const user = await prisma.tenantUser.findUnique({
-    where: { id: session.userId },
-  });
+  const user = await tenantUserById(session.userId);
   if (!user || user.status !== "ACTIVE" || user.tenantId !== session.tenantId) {
     redirect("/admin/auth/login");
   }
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: user.tenantId },
-    select: { 
-      status: true,
-      settingsJson: true,
-      activeModules: true,
-      modules: {
-        where: { status: "ACTIVE" }
-      }
-    },
-  });
+  // ARCH-010: cached 15 s per process (lib/tenant/gate-cache.ts).
+  const tenant = await loadTenantGate(user.tenantId);
   if (!tenant) redirect("/admin/auth/login");
   // TEN-001: suspended, archived or under maintenance.
   if (gateDecision(tenant, "admin")) redirect("/maintenance");

@@ -29,6 +29,10 @@ import * as kioskPins from "@/app/api/tenant/kiosks/[id]/pins/route";
 import * as kioskRoster from "@/app/api/auth/kiosk/route";
 import * as kioskSwitch from "@/app/api/auth/kiosk/switch/route";
 import * as kioskLock from "@/app/api/auth/kiosk/lock/route";
+import * as importTemplate from "@/app/api/tenant/imports/[entity]/template/route";
+import * as importPreview from "@/app/api/tenant/imports/[entity]/preview/route";
+import * as importApply from "@/app/api/tenant/imports/[entity]/route";
+import * as onboarding from "@/app/api/tenant/onboarding/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -75,4 +79,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/auth/kiosk", tag: "Kiosk", summary: "Who can sign in on this kiosk (x-kiosk-key)", spec: kioskRoster.GET.spec },
   { method: "POST", path: "/auth/kiosk/switch", tag: "Kiosk", summary: "Switch the kiosk to a staff member by PIN (x-kiosk-key)", spec: kioskSwitch.POST.spec },
   { method: "POST", path: "/auth/kiosk/lock", tag: "Kiosk", summary: "Lock the kiosk (x-kiosk-key)", spec: kioskLock.POST.spec },
+  { method: "GET", path: "/tenant/imports/[entity]/template", tag: "Onboarding", summary: "CSV template for an import (stations, tanks, transporters, trucks, drivers)", spec: importTemplate.GET.spec },
+  { method: "POST", path: "/tenant/imports/[entity]/preview", tag: "Onboarding", summary: "Preview an import: what each row would do, with errors", spec: importPreview.POST.spec },
+  { method: "POST", path: "/tenant/imports/[entity]", tag: "Onboarding", summary: "Apply an import (all rows or none; idempotent)", spec: importApply.POST.spec },
+  { method: "GET", path: "/tenant/onboarding", tag: "Onboarding", summary: "Go-live checklist", spec: onboarding.GET.spec },
+  { method: "POST", path: "/tenant/onboarding", tag: "Onboarding", summary: "Skip or resume a checklist step", spec: onboarding.POST.spec },
 ];

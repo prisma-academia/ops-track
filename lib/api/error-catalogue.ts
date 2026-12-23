@@ -101,6 +101,8 @@ export const ERROR_CATALOGUE = {
   invalid_kiosk: 401,
   invalid_pin: 401,
   kiosk_pin_locked: 429,
+  import_has_errors: 400,
+  organization_required: 409,
   review_per_payment: 400,
   self_action: 400,
   session_completed: 400,

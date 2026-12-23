@@ -133,6 +133,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["ImpersonationLog", "CON-012: platform-owned record of support sessions; written and read in the console"],
   ["DataSubjectRequest", "CON-012: platform-owned NDPA request tracker; tenantId names the person's workspace, read in the console"],
   ["FeatureFlag", "CON-011: platform-owned switches set in the console; read whole by a cached loader, always matched by explicit scope"],
+  ["PlatformApproval", "CON-003: platform-owned four-eyes requests for console actions; tenantId names the workspace, read in the console"],
 ]);
 
 /**

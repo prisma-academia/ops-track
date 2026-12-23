@@ -84,7 +84,7 @@ export function assertWriteAllowed(policy: WritePolicy | undefined, model: strin
   // Users can still change their password, profile and push tokens.
   if (model === "TenantUser" && operation === "update") return;
   if (policy.access === "read_only" && policy.captureUntil && policy.captureUntil > now && CAPTURE_MODELS.has(model)) return;
-  throw new BillingReadOnlyError();
+  throw new BillingReadOnlyError(policy.message);
 }
 
 class TenantScopeError extends Error {

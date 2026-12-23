@@ -14,7 +14,7 @@ export type GatePlatform = { maintenanceMessage: string | null };
 
 export function gateDecision(tenant: GateTenant, surface: Surface, platform?: GatePlatform): DomainError | null {
   if (tenant.status !== "ACTIVE") {
-    return new DomainError(403, "tenant_blocked", tenant.status === "ARCHIVED" ? "This workspace has been closed." : "This workspace is suspended. Contact the workspace owner or support.");
+    return new DomainError(403, "tenant_blocked", tenant.status === "ARCHIVED" || tenant.status === "PENDING_DELETION" ? "This workspace has been closed." : "This workspace is suspended. Contact the workspace owner or support.");
   }
   // CON-011: global maintenance locks every workspace with the platform message.
   if (platform?.maintenanceMessage) return new DomainError(503, "maintenance_mode", platform.maintenanceMessage);

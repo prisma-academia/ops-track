@@ -9,7 +9,7 @@
 export type LegacySub = { id: string; status: "ACTIVE" | "EXPIRED" | "REVOKED"; startDate: Date; endDate: Date };
 
 export type BackfillInput = {
-  tenantStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
+  tenantStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED" | "PENDING_DELETION";
   trialEndsAt: Date | null;
   legacy: LegacySub[];
 };
@@ -31,7 +31,7 @@ const DAY = 86_400_000;
 
 export function planBackfill(input: BackfillInput, now: Date, graceDays = 7): BackfillPlan {
   const blank = { trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd: null, graceEndsAt: null, cancelledAt: null, legacySubscriptionId: null };
-  if (input.tenantStatus === "ARCHIVED") {
+  if (input.tenantStatus === "ARCHIVED" || input.tenantStatus === "PENDING_DELETION") {
     return { ...blank, planCode: "legacy", status: "CANCELLED", cancelledAt: now, rule: "archived_tenant" };
   }
   const paid = input.legacy.filter((s) => s.status !== "REVOKED").sort((a, b) => b.endDate.getTime() - a.endDate.getTime());

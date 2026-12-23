@@ -16,6 +16,8 @@ enum TenantStatus {
   ACTIVE
   SUSPENDED
   ARCHIVED
+  /// CON-003: deletion scheduled (four-eyes); restorable until it is carried out.
+  PENDING_DELETION
 }
 
 enum UserStatus {
@@ -181,6 +183,10 @@ model Tenant {
   /// TEN-002: when the workspace was suspended (starts the archive clock) and why its status last changed.
   suspendedAt       DateTime?
   statusReason      String?
+  /// CON-003: set when console staff make the workspace read-only (writes refused, reading and export allowed).
+  readOnlyAt        DateTime?
+  /// CON-003: end of the cooling-off window once deletion is scheduled (status PENDING_DELETION).
+  deletionDueAt     DateTime?
 
   // Trial lifecycle — managed by platform admin
   trialDays       Int       @default(14)
@@ -4132,4 +4138,40 @@ enum PartyRoleType {
   TRANSPORTER
   INTERNAL_COMPANY
   EXTERNAL_STATION_OWNER
+}
+
+enum PlatformApprovalStatus {
+  PENDING
+  EXECUTED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+/// CON-003: four-eyes approval for destructive console actions. One staff
+/// member requests (with a reason), a different one approves; the action runs
+/// in the approval's transaction. Platform-owned: tenantId names the workspace.
+model PlatformApproval {
+  id            String                 @id @default(cuid())
+  /// e.g. tenant.schedule_deletion
+  kind          String
+  tenantId      String?
+  targetType    String
+  targetId      String
+  /// Action input captured at request time (checked again on approval).
+  payload       Json                   @default("{}")
+  reason        String
+  status        PlatformApprovalStatus @default(PENDING)
+  requestedById String
+  requestedAt   DateTime               @default(now())
+  expiresAt     DateTime
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  executedAt    DateTime?
+
+  @@index([status, requestedAt])
+  @@index([tenantId, requestedAt])
+  @@index([kind, targetId, status])
+  @@map("platform_approvals")
 }

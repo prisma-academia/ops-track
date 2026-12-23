@@ -296,6 +296,12 @@ export const ERROR_CATALOGUE = {
   replay_failed: 502,
   party_already_merged: 409,
   party_tin_conflict: 409,
+  // CON-003: tenant lifecycle actions and four-eyes approvals
+  confirmation_mismatch: 400,
+  four_eyes_same_actor: 403,
+  approval_pending: 409,
+  approval_closed: 409,
+  approval_expired: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

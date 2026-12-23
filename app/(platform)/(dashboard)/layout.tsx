@@ -11,6 +11,7 @@ import { staffRoleLabel } from "@/lib/auth/staff-roles";
 const NAV = [
   { href: "/dashboard", title: "Dashboard", icon: "DashboardSquare01Icon", permission: null },
   { href: "/tenants", title: "Tenants", icon: "Building02Icon", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
+  { href: "/approvals", title: "Approvals", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
   { href: "/demo-requests", title: "Demo Requests", icon: "InboxIcon", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
   { href: "/subscriptions", title: "Subscription", icon: "Invoice01Icon", permission: PERMISSIONS.PLATFORM_TENANTS_WRITE.key },
   { href: "/billing", title: "Billing", icon: "CreditCardIcon", permission: PERMISSIONS.PLATFORM_BILLING_READ.key },

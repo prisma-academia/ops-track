@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/client/api";
 import { CouponsCard, InvoicesCard, PaymentsCard } from "./billing-ops";
+import { SettlementsCard } from "./settlements-card";
 import { formatNaira } from "@/lib/billing/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -529,6 +530,8 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
       <InvoicesCard canWrite={canWrite} />
 
       <PaymentsCard />
+
+      <SettlementsCard canWrite={canWrite} />
 
       <CouponsCard canWrite={canWrite} plans={data.catalogue.plans} />
 

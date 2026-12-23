@@ -100,6 +100,22 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as billingSettlements from "@/app/api/platform/billing/settlements/route";
+import * as billingSettlement from "@/app/api/platform/billing/settlements/[id]/route";
+import * as billingSettlementReview from "@/app/api/platform/billing/settlements/[id]/review/route";
+import * as aiOps from "@/app/api/platform/ai-ops/route";
+import * as tenantSupportTickets from "@/app/api/tenant/support/tickets/route";
+import * as tenantSupportTicket from "@/app/api/tenant/support/tickets/[id]/route";
+import * as tenantSupportReply from "@/app/api/tenant/support/tickets/[id]/messages/route";
+import * as tenantSupportRating from "@/app/api/tenant/support/tickets/[id]/rating/route";
+import * as supportTickets from "@/app/api/platform/support/tickets/route";
+import * as supportTicket from "@/app/api/platform/support/tickets/[id]/route";
+import * as supportTicketMessages from "@/app/api/platform/support/tickets/[id]/messages/route";
+import * as supportMacros from "@/app/api/platform/support/macros/route";
+import * as supportMacro from "@/app/api/platform/support/macros/[id]/route";
+import * as supportEmailInbound from "@/app/api/webhooks/support-email/route";
+import * as tenantDeletions from "@/app/api/platform/tenants/deletions/route";
+import * as tenantDeletionRetry from "@/app/api/platform/tenants/[id]/deletion/retry/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +251,24 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "GET", path: "/platform/billing/settlements", tag: "Console", summary: "Yusr settlement statements with fees, net and how many lines reconciled", spec: billingSettlements.GET.spec },
+  { method: "GET", path: "/platform/billing/settlements/[id]", tag: "Console", summary: "One settlement statement line by line, matched to payments, invoices and workspaces", spec: billingSettlement.GET.spec },
+  { method: "POST", path: "/platform/billing/settlements/[id]/review", tag: "Console", summary: "Mark a settlement that did not reconcile as reviewed (note audited)", spec: billingSettlementReview.POST.spec },
+  { method: "GET", path: "/platform/ai-ops", tag: "Console", summary: "AI usage and cost per workspace, feature, model and day, with plan credits and pause state", spec: aiOps.GET.spec },
+  { method: "GET", path: "/tenant/support/tickets", tag: "Workspace", summary: "Support requests from this workspace (owners see all, others their own)", spec: tenantSupportTickets.GET.spec },
+  { method: "POST", path: "/tenant/support/tickets", tag: "Workspace", summary: "Ask OpsTrack support for help", spec: tenantSupportTickets.POST.spec },
+  { method: "GET", path: "/tenant/support/tickets/[id]", tag: "Workspace", summary: "A support request and its conversation", spec: tenantSupportTicket.GET.spec },
+  { method: "POST", path: "/tenant/support/tickets/[id]/messages", tag: "Workspace", summary: "Answer support on a request (reopens a resolved one)", spec: tenantSupportReply.POST.spec },
+  { method: "POST", path: "/tenant/support/tickets/[id]/rating", tag: "Workspace", summary: "Rate how support handled a resolved request (1-5, once)", spec: tenantSupportRating.POST.spec },
+  { method: "GET", path: "/platform/support/tickets", tag: "Console", summary: "Support inbox with SLA state and filters", spec: supportTickets.GET.spec },
+  { method: "POST", path: "/platform/support/tickets", tag: "Console", summary: "Log a support ticket for a call or visit", spec: supportTickets.POST.spec },
+  { method: "GET", path: "/platform/support/tickets/[id]", tag: "Console", summary: "A support ticket with every message and internal note", spec: supportTicket.GET.spec },
+  { method: "PATCH", path: "/platform/support/tickets/[id]", tag: "Console", summary: "Change a ticket's status, priority (SLA follows), assignee or workspace", spec: supportTicket.PATCH.spec },
+  { method: "POST", path: "/platform/support/tickets/[id]/messages", tag: "Console", summary: "Reply on the ticket's channel or add an internal note (macro optional)", spec: supportTicketMessages.POST.spec },
+  { method: "GET", path: "/platform/support/macros", tag: "Console", summary: "Support desk canned replies", spec: supportMacros.GET.spec },
+  { method: "POST", path: "/platform/support/macros", tag: "Console", summary: "Add a canned reply", spec: supportMacros.POST.spec },
+  { method: "PATCH", path: "/platform/support/macros/[id]", tag: "Console", summary: "Change or switch off a canned reply", spec: supportMacro.PATCH.spec },
+  { method: "POST", path: "/webhooks/support-email", tag: "Console", summary: "Inbound support e-mail from the mail gateway (shared token)", spec: supportEmailInbound.POST.spec },
+  { method: "GET", path: "/platform/tenants/deletions", tag: "Console", summary: "Workspaces waiting for deletion and the deletion job's runs", spec: tenantDeletions.GET.spec },
+  { method: "POST", path: "/platform/tenants/[id]/deletion/retry", tag: "Console", summary: "Let the deletion job retry a failed workspace deletion (reason audited)", spec: tenantDeletionRetry.POST.spec },
 ];

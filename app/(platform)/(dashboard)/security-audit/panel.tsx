@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { DeletionsTab } from "./deletions-tab";
 
 type Tenant = { id: string; name: string };
 type AuditRow = { id: string; at: string; tenantName: string | null; tenantId: string | null; actorType: string; actor: string | null; action: string; targetType: string | null; targetId: string | null; ip: string | null };
@@ -619,6 +620,7 @@ export function SecurityAuditPanel({ tenants, canWrite }: { tenants: Tenant[]; c
         <TabsTrigger value="impersonation">Support sessions</TabsTrigger>
         <TabsTrigger value="dsr">Data requests</TabsTrigger>
         <TabsTrigger value="sign-ins">Sign-ins</TabsTrigger>
+        <TabsTrigger value="deletions">Workspace deletions</TabsTrigger>
       </TabsList>
       <TabsContent value="audit" className="pt-4">
         <AuditLog tenants={tenants} />
@@ -631,6 +633,9 @@ export function SecurityAuditPanel({ tenants, canWrite }: { tenants: Tenant[]; c
       </TabsContent>
       <TabsContent value="sign-ins" className="pt-4">
         <SignInsTab canWrite={canWrite} />
+      </TabsContent>
+      <TabsContent value="deletions" className="pt-4">
+        <DeletionsTab canWrite={canWrite} />
       </TabsContent>
     </Tabs>
   );

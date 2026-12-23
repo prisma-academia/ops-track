@@ -345,6 +345,18 @@ export const ERROR_CATALOGUE = {
   plan_not_found: 404,
   // CON-012 (part 2): staff sessions
   session_is_current: 409,
+  // BIL-015: settlement statements
+  settlement_not_reviewable: 409,
+  // CON-009: support desk
+  ticket_invalid_transition: 409,
+  ticket_closed: 409,
+  ticket_not_resolved: 409,
+  ticket_already_rated: 409,
+  ticket_tenant_set: 409,
+  macro_name_taken: 409,
+  support_inbound_not_configured: 503,
+  // TEN-004: carrying out a workspace deletion
+  deletion_in_progress: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

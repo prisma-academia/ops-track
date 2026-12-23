@@ -215,6 +215,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "setup", title: "Setup & imports", href: "/admin/workspace/setup", icon: "TableIcon", module: "ANY", ownerOnly: true },
       { key: "billing", title: "Billing", href: "/admin/workspace/billing", icon: "CreditCardIcon", module: "ANY", ownerOnly: true, flag: "billing" },
       { key: "ai", title: "AI assistant", href: "/admin/workspace/ai", icon: "AnalyticsUpIcon", module: "ANY", ownerOnly: true, flag: "ai" },
+      // CON-009: ask OpsTrack support (every signed-in staff member).
+      { key: "help", title: "Help & support", href: "/admin/workspace/help", icon: "InboxIcon", module: "ANY" },
       // Settings sits under (workspace), so station-only tenants reach it too.
       { key: "settings", title: "Settings", href: "/admin/workspace/settings", icon: "IconSettings", module: "ANY", permission: P.TENANT_FLEET_SETTINGS_READ.key },
     ],

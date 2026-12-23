@@ -306,6 +306,8 @@ model Tenant {
   aiFactsDaily           AiFactsDaily[]
   cutoverSignOffs        CutoverSignOff[]
   legalAcceptances       LegalAcceptance[]
+  supportTickets         SupportTicket[]
+  supportTicketMessages  SupportTicketMessage[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -4569,4 +4571,226 @@ model LegalAcceptance {
   @@unique([tenantId, document, version])
   @@index([document, version])
   @@map("legal_acceptances")
+}
+
+/// BIL-015: a Yusr settlement statement (`settlement.completed`), reconciled
+/// line by line against our payment attempts. Platform data; kept after a
+/// workspace is deleted (lines name the workspace by plain id).
+model BillingSettlement {
+  id                   String                  @id @default(cuid())
+  provider             String                  @default("yusr")
+  providerSettlementId String                  @unique
+  mode                 String                  @default("test")
+  /// MATCHED | NEEDS_REVIEW | REVIEWED
+  status               String                  @default("NEEDS_REVIEW")
+  currency             String                  @default("NGN")
+  /// As reported by the provider (kobo).
+  grossKobo            BigInt                  @default(0)
+  feeKobo              BigInt                  @default(0)
+  netKobo              BigInt                  @default(0)
+  /// What our matched payment attempts say the same lines should total.
+  expectedGrossKobo    BigInt                  @default(0)
+  lineCount            Int                     @default(0)
+  matchedCount         Int                     @default(0)
+  problemCount         Int                     @default(0)
+  /// Statement-level reasons for NEEDS_REVIEW (totals do not add up, no lines, …).
+  problems             String[]                @default([])
+  settlementAccount    String?
+  settledAt            DateTime?
+  webhookEventId       String?
+  reviewedAt           DateTime?
+  reviewedById         String?
+  reviewNote           String?
+  payload              Json
+  lines                BillingSettlementLine[]
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  @@index([status, settledAt])
+  @@index([settledAt])
+  @@map("billing_settlements")
+}
+
+/// BIL-015: one transaction inside a settlement statement and how it matched.
+model BillingSettlementLine {
+  id            String            @id @default(cuid())
+  settlementId  String
+  settlement    BillingSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  providerTxnId String?
+  reference     String?
+  amountKobo    BigInt
+  feeKobo       BigInt            @default(0)
+  netKobo       BigInt
+  /// The matched payment attempt, invoice and workspace (plain ids: the statement outlives them).
+  attemptId     String?
+  invoiceId     String?
+  tenantId      String?
+  /// MATCHED | UNKNOWN | AMOUNT_MISMATCH | REVERSED | NET_MISMATCH
+  result        String
+  note          String?
+
+  @@index([settlementId])
+  @@index([providerTxnId])
+  @@index([tenantId])
+  @@map("billing_settlement_lines")
+}
+
+enum SupportTicketStatus {
+  OPEN
+  /// Waiting on the requester.
+  PENDING
+  ON_HOLD
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SupportChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+  CONSOLE
+}
+
+/// CON-009: a support ticket from the in-app Help page, e-mail or WhatsApp (or
+/// logged by staff). tenantId null = sender not matched to a workspace yet.
+model SupportTicket {
+  id                 String                 @id @default(cuid())
+  number             Int                    @unique @default(autoincrement())
+  tenantId           String?
+  tenant             Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channel            SupportChannel
+  status             SupportTicketStatus    @default(OPEN)
+  priority           SupportTicketPriority  @default(NORMAL)
+  subject            String
+  /// TenantUser who raised it in the app (plain id).
+  requesterUserId    String?
+  requesterName      String?
+  requesterEmail     String?
+  requesterPhone     String?
+  /// PlatformUser working on it (plain id).
+  assignedToId       String?
+  /// SLA targets, set from the priority when the ticket opens (and again when the priority changes).
+  firstResponseDueAt DateTime
+  resolutionDueAt    DateTime
+  firstRespondedAt   DateTime?
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+  lastMessageAt      DateTime               @default(now())
+  /// CSAT 1–5 from the requester once resolved.
+  csatScore          Int?
+  csatComment        String?
+  csatAt             DateTime?
+  /// E-mail address or WhatsApp number used to thread inbound messages.
+  externalThreadKey  String?
+  messages           SupportTicketMessage[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@index([status, priority, lastMessageAt])
+  @@index([tenantId, createdAt])
+  @@index([assignedToId, status])
+  @@index([channel, externalThreadKey])
+  @@map("support_tickets")
+}
+
+/// CON-009: one message on a ticket. Internal notes are never shown to the requester.
+model SupportTicketMessage {
+  id             String         @id @default(cuid())
+  ticketId       String
+  ticket         SupportTicket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tenantId       String?
+  tenant         Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// REQUESTER | STAFF | SYSTEM
+  authorType     String
+  authorId       String?
+  authorName     String?
+  body           String         @db.Text
+  internal       Boolean        @default(false)
+  channel        SupportChannel
+  /// Copy sent to the requester outside the app: SENT | FAILED | SKIPPED (null = not sent).
+  deliveryStatus String?
+  deliveryError  String?
+  /// Provider message id of an inbound e-mail or WhatsApp message (dedupe).
+  externalId     String?        @unique
+  createdAt      DateTime       @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([tenantId])
+  @@map("support_ticket_messages")
+}
+
+/// CON-009: canned replies for the support desk. Platform data.
+model SupportMacro {
+  id          String               @id @default(cuid())
+  name        String               @unique
+  body        String               @db.Text
+  /// Status the ticket moves to when the macro is sent (null = unchanged).
+  setStatus   SupportTicketStatus?
+  active      Boolean              @default(true)
+  createdById String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@map("support_macros")
+}
+
+/// TEN-004: carrying out a scheduled workspace deletion. Outlives the
+/// workspace (plain id, no foreign key).
+model TenantDeletion {
+  id               String    @id @default(cuid())
+  tenantId         String    @unique
+  slug             String
+  /// RUNNING | COMPLETED | FAILED
+  status           String    @default("RUNNING")
+  attempts         Int       @default(1)
+  startedAt        DateTime  @default(now())
+  completedAt      DateTime?
+  error            String?
+  retainedInvoices Int       @default(0)
+  /// { name, deletionDueAt, reason, objects, … }
+  summary          Json?
+
+  @@index([status, startedAt])
+  @@map("tenant_deletions")
+}
+
+/// TEN-004: a platform invoice kept for the legal retention period after its
+/// workspace was deleted, with the buyer anonymised. formerTenantId is a plain
+/// id (the workspace no longer exists).
+model RetainedBillingInvoice {
+  id                String    @id
+  number            String?   @unique
+  formerTenantId    String
+  buyerLabel        String
+  kind              String
+  status            String
+  currency          String    @default("NGN")
+  subtotalKobo      BigInt
+  vatKobo           BigInt
+  totalKobo         BigInt
+  amountPaidKobo    BigInt
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  issuedAt          DateTime?
+  dueAt             DateTime?
+  paidAt            DateTime?
+  voidedAt          DateTime?
+  /// [{ kind, description, quantity, unitKobo, amountKobo }]
+  lines             Json
+  /// [{ reference, providerTxnId, status, amountKobo, amountReceivedKobo, paidAt }]
+  payments          Json
+  originalCreatedAt DateTime
+  retainedAt        DateTime  @default(now())
+  retainUntil       DateTime
+
+  @@index([formerTenantId])
+  @@index([retainUntil])
+  @@map("retained_billing_invoices")
 }

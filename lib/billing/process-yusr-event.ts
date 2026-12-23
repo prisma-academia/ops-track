@@ -5,6 +5,7 @@ import type { YusrEvent } from "@/lib/payments/yusr/webhook";
 import { attemptStatusFromYusr, reconcileInvoice, type InvoiceStatus } from "./reconcile";
 import { invalidateTenantAccess } from "./access";
 import { applyPaidInvoice } from "./activation";
+import { parseSettlement, recordSettlementTx } from "./settlements";
 
 const ZERO = BigInt(0);
 const MONEY_STATUSES = new Set(["PAID", "UNDERPAID", "OVERPAID", "LATE_PAYMENT", "REVERSED"]);
@@ -38,7 +39,16 @@ export async function processYusrEvent(webhookEventId: string, expectedMode?: "t
 
       const event = row.payload as unknown as YusrEvent;
       const t = event.data?.transaction;
-      if (!t) return done("ignored_non_transaction", event.type === "settlement.completed" ? "settlement: BIL-015" : "no transaction");
+      if (event.type === "settlement.completed") {
+        // BIL-015: store the statement and reconcile its lines against our payment attempts.
+        if (expectedMode && event.mode && event.mode !== expectedMode) return done("ignored_mode", `event mode ${event.mode}`);
+        const parsed = parseSettlement(event.data?.settlement);
+        if (!parsed) return done("ignored_non_transaction", "settlement without an id");
+        const r = await recordSettlementTx(tx, { settlement: parsed, mode: event.mode ?? null, webhookEventId: row.id, payload: event.data?.settlement });
+        if (r.status === "NEEDS_REVIEW" && !r.duplicate) logger.warn({ settlementId: r.id, providerSettlementId: parsed.id }, "billing_settlement_needs_review");
+        return done("processed", r.duplicate ? "settlement already recorded" : undefined);
+      }
+      if (!t) return done("ignored_non_transaction", "no transaction");
       if (expectedMode && event.mode && event.mode !== expectedMode) return done("ignored_mode", `event mode ${event.mode}`);
       if ((t.currency ?? "NGN") !== "NGN") return done("ignored_currency", `currency ${t.currency}`);
 

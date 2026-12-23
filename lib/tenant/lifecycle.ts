@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { invalidateTenant } from "./gate-cache";
+import { assertDeletionNotRunning } from "./deletion";
 
 /**
  * TEN-002 (L1): the workspace's own status, set by the platform or by the
@@ -76,6 +77,8 @@ export async function applyTenantTransitionTx(tx: Tx, input: TransitionInput) {
   const tenant = await tx.tenant.findUnique({ where: { id: input.tenantId }, select: { id: true, status: true, archivedAt: true } });
   if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
   const to = tenantMachine.next(tenant.status, input.action);
+  // TEN-004: once the purge has started the workspace can no longer be kept.
+  if (input.action === "cancel_deletion") await assertDeletionNotRunning(tenant.id, now);
   if (!REASON_OPTIONAL.has(input.action) && !input.reason?.trim()) {
     throw new DomainError(400, "validation_error", "Give a reason for this change.");
   }

@@ -64,6 +64,9 @@ const ALWAYS_WRITABLE = new Set([
   "NotificationDelivery",
   // BIL-011: export stays available in every billing state (todov1/23 §1).
   "WorkspaceExport",
+  // CON-009: asking support for help must work in every billing state, read-only included.
+  "SupportTicket",
+  "SupportTicketMessage",
 ]);
 
 /** Field capture stays open during the SUSPENDED grace ("never block a forecourt"). */

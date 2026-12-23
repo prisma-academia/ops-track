@@ -128,6 +128,9 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([
   "RoleTemplate",
   "ActivityLog",
+  // CON-009: support tickets (tenant users see their workspace's; the console and unmatched e-mail/WhatsApp senders run in platform context).
+  "SupportTicket",
+  "SupportTicketMessage",
 ]);
 
 /**
@@ -148,6 +151,8 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["ImpersonationLog", "CON-012: platform-owned record of support sessions; written and read in the console"],
   ["DataSubjectRequest", "CON-012: platform-owned NDPA request tracker; tenantId names the person's workspace, read in the console"],
   ["FeatureFlag", "CON-011: platform-owned switches set in the console; read whole by a cached loader, always matched by explicit scope"],
+  ["BillingSettlementLine", "BIL-015: platform-owned Yusr settlement lines; tenantId names the matched workspace (plain id, kept after deletion), read in the console"],
+  ["TenantDeletion", "TEN-004: platform record of a carried-out workspace deletion; outlives the workspace (plain id, no foreign key)"],
   ["PlatformApproval", "CON-003: platform-owned four-eyes requests for console actions; tenantId names the workspace, read in the console"],
 ]);
 
@@ -176,6 +181,9 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["CommsTemplateVersion", "CON-007: versions of the platform message templates"],
   ["DataSubjectRequestAction", "CON-012: append-only steps on a console-managed data subject request"],
   ["RestoreDrill", "OPS-008: platform backup restore drills (whole database, not per tenant)"],
+  ["BillingSettlement", "BIL-015: Yusr settlement statements for the platform account"],
+  ["SupportMacro", "CON-009: console canned replies shared by all support staff"],
+  ["RetainedBillingInvoice", "TEN-004: anonymised platform invoices kept for the retention period after their workspace was deleted"],
   ["BillingCoupon", "CON-004: console-managed discount codes shared by all tenants"],
 ]);
 

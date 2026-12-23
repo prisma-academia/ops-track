@@ -126,3 +126,32 @@ export function parseEvolutionReceipts(payload: unknown, now = new Date()): What
   }
   return out;
 }
+
+export type WhatsAppInbound = { providerMessageId: string; from: string; name: string | null; text: string };
+
+/**
+ * CON-009: incoming text messages from an Evolution `messages.upsert` webhook
+ * (support desk). Our own messages, group chats and non-text messages are
+ * skipped. Tolerant of one message or a list; anything else yields [].
+ */
+export function parseEvolutionInbound(payload: unknown): WhatsAppInbound[] {
+  if (!payload || typeof payload !== "object") return [];
+  const p = payload as { event?: unknown; data?: unknown };
+  const event = typeof p.event === "string" ? p.event.toLowerCase().replace(/_/g, ".") : "";
+  if (event !== "messages.upsert") return [];
+  const items = Array.isArray(p.data) ? p.data : p.data && typeof p.data === "object" && Array.isArray((p.data as { messages?: unknown }).messages) ? ((p.data as { messages: unknown[] }).messages) : p.data ? [p.data] : [];
+  const out: WhatsAppInbound[] = [];
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") continue;
+    const d = raw as { key?: { id?: unknown; remoteJid?: unknown; fromMe?: unknown }; pushName?: unknown; message?: { conversation?: unknown; extendedTextMessage?: { text?: unknown } } };
+    if (d.key?.fromMe === true) continue;
+    const jid = typeof d.key?.remoteJid === "string" ? d.key.remoteJid : "";
+    if (!jid.endsWith("@s.whatsapp.net")) continue;
+    const id = typeof d.key?.id === "string" && d.key.id ? d.key.id : null;
+    const text = [d.message?.conversation, d.message?.extendedTextMessage?.text].find((x): x is string => typeof x === "string" && x.trim().length > 0);
+    const from = toWhatsAppNumber(`+${jid.split("@")[0]}`);
+    if (!id || !text || !from) continue;
+    out.push({ providerMessageId: id, from, name: typeof d.pushName === "string" && d.pushName.trim() ? d.pushName.trim() : null, text });
+  }
+  return out;
+}

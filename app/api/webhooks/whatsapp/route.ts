@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { runWithContext } from "@/lib/db/tenant-context";
-import { parseEvolutionReceipts, verifyWhatsAppWebhookToken } from "@/lib/comms/whatsapp";
+import { parseEvolutionInbound, parseEvolutionReceipts, verifyWhatsAppWebhookToken } from "@/lib/comms/whatsapp";
+import { ingestInbound } from "@/lib/support/desk";
 import { applyWhatsAppReceipts } from "@/lib/comms/broadcast-sender";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ export const dynamic = "force-dynamic";
  * broadcast message forward (sent → delivered → read) or mark it failed;
  * unknown message ids are ignored. Always 200 once authenticated, so the
  * provider does not retry receipts we cannot match.
+ *
+ * CON-009: incoming text messages (`messages.upsert`) become support desk
+ * tickets or replies on the sender's open ticket (deduped on the message id).
  */
 export async function POST(request: Request) {
   if (!process.env.WHATSAPP_WEBHOOK_TOKEN) {
@@ -27,6 +31,20 @@ export async function POST(request: Request) {
     payload = JSON.parse(await request.text());
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+  const inbound = parseEvolutionInbound(payload);
+  if (inbound.length) {
+    try {
+      const results = await runWithContext({ mode: "platform", tenantId: null }, async () => {
+        const out: string[] = [];
+        for (const m of inbound) out.push((await ingestInbound({ channel: "WHATSAPP", from: m.from, name: m.name, body: m.text, externalId: `wa:${m.providerMessageId}` })).outcome);
+        return out;
+      });
+      return NextResponse.json({ ok: true, support: results });
+    } catch (err) {
+      logger.error({ err }, "whatsapp_support_inbound_failed");
+      return NextResponse.json({ error: "processing_failed" }, { status: 500 });
+    }
   }
   const receipts = parseEvolutionReceipts(payload);
   if (!receipts.length) return NextResponse.json({ ok: true, applied: 0 });

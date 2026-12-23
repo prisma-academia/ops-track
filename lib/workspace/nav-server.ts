@@ -4,6 +4,7 @@ import type { TenantActor } from "@/lib/auth/permissions";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { aiGloballyEnabled } from "@/lib/ai/gateway";
+import { moduleInPlan, planEntitlements } from "@/lib/tenant/entitlements";
 import { buildLenses, type NavAccess } from "./nav";
 import type { LensNav } from "./lens";
 
@@ -11,16 +12,21 @@ export type WorkspaceAccess = NavAccess & { lenses: LensNav[] };
 
 /**
  * UX-003: what the shell needs to draw the lenses for this person. Two small
- * reads (the person's fleet grants, the tenant's modules and settings);
- * cached per request so the layouts and pages can share it.
+ * reads (the person's fleet grants, the tenant's modules and settings) and
+ * the plan's entitlements (cached; null when plan rules don't apply);
+ * cached per request so the layouts and pages can share it. A module that is
+ * switched on but not in the plan is left out of the lenses: its pages answer
+ * "not in your plan" (the page guards check the same), and Billing stays in
+ * the Workspace lens for the owner to upgrade.
  */
 export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<WorkspaceAccess> => {
-  const [user, tenant] = await Promise.all([
+  const [user, tenant, plan] = await Promise.all([
     prisma.tenantUser.findUnique({ where: { id: actor.userId }, select: { fleetPermissions: true } }),
     prisma.tenant.findUnique({
       where: { id: actor.tenantId },
       select: { settingsJson: true, activeModules: true, modules: { where: { status: "ACTIVE" }, select: { module: true } } },
     }),
+    planEntitlements(actor.tenantId).catch(() => null),
   ]);
   const active = new Set<string>([
     ...(tenant?.activeModules ?? []),
@@ -31,8 +37,8 @@ export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<Wor
     isOwner: actor.isOwner,
     permissions: actor.permissions,
     fleetPermissions: new Set(user?.fleetPermissions ?? []),
-    hasFleet: active.has("FLEET"),
-    hasStation: active.has("STATION"),
+    hasFleet: active.has("FLEET") && moduleInPlan(plan, "FLEET"),
+    hasStation: active.has("STATION") && moduleInPlan(plan, "STATION"),
     enabledFeatures: Array.from(new Set([...settings.enabledModules, ...Array.from(active, (m) => m.toLowerCase())])),
     flags: { billing: selfServeBillingEnabled(), ai: aiGloballyEnabled() },
   };

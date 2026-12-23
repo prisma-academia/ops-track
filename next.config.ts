@@ -20,7 +20,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // SEC-014: security headers on every response (CSP enforce subset + report-only allow-list).
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders() }];
+    return [
+      { source: "/:path*", headers: securityHeaders() },
+      // UX-012: the service worker is always fetched fresh so an update reaches phones at once.
+      { source: "/sw.js", headers: [{ key: "Content-Type", value: "application/javascript; charset=utf-8" }, { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+    ];
   },
   // ARCH-008: /api/v1 is the versioned surface for apps and integrations. It maps onto the
   // same handlers; checked after the filesystem so real /api/v1 routes (openapi.json) win.

@@ -6,6 +6,8 @@ import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
 import { Card } from "@/components/shell";
 import { WaitingFills } from "./waiting-fills";
 import { QrScanButton } from "./qr-scan";
+import { DocumentActions } from "@/components/documents/document-actions";
+import { enqueueOutbox, isOfflineError, outboxSupported } from "@/lib/client/outbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
@@ -70,6 +72,8 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // UX-012: a sale that could not reach the server can be queued on this device and replayed with the same key.
+  const [queueable, setQueueable] = useState<{ body: unknown; key: string; label: string } | null>(null);
   const [successReceipt, setSuccessReceipt] = useState<any | null>(null);
   // UX-006 / ARCH-007: one key per sale, kept while the outcome is unknown
   // (network error, timeout, 5xx) so a retry can never record the sale twice.
@@ -186,6 +190,11 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
     if (res.error) {
       const outcomeUnknown = !res.error.status || res.error.status >= 500;
       if (!outcomeUnknown) pendingSubmission.current = null;
+      setQueueable(
+        outcomeUnknown && isOfflineError(res.error) && outboxSupported()
+          ? { body: payload, key: pendingSubmission.current!.key, label: `${numLiters} L ${selectedMatch.vehicle.fuelType} for ${selectedMatch.vehicle.plateNumber}${activeStation ? ` at ${activeStation.name}` : ""}` }
+          : null
+      );
       setError(
         outcomeUnknown
           ? `${res.error.message} Pressing Dispense again is safe: the sale will not be recorded twice.`
@@ -194,6 +203,7 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
       return;
     }
     pendingSubmission.current = null;
+    setQueueable(null);
     setDriverProof("");
 
     // COM-002: over the client's approval rule, nothing is pumped yet.
@@ -564,6 +574,28 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
                 {error}
               </p>
             )}
+            {error && queueable ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
+                <span>No connection? Queue this sale on this device. It sends itself when the network is back, and can never be recorded twice.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    await enqueueOutbox({ url: "/api/tenant/clients/dispense", body: queueable.body, idempotencyKey: queueable.key, label: queueable.label });
+                    pendingSubmission.current = null;
+                    setQueueable(null);
+                    setError(null);
+                    setPendingNotice(`Queued: ${queueable.label}. It will be sent when the connection is back (see the bar at the bottom of the screen).`);
+                    setSelectedMatch(null);
+                    setLiters("");
+                    setDriverProof("");
+                  }}
+                >
+                  Queue for later
+                </Button>
+              </div>
+            ) : null}
 
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setSelectedMatch(null)}>
@@ -632,15 +664,20 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                className="flex-1 gap-1.5"
-                onClick={() => window.print()}
-              >
-                <Printer className="size-4" />
-                Print Receipt
-              </Button>
+            <div className="flex flex-wrap gap-2">
+              {/* UX-010: the receipt as a server PDF (QR verification) with a share link for the driver or client. */}
+              {successReceipt.order?.id ? (
+                <DocumentActions kind="receipt" id={successReceipt.order.id} label="Receipt PDF" />
+              ) : (
+                <Button
+                  variant="outline"
+                  className="flex-1 gap-1.5"
+                  onClick={() => window.print()}
+                >
+                  <Printer className="size-4" />
+                  Print Receipt
+                </Button>
+              )}
               <Button
                 className="flex-1"
                 onClick={() => setSuccessReceipt(null)}

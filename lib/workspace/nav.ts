@@ -90,6 +90,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
         children: [
           { key: "salesPnl", title: "Daily Sales Profit Report", href: "/admin/station/sales-pnl", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_SALES_REPORTS_READ.key },
           { key: "deliveryPnl", title: "Waybill Profit Report", href: "/admin/station/delivery-pnl", icon: "TruckDeliveryIcon", module: "STATION", feature: "operations", permission: P.TENANT_STOCK_REPORTS_READ.key },
+          // STN-012: per-attendant short/over, share of shortages and speed, with reasons.
+          { key: "scorecards", title: "Attendant scorecards", href: "/admin/station/scorecards", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_SHIFTS_READ.key },
         ],
       },
       // TENANT_TICKETS_READ is preferred; existing roles keep waybills access via the page fallback.

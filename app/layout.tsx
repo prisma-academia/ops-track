@@ -6,6 +6,7 @@ import { getLocale, getMessages } from "next-intl/server";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { PwaStatus } from "@/components/pwa/pwa-status";
 import { resolveHostMetadata } from "@/lib/tenant/page-metadata";
 import "./globals.css";
 
@@ -48,6 +49,8 @@ export default async function RootLayout({
               {children}
             </TooltipProvider>
             <Toaster position="top-center" />
+            {/* UX-012: service worker, offline banner and the device outbox. */}
+            <PwaStatus />
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

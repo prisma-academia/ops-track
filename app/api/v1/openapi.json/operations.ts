@@ -100,6 +100,11 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as attendantScorecards from "@/app/api/tenant/stations/scorecards/route";
+import * as entitySearch from "@/app/api/tenant/search/route";
+import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
+import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
+import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +240,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "GET", path: "/tenant/stations/scorecards", tag: "Station", summary: "Attendant scorecards for a period: short/over, clean-shift rate, share of shortages, litres per hour, with reasons", spec: attendantScorecards.GET.spec },
+  { method: "GET", path: "/tenant/search", tag: "Workspace", summary: "Search records the person may open (plates, waybills, orders, invoices, clients…) and quick actions", spec: entitySearch.GET.spec },
+  { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
+  { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
+  { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
 ];

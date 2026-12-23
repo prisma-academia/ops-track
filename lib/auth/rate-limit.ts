@@ -69,6 +69,10 @@ export const RATE_PRESETS = {
   KIOSK_PIN: { name: "kiosk-pin", limit: 60, windowSeconds: 15 * 60 },
   /** SS-002: the sign-up wizard checks the address as the visitor types (debounced). */
   SIGNUP_LOOKUP: { name: "signup-lookup", limit: 120, windowSeconds: 15 * 60 },
+  /** UX-005: ⌘K entity search queries as the person types (debounced). */
+  ENTITY_SEARCH: { name: "entity-search", limit: 300, windowSeconds: 5 * 60 },
+  /** UX-010: public shared-document and verification links, per IP. */
+  DOCUMENT_LINK: { name: "document-link", limit: 60, windowSeconds: 5 * 60 },
 } as const satisfies Record<string, RateLimitPreset>;
 
 const limiters = new Map<string, RateLimiterAbstract>();

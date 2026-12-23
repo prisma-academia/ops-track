@@ -1,23 +1,15 @@
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
 import { closeShift, CloseShiftInput } from "@/lib/station/shifts";
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string; shiftId: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId, shiftId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_SHIFTS_WRITE.key, "STATION");
-    const body = CloseShiftInput.parse(await request.json());
-    const meta = requestMeta(request);
-
+/** Close a shift: closing meter and the cash, POS and transfer declared. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key, module: "STATION" },
+  body: CloseShiftInput,
+  handler: async ({ actor, body, params, meta }) => {
+    const { id: stationId, shiftId } = params;
     const { shift, litersSold } = await closeShift(actor, stationId, shiftId, body);
-
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -35,9 +27,6 @@ export async function POST(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ shiftLog: shift });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { shiftLog: shift };
+  },
+});

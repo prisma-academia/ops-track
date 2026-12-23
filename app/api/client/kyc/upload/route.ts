@@ -1,7 +1,5 @@
-import { requireClientActor } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { DomainError, handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { DomainError } from "@/lib/api/domain-error";
+import { defineRoute } from "@/lib/api/define-route";
 import { logger } from "@/lib/logger";
 import { MULTIPART_OVERHEAD_BYTES, readBodyLimited, sniffReceiptType } from "@/lib/storage/upload-guard";
 import { UPLOAD_RULES } from "@/lib/storage/store";
@@ -12,10 +10,11 @@ import { s3Configured, uploadPrivateObject } from "@/lib/storage/s3";
  * as the staff upload path: size limit before reading, type from the bytes.
  * Returns the object key, which the client then attaches with POST /api/client/kyc.
  */
-export async function POST(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireClientActor("account");
+export const POST = defineRoute({
+  auth: { kind: "client", can: "account" },
+  // Multipart: the file is never kept in the replay store.
+  idempotent: false,
+  handler: async ({ actor, request }) => {
     const rules = UPLOAD_RULES.kyc;
     // D-65: personal documents only go to private S3 storage, never to a public CDN.
     if (!s3Configured()) throw new DomainError(503, "storage_unconfigured", "Private document storage is not configured.");
@@ -34,13 +33,11 @@ export async function POST(request: Request) {
     if (!contentType || !rules.allowed(contentType)) throw new DomainError(400, "invalid_type", `Upload ${rules.label}.`);
     try {
       const { key } = await uploadPrivateObject({ tenantId: actor.tenantId, kind: "kyc", contentType, body });
-      return ok({ key });
+      return { key };
     } catch (err) {
       if (err instanceof DomainError) throw err;
       logger.error({ err }, "kyc_upload_store_failed");
       throw new DomainError(502, "storage_error", "Could not store the file. Try again.");
     }
-  } catch (e) {
-    return handleError(e);
-  }
-}
+  },
+});

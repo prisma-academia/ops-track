@@ -1,53 +1,27 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { DomainError, handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-import { CATEGORY_TITLES, createStationTicket, TICKET_INCLUDE, withOriginStory } from "@/lib/tickets/ticket-service";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { CATEGORY_TITLES, createStationTicket, withOriginStory } from "@/lib/tickets/ticket-service";
 import { CreateTicketBodySchema } from "@/lib/tickets/schemas";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_TICKETS_READ.key, "STATION");
+/** The station's tickets, newest first. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_TICKETS_READ.key, module: "STATION" },
+  handler: async ({ params }) => {
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    return (await repo.tickets(params.id)).map(withOriginStory);
+  },
+});
 
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const tickets = await prisma.ticket.findMany({
-      where: { stationId, tenantId: actor.tenantId },
-      orderBy: { createdAt: "desc" },
-      include: TICKET_INCLUDE,
-    });
-
-    return ok(tickets.map(withOriginStory));
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_TICKETS_WRITE.key, "STATION");
-    const body = CreateTicketBodySchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
+/** Raise a ticket at the station (from the mobile app). */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_TICKETS_WRITE.key, module: "STATION" },
+  body: CreateTicketBodySchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const stationId = params.id;
+    await stationAssetsRepo(tenantScope()).requireStation(stationId);
     const ticket = await createStationTicket({
       tenantId: actor.tenantId,
       stationId,
@@ -56,7 +30,6 @@ export async function POST(
       category: body.category,
       title: body.title || CATEGORY_TITLES[body.category],
       description: body.description,
-
       evidenceUrls: body.evidenceUrls,
       clientId: body.clientId,
       parentTicketId: body.parentTicketId,
@@ -64,9 +37,7 @@ export async function POST(
       longitude: body.longitude,
       pumpId: body.pumpId,
       nozzleId: body.nozzleId,
-
     });
-
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -78,9 +49,6 @@ export async function POST(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ ticket });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { ticket };
+  },
+});

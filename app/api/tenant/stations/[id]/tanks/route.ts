@@ -1,12 +1,9 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-
-import { Prisma } from "@/lib/generated/prisma/client";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { DomainError } from "@/lib/api/domain-error";
+import { defineRoute } from "@/lib/api/define-route";
+import { inTenantTransaction, stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
 const optionalReading = z.preprocess((value) => {
   if (value === "" || value === undefined || value === null) return null;
@@ -28,94 +25,30 @@ const CreateTankSchema = z.object({
   temperature: optionalReading.optional(),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_READ.key, "STATION");
+/** The station's tanks, with pump and dipping counts. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATIONS_READ.key, module: "STATION" },
+  handler: async ({ params }) => {
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    return repo.tanks(params.id);
+  },
+});
 
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const tanks = await prisma.tank.findMany({
-      where: { stationId, tenantId: actor.tenantId },
-      include: {
-        _count: {
-          select: {
-            pumps: true,
-            dippings: true,
-          },
-        },
-      },
-      orderBy: { name: "asc" },
-    });
-
-    return ok(tanks);
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_WRITE.key, "STATION");
-
-    const body = CreateTankSchema.parse(await request.json());
+/** Add a tank; any opening stock is booked as an opening balance movement. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATIONS_WRITE.key, module: "STATION" },
+  body: CreateTankSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const stationId = params.id;
     const initialLiters = body.openingLiters ?? body.currentLiters ?? 0;
     if (initialLiters > body.capacity) {
       throw new DomainError(400, "invalid_capacity", "Initial stock cannot exceed tank capacity.");
     }
-    const meta = requestMeta(request);
-
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const tank = await prisma.$transaction(async (tx) => {
-      const createdTank = await tx.tank.create({
-        data: {
-          tenantId: actor.tenantId,
-          stationId,
-          name: body.name,
-          productType: body.productType,
-          capacity: body.capacity,
-          currentLiters: initialLiters,
-          waterLevel: body.waterLevel ?? null,
-          temperature: body.temperature ?? null,
-        },
-      });
-
-      if (initialLiters > 0) {
-        await tx.stockMovement.create({
-          data: {
-            tenantId: actor.tenantId,
-            stationId,
-            tankId: createdTank.id,
-            movementType: "OPENING_BALANCE",
-            affectsBook: true,
-            productType: body.productType,
-            quantity: new Prisma.Decimal(initialLiters),
-            balanceAfter: new Prisma.Decimal(initialLiters),
-            referenceType: "TankCreation",
-            notes: "Initial fuel volume upon tank onboarding",
-            recordedById: actor.userId,
-          },
-        });
-      }
-
-      return createdTank;
-    });
-
+    await stationAssetsRepo(tenantScope()).requireStation(stationId);
+    const tank = await inTenantTransaction((scope) =>
+      stationAssetsRepo(scope).createTank(stationId, { name: body.name, productType: body.productType, capacity: body.capacity, initialLiters, waterLevel: body.waterLevel, temperature: body.temperature }, actor.userId),
+    );
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -123,18 +56,10 @@ export async function POST(
       tenantId: actor.tenantId,
       targetType: "Tank",
       targetId: tank.id,
-      after: {
-        name: tank.name,
-        productType: tank.productType,
-        capacity: tank.capacity,
-        currentLiters: tank.currentLiters,
-      } as object,
+      after: { name: tank.name, productType: tank.productType, capacity: tank.capacity, currentLiters: tank.currentLiters } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ tank });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { tank };
+  },
+});

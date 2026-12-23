@@ -15,3 +15,7 @@ export { tenantScope, inTenantTransaction, type TenantScope } from "./scope";
 export { fleetNetworkRepo, type FleetNetworkRepo } from "./fleet-network";
 export { tenantUsersRepo, type TenantUsersRepo } from "./tenant-users";
 export { trucksRepo, TRUCK_SORTS, type TrucksRepo, type TruckListRow } from "./trucks";
+export { clientPortalRepo, type ClientPortalRepo } from "./client-portal";
+export { clientsRepo, type ClientsRepo } from "./clients";
+export { stationDaysRepo, type StationDaysRepo } from "./station-days";
+export { stationAssetsRepo, type StationAssetsRepo } from "./station-assets";

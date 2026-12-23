@@ -1,111 +1,45 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { z } from "zod";
+import { PERMISSIONS } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { DomainError } from "@/lib/api/domain-error";
+import { defineRoute } from "@/lib/api/define-route";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
-import { idempotent } from "@/lib/api/idempotency";
 import { announceExpenseSubmitted } from "@/lib/notifications/action-links";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_READ.key, "STATION");
-    const url = new URL(request.url);
-    const useOffset = url.searchParams.has("page");
-
-    const station = await prisma.station.findUnique({
-      where: { id: stationId },
-      include: { staff: true },
-    });
-    
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const statusFilter = url.searchParams.get("status") || undefined;
-
-    const where: any = { stationId, tenantId: actor.tenantId };
-    if (statusFilter) {
-      where.status = statusFilter;
-    }
-
-    if (useOffset) {
-      const { page, take, skip } = parseOffsetPagination(url.searchParams);
-      const [totalCount, rows] = await Promise.all([
-        prisma.expense.count({ where }),
-        prisma.expense.findMany({
-          where,
-          orderBy: { createdAt: "desc" },
-          take,
-          skip,
-          include: {
-            recordedBy: { select: { firstName: true, lastName: true } },
-            approvedBy: { select: { firstName: true, lastName: true } },
-          },
-        }),
-      ]);
+/** The station's expenses, newest first (?status=, ?page= for offset paging with who recorded and approved). */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_EXPENSES_READ.key, module: "STATION" },
+  handler: async ({ params, request }) => {
+    const q = new URL(request.url).searchParams;
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    const status = q.get("status") || undefined;
+    if (q.has("page")) {
+      const { page, take, skip } = parseOffsetPagination(q);
+      const { totalCount, rows } = await repo.expensesPage(params.id, status, { take, skip });
       return ok(rows, buildOffsetPageMeta(totalCount, page, take));
     }
+    return repo.expenses(params.id, status);
+  },
+});
 
-    const expenses = await prisma.expense.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    });
+// The fields are checked below (as before), and the enums by the database.
+const Body = z.object({ amount: z.any(), category: z.any(), description: z.any(), paymentMethod: z.any() });
 
-    return ok(expenses);
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-async function postHandler(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_WRITE.key, "STATION");
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const body = await request.json();
+/** Record a station expense for approval. NOT-005: approvers get a one-tap approval link. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_EXPENSES_WRITE.key, module: "STATION" },
+  body: Body,
+  handler: async ({ actor, body, params }) => {
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
     const { amount, category, description, paymentMethod } = body;
-
     if (!amount || !category || !description || !paymentMethod) {
       throw new DomainError(400, "invalid_input", "Missing required fields.");
     }
-
-    const expense = await prisma.expense.create({
-      data: {
-        tenantId: actor.tenantId,
-        stationId,
-        context: "STATION",
-        amount: Number(amount),
-        category,
-        description,
-        paymentMethod,
-        status: "PENDING",
-        recordedById: actor.userId,
-      },
-      include: {
-        recordedBy: { select: { firstName: true, lastName: true } },
-      },
-    });
-    // NOT-005: approvers get a one-tap approval link.
+    const expense = await repo.createExpense(params.id, { amount: Number(amount), category, description, paymentMethod }, actor.userId);
     await announceExpenseSubmitted(expense);
-
-    return ok(expense);
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
-export const POST = idempotent(postHandler);
+    return expense;
+  },
+});

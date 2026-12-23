@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientsRepo, inTenantTransaction, tenantScope } from "@/lib/db/repositories";
 
 const UpdateClientSchema = z.object({
   companyName: z.string().min(1).max(200).optional(),
@@ -28,126 +26,19 @@ const UpdateClientSchema = z.object({
   allowedStationIds: z.array(z.string()).optional(),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_READ.key);
+/** A client account with its stations, vehicles, drivers, latest wallet entries, fills and invoices. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
+  handler: async ({ params }) => ({ client: await clientsRepo(tenantScope()).detail(params.id) }),
+});
 
-    const client = await prisma.client.findUnique({
-      where: { id },
-      include: {
-        allowedStations: {
-          include: {
-            station: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                location: true,
-                state: true,
-              },
-            },
-          },
-        },
-        vehicles: {
-          orderBy: { createdAt: "desc" },
-        },
-        drivers: {
-          orderBy: { createdAt: "desc" },
-        },
-        walletLedgers: {
-          orderBy: { createdAt: "desc" },
-          take: 25,
-        },
-        fuelOrders: {
-          orderBy: { createdAt: "desc" },
-          take: 25,
-          include: {
-            station: { select: { id: true, name: true, code: true } },
-            vehicle: { select: { id: true, plateNumber: true, makeModel: true, fuelType: true } },
-            driver: { select: { id: true, fullName: true, phone: true } },
-            manager: { select: { id: true, firstName: true, lastName: true, email: true } },
-          },
-        },
-        invoices: {
-          orderBy: { createdAt: "desc" },
-          take: 10,
-        },
-      },
-    });
-
-    if (!client || client.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client organization not found.");
-    }
-
-    return ok({ client });
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_WRITE.key);
-    const body = UpdateClientSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const existing = await prisma.client.findUnique({ where: { id } });
-    if (!existing || existing.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client not found.");
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const client = await tx.client.update({
-        where: { id },
-        data: {
-          companyName: body.companyName ?? existing.companyName,
-          rcNumber: body.rcNumber !== undefined ? body.rcNumber : existing.rcNumber,
-          contactPerson: body.contactPerson !== undefined ? body.contactPerson : existing.contactPerson,
-          phone: body.phone !== undefined ? body.phone : existing.phone,
-          address: body.address !== undefined ? body.address : existing.address,
-          status: body.status ?? existing.status,
-          billingModel: body.billingModel ?? existing.billingModel,
-          creditLimit: body.creditLimit !== undefined ? body.creditLimit : existing.creditLimit,
-          billingCycleDays: body.billingCycleDays ?? existing.billingCycleDays,
-          paymentTermsDays: body.paymentTermsDays ?? existing.paymentTermsDays,
-          holdAfterDays: body.holdAfterDays ?? existing.holdAfterDays,
-          // COM-005: only prepaid accounts can fuel offline; moving to postpaid switches it off.
-          offlineAllowance: (body.billingModel ?? existing.billingModel) === "PREPAID" ? (body.offlineAllowance ?? existing.offlineAllowance) : false,
-          approvalRequirement: body.approvalRequirement ?? existing.approvalRequirement,
-          approvalThresholdLiters:
-            body.approvalThresholdLiters !== undefined ? body.approvalThresholdLiters : existing.approvalThresholdLiters,
-          dailyMaxLiters: body.dailyMaxLiters !== undefined ? body.dailyMaxLiters : existing.dailyMaxLiters,
-        },
-      });
-
-      if (body.allowedStationIds !== undefined) {
-        await tx.clientStationAccess.deleteMany({
-          where: { clientId: id },
-        });
-
-        if (body.allowedStationIds.length > 0) {
-          await tx.clientStationAccess.createMany({
-            data: body.allowedStationIds.map((stationId) => ({
-              tenantId: actor.tenantId,
-              clientId: id,
-              stationId,
-            })),
-          });
-        }
-      }
-
-      return client;
-    });
-
+/** Change a client's terms or details; `allowedStationIds` replaces the station list. */
+export const PATCH = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_WRITE.key },
+  body: UpdateClientSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const existing = await clientsRepo(tenantScope()).requireClient(params.id);
+    const updated = await inTenantTransaction((scope) => clientsRepo(scope).update(existing, body));
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -160,9 +51,6 @@ export async function PATCH(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ client: updated });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { client: updated };
+  },
+});

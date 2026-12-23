@@ -1,207 +1,24 @@
-import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { hasPermission } from "@/lib/auth/permissions";
-import { pricesMatch } from "@/lib/pricing/current-price";
-import { loadFill } from "@/lib/commercial/dispense";
-import { assertWithinLimits, litresToday, settleFill, verifyDriver } from "@/lib/commercial/fuel-authorisation";
-import { askClientToApprove } from "@/lib/commercial/fill-approval";
-import { FILL_DISPENSED_EVENT } from "@/lib/commercial/fill-receipt";
-import { enqueue } from "@/lib/outbox";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-import { idempotent } from "@/lib/api/idempotency";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
+import { DISPENSE_AUTH } from "@/lib/commercial/dispense";
+import { DispenseSchema, dispenseFill } from "@/lib/commercial/dispense-desk";
+import { clientsRepo, tenantScope } from "@/lib/db/repositories";
 
-const DispenseSchema = z.object({
-  stationId: z.string().min(1),
-  clientId: z.string().min(1),
-  vehicleId: z.string().min(1),
-  driverId: z.string().min(1),
-  productType: z.enum(["PMS", "AGO", "DPK", "LPG"]),
-  liters: z.number().positive(),
-  /** Ignored for pricing (SEC-008); kept so older clients still validate. */
-  pricePerLiter: z.number().positive().optional(),
-  odometerReading: z.number().nonnegative().optional().nullable(),
-  driverPhotoUrl: z.string().optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
-  /** COM-002: the driver's PIN, or the 6-digit code from their QR. */
-  driverPin: z.string().regex(/^\d{4,5}$/).optional(),
-  driverCode: z.string().regex(/^\d{6}$/).optional(),
+/** The latest 50 client fills (?stationId= for one station). */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
+  handler: async ({ request }) => ({ orders: await clientsRepo(tenantScope()).recentFills(new URL(request.url).searchParams.get("stationId")) }),
 });
 
-export async function GET(request: Request) {
-  try {
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_READ.key);
-    const url = new URL(request.url);
-    const stationId = url.searchParams.get("stationId");
-
-    const where: any = { tenantId: actor.tenantId };
-    if (stationId) where.stationId = stationId;
-
-    const orders = await prisma.clientFuelOrder.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: {
-        client: {
-          select: {
-            id: true,
-            companyName: true,
-            email: true,
-            phone: true,
-            billingModel: true,
-          },
-        },
-        vehicle: {
-          select: {
-            id: true,
-            plateNumber: true,
-            makeModel: true,
-            fuelType: true,
-            tankCapacity: true,
-          },
-        },
-        driver: {
-          select: {
-            id: true,
-            fullName: true,
-            phone: true,
-            licenseNumber: true,
-            driverPhotoUrl: true,
-          },
-        },
-        station: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-          },
-        },
-        manager: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-          },
-        },
-      },
-    });
-
-    return ok({ orders });
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-async function postHandler(request: Request) {
-  try {
-    await requireCsrf(request);
-    // SEC-007: dispensing on a client account is allowed for web users with
-    // clients:write and for field staff who record sales on the mobile app
-    // (shifts/reports write). Other mobile permissions no longer qualify.
-    const actor = await requireTenantActor();
-    const canDispense =
-      hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ||
-      hasPermission(actor, PERMISSIONS.TENANT_SHIFTS_WRITE.key) ||
-      hasPermission(actor, PERMISSIONS.TENANT_REPORTS_WRITE.key);
-    if (!canDispense) throw new DomainError(403, "forbidden", "You are not allowed to dispense on client accounts.");
-    const body = DispenseSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    // 1. Account, station access, vehicle, driver, price and today's usage (COM-002).
-    const fill = await loadFill({ tenantId: actor.tenantId, stationId: body.stationId, clientId: body.clientId, vehicleId: body.vehicleId, driverId: body.driverId, productType: body.productType });
-    const { client, vehicle, driver, pricePerLiter } = fill;
-
-    // Fraud prevention: a fill can't be bigger than the tank.
-    if (body.liters > Number(vehicle.tankCapacity)) {
-      throw new DomainError(400, "exceeds_tank_capacity", `Requested ${body.liters} Liters exceeds vehicle tank maximum capacity of ${vehicle.tankCapacity} Liters.`);
-    }
-    // Vehicle and client daily limits, counted over the tenant's own calendar day.
-    assertWithinLimits(body.liters, fill.limits, fill.used);
-    // The screen showed a price: refuse if it has changed since.
-    if (body.pricePerLiter !== undefined && !pricesMatch(body.pricePerLiter, pricePerLiter)) {
-      throw new DomainError(409, "price_changed", `The price for ${body.productType} is now ₦${pricePerLiter.toLocaleString("en-NG")}/L. Refresh and try again.`);
-    }
-    // 2. The driver proves who they are (PIN or rotating code) when they have one set up.
-    const authMethod = await verifyDriver(driver.id, { pin: body.driverPin, code: body.driverCode });
-
-    // 3. Money: quick check now, the binding check under the row lock below.
-    const totalAmount = Number((body.liters * pricePerLiter).toFixed(2));
-    if (client.billingModel === "PREPAID" && Number(client.depositBalance) < totalAmount) {
-      throw new DomainError(402, "insufficient_deposit", `Insufficient prepaid balance. Available: ₦${Number(client.depositBalance).toLocaleString()}, Required: ₦${totalAmount.toLocaleString()}.`);
-    }
-    if (client.billingModel !== "PREPAID" && Number(client.outstandingDebt) + totalAmount > Number(client.creditLimit)) {
-      throw new DomainError(402, "credit_limit_exceeded", `Credit limit exceeded. Available credit: ₦${(Number(client.creditLimit) - Number(client.outstandingDebt)).toLocaleString()}, Order amount: ₦${totalAmount.toLocaleString()}.`);
-    }
-    const pending = fill.approvalFor(body.liters);
-    const description = `${body.liters}L ${body.productType} @ ₦${pricePerLiter}/L dispensed to ${vehicle.plateNumber}${client.billingModel === "PREPAID" ? "" : " on credit"} at ${fill.station.name}`;
-
-    // 4. One transaction: lock the client, re-check today's limits, record the fill, move the money.
-    const result = await prisma.$transaction(async (tx) => {
-      await tx.client.updateMany({ where: { id: client.id, tenantId: actor.tenantId }, data: { depositBalance: { increment: 0 } } });
-      assertWithinLimits(body.liters, fill.limits, await litresToday(tx, { tenantId: actor.tenantId, clientId: client.id, vehicleId: vehicle.id, timeZone: fill.timeZone, now: fill.now }));
-      const order = await tx.clientFuelOrder.create({
-        data: {
-          tenantId: actor.tenantId,
-          stationId: body.stationId,
-          clientId: body.clientId,
-          vehicleId: body.vehicleId,
-          driverId: body.driverId,
-          productType: body.productType,
-          liters: body.liters,
-          pricePerLiter,
-          totalAmount,
-          managerId: actor.userId,
-          status: pending ? "PENDING_APPROVAL" : "DISPENSED",
-          dispensedAt: pending ? null : fill.now,
-          authMethod,
-          odometerReading: body.odometerReading ?? null,
-          driverPhotoUrl: body.driverPhotoUrl ?? null,
-          notes: body.notes ?? null,
-        },
-      });
-      const balanceAfter = pending ? null : await settleFill(tx, { tenantId: actor.tenantId, clientId: client.id, billingModel: client.billingModel, orderId: order.id, totalAmount, description });
-      // COM-002: receipt to the client admin, sent by the outbox once this commits.
-      if (!pending) await enqueue(tx, { type: FILL_DISPENSED_EVENT, tenantId: actor.tenantId, aggregateType: "ClientFuelOrder", aggregateId: order.id, payload: { orderId: order.id }, dedupeKey: `fill-receipt:${order.id}` });
-      return { order, balanceAfter };
-    });
-
-    if (pending) await askClientToApprove(result.order.id);
-
-    await audit({
-      actorType: "TENANT_USER",
-      actorId: actor.userId,
-      action: pending ? "client.fuel_order.requested" : "client.fuel_order.dispense",
-      tenantId: actor.tenantId,
-      targetType: "ClientFuelOrder",
-      targetId: result.order.id,
-      after: {
-        clientId: client.id,
-        vehiclePlate: vehicle.plateNumber,
-        driverName: driver.fullName,
-        liters: body.liters,
-        totalAmount,
-        authMethod,
-        managerId: actor.userId,
-      } as object,
-      ip: meta.ip,
-      userAgent: meta.userAgent,
-    });
-
-    return ok({
-      order: result.order,
-      status: result.order.status,
-      billingModel: client.billingModel,
-      newBalance: result.balanceAfter,
-      ...(pending ? { message: "Sent to the client's admin for approval. Pump once it's approved." } : {}),
-    }, undefined, pending ? 202 : 200);
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
-export const POST = idempotent(postHandler);
+/**
+ * SEC-007: dispensing on a client account is allowed for web users with
+ * clients:write and for field staff who record sales on the mobile app
+ * (shifts/reports write). ARCH-007: a retried submit with the same
+ * Idempotency-Key replays the first result. 202 when the fill waits for the
+ * client admin's approval.
+ */
+export const POST = defineRoute({
+  auth: DISPENSE_AUTH,
+  body: DispenseSchema,
+  handler: async ({ actor, body, meta }) => dispenseFill(actor, body, meta),
+});

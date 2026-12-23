@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { zUploadedFile } from "@/lib/storage/file-ref";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientsRepo, tenantScope } from "@/lib/db/repositories";
 
 const CreateDriverSchema = z.object({
   fullName: z.string().min(2).max(100),
@@ -15,59 +13,24 @@ const CreateDriverSchema = z.object({
   driverPhotoUrl: zUploadedFile().optional().nullable(),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_READ.key);
+/** Every driver on a client account, newest first. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
+  handler: async ({ params }) => {
+    const repo = clientsRepo(tenantScope());
+    await repo.requireClient(params.id);
+    return { drivers: await repo.listDrivers(params.id) };
+  },
+});
 
-    const client = await prisma.client.findUnique({ where: { id } });
-    if (!client || client.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client not found.");
-    }
-
-    const drivers = await prisma.clientDriver.findMany({
-      where: { clientId: id, tenantId: actor.tenantId },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return ok({ drivers });
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_WRITE.key);
-    const body = CreateDriverSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const client = await prisma.client.findUnique({ where: { id } });
-    if (!client || client.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client not found.");
-    }
-
-    const driver = await prisma.clientDriver.create({
-      data: {
-        tenantId: actor.tenantId,
-        clientId: id,
-        fullName: body.fullName,
-        phone: body.phone,
-        licenseNumber: body.licenseNumber ?? null,
-        idCardPhotoUrl: body.idCardPhotoUrl ?? null,
-        driverPhotoUrl: body.driverPhotoUrl ?? null,
-        isActive: true,
-      },
-    });
-
+/** Add a driver to a client account. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_WRITE.key },
+  body: CreateDriverSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const repo = clientsRepo(tenantScope());
+    await repo.requireClient(params.id);
+    const driver = await repo.createDriver(params.id, body);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -79,9 +42,6 @@ export async function POST(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ driver });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { driver };
+  },
+});

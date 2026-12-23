@@ -1,36 +1,22 @@
 import { z } from "zod";
 import { zUploadedFile } from "@/lib/storage/file-ref";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
 import { cashPosition, recordCash } from "@/lib/station/cash";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-type Ctx = { params: Promise<{ id: string }> };
+type Person = { firstName: string | null; lastName: string | null; email: string } | null;
+const name = (u: Person) => (u ? [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email : null);
 
 /** STN-008: cash position and the latest safe drops and lodgements. */
-export async function GET(_request: Request, ctx: Ctx) {
-  try {
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_READ.key, "STATION");
-    const { id: stationId } = await ctx.params;
-    const [position, movements, accounts] = await Promise.all([
-      cashPosition(actor.tenantId, stationId),
-      prisma.cashMovement.findMany({
-        where: { tenantId: actor.tenantId, stationId },
-        orderBy: { occurredAt: "desc" },
-        take: 50,
-        include: {
-          bankAccount: { select: { bankName: true, accountName: true } },
-          recordedBy: { select: { firstName: true, lastName: true, email: true } },
-          decidedBy: { select: { firstName: true, lastName: true, email: true } },
-        },
-      }),
-      prisma.bankAccount.findMany({ where: { tenantId: actor.tenantId, scope: "STATION" }, select: { id: true, bankName: true, accountName: true, accountNumber: true }, orderBy: { bankName: "asc" } }),
-    ]);
-    const name = (u: { firstName: string | null; lastName: string | null; email: string } | null) => (u ? [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email : null);
-    return ok({
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATIONS_READ.key, module: "STATION" },
+  handler: async ({ actor, params }) => {
+    const stationId = params.id;
+    const repo = stationAssetsRepo(tenantScope());
+    const [position, movements, accounts] = await Promise.all([cashPosition(actor.tenantId, stationId), repo.cashMovements(stationId), repo.stationBankAccounts()]);
+    return {
       position,
       accounts: accounts.map((a) => ({ id: a.id, label: `${a.bankName} · ${a.accountName} · ****${a.accountNumber.slice(-4)}` })),
       movements: movements.map((m) => ({
@@ -48,11 +34,9 @@ export async function GET(_request: Request, ctx: Ctx) {
         decidedBy: name(m.decidedBy),
         mine: m.recordedById === actor.userId,
       })),
-    });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    };
+  },
+});
 
 const Body = z.object({
   type: z.enum(["SAFE_DROP", "LODGEMENT"]),
@@ -64,14 +48,12 @@ const Body = z.object({
   note: z.string().trim().max(500).optional().nullable(),
 });
 
-export async function POST(request: Request, ctx: Ctx) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATION_DAY_OPERATE.key, "STATION");
-    const { id: stationId } = await ctx.params;
-    const body = Body.parse(await request.json());
-    const m = await recordCash(actor, stationId, body);
-    const meta = requestMeta(request);
+/** STN-008: record a safe drop or a bank lodgement. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATION_DAY_OPERATE.key, module: "STATION" },
+  body: Body,
+  handler: async ({ actor, body, params, meta }) => {
+    const m = await recordCash(actor, params.id, body);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -83,8 +65,6 @@ export async function POST(request: Request, ctx: Ctx) {
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok(m);
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return m;
+  },
+});

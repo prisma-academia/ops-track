@@ -1,16 +1,13 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
 import { defineRoute } from "@/lib/api/define-route";
 import { addKycDocument, missingKyc } from "@/lib/commercial/onboarding";
+import { clientPortalRepo, tenantScope } from "@/lib/db/repositories";
 
 /** COM-001: the client's application: stage, documents, what's still missing. */
 export const GET = defineRoute({
   auth: { kind: "client" },
   handler: async ({ actor }) => {
-    const c = await prisma.client.findFirst({
-      where: { id: actor.clientId, tenantId: actor.tenantId },
-      select: { accountStage: true, stageReason: true, kycDocuments: { select: { id: true, type: true, number: true, uploadedAt: true }, orderBy: { uploadedAt: "asc" } } },
-    });
+    const c = await clientPortalRepo(tenantScope(), actor.clientId).kycApplication();
     return { ...c, missing: missingKyc((c?.kycDocuments ?? []).map((d) => d.type)) };
   },
 });

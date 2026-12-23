@@ -131,6 +131,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
  */
 export const UNSCOPED_CHILDREN: ReadonlyMap<string, string> = new Map<string, string>([
   ["RefreshToken", "ID-003: child of Device (auth infrastructure); redeemed by token hash before any context exists"],
+  ["KioskPin", "ID-004: child of Device (auth infrastructure); checked by kiosk key before any context exists"],
 ]);
 
 /** Platform-wide models with no tenant owner (QA-004 requires a reason). */

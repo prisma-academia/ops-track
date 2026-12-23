@@ -23,6 +23,12 @@ import * as tenantDevices from "@/app/api/tenant/devices/route";
 import * as tenantDevice from "@/app/api/tenant/devices/[id]/route";
 import * as clientDevices from "@/app/api/client/devices/route";
 import * as clientDevice from "@/app/api/client/devices/[id]/route";
+import * as kiosks from "@/app/api/tenant/kiosks/route";
+import * as kiosk from "@/app/api/tenant/kiosks/[id]/route";
+import * as kioskPins from "@/app/api/tenant/kiosks/[id]/pins/route";
+import * as kioskRoster from "@/app/api/auth/kiosk/route";
+import * as kioskSwitch from "@/app/api/auth/kiosk/switch/route";
+import * as kioskLock from "@/app/api/auth/kiosk/lock/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -62,4 +68,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/devices/[id]", tag: "Auth", summary: "Sign a device out", spec: tenantDevice.DELETE.spec },
   { method: "GET", path: "/client/devices", tag: "Client portal", summary: "Devices signed in to this account", spec: clientDevices.GET.spec },
   { method: "DELETE", path: "/client/devices/[id]", tag: "Client portal", summary: "Sign a device out", spec: clientDevice.DELETE.spec },
+  { method: "GET", path: "/tenant/kiosks", tag: "Kiosk", summary: "Station kiosks", spec: kiosks.GET.spec },
+  { method: "POST", path: "/tenant/kiosks", tag: "Kiosk", summary: "Enrol a shared phone as a kiosk (returns the kiosk key once)", spec: kiosks.POST.spec },
+  { method: "DELETE", path: "/tenant/kiosks/[id]", tag: "Kiosk", summary: "Retire a kiosk", spec: kiosk.DELETE.spec },
+  { method: "PUT", path: "/tenant/kiosks/[id]/pins", tag: "Kiosk", summary: "Set a staff member's PIN on a kiosk", spec: kioskPins.PUT.spec },
+  { method: "GET", path: "/auth/kiosk", tag: "Kiosk", summary: "Who can sign in on this kiosk (x-kiosk-key)", spec: kioskRoster.GET.spec },
+  { method: "POST", path: "/auth/kiosk/switch", tag: "Kiosk", summary: "Switch the kiosk to a staff member by PIN (x-kiosk-key)", spec: kioskSwitch.POST.spec },
+  { method: "POST", path: "/auth/kiosk/lock", tag: "Kiosk", summary: "Lock the kiosk (x-kiosk-key)", spec: kioskLock.POST.spec },
 ];

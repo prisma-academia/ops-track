@@ -65,6 +65,8 @@ export const RATE_PRESETS = {
   REGISTER: { name: "register", limit: 5, windowSeconds: 30 * 60 },
   /** ID-003: an app refreshes about twice a day; this leaves room for retries on a bad network. */
   REFRESH: { name: "refresh", limit: 30, windowSeconds: 15 * 60 },
+  /** ID-004: PIN switches per kiosk network; each person is also locked out per kiosk after 5 wrong PINs. */
+  KIOSK_PIN: { name: "kiosk-pin", limit: 60, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitPreset>;
 
 const limiters = new Map<string, RateLimiterAbstract>();

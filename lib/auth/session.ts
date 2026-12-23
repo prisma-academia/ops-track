@@ -29,12 +29,15 @@ export type CreateSessionInput = {
   userAgent?: string | null;
   /** ID-003: the enrolled device (mobile sign-in and refresh). */
   deviceId?: string | null;
+  /** ID-004: a shorter life than the default (kiosk sessions). */
+  ttlMs?: number;
 };
 
 /** Store a new session and return its token, without setting a cookie (mobile refresh). */
 export async function insertSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken();
-  const expiresAt = new Date(Date.now() + ABSOLUTE_TTL_MS[input.userType]);
+  const ttl = Math.min(input.ttlMs ?? Infinity, ABSOLUTE_TTL_MS[input.userType]);
+  const expiresAt = new Date(Date.now() + ttl);
   await prisma.session.create({
     data: {
       id: hashSessionToken(token), // SEC-012: only the hash is stored

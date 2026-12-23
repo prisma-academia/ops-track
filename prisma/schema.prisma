@@ -793,23 +793,30 @@ enum DevicePlatform {
 
 /// ID-003: an app install a user signed in on. Revoking it ends its sessions and refresh tokens.
 model Device {
-  id         String          @id @default(uuid())
-  userId     String
-  userType   SessionUserType
-  tenantId   String?
+  id             String          @id @default(uuid())
+  userId         String
+  userType       SessionUserType
+  tenantId       String?
   /// Random id the app generates once per install.
-  installId  String
-  name       String?
-  platform   DevicePlatform  @default(OTHER)
-  appVersion String?
-  pushToken  String?
-  lastSeenAt DateTime        @default(now())
-  lastIp     String?
-  revokedAt  DateTime?
-  createdAt  DateTime        @default(now())
+  installId      String
+  name           String?
+  platform       DevicePlatform  @default(OTHER)
+  appVersion     String?
+  pushToken      String?
+  lastSeenAt     DateTime        @default(now())
+  lastIp         String?
+  revokedAt      DateTime?
+  createdAt      DateTime        @default(now())
+  /// ID-004: a shared station phone. Enrolled by a manager (userId); staff switch on it with a PIN.
+  kioskStationId String?
+  /// "h:" + sha256 of the kiosk key the device holds (shown once at enrolment).
+  kioskKeyHash   String?         @unique
+  /// Who is signed in on the kiosk right now; push notifications go to them.
+  currentUserId  String?
 
   sessions      Session[]
   refreshTokens RefreshToken[]
+  kioskPins     KioskPin[]
 
   @@unique([userType, userId, installId])
   @@index([tenantId])
@@ -3731,4 +3738,22 @@ model RateCard {
 
   @@index([tenantId, laneId, effectiveFrom])
   @@map("rate_cards")
+}
+
+/// ID-004: a staff member's PIN on one kiosk (4–6 digits, hashed), with its own lockout.
+model KioskPin {
+  id             String    @id @default(uuid())
+  deviceId       String
+  device         Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  userId         String
+  pinHash        String
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  lastUsedAt     DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([deviceId, userId])
+  @@map("kiosk_pins")
 }

@@ -1,29 +1,18 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { defineRoute } from "@/lib/api/define-route";
+import { tenantScope, tenantUsersRepo } from "@/lib/db/repositories";
 import { NotificationPrefs, readPrefs } from "@/lib/notifications/preferences";
 
 /** NOT-003: the signed-in user's own notification preferences. */
-export async function GET() {
-  try {
-    const actor = await requireTenantActor();
-    const user = await prisma.tenantUser.findUniqueOrThrow({ where: { id: actor.userId }, select: { notificationPrefs: true } });
-    return ok(readPrefs(user.notificationPrefs));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+export const GET = defineRoute({
+  auth: { kind: "tenant" },
+  handler: async ({ actor }) => readPrefs(await tenantUsersRepo(tenantScope()).notificationPrefs(actor.userId)),
+});
 
-export async function PUT(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireTenantActor();
-    const prefs = NotificationPrefs.parse(await request.json());
-    await prisma.tenantUser.update({ where: { id: actor.userId }, data: { notificationPrefs: prefs } });
-    return ok(prefs);
-  } catch (e) {
-    return handleError(e);
-  }
-}
+export const PUT = defineRoute({
+  auth: { kind: "tenant" },
+  body: NotificationPrefs,
+  handler: async ({ actor, body }) => {
+    await tenantUsersRepo(tenantScope()).setNotificationPrefs(actor.userId, body);
+    return body;
+  },
+});

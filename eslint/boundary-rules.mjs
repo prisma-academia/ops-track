@@ -13,9 +13,16 @@
  * Scripts that need cross-tenant access live in prisma/ and are not linted
  * by these rules.
  *
+ * Route files (ARCH-001, ARCH-003): every handler in app/api is written with
+ * `defineRoute` and reads or writes through a repository (lib/db/repositories)
+ * or a lib/ service, never `prisma` directly. Files that predate the rules
+ * are frozen in eslint/legacy-routes.mjs; new files get the rules at once.
+ *
  * ESLint applies the last matching config for a rule, so each area lists
  * every pattern that applies to it.
  */
+
+import { LEGACY_ROUTE_HANDLERS, ROUTES_WITH_DIRECT_PRISMA } from "./legacy-routes.mjs";
 
 const UNEXTENDED = {
   group: ["@/lib/db/raw-client", "@/lib/db/base-client", "**/lib/db/raw-client", "**/lib/db/base-client"],
@@ -43,6 +50,25 @@ const NO_NEW_CLIENT = { name: "@/lib/generated/prisma/client", importNames: ["Pr
 
 const rule = (...patterns) => ({ "@typescript-eslint/no-restricted-imports": ["error", { paths: [NO_NEW_CLIENT], patterns }] });
 
+/** ARCH-003: route handlers call a repository or a service; the tenant-scoped client itself stays below them. */
+const NO_PRISMA_IN_ROUTES = { name: "@/lib/db/client", importNames: ["prisma"], allowTypeImports: true, message: "ARCH-003: route handlers don't query directly. Use a repository (@/lib/db/repositories) or a lib/ service." };
+
+/** ARCH-001: every exported HTTP handler is `defineRoute(...)` (re-exports from another route file are fine). */
+const METHOD = "/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/";
+const DEFINE_ROUTE_MESSAGE = "ARCH-001: write route handlers as `export const POST = defineRoute({ ... })` (lib/api/define-route.ts).";
+const useDefineRoute = {
+  "no-restricted-syntax": [
+    "error",
+    { selector: `ExportNamedDeclaration > FunctionDeclaration[id.name=${METHOD}]`, message: DEFINE_ROUTE_MESSAGE },
+    { selector: `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${METHOD}]:not([init.type="CallExpression"][init.callee.name="defineRoute"])`, message: DEFINE_ROUTE_MESSAGE },
+    { selector: `ExportNamedDeclaration[source=null] > ExportSpecifier[exported.name=${METHOD}]`, message: DEFINE_ROUTE_MESSAGE },
+  ],
+};
+
+/** A literal path as a glob: route folders like [id] would otherwise read as character classes. */
+const literal = (file) => file.replace(/[[\]]/g, (c) => `[${c}]`);
+const ROUTE_FILES = ["app/api/**/route.ts"];
+
 export const PURE_FILES = [
   "lib/shared/**/*.ts",
   "lib/ledger/posting-rules.ts",
@@ -66,6 +92,12 @@ const noTinyText = {
 export const boundaryRulesConfig = [
   { files: ["app/**/*.tsx", "components/**/*.tsx"], rules: noTinyText },
   { files: ["app/**/*.{ts,tsx}"], rules: rule(UNEXTENDED) },
+  {
+    files: ROUTE_FILES,
+    ignores: ROUTES_WITH_DIRECT_PRISMA.map(literal),
+    rules: { "@typescript-eslint/no-restricted-imports": ["error", { paths: [NO_NEW_CLIENT, NO_PRISMA_IN_ROUTES], patterns: [UNEXTENDED] }] },
+  },
+  { files: ROUTE_FILES, ignores: LEGACY_ROUTE_HANDLERS.map(literal), rules: useDefineRoute },
   { files: ["components/**/*.{ts,tsx}"], rules: rule(DB) },
   { files: ["lib/**/*.{ts,tsx}"], ignores: ["lib/db/**", "**/*.test.ts"], rules: rule(UI, UNEXTENDED) },
   { files: PURE_FILES, ignores: ["**/*.test.ts"], rules: rule(UI, DB, NEXT) },

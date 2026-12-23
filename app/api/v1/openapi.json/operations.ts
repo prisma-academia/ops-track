@@ -58,6 +58,16 @@ import * as broadcastTest from "@/app/api/platform/broadcasts/[id]/test/route";
 import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/route";
 import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
 import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
+import * as billingCredit from "@/app/api/platform/billing/tenants/[tenantId]/credit/route";
+import * as billingExtend from "@/app/api/platform/billing/tenants/[tenantId]/extend/route";
+import * as billingGift from "@/app/api/platform/billing/tenants/[tenantId]/gift/route";
+import * as billingTrial from "@/app/api/platform/billing/tenants/[tenantId]/trial/route";
+import * as invoiceVoid from "@/app/api/platform/billing/invoices/[id]/void/route";
+import * as invoiceResend from "@/app/api/platform/billing/invoices/[id]/resend/route";
+import * as period from "@/app/api/tenant/periods/[period]/route";
+import * as ticketResolve from "@/app/api/tenant/tickets/[id]/resolve/route";
+import * as approvalLimit from "@/app/api/tenant/users/[id]/approval-limit/route";
+import * as notificationPrefs from "@/app/api/tenant/users/me/notification-preferences/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -139,4 +149,16 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/broadcasts/[id]/schedule", tag: "Console", summary: "Schedule a draft broadcast (step-up required)", spec: broadcastSchedule.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
+  { method: "POST", path: "/platform/billing/tenants/[tenantId]/credit", tag: "Console", summary: "Add or remove workspace credit (signed kobo; note audited)", spec: billingCredit.POST.spec },
+  { method: "POST", path: "/platform/billing/tenants/[tenantId]/extend", tag: "Console", summary: "Extend a trial or paid period by N days (reason audited)", spec: billingExtend.POST.spec },
+  { method: "POST", path: "/platform/billing/tenants/[tenantId]/gift", tag: "Console", summary: "Gift months of a plan at no charge (reason audited)", spec: billingGift.POST.spec },
+  { method: "POST", path: "/platform/billing/tenants/[tenantId]/trial", tag: "Console", summary: "Start a fresh trial (never for a paying workspace)", spec: billingTrial.POST.spec },
+  { method: "POST", path: "/platform/billing/invoices/[id]/void", tag: "Console", summary: "Void an unpaid invoice (reason audited)", spec: invoiceVoid.POST.spec },
+  { method: "POST", path: "/platform/billing/invoices/[id]/resend", tag: "Console", summary: "E-mail an unpaid invoice to the workspace owners again", spec: invoiceResend.POST.spec },
+  { method: "GET", path: "/tenant/periods/[period]", tag: "Finance", summary: "A month's close state and checklist", spec: period.GET.spec },
+  { method: "POST", path: "/tenant/periods/[period]", tag: "Finance", summary: "Start, cancel, finish or reopen a month's close", spec: period.POST.spec },
+  { method: "POST", path: "/tenant/tickets/[id]/resolve", tag: "Station", summary: "Approve, reject or resolve a ticket, with a remark", spec: ticketResolve.POST.spec },
+  { method: "PATCH", path: "/tenant/users/[id]/approval-limit", tag: "Auth", summary: "Set how much a user may approve (owner only)", spec: approvalLimit.PATCH.spec },
+  { method: "GET", path: "/tenant/users/me/notification-preferences", tag: "Auth", summary: "Your notification preferences", spec: notificationPrefs.GET.spec },
+  { method: "PUT", path: "/tenant/users/me/notification-preferences", tag: "Auth", summary: "Save your notification preferences", spec: notificationPrefs.PUT.spec },
 ];

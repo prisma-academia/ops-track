@@ -8,14 +8,16 @@ import { cloudinaryConfigured, uploadToCloudinary } from "./cloudinary";
  * comes from the file's bytes, then the file is stored in S3 or, if S3 is not
  * configured, in Cloudinary (signed server-side).
  */
-export type UploadKind = "receipt" | "logo";
+export type UploadKind = "receipt" | "logo" | "kyc";
 
 export const UPLOAD_RULES: Record<UploadKind, { maxBytes: number; allowed: (t: string) => boolean; label: string }> = {
   receipt: { maxBytes: MAX_RECEIPT_BYTES, allowed: isAllowedReceiptType, label: "a photo (JPG, PNG, WebP) or a PDF" },
   logo: { maxBytes: MAX_LOGO_BYTES, allowed: isAllowedImageType, label: "a PNG, JPEG or WebP image" },
+  // COM-001: KYC documents (photo or PDF, same limits as receipts).
+  kyc: { maxBytes: MAX_RECEIPT_BYTES, allowed: isAllowedReceiptType, label: "a photo (JPG, PNG, WebP) or a PDF" },
 };
 
-export const isUploadKind = (k: string | null): k is UploadKind => k === "receipt" || k === "logo";
+export const isUploadKind = (k: string | null): k is UploadKind => k === "receipt" || k === "logo" || k === "kyc";
 
 export function storageConfigured(): boolean {
   return s3Configured() || cloudinaryConfigured();

@@ -77,6 +77,8 @@ export async function POST(request: Request) {
           otherName: pending.otherName,
           phone: pending.phone,
           profileJson: pending.profileJson as Prisma.InputJsonValue,
+          // COM-001: a self-signup is an application until the tenant approves it.
+          accountStage: "APPLIED",
         },
       });
       await tx.pendingClientRegistration.delete({ where: { id: pending.id } });

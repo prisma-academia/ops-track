@@ -114,6 +114,7 @@ export const ERROR_CATALOGUE = {
   unauthorized: 401,
   // 402: Not enough prepaid balance
   credit_hold: 402,
+  client_not_approved: 403,
   credit_limit_exceeded: 402,
   insufficient_deposit: 402,
   plan_limit_reached: 402,

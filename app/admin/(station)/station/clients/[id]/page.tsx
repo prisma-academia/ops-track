@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { CreditHold } from "./credit-hold";
+import { AccountReview } from "./account-review";
 import { PageHeader } from "@/components/shell";
 import { ClientResetPasswordAction } from "./reset-action";
 import { ClientDetailManager } from "./client-detail-manager";
@@ -68,11 +69,13 @@ export default async function ClientDetailPage({
   ]);
 
   if (!client || client.tenantId !== actor.tenantId) notFound();
+  const kycDocs = client.accountStage === "ACTIVE" ? [] : await prisma.clientKycDocument.findMany({ where: { tenantId: actor.tenantId, clientId: client.id }, orderBy: { uploadedAt: "asc" } });
 
   // Serialize BigDecimals / Dates for client component
   const serializedClient = {
     ...client,
     creditHoldAt: client.creditHoldAt?.toISOString() ?? null,
+    reviewedAt: client.reviewedAt?.toISOString() ?? null,
     depositBalance: Number(client.depositBalance),
     outstandingDebt: Number(client.outstandingDebt),
     creditLimit: Number(client.creditLimit),
@@ -117,6 +120,7 @@ export default async function ClientDetailPage({
         backHref="/admin/station/clients"
         action={<ClientResetPasswordAction clientId={client.id} />}
       />
+      <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: d.url, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {client.billingModel === "POSTPAID" ? (
         <CreditHold clientId={client.id} holdAt={client.creditHoldAt?.toISOString() ?? null} reason={client.creditHoldReason} source={client.creditHoldSource} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       ) : null}

@@ -28,6 +28,22 @@ enum ClientStatus {
   SUSPENDED
 }
 
+/// COM-001 (L14): where a client account is in onboarding. Only ACTIVE accounts can fuel.
+enum ClientAccountStage {
+  APPLIED
+  UNDER_REVIEW
+  ACTIVE
+  DECLINED
+  CLOSED
+}
+
+enum ClientKycType {
+  CAC_CERTIFICATE
+  TIN
+  DIRECTOR_ID
+  OTHER
+}
+
 enum ClientBillingModel {
   PREPAID
   POSTPAID
@@ -260,6 +276,7 @@ model Tenant {
   clientInvoiceLines     ClientInvoiceLine[]
   clientInvoiceCounter   ClientInvoiceCounter?
   clientInvoicePayments  ClientInvoicePayment[]
+  clientKycDocuments     ClientKycDocument[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -444,6 +461,12 @@ model Client {
   depositBalance   Decimal            @default(0.00) @db.Decimal(18, 2)
   outstandingDebt  Decimal            @default(0.00) @db.Decimal(18, 2)
   billingCycleDays Int                @default(30)
+  /// COM-001: accounts made by the tenant start ACTIVE; self-signups start APPLIED.
+  accountStage     ClientAccountStage @default(ACTIVE)
+  stageReason      String?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  tin              String?
   /// FIN-003: dispensing is blocked while set. AUTO holds lift when nothing is overdue; MANUAL ones only by hand.
   creditHoldAt     DateTime?
   creditHoldReason String?
@@ -461,6 +484,7 @@ model Client {
   fuelOrders      ClientFuelOrder[]
   walletLedgers   ClientWalletLedger[]
   invoices        ClientInvoice[]
+  kycDocuments    ClientKycDocument[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -3500,4 +3524,21 @@ model ClientInvoicePayment {
   @@unique([tenantId, reference, invoiceId])
   @@index([invoiceId])
   @@map("client_invoice_payments")
+}
+
+/// COM-001: KYC documents a client uploads for review.
+model ClientKycDocument {
+  id         String        @id @default(cuid())
+  tenantId   String
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId   String
+  client     Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type       ClientKycType
+  /// Registration or ID number on the document, if any.
+  number     String?
+  url        String
+  uploadedAt DateTime      @default(now())
+
+  @@index([tenantId, clientId])
+  @@map("client_kyc_documents")
 }

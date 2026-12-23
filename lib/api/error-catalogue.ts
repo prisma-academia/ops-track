@@ -314,6 +314,9 @@ export const ERROR_CATALOGUE = {
   broadcast_not_draft: 409,
   broadcast_not_ready: 400,
   broadcast_finished: 409,
+  // DM-009: cut-over sign-off of the transporter fee variance report
+  cutover_variance_unsigned: 409,
+  variance_report_changed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -9,13 +9,15 @@ import { toDbDate, type BusinessDate } from "@/lib/shared/time";
 import { DEFAULT_CHART } from "./chart";
 import { postEvent } from "./events";
 import { openingBalances, type OpeningLine } from "./posting-rules";
+import { assertFeeVarianceSigned } from "./fee-variance";
 
 /**
  * DM-009 (cut-over): strike opening balances at a date, then let events post
  * from there. The proposal is built from what the app already knows (client
  * debts and wallets, supplier balances and deposits, transporter balances,
  * station cash, stock in tanks at
- * weighted-average landed cost) plus a zero line per bank account for finance
+ * weighted-average landed cost, product on trucks in transit and product
+ * ordered but not yet lifted at the depot) plus a zero line per bank account for finance
  * to fill from statements. Finance reviews and edits before posting; anything
  * that doesn't balance goes to opening balance equity. Posting is once only.
  */
@@ -61,6 +63,59 @@ async function stockLines(tenantId: string, asOf: BusinessDate): Promise<Propose
   });
 }
 
+/**
+ * Product on the road and at the depot at the cut-over, at order cost
+ * (price + loading per litre). In transit (1310): trips loaded before the end
+ * of the day and not yet finished then. At the depot (1320): litres ordered
+ * (less supplier shortage) not yet loaded on a trip. The supplier line (2000)
+ * carries the full order value less payments, so the unlifted litres are
+ * the asset on the other side of it.
+ */
+async function productOnTheWay(tenantId: string, asOf: BusinessDate): Promise<ProposedLine[]> {
+  const end = new Date(toDbDate(asOf).getTime() + 86_400_000);
+  const [trips, orders] = await Promise.all([
+    prisma.transport.findMany({
+      where: { tenantId, createdAt: { lt: end }, AND: [{ OR: [{ status: "IN_TRANSIT" }, { completedAt: { gte: end } }] }, { OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }] }] },
+      select: { litersCarried: true, productType: true, order: { select: { productType: true, pricePerLitre: true, loadingCostPerLitre: true } } },
+    }),
+    prisma.order.findMany({
+      where: { tenantId, createdAt: { lt: end }, status: { notIn: ["CANCELLED", "REJECTED", "DRAFT"] } },
+      select: { productType: true, litersOrdered: true, supplierShortageLiters: true, pricePerLitre: true, loadingCostPerLitre: true, supplierId: true, supplier: true, supplierRecord: { select: { name: true } }, transports: { where: { createdAt: { lt: end }, status: { not: "CANCELLED" } }, select: { litersCarried: true } } },
+    }),
+  ]);
+  const lines: ProposedLine[] = [];
+  const transit = new Map<string, { litres: ReturnType<typeof quantity>; value: ReturnType<typeof money>; unpriced: boolean }>();
+  for (const trip of trips) {
+    const product = String(trip.productType ?? trip.order?.productType ?? "PMS");
+    const g = transit.get(product) ?? { litres: quantity(0), value: money(0), unpriced: false };
+    const litres = quantity(String(trip.litersCarried));
+    g.litres = g.litres.plus(litres);
+    if (trip.order) g.value = g.value.plus(money(String(trip.order.pricePerLitre)).plus(money(String(trip.order.loadingCostPerLitre))).times(litres));
+    else g.unpriced = true;
+    transit.set(product, g);
+  }
+  for (const [product, g] of transit) {
+    if (g.litres.lte(0)) continue;
+    lines.push({ code: "1310", side: "debit", amount: moneyString(roundMoney(g.value)), productCode: product, litres: g.litres.toFixed(3), label: `${product} on trucks in transit (${g.litres.toFixed(0)} L)`, source: g.unpriced ? "Trips under way; some have no order, enter their value" : "Trips under way at order cost" });
+  }
+  const depot = new Map<string, { supplierId: string | null; name: string; product: string; litres: ReturnType<typeof quantity>; value: ReturnType<typeof money> }>();
+  for (const o of orders) {
+    const lifted = o.transports.reduce((s, tr) => s.plus(quantity(String(tr.litersCarried))), quantity(0));
+    const open = quantity(String(o.litersOrdered)).minus(quantity(String(o.supplierShortageLiters))).minus(lifted);
+    if (open.lte(0)) continue;
+    const name = o.supplierRecord?.name ?? o.supplier ?? "Supplier";
+    const k = `${o.supplierId ?? name}|${o.productType}`;
+    const g = depot.get(k) ?? { supplierId: o.supplierId, name, product: String(o.productType), litres: quantity(0), value: money(0) };
+    g.litres = g.litres.plus(open);
+    g.value = g.value.plus(money(String(o.pricePerLitre)).plus(money(String(o.loadingCostPerLitre))).times(open));
+    depot.set(k, g);
+  }
+  for (const g of depot.values()) {
+    lines.push({ code: "1320", side: "debit", amount: moneyString(roundMoney(g.value)), productCode: g.product, litres: g.litres.toFixed(3), ...(g.supplierId ? { partyType: "Supplier", partyId: g.supplierId } : {}), label: `${g.name}: ${g.product} ordered, not yet lifted (${g.litres.toFixed(0)} L)`, source: "Orders less supplier shortage and litres loaded, at order cost" });
+  }
+  return lines;
+}
+
 /** What the opening balances would be at `asOf`, from the app's records. */
 export async function proposeOpeningBalances(tenantId: string, asOf: BusinessDate): Promise<ProposedLine[]> {
   const lines: ProposedLine[] = [];
@@ -100,6 +155,7 @@ export async function proposeOpeningBalances(tenantId: string, asOf: BusinessDat
     if (row.depositBalance > 0) lines.push({ code: "1400", side: "debit", amount: moneyString(row.depositBalance), partyType: "Supplier", partyId: sup.id, label: `${sup.name}: deposit held`, source: "Supplier deposit" });
   }
   lines.push(...(await stockLines(tenantId, asOf)));
+  lines.push(...(await productOnTheWay(tenantId, asOf)));
   return lines;
 }
 
@@ -109,6 +165,8 @@ export async function postOpeningBalances(input: { tenantId: string; asOf: Busin
   if (bad) throw new DomainError(400, "validation_error", `Account ${bad.code} can't take an opening balance; use balance sheet accounts.`);
   const lines = input.lines.filter((l) => !money(l.amount).isZero());
   if (!lines.length) throw new DomainError(400, "validation_error", "Enter at least one opening balance.");
+  // `09` §8: finance signs off the transporter fee variance report before the balances are struck.
+  await assertFeeVarianceSigned(input.tenantId, input.asOf);
   return prisma.$transaction(async (tx) => {
     // Claim the cut-over first: the update holds the row, so two people posting at once can't both cut over.
     const claimed = await tx.tenant.updateMany({ where: { id: input.tenantId, ledgerCutoverDate: null }, data: { ledgerCutoverDate: toDbDate(input.asOf) } });

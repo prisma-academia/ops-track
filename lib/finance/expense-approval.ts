@@ -1,6 +1,7 @@
 import { DomainError } from "@/lib/api/domain-error";
 import { assertPeriodOpen } from "@/lib/finance/periods";
 import { FinanceService } from "@/lib/finance/finance-service";
+import { prisma } from "@/lib/db/client";
 import type { ExpenseStatus } from "@/lib/generated/prisma/client";
 import type { PermissionKey, TenantActor } from "@/lib/auth/permissions";
 import { assertApproval } from "@/lib/auth/approvals";
@@ -10,16 +11,19 @@ import { postExpenseQuietly } from "@/lib/ledger/expense";
 /**
  * FIN-004 (L11): an expense is submitted (PENDING), then approved or rejected;
  * a rejected one can be fixed and resubmitted. Approval posts the payment and
- * is final: it can't be flipped back (voiding with a reversing entry arrives
- * with the ledger, DM-002). Amounts at or above the tenant's policy threshold
- * need the owner. The approver is never the person who recorded it.
+ * can't be flipped back; a paid expense that shouldn't have been is **voided**
+ * with a reason, which reverses its journal and its payment entry. Amounts at
+ * or above the tenant's policy threshold need the owner, for approval and for
+ * a void. Neither is ever done by the person who recorded it.
  */
-export const expenseMachine = defineMachine<ExpenseStatus, "approve" | "reject" | "resubmit">("Expense", {
+type ExpenseAction = "approve" | "reject" | "resubmit" | "void";
+export const expenseMachine = defineMachine<ExpenseStatus, ExpenseAction>("Expense", {
   approve: { from: ["PENDING"], to: "APPROVED", label: "Approve the expense" },
   reject: { from: ["PENDING"], to: "REJECTED", label: "Reject the expense" },
   resubmit: { from: ["REJECTED"], to: "PENDING", label: "Resubmit the expense" },
+  void: { from: ["APPROVED"], to: "VOIDED", label: "Void the expense" },
 });
-const ACTION_FOR: Record<ExpenseStatus, "approve" | "reject" | "resubmit"> = { APPROVED: "approve", REJECTED: "reject", PENDING: "resubmit" };
+const ACTION_FOR: Record<ExpenseStatus, ExpenseAction> = { APPROVED: "approve", REJECTED: "reject", PENDING: "resubmit", VOIDED: "void" };
 
 /**
  * Check a requested status change. Returns false when nothing changes (same
@@ -33,6 +37,7 @@ export async function assertExpenseDecision(
   permission: PermissionKey,
 ): Promise<boolean> {
   if (target === expense.status) return false;
+  if (target === "VOIDED") throw new DomainError(400, "validation_error", "Void an expense with its void action and a reason.");
   expenseMachine.next(expense.status, ACTION_FOR[target]);
   if (target === "PENDING") return true; // resubmission by whoever can write expenses
   // ID-002: permission, maker ≠ checker, owner threshold and the approver's own limit.
@@ -59,7 +64,10 @@ export async function applyExpenseStatus(
     return expense;
   }
   if (expense.status === "APPROVED") {
-    throw new DomainError(409, "invalid_transition", "This expense is approved and paid; it can't be changed.");
+    throw new DomainError(409, "invalid_transition", "This expense is approved and paid; it can't be changed. Void it instead.");
+  }
+  if (expense.status === "VOIDED") {
+    throw new DomainError(409, "invalid_transition", "This expense was voided; record a new one instead.");
   }
   await assertPeriodOpen(params.tenantId, expense.createdAt, db);
 
@@ -97,4 +105,59 @@ export async function applyExpenseStatus(
   }
 
   return updated;
+}
+
+/**
+ * FIN-004 (L11 Approved → Voided): cancel a paid expense. The reason is kept;
+ * the payment entry gets a mirror entry (so bank balances add it back) and
+ * the journal is reversed, dated today, so a closed month is corrected in the
+ * current one. Voiding twice changes nothing. Same approval rules as approving.
+ */
+export async function voidExpense(
+  actor: TenantActor,
+  input: { expenseId: string; reason: string; permission: PermissionKey; context?: "STATION" | "FLEET" },
+) {
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw new DomainError(400, "validation_error", "Give a reason for voiding the expense.");
+  const expense = await prisma.expense.findUnique({ where: { id: input.expenseId } });
+  if (!expense || expense.tenantId !== actor.tenantId || (input.context && expense.context !== input.context)) {
+    throw new DomainError(404, "not_found", "Expense record not found.");
+  }
+  if (expense.status === "VOIDED") return { expense, changed: false };
+  expenseMachine.next(expense.status, "void");
+  await assertApproval(actor, "expense.void", { permission: input.permission, recordedById: expense.recordedById, amount: Number(expense.amount) });
+
+  const now = new Date();
+  const updated = await prisma.$transaction(async (tx) => {
+    // Claim the change, so two voids at once (or a void racing an edit) apply once.
+    const claimed = await tx.expense.updateMany({
+      where: { id: expense.id, tenantId: actor.tenantId, status: "APPROVED" },
+      data: { status: "VOIDED", voidedAt: now, voidedById: actor.userId, voidReason: reason },
+    });
+    if (!claimed.count) throw new DomainError(409, "invalid_transition", "This expense has just changed. Refresh and try again.");
+    const payments = await tx.transaction.findMany({ where: { tenantId: actor.tenantId, expenseId: expense.id, type: "OUTFLOW" } });
+    for (const p of payments) {
+      await tx.transaction.create({
+        data: {
+          tenantId: actor.tenantId,
+          expenseId: expense.id,
+          stationId: p.stationId,
+          truckId: p.truckId,
+          type: "INFLOW",
+          category: p.category,
+          amount: p.amount,
+          paymentMethod: p.paymentMethod,
+          paymentPurpose: "Expense void",
+          description: `Void of expense payment: ${reason}`.slice(0, 2000),
+          bankAccountId: p.bankAccountId,
+        },
+      });
+    }
+    await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "Expense", aggregateId: expense.id, action: "void", fromState: "APPROVED", toState: "VOIDED", actorId: actor.userId, reason });
+    return tx.expense.findUniqueOrThrow({ where: { id: expense.id } });
+  });
+
+  // DM-003: reverse the journal (idempotent; the ledger sync catches up if this fails).
+  await postExpenseQuietly(updated.id, { reason, actorId: actor.userId });
+  return { expense: updated, changed: true };
 }

@@ -314,6 +314,11 @@ export const ERROR_CATALOGUE = {
   broadcast_not_draft: 409,
   broadcast_not_ready: 400,
   broadcast_finished: 409,
+  // FIN-004 / INV-001
+  before_ledger_cutover: 409,
+  arrival_checks_incomplete: 400,
+  arrival_notes_required: 400,
+  too_many_photos: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

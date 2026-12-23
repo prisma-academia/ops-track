@@ -35,4 +35,10 @@ describe("SEC-007 / ID-002 approval rules", () => {
   it("rejections aren't amount-limited", () => {
     expect(code(decideApproval(APPROVAL_RULES["expense.reject"], staff(), facts({ amount: 9_000_000, ownerThreshold: 100_000, userLimit: 10 })))).toBe("ok");
   });
+  it("FIN-004: voiding follows the approval limits and maker ≠ checker", () => {
+    const v = APPROVAL_RULES["expense.void"];
+    expect(code(decideApproval(v, staff(), facts({ recordedById: "u" })))).toBe("sod_self_review");
+    expect(code(decideApproval(v, staff(), facts({ amount: 200_000, ownerThreshold: 100_000 })))).toBe("owner_approval_required");
+    expect(code(decideApproval(v, owner, facts({ amount: 200_000, ownerThreshold: 100_000 })))).toBe("ok");
+  });
 });

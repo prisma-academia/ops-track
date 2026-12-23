@@ -160,6 +160,7 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "expenses", title: "Expenses", href: "/admin/finance/expenses", icon: "ReceiptDollarIcon", module: "STATION", feature: "operations", permission: P.TENANT_EXPENSES_READ.key },
       { key: "profitAndLoss", title: "Profit & Loss", href: "/admin/finance/profit-and-loss", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_PROFIT_REPORTS_READ.key },
       { key: "monthEnd", title: "Periods & Close", href: "/admin/finance/close", icon: "Calculator01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
+      { key: "ownerDrawings", title: "Owner drawings", href: "/admin/finance/owner-drawings", icon: "Wallet02Icon", module: "STATION", feature: "operations", ownerOnly: true },
     ],
   },
   {

@@ -102,6 +102,16 @@ export function expensePaid(i: { amount: DecimalInput; paidFrom: "cash" | "bank"
   return out("Expense", i.personal ? "Owner drawing" : "Expense paid", [dr(i.personal ? "3100" : "6000", v, dims), cr(i.paidFrom === "cash" ? "1000" : "1100", v, dims)]);
 }
 
+/**
+ * FIN-004 (L11): money the owner takes out is not an expense. It has its own
+ * journal type (`OwnerDrawing`): Dr owner drawings 3100 / Cr cash 1000 or bank 1100.
+ */
+export function ownerDrawing(i: { amount: DecimalInput; paidFrom: "cash" | "bank"; stationId?: string | null; memo?: string | null }): RuleOutput {
+  const v = amt(i.amount, "Amount");
+  const dims = { stationId: i.stationId ?? null, memo: i.memo ?? null };
+  return out("OwnerDrawing", "Owner drawing", [dr("3100", v, dims), cr(i.paidFrom === "cash" ? "1000" : "1100", v, dims)]);
+}
+
 // ── Fleet and supply ────────────────────────────────────────────────────────
 
 /** Supplier paid in advance: Dr supplier prepayments 1400 / Cr bank 1100. */

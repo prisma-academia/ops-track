@@ -73,6 +73,7 @@ export const ROUTE_ALIASES: readonly RouteAlias[] = [
   { canonical: "/admin/finance/invoices", physical: "/admin/station/clients/invoices" },
   { canonical: "/admin/finance/profit-and-loss", physical: "/admin/station/profit-and-loss" },
   { canonical: "/admin/finance/close", physical: "/admin/station/month-end" },
+  { canonical: "/admin/finance/owner-drawings", physical: "/admin/station/owner-drawings" },
 
   // Workspace (shared, once). Settings is a real page under
   // `app/admin/(workspace)`, so it only needs the redirect from the old URL.

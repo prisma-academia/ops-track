@@ -119,7 +119,7 @@ export async function billingMessages(kind: BillingNotice, c: NoticeContext, loc
 }
 
 export function billingUrlFor(slug: string): string {
-  return urls.tenant(slug, "/admin/billing");
+  return urls.tenant(slug, "/admin/workspace/billing");
 }
 
 /* ---------------- ARCH-005: reliable delivery through the outbox ---------------- */

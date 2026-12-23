@@ -15,7 +15,7 @@ export const metadata = { title: "Counterparties" };
  */
 export default async function PartiesPage() {
   const actor = await requireTenantPage();
-  if (!PARTY_READ_ANY_OF.some((k) => hasPermission(actor, k))) redirect("/admin/unauthorized");
+  if (!PARTY_READ_ANY_OF.some((k) => hasPermission(actor, k))) redirect("/admin/fleet/unauthorized");
   const take = 25;
   const [{ total, items }, suggestions] = await Promise.all([listParties(actor.tenantId, { take, skip: 0 }), duplicateSuggestions(actor.tenantId)]);
   return (

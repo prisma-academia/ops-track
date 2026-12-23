@@ -35,7 +35,7 @@ export function DriverDetailsManager({
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-              <Link href="/admin/drivers">
+              <Link href="/admin/fleet/drivers">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
@@ -45,7 +45,7 @@ export function DriverDetailsManager({
           </div>
           <div className="flex gap-2">
             <Button variant="outline" asChild>
-              <Link href={`/admin/drivers/${driver.id}/edit`}>Edit Driver</Link>
+              <Link href={`/admin/fleet/drivers/${driver.id}/edit`}>Edit Driver</Link>
             </Button>
           </div>
         </CardHeader>
@@ -127,7 +127,7 @@ export function DriverDetailsManager({
             
             {driver.transporter && (
               <Button variant="outline" asChild className="h-8 text-xs">
-                <Link href={`/admin/transporters/${driver.transporter.id}`}>
+                <Link href={`/admin/fleet/transporters/${driver.transporter.id}`}>
                   View Transporter Profile
                 </Link>
               </Button>
@@ -177,7 +177,7 @@ export function DriverDetailsManager({
                         <td className="px-6 py-4 font-medium text-foreground">{t.destination}</td>
                         <td className="px-6 py-4 text-muted-foreground text-xs">
                           {t.truck ? (
-                            <Link href={`/admin/trucks/${t.truck.id}`} className="hover:underline text-primary">
+                            <Link href={`/admin/fleet/trucks/${t.truck.id}`} className="hover:underline text-primary">
                               {t.truck.name} <br/> {t.truck.plateNumber}
                             </Link>
                           ) : "—"}

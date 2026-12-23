@@ -79,7 +79,7 @@ export function CreateDepotForm() {
       setError(res.error.message);
       return;
     }
-    router.push(`/admin/depots/${res.data?.depot.id}`);
+    router.push(`/admin/fleet/depots/${res.data?.depot.id}`);
     router.refresh();
   });
 
@@ -91,7 +91,7 @@ export function CreateDepotForm() {
           variant="ghost"
           size="icon"
           className="h-9 w-9 rounded-full"
-          onClick={() => router.push("/admin/depots")}
+          onClick={() => router.push("/admin/fleet/depots")}
         >
           <ArrowLeft className="h-4 w-4" />
         </Button>

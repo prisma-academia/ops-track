@@ -92,7 +92,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ refere
               <tbody className="divide-y divide-border">
                 {allocations.map((a) => (
                   <tr key={a.id}>
-                    <td className="py-1"><Link href={`/admin/station/clients/invoices/${a.invoice.id}`} className="hover:underline print:no-underline">{a.invoice.invoiceNumber}</Link></td>
+                    <td className="py-1"><Link href={`/admin/finance/invoices/${a.invoice.id}`} className="hover:underline print:no-underline">{a.invoice.invoiceNumber}</Link></td>
                     <td className="py-1 text-right tabular-nums">{formatMoney(a.amount.toString())}</td>
                     <td className="py-1 text-right tabular-nums">{formatMoney(Math.max(0, Number(a.invoice.totalAmount) - Number(a.invoice.amountPaid)))}</td>
                   </tr>

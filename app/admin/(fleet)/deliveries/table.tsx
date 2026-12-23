@@ -294,14 +294,14 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
           {row.isExternalClient && <DropdownMenuSeparator />}
 
           <DropdownMenuItem asChild>
-            <Link href={`/admin/deliveries/${row.id}/waybill`}>
+            <Link href={`/admin/fleet/deliveries/${row.id}/waybill`}>
               <Printer className="w-4 h-4 mr-2 text-muted-foreground" />
               <span>Print Waybill</span>
             </Link>
           </DropdownMenuItem>
 
           <DropdownMenuItem asChild>
-            <Link href={`/admin/deliveries/${row.id}/print`}>
+            <Link href={`/admin/fleet/deliveries/${row.id}/print`}>
               <FileText className="w-4 h-4 mr-2 text-muted-foreground" />
               <span>Print Invoice</span>
             </Link>
@@ -984,7 +984,7 @@ export function SalesTable({
         <DataTable
           columns={columns}
           data={data}
-          rowHref={(s) => `/admin/deliveries/${s.id}`}
+          rowHref={(s) => `/admin/fleet/deliveries/${s.id}`}
           filterColumnId="customerName"
           searchPlaceholder={searchPlaceholder}
           filterNode={resolvedFilterNode}

@@ -60,7 +60,7 @@ export default async function PaymentDetailsPage({
   });
 
   if (!transaction || transaction.tenantId !== actor.tenantId || isStationLedgerTransaction(transaction)) {
-    redirect("/admin/payments");
+    redirect("/admin/finance/payments");
   }
 
   let logoUrl = null;

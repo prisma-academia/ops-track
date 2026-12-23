@@ -114,7 +114,7 @@ export function CreateTransporterForm({ transporter }: { transporter?: any } = {
         setError(res.error.message);
         return;
       }
-      router.push(`/admin/transporters/${transporter.id}`);
+      router.push(`/admin/fleet/transporters/${transporter.id}`);
       router.refresh();
     } else {
       const res = await apiPost<{ transporter: { id: string } }>("/api/tenant/fleet/transporters", values);
@@ -123,7 +123,7 @@ export function CreateTransporterForm({ transporter }: { transporter?: any } = {
         return;
       }
       if (res.data?.transporter.id) {
-        router.push(`/admin/transporters`);
+        router.push(`/admin/fleet/transporters`);
         router.refresh();
       }
     }
@@ -138,7 +138,7 @@ export function CreateTransporterForm({ transporter }: { transporter?: any } = {
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-full"
-            onClick={() => router.push("/admin/transporters")}
+            onClick={() => router.push("/admin/fleet/transporters")}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -387,7 +387,7 @@ export function CreateTransporterForm({ transporter }: { transporter?: any } = {
         <Button 
           type="button" 
           variant="outline" 
-          onClick={() => router.push("/admin/transporters")}
+          onClick={() => router.push("/admin/fleet/transporters")}
           className="h-10 rounded-full px-5"
         >
           Cancel

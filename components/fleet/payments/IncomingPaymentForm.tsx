@@ -196,7 +196,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
         toast.success("Payment recorded", {
           description: `₦${Number(formData.amount).toLocaleString()} has been logged successfully.`,
         });
-        router.push("/admin/payments");
+        router.push("/admin/finance/payments");
         return;
       }
       setConfirmOpen(false);
@@ -248,7 +248,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
                 asChild
                 className="h-10 w-10 shrink-0 border-emerald-500/20 bg-background/80"
               >
-                <Link href="/admin/payments">
+                <Link href="/admin/finance/payments">
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
               </Button>

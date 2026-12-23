@@ -527,7 +527,7 @@ export function OrdersTable({
       <DataTable
         columns={columns}
         data={data}
-        rowHref={(s) => `/admin/orders/${s.id}`}
+        rowHref={(s) => `/admin/fleet/orders/${s.id}`}
         filterColumnId="reference"
         searchPlaceholder="Search by reference…"
         filterNode={filterNode}

@@ -58,7 +58,7 @@ export default async function TransporterDetailPage({
   });
 
   if (!transporter || transporter.tenantId !== actor.tenantId) {
-    redirect("/admin/transporters");
+    redirect("/admin/fleet/transporters");
   }
 
   const transports = transporter.transports || [];
@@ -127,7 +127,7 @@ export default async function TransporterDetailPage({
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Link href={`/admin/transporters/${id}/statement`} className="text-sm font-medium underline-offset-4 hover:underline">
+        <Link href={`/admin/fleet/transporters/${id}/statement`} className="text-sm font-medium underline-offset-4 hover:underline">
           Statement and balance
         </Link>
       </div>

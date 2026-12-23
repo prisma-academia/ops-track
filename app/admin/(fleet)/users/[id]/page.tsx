@@ -25,7 +25,7 @@ export default async function TenantUserDetailPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={displayName} backHref="/admin/users" />
+      <PageHeader title={displayName} backHref="/admin/fleet/users" />
       <UserDetailsPanel
         userId={user.id}
         email={user.email}

@@ -156,7 +156,7 @@ export function TransportsTable({
       <DataTable
         columns={columns}
         data={data}
-        rowHref={(s) => `/admin/transports/${s.id}`}
+        rowHref={(s) => `/admin/fleet/transports/${s.id}`}
         filterColumnId="destination"
         searchPlaceholder="Search by destination…"
         filterNode={filterNode}

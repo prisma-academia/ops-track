@@ -147,7 +147,7 @@ export function SuppliersTable({
         onPageChange: setPage,
         onPageSizeChange: setPageSize,
       }}
-      rowHref={(row) => `/admin/suppliers/${row.id}`}
+      rowHref={(row) => `/admin/fleet/suppliers/${row.id}`}
       filterColumnId="name"
       searchPlaceholder="Search suppliers..."
     />

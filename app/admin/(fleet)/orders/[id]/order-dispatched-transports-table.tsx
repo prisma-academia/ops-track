@@ -261,7 +261,7 @@ function SubsequentDestinationsPanel({
 
       <div className="flex justify-end">
         <Button variant="outline" size="sm" asChild>
-          <Link href={`/admin/transports/${transportId}`}>Open transport</Link>
+          <Link href={`/admin/fleet/transports/${transportId}`}>Open transport</Link>
         </Button>
       </div>
     </div>
@@ -442,7 +442,7 @@ export function OrderDispatchedTransportsTable({
       <DataTable
         columns={columns}
         data={rows}
-        rowHref={(row) => `/admin/transports/${row.id}`}
+        rowHref={(row) => `/admin/fleet/transports/${row.id}`}
         getRowClassName={(row) => (expandedIds[row.id] ? "bg-muted/10" : "")}
         renderSubRow={renderSubRow}
         pageSize={10}

@@ -51,8 +51,6 @@ const FLEET_SEGMENTS = [
   "fleet-settings",
   "users",
   "role-templates",
-  "activity",
-  "notifications",
   "profile",
   "unauthorized",
   // FLT-008 / FLT-009
@@ -82,11 +80,10 @@ export const ROUTE_ALIASES: readonly RouteAlias[] = [
   { canonical: "/admin/finance/close", physical: "/admin/station/month-end" },
   { canonical: "/admin/finance/owner-drawings", physical: "/admin/station/owner-drawings" },
 
-  // Workspace (shared, once). Settings is a real page under
-  // `app/admin/(workspace)`, so it only needs the redirect from the old URL.
+  // Workspace (shared, once). Settings, Billing, AI assistant, Activity and
+  // Notifications are real pages under `app/admin/(workspace)`, so they only
+  // need the redirects below.
   { canonical: "/admin/workspace/organizations", physical: "/admin/organizations" },
-  { canonical: "/admin/workspace/billing", physical: "/admin/billing" },
-  { canonical: "/admin/workspace/ai", physical: "/admin/ai" },
 ];
 
 /** Old URLs that only redirect (the new URL is a real route). */
@@ -95,6 +92,18 @@ export const ROUTE_REDIRECTS: readonly RouteAlias[] = [
   { canonical: "/admin/command/today", physical: "/admin/station/today" },
   { canonical: "/admin/command/center", physical: "/admin/station/command" },
   { canonical: "/admin/command/exceptions", physical: "/admin/station/exceptions" },
+  // UX-003 follow-up: Billing and the AI assistant moved under the (workspace) shell.
+  { canonical: "/admin/workspace/billing", physical: "/admin/billing" },
+  { canonical: "/admin/workspace/ai", physical: "/admin/ai" },
+  // UX-003 follow-up: the fleet and station Activity and Notifications pages
+  // are one Workspace page each, with a module tab (`?module=`). Exact: the
+  // old pages had no sub-pages.
+  { canonical: "/admin/workspace/activity?module=FLEET", physical: "/admin/activity", exact: true },
+  { canonical: "/admin/workspace/activity?module=FLEET", physical: "/admin/fleet/activity", exact: true },
+  { canonical: "/admin/workspace/activity?module=STATION", physical: "/admin/station/activity", exact: true },
+  { canonical: "/admin/workspace/notifications?module=FLEET", physical: "/admin/notifications", exact: true },
+  { canonical: "/admin/workspace/notifications?module=FLEET", physical: "/admin/fleet/notifications", exact: true },
+  { canonical: "/admin/workspace/notifications?module=STATION", physical: "/admin/station/notifications", exact: true },
 ];
 
 function matchPrefix(path: string, prefix: string, exact?: boolean): string | null {
@@ -141,11 +150,29 @@ export function workspaceRewrite(pathname: string): string | null {
   return `${hit.alias.physical}${hit.rest}`;
 }
 
+/**
+ * `location` plus an original `?query#hash` suffix. A few redirect targets
+ * carry their own query (`?module=FLEET`); its keys win over the original's.
+ */
+export function mergeQuery(location: string, suffix: string): string {
+  if (!suffix) return location;
+  const hashAt = suffix.indexOf("#");
+  const search = hashAt === -1 ? suffix : suffix.slice(0, hashAt);
+  const hash = hashAt === -1 ? "" : suffix.slice(hashAt);
+  const qAt = location.indexOf("?");
+  if (qAt === -1) return `${location}${search}${hash}`;
+  const params = new URLSearchParams(location.slice(qAt + 1));
+  for (const [k, v] of new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)) {
+    if (!params.has(k)) params.append(k, v);
+  }
+  return `${location.slice(0, qAt)}?${params.toString()}${hash}`;
+}
+
 /** Canonical form of any workspace href (old or new). Leaves other hrefs alone. */
 export function canonicalHref(href: string): string {
   const q = href.search(/[?#]/);
   const path = q === -1 ? href : href.slice(0, q);
   const suffix = q === -1 ? "" : href.slice(q);
   const r = workspaceRedirect(path);
-  return r ? `${r.location}${suffix}` : href;
+  return r ? mergeQuery(r.location, suffix) : href;
 }

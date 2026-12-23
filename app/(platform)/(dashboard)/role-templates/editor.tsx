@@ -208,7 +208,7 @@ export function RoleEditor({
       return;
     }
     if (res.data?.role.id) {
-      const fallback = scope === "platform" ? `/role-templates/${res.data.role.id}` : `/admin/role-templates/${res.data.role.id}`;
+      const fallback = scope === "platform" ? `/role-templates/${res.data.role.id}` : `/admin/fleet/role-templates/${res.data.role.id}`;
       router.push(successRedirect ? `${successRedirect}/${res.data.role.id}` : fallback);
     }
   }

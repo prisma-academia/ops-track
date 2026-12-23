@@ -174,7 +174,7 @@ export default async function TransportsPage({
       <DataTableToolbar
         title="Transports"
         description="Manage active and completed truck dispatch trips."
-        createHref="/admin/transports/new"
+        createHref="/admin/fleet/transports/new"
         createLabel="Add Transport"
       />
 

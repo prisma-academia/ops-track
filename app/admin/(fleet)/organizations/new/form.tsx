@@ -129,7 +129,7 @@ export function OrganizationForm({ users }: { users: { id: string; firstName: st
         return;
       }
 
-      router.push("/admin/organizations");
+      router.push("/admin/workspace/organizations");
       router.refresh();
     } catch (error: any) {
       setErrorMsg(error.message);
@@ -361,7 +361,7 @@ export function OrganizationForm({ users }: { users: { id: string; firstName: st
               </div>
               
               <div className="flex justify-end gap-4 border-t pt-6">
-                <Button type="button" variant="outline" onClick={() => router.push("/admin/organizations")} disabled={isSubmitting}>
+                <Button type="button" variant="outline" onClick={() => router.push("/admin/workspace/organizations")} disabled={isSubmitting}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isSubmitting || uploadingLogo}>

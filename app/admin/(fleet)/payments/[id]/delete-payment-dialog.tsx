@@ -46,7 +46,7 @@ export function DeletePaymentDialog({
         return;
       }
       toast.success("Payment deleted successfully.");
-      router.push("/admin/payments");
+      router.push("/admin/finance/payments");
       router.refresh();
     } catch {
       toast.error("An unexpected error occurred.");

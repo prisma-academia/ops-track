@@ -1,12 +1,12 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
-import { PageHeader } from "@/components/shell";
-import { FleetActivityTable } from "./activity-table";
+import { FleetActivityTable } from "./fleet-activity-table";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 
-export default async function TenantActivityPage({
+/** Fleet half of the Workspace Activity page (UX-003: was /admin/activity). */
+export async function FleetActivity({
   searchParams,
 }: {
   searchParams: Promise<{
@@ -140,7 +140,6 @@ export default async function TenantActivityPage({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Fleet Activity" />
       <FleetActivityTable
         initialData={data}
         initialMeta={initialMeta}

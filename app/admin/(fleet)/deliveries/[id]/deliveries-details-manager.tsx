@@ -54,7 +54,7 @@ export function SalesDetailsManager({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card text-card-foreground p-4 rounded-xl border shadow-sm">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" asChild className="shrink-0 h-9 w-9" aria-label="Back to deliveries">
-            <Link href="/admin/deliveries">
+            <Link href="/admin/fleet/deliveries">
               <ChevronLeft className="size-4" />
             </Link>
           </Button>

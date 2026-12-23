@@ -250,7 +250,7 @@ export function OrderDetailsManager({
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-              <Link href="/admin/orders">
+              <Link href="/admin/fleet/orders">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
@@ -335,7 +335,7 @@ export function OrderDetailsManager({
             ) : null}
             
             {/* <Button variant="outline" asChild className="gap-2 border-emerald-200 text-emerald-700 hover:bg-emerald-50 ml-2">
-              <Link href={`/admin/fleet-pnl-report/${order.id}`}>
+              <Link href={`/admin/fleet/fleet-pnl-report/${order.id}`}>
                 <Calculator className="h-4 w-4" /> View P&L
               </Link>
             </Button> */}
@@ -552,7 +552,7 @@ export function OrderDetailsManager({
               Dispatched Transports
             </h3>
             <Button variant="outline" size="sm" className="gap-2" asChild>
-              <Link href={`/admin/transports/new?orderId=${order.id}`}>
+              <Link href={`/admin/fleet/transports/new?orderId=${order.id}`}>
                 <Truck className="h-4 w-4" />
                 Assign Trucks
               </Link>
@@ -583,7 +583,7 @@ export function OrderDetailsManager({
                     asChild
                     className="w-full justify-center mt-2 gap-2"
                   >
-                  <Link href={`/admin/fleet-pnl-report/${order.id}`}>
+                  <Link href={`/admin/fleet/fleet-pnl-report/${order.id}`}>
                     <Calculator className="h-4 w-4" /> Profit &amp; Loss
                   </Link>
                   </Button>

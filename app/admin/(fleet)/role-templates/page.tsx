@@ -37,11 +37,11 @@ export default async function TenantRolesPage() {
 
   return (
     <div>
-      <DataTableToolbar title="Role & Permissions" createHref="/admin/role-templates/new" createLabel="New role" />
+      <DataTableToolbar title="Role & Permissions" createHref="/admin/fleet/role-templates/new" createLabel="New role" />
       <RolesCards
         data={rows}
         canEdit={canEdit}
-        detailBasePath="/admin/role-templates"
+        detailBasePath="/admin/fleet/role-templates"
       />
     </div>
   );

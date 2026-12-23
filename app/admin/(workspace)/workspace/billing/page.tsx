@@ -1,15 +1,17 @@
-import Link from "next/link";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
+import { PageHeader } from "@/components/shell";
 import { BillingView } from "./billing-view";
 import { WorkspaceData } from "./workspace-exit";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Billing" };
 
 /**
- * SS-006: workspace billing. Lives outside the (fleet)/(station) groups so it
- * works for every module mix and in read-only billing states.
+ * SS-006: workspace billing. UX-003: lives in the shared (workspace) shell,
+ * which needs no module, so it works for every module mix and in read-only
+ * billing states.
  */
 const UPSELL: Record<string, string> = { STATION: "Station", FLEET: "Fleet" };
 /** SS-005: the limit prompts link here with the limit that is (nearly) used up. */
@@ -20,20 +22,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const upsellKey = (await searchParams).upsell ?? "";
   const upsell = UPSELL[upsellKey];
   const limitUpsell = LIMIT_UPSELL[upsellKey];
-  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, slug: true, activeModules: true } });
-  const backHref = tenant?.activeModules.includes("FLEET") ? "/admin" : "/admin/station";
+  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { slug: true } });
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">{tenant?.name}</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
-        </div>
-        <Link href={backHref} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-          Back to workspace
-        </Link>
-      </div>
+    <div className="mx-auto w-full max-w-5xl">
+      <PageHeader title="Billing" />
       {upsell ? (
         // TEN-001: the page guard sends staff here when a module is on but not in the plan.
         <p role="status" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
@@ -62,6 +55,6 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <WorkspaceData slug={tenant.slug} />
         </section>
       ) : null}
-    </main>
+    </div>
   );
 }

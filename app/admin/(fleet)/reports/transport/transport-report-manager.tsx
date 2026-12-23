@@ -548,7 +548,7 @@ export function TransportReportManager({
         searchPlaceholder="Search order, truck, driver, transporter..."
         toolbarActions={filterSheet}
         emptyMessage="No transport records found for the selected filters."
-        rowHref={(row) => `/admin/reports/transport/${row.id}`}
+        rowHref={(row) => `/admin/fleet/reports/transport/${row.id}`}
       />
     </div>
   );

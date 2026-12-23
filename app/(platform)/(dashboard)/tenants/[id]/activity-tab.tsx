@@ -37,7 +37,7 @@ import {
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import { getActivityStatus, type ActivityStatus } from "@/lib/activity/status";
 import { cn } from "@/lib/utils";
-import type { ActivityRow } from "@/app/admin/(fleet)/activity/activity-table";
+import type { ActivityRow } from "@/app/admin/(workspace)/workspace/activity/fleet-activity-table";
 
 type ActivityStats = {
   total: number;

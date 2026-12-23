@@ -47,7 +47,7 @@ export function RecordPayment({ clientId, billingModel, invoice }: { clientId: s
     setBusy(false);
     if (res.error) return toast.error(res.error.message);
     const ref = res.data?.payment.reference;
-    toast.success("Payment recorded.", ref ? { action: { label: "Receipt", onClick: () => router.push(`/admin/station/clients/invoices/receipts/${encodeURIComponent(ref)}`) } } : undefined);
+    toast.success("Payment recorded.", ref ? { action: { label: "Receipt", onClick: () => router.push(`/admin/finance/invoices/receipts/${encodeURIComponent(ref)}`) } } : undefined);
     setOpen(false);
     setAmount(""); setReference(""); setNote("");
     router.refresh();

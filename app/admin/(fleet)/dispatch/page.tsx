@@ -64,7 +64,7 @@ export default async function DispatchBoardPage() {
                   <p className="text-sm text-muted-foreground">No free truck with valid documents right now.</p>
                 )}
                 <Button asChild size="sm">
-                  <Link href={`/admin/transports/new?orderId=${o.id}`}>Assign trucks</Link>
+                  <Link href={`/admin/fleet/transports/new?orderId=${o.id}`}>Assign trucks</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -78,7 +78,7 @@ export default async function DispatchBoardPage() {
             <ul className="space-y-2">
               {board.trips.map((t) => (
                 <li key={t.id}>
-                  <Link href={`/admin/transports/${t.id}`} className="block rounded-md border p-2 text-sm hover:bg-muted/50">
+                  <Link href={`/admin/fleet/transports/${t.id}`} className="block rounded-md border p-2 text-sm hover:bg-muted/50">
                     <div className="flex justify-between gap-2">
                       <span className="font-medium">{t.truck} → {t.destination}</span>
                       <span className="text-muted-foreground">{hoursSince(t.since, now)} h</span>

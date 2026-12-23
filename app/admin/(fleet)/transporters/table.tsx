@@ -157,7 +157,7 @@ const columns: ColumnDef<TransporterRow>[] = [
       return (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Button variant="ghost" size="icon" asChild>
-            <Link href={`/admin/transporters/${transporter.id}/edit`}>
+            <Link href={`/admin/fleet/transporters/${transporter.id}/edit`}>
               <Edit className="w-4 h-4 text-muted-foreground" />
             </Link>
           </Button>
@@ -189,7 +189,7 @@ export function TransportersTable({ data, serverPagination, filterNode, headerAc
     <DataTable
       columns={columns}
       data={data}
-      rowHref={(s) => `/admin/transporters/${s.id}`}
+      rowHref={(s) => `/admin/fleet/transporters/${s.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name…"
       filterNode={filterNode}

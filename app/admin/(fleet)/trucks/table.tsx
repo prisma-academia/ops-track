@@ -112,7 +112,7 @@ const columns: DataTableV2Column<TruckRow>[] = [
     cell: (t) => (
       <span className="flex justify-end gap-1">
         <Button variant="ghost" size="icon" asChild>
-          <Link href={`/admin/trucks/${t.id}/edit`} aria-label={`Edit ${t.name}`}>
+          <Link href={`/admin/fleet/trucks/${t.id}/edit`} aria-label={`Edit ${t.name}`}>
             <Edit className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
           </Link>
         </Button>
@@ -166,7 +166,7 @@ export function TrucksTable({ rows, total, state, status }: { rows: TruckRow[]; 
       columns={columns}
       rows={rows}
       rowKey={(t) => t.id}
-      rowHref={(t) => `/admin/trucks/${t.id}`}
+      rowHref={(t) => `/admin/fleet/trucks/${t.id}`}
       total={total}
       state={state}
       searchPlaceholder="Search by name, plate, number or transporter…"
@@ -181,7 +181,7 @@ export function TrucksTable({ rows, total, state, status }: { rows: TruckRow[]; 
             description="Add the trucks you dispatch so trips, costs and documents can be tracked against them."
             action={
               <Button asChild>
-                <Link href="/admin/trucks/new">Add truck</Link>
+                <Link href="/admin/fleet/trucks/new">Add truck</Link>
               </Button>
             }
           />

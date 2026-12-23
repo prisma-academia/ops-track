@@ -141,7 +141,7 @@ export function PaymentsTable({
     <DataTable
       columns={columns}
       data={data}
-      rowHref={(s) => `/admin/payments/${s.id}`}
+      rowHref={(s) => `/admin/finance/payments/${s.id}`}
       filterColumnId="counterpartyName"
       searchPlaceholder="Search station or client…"
       filterNode={filterNode}

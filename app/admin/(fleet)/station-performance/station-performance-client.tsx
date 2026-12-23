@@ -359,7 +359,7 @@ export function StationPerformanceClient({
             Allocation Calculator
           </Button>
           <Button asChild className="gap-2 text-xs">
-            <Link href="/admin/orders">
+            <Link href="/admin/fleet/orders">
               <Truck className="size-4" />
               Create Resupply Order
             </Link>

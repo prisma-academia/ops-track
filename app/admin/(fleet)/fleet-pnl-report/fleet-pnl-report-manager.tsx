@@ -411,7 +411,7 @@ export function FleetPnlReportManager({
             onClear={clearFilters}
           />
         }
-        rowHref={(row) => `/admin/fleet-pnl-report/${row.id}`}
+        rowHref={(row) => `/admin/fleet/fleet-pnl-report/${row.id}`}
         emptyMessage="No orders found for the selected filters."
       />
     </div>

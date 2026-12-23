@@ -763,7 +763,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       </td>
                       <td className="py-2.5 px-3 max-w-xs truncate">
                         {l.reference && ["DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT", "CREDIT_APPLIED"].includes(l.type) ? (
-                          <Link href={`/admin/station/clients/invoices/receipts/${encodeURIComponent(l.reference)}`} className="hover:underline" title="Open receipt">
+                          <Link href={`/admin/finance/invoices/receipts/${encodeURIComponent(l.reference)}`} className="hover:underline" title="Open receipt">
                             {l.description || l.reference}
                           </Link>
                         ) : (l.description || l.reference || "—")}

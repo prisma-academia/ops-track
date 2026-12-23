@@ -191,7 +191,7 @@ export function AnnouncementsManager({ items, plans, canWrite }: { items: Item[]
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="ann-link">Link (optional)</Label>
-                  <Input id="ann-link" placeholder="/admin/billing" value={form.linkUrl} onChange={(e) => setForm((f) => ({ ...f, linkUrl: e.target.value }))} />
+                  <Input id="ann-link" placeholder="/admin/workspace/billing" value={form.linkUrl} onChange={(e) => setForm((f) => ({ ...f, linkUrl: e.target.value }))} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="ann-link-label">Link text</Label>

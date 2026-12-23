@@ -101,7 +101,7 @@ export function TransportDistributionTab({ deliveries }: { deliveries: TripDeliv
                   <td className="text-right py-3 px-4">
                     <div className="flex items-center justify-end gap-1.5">
                       <Button variant="outline" size="icon" title="Print Waybill" aria-label="Print waybill" asChild>
-                        <Link href={`/admin/deliveries/${sale.id}/waybill?from=transport`} target="_blank">
+                        <Link href={`/admin/fleet/deliveries/${sale.id}/waybill?from=transport`} target="_blank">
                           <Printer className="w-4 h-4" />
                         </Link>
                       </Button>

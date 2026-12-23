@@ -219,7 +219,7 @@ export default async function CustomerDetailPage({
     <div className="space-y-6">
       <PageHeader
         title={customer.name}
-        backHref="/admin/customers"
+        backHref="/admin/fleet/customers"
       />
 
       <Card className="border-border/40 shadow-sm">

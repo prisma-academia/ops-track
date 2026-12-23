@@ -92,7 +92,7 @@ export default async function CollectionsPage() {
                       const stage = i.dueAt ? collectionStage(i.dueAt, now, g.client.holdAfterDays) : "due";
                       return (
                         <tr key={i.id}>
-                          <td className="px-4 py-2"><Link href={`/admin/station/clients/invoices/${i.id}`} className="hover:underline">{i.invoiceNumber}</Link></td>
+                          <td className="px-4 py-2"><Link href={`/admin/finance/invoices/${i.id}`} className="hover:underline">{i.invoiceNumber}</Link></td>
                           <td className="px-4 py-2 whitespace-nowrap">{i.dueAt ? formatDate(i.dueAt) : "—"}</td>
                           <td className="px-4 py-2 tabular-nums">{i.days !== null && i.days > 0 ? i.days : "—"}</td>
                           <td className="px-4 py-2"><Badge variant="outline" className={stage === "hold" || stage === "final" ? "border-destructive/40 text-destructive" : ""}>{STAGE_LABEL[stage]}</Badge></td>

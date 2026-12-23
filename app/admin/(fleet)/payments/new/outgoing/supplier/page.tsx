@@ -16,5 +16,5 @@ export default async function NewSupplierPaymentPage({
   if (params.orderId) query.set("orderId", params.orderId);
   const qs = query.toString();
 
-  redirect(`/admin/payments/new/outgoing${qs ? `?${qs}` : ""}`);
+  redirect(`/admin/finance/payments/new/outgoing${qs ? `?${qs}` : ""}`);
 }

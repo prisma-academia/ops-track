@@ -49,7 +49,7 @@ export async function PlanLimitNotice({
       </div>
       {canUpgrade ? (
         <Button asChild size="sm" variant={at ? "default" : "outline"} className="shrink-0">
-          <Link href={`/admin/billing?upsell=${prompt.key}`}>{at ? "Upgrade plan" : "See plans"}</Link>
+          <Link href={`/admin/workspace/billing?upsell=${prompt.key}`}>{at ? "Upgrade plan" : "See plans"}</Link>
         </Button>
       ) : null}
     </div>

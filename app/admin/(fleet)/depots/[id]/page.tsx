@@ -70,7 +70,7 @@ export default async function DepotDetailPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={depot.name} backHref="/admin/depots" />
+      <PageHeader title={depot.name} backHref="/admin/fleet/depots" />
 
       <Card className="border-border/40 shadow-sm">
         <CardHeader className="pb-4 border-b border-border/40">
@@ -136,7 +136,7 @@ export default async function DepotDetailPage({
             {orders.map((order) => (
               <Link
                 key={order.id}
-                href={`/admin/orders/${order.id}`}
+                href={`/admin/fleet/orders/${order.id}`}
                 className="flex items-center justify-between py-3 text-sm hover:bg-muted/40 -mx-2 px-2 rounded-md"
               >
                 <span className="font-medium">{order.reference || order.id.slice(0, 8)}</span>

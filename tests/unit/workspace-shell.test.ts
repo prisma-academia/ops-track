@@ -18,6 +18,12 @@ describe("UX-003 route map", () => {
     ["/admin/station/today", "/admin/command/today", true],
     ["/admin/station/clients/invoices/9", "/admin/finance/invoices/9", true],
     ["/admin/ledger/deliveries", "/admin/finance/ledger/deliveries", true],
+    // UX-003 follow-up: Billing and AI moved under (workspace); Activity and Notifications merged.
+    ["/admin/billing", "/admin/workspace/billing", true],
+    ["/admin/ai", "/admin/workspace/ai", true],
+    ["/admin/activity", "/admin/workspace/activity?module=FLEET", true],
+    ["/admin/fleet/notifications", "/admin/workspace/notifications?module=FLEET", true],
+    ["/admin/station/activity", "/admin/workspace/activity?module=STATION", true],
   ])("redirects %s to %s", (from, to, permanent) => {
     expect(workspaceRedirect(from)).toEqual({ location: to, permanent });
   });
@@ -39,7 +45,7 @@ describe("UX-003 route map", () => {
       expect(workspaceRewrite(real)).toBeNull();
       expect(workspaceRedirect(real)).toBeNull();
     }
-    for (const old of ["/admin/orders", "/admin/station/month-end", "/admin/billing"]) {
+    for (const old of ["/admin/orders", "/admin/station/month-end"]) {
       const target = workspaceRedirect(old)!.location;
       expect(workspaceRedirect(target)).toBeNull();
       expect(workspaceRewrite(target)).toBe(old);
@@ -49,6 +55,9 @@ describe("UX-003 route map", () => {
   it("canonicalises hrefs with a query", () => {
     expect(canonicalHref("/admin/settings?tab=policies")).toBe("/admin/workspace/settings?tab=policies");
     expect(canonicalHref("/users")).toBe("/users");
+    // A target with its own query keeps it; the original query is added.
+    expect(canonicalHref("/admin/station/activity?page=2#top")).toBe("/admin/workspace/activity?module=STATION&page=2#top");
+    expect(canonicalHref("/admin/activity?module=STATION")).toBe("/admin/workspace/activity?module=FLEET");
   });
 });
 

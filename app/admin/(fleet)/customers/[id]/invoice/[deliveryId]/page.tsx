@@ -183,7 +183,7 @@ export default async function CustomerDeliveryInvoicePage({
     qrCodeDataUrl,
   };
 
-  const backHref = `/admin/customers/${customerId}`;
+  const backHref = `/admin/fleet/customers/${customerId}`;
 
   return (
     <div className="space-y-6">

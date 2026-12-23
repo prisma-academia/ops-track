@@ -45,7 +45,7 @@ export function TransportDetailsManager({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back to transports" asChild>
-            <Link href="/admin/transports">
+            <Link href="/admin/fleet/transports">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -76,7 +76,7 @@ export function TransportDetailsManager({
           <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Order Reference</p>
           <div className="flex items-center gap-2 mt-0.5">
             {transport.order?.reference ? (
-              <Link href={`/admin/orders/${transport.order.id}`} className="text-sm font-medium text-primary hover:underline">
+              <Link href={`/admin/fleet/orders/${transport.order.id}`} className="text-sm font-medium text-primary hover:underline">
                 {transport.order.reference}
               </Link>
             ) : (

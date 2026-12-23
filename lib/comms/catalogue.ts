@@ -35,7 +35,7 @@ export const billingTemplateKey = (kind: BillingTemplateKind) => `billing.${kind
 /** Every billing notice gets the same values; templates use the ones they need. */
 export const BILLING_VARIABLES: TemplateVariable[] = [
   { name: "tenantName", description: "Workspace (business) name", required: false, sample: "Kano Fuels Ltd" },
-  { name: "billingUrl", description: "Link to the workspace's Billing page", required: true, sample: "https://kano-fuels.opstrack.test/admin/billing" },
+  { name: "billingUrl", description: "Link to the workspace's Billing page", required: true, sample: "https://kano-fuels.opstrack.test/admin/workspace/billing" },
   { name: "planName", description: "Plan name", required: false, sample: "Growth" },
   { name: "amount", description: "Amount in naira, formatted", required: false, sample: "₦45,000.00" },
   { name: "invoiceNumber", description: "Invoice number (may be empty)", required: false, sample: "OT-2027-0042" },

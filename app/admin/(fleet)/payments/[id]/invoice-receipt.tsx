@@ -78,21 +78,21 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
       paymentForRows.push({
         label: "Order ID",
         value: orderRef,
-        href: `/admin/orders/${transaction.order.id}`,
+        href: `/admin/fleet/orders/${transaction.order.id}`,
       });
     }
     if (transportLabel && transaction.transport) {
       paymentForRows.push({
         label: "Transport",
         value: transportLabel,
-        href: `/admin/transports/${transaction.transport.id}`,
+        href: `/admin/fleet/transports/${transaction.transport.id}`,
       });
     }
     if (transaction.transporter?.name) {
       paymentForRows.push({
         label: "Transporter",
         value: transaction.transporter.name,
-        href: transaction.transporter.id ? `/admin/transporters/${transaction.transporter.id}` : undefined,
+        href: transaction.transporter.id ? `/admin/fleet/transporters/${transaction.transporter.id}` : undefined,
       });
     } else if (transaction.tripFinancials?.transporterName) {
       paymentForRows.push({
@@ -161,14 +161,14 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
       paymentForRows.push({
         label: "Order ID",
         value: orderRef,
-        href: `/admin/orders/${transaction.order.id}`,
+        href: `/admin/fleet/orders/${transaction.order.id}`,
       });
     }
     if (transportLabel && transaction.transport) {
       paymentForRows.push({
         label: "Transport",
         value: transportLabel,
-        href: `/admin/transports/${transaction.transport.id}`,
+        href: `/admin/fleet/transports/${transaction.transport.id}`,
       });
     }
     if (transaction.delivery) {
@@ -218,9 +218,9 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
         label: "Client Company",
         value: clientCompany,
         href: transaction.organization?.id
-          ? `/admin/organizations/${transaction.organization.id}`
+          ? `/admin/workspace/organizations/${transaction.organization.id}`
           : transaction.delivery?.organization?.id
-            ? `/admin/organizations/${transaction.delivery.organization.id}`
+            ? `/admin/workspace/organizations/${transaction.delivery.organization.id}`
             : undefined,
       });
     }

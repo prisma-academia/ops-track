@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shell";
 export default async function FleetBankAccountsPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_BANK_ACCOUNTS_READ.key, "FLEET");
   if (!hasPermission(actor, PERMISSIONS.TENANT_FLEET_BANK_ACCOUNTS_READ.key)) {
-    redirect("/admin/unauthorized");
+    redirect("/admin/fleet/unauthorized");
   }
 
   const take = 25;
@@ -51,7 +51,7 @@ export default async function FleetBankAccountsPage() {
           initialMeta={initialMeta}
           scopeFilter="FLEET"
           createScope="FLEET"
-          detailBase="/admin/bank-accounts"
+          detailBase="/admin/finance/bank-accounts"
         />
       </div>
     </div>

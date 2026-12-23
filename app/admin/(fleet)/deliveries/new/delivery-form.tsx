@@ -439,7 +439,7 @@ function TripSummaryCard({
               Order
             </span>
             {transport.order?.id ? (
-              <TripRefLink href={`/admin/orders/${transport.order.id}`}>{orderRef}</TripRefLink>
+              <TripRefLink href={`/admin/fleet/orders/${transport.order.id}`}>{orderRef}</TripRefLink>
             ) : (
               <span className="font-mono text-xs text-muted-foreground">{orderRef}</span>
             )}
@@ -448,7 +448,7 @@ function TripSummaryCard({
             <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Transport
             </span>
-            <TripRefLink href={`/admin/transports/${transport.id}`}>{tripRef}</TripRefLink>
+            <TripRefLink href={`/admin/fleet/transports/${transport.id}`}>{tripRef}</TripRefLink>
           </div>
         </div>
 
@@ -583,9 +583,9 @@ export function CreateSaleForm({
     if (createdId) {
       if (preselectedTransportId) {
         // Go back to transport details
-        router.push(`/admin/transports/${preselectedTransportId}`);
+        router.push(`/admin/fleet/transports/${preselectedTransportId}`);
       } else {
-        router.push(`/admin/deliveries`);
+        router.push(`/admin/fleet/deliveries`);
       }
       router.refresh();
     }

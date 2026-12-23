@@ -225,10 +225,10 @@ export function CustomerDeliveriesTable({
         header: () => <span className="text-right block pr-2">Actions</span>,
         cell: ({ row }) => {
           const invoiceHref = customerId
-            ? `/admin/customers/${customerId}/invoice/${row.original.id}`
+            ? `/admin/fleet/customers/${customerId}/invoice/${row.original.id}`
             : organizationId
-              ? `/admin/organizations/${organizationId}/invoice/${row.original.id}`
-              : `/admin/deliveries/${row.original.id}/print`;
+              ? `/admin/workspace/organizations/${organizationId}/invoice/${row.original.id}`
+              : `/admin/fleet/deliveries/${row.original.id}/print`;
           return (
             <div className="flex items-center justify-end gap-1.5 pr-1" onClick={(e) => e.stopPropagation()}>
               <Button
@@ -265,7 +265,7 @@ export function CustomerDeliveriesTable({
       }
       pageSize={10}
       hideDateFilter
-      rowHref={rowHref || ((row) => `/admin/deliveries/${row.id}`)}
+      rowHref={rowHref || ((row) => `/admin/fleet/deliveries/${row.id}`)}
     />
   );
 }

@@ -174,7 +174,7 @@ export function OrganizationsTable({
         onPageChange: setPage,
         onPageSizeChange: setPageSize,
       }}
-      rowHref={(row) => `/admin/organizations/${row.id}`}
+      rowHref={(row) => `/admin/workspace/organizations/${row.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name..."
     />

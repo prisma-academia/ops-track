@@ -2,7 +2,7 @@ import { requestedScope } from "@/lib/workspace/scope-server";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
-import { StationActivityTable } from "./activity-table";
+import { StationActivityTable } from "./station-activity-table";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
@@ -11,9 +11,8 @@ import {
   buildStationActivityWhere,
 } from "@/lib/station/station-activity";
 
-export const metadata = { title: "Station Activity" };
-
-export default async function StationActivityPage({
+/** Station half of the Workspace Activity page (UX-003: was /admin/station/activity). */
+export async function StationActivity({
   searchParams,
 }: {
   searchParams: Promise<{
@@ -168,7 +167,6 @@ export default async function StationActivityPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-foreground">Station Activity</h1>
         <p className="text-sm text-muted-foreground">
           Real-time audit trail of operations, price controls, dipping sessions, shifts, and station events.
         </p>

@@ -185,7 +185,7 @@ export default function OutgoingPaymentForm({
       setConfirmOpen(false);
       if (!res.error) {
         toast.success("Payment recorded", { description: `₦${Number(formData.amount).toLocaleString()} has been logged successfully.` });
-        router.push("/admin/payments");
+        router.push("/admin/finance/payments");
         return;
       }
       toast.error(res.error?.message || "Failed to record payment. Please try again.");
@@ -228,7 +228,7 @@ export default function OutgoingPaymentForm({
             <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b bg-gradient-to-r from-rose-500/12 via-rose-500/5 to-transparent border-rose-500/20">
               <div className="flex items-center gap-4">
                 <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0 border-rose-500/20 bg-background/80" aria-label="Back to payments">
-                  <Link href="/admin/payments">
+                  <Link href="/admin/finance/payments">
                     <ArrowLeft className="h-4 w-4" />
                   </Link>
                 </Button>

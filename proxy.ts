@@ -9,7 +9,7 @@ function hasSessionCookie(request: NextRequest, kind: SessionKind): boolean {
   return sessionCookieNames(kind).some((name) => !!request.cookies.get(name)?.value);
 }
 import { apiAllowedOnHost } from "@/lib/routing/api-host-policy";
-import { workspaceRedirect, workspaceRewrite } from "@/lib/workspace/routes";
+import { mergeQuery, workspaceRedirect, workspaceRewrite } from "@/lib/workspace/routes";
 import {
   LEGACY_SCOPE_COOKIE,
   SCOPE_COOKIE,
@@ -260,7 +260,7 @@ function handleAdmin(request: NextRequest) {
   const moved = workspaceRedirect(path);
   if (moved) {
     const status = !moved.permanent ? 307 : request.method === "GET" || request.method === "HEAD" ? 301 : 308;
-    return NextResponse.redirect(new URL(`${moved.location}${url.search}`, publicOrigin(request)), status);
+    return NextResponse.redirect(new URL(mergeQuery(moved.location, url.search), publicOrigin(request)), status);
   }
   if (!hasSession) {
     return redirectSameHost(request, "/admin/auth/login");

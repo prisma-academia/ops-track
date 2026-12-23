@@ -3,23 +3,20 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { getChannelSettings } from "@/lib/notifications/dispatch";
 import { NotificationsManager } from "@/components/notifications/notifications-manager";
-import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 
-export const metadata = { title: "Notifications" };
+/** Fleet half of the Workspace Notifications page (UX-003: was /admin/notifications). */
+export async function FleetNotifications() {
+  const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_NOTIFICATIONS_READ.key, "FLEET");
 
-export default async function StationNotificationsPage() {
-  const actor = await requireTenantPage(PERMISSIONS.TENANT_NOTIFICATIONS_READ.key, "STATION");
-  const activeOrgId = await resolveActiveOrgId(actor);
-
-  const stationWhere = {
+  const orgWhere = {
     tenantId: actor.tenantId,
-    ...(activeOrgId ? { organizationId: activeOrgId } : {}),
+    ...(actor.organizationId ? { id: actor.organizationId } : {}),
   };
 
-  const [settings, messages, users, stations] = await Promise.all([
-    getChannelSettings(actor.tenantId, "STATION"),
+  const [settings, messages, users, organizations] = await Promise.all([
+    getChannelSettings(actor.tenantId, "FLEET"),
     prisma.notificationMessage.findMany({
-      where: { tenantId: actor.tenantId, module: "STATION" },
+      where: { tenantId: actor.tenantId, module: "FLEET" },
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
@@ -28,24 +25,24 @@ export default async function StationNotificationsPage() {
       },
     }),
     prisma.tenantUser.findMany({
-      where: { tenantId: actor.tenantId, status: "ACTIVE", activeModules: { has: "STATION" } },
+      where: { tenantId: actor.tenantId, status: "ACTIVE", activeModules: { has: "FLEET" } },
       select: { id: true, firstName: true, lastName: true, email: true },
       orderBy: { firstName: "asc" },
     }),
-    prisma.station.findMany({
-      where: stationWhere,
-      select: { id: true, name: true, code: true },
+    prisma.organization.findMany({
+      where: orgWhere,
+      select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
   ]);
 
   return (
     <NotificationsManager
-      module="STATION"
+      module="FLEET"
       settings={settings}
       messages={JSON.parse(JSON.stringify(messages))}
       users={users}
-      stations={stations}
+      organizations={organizations}
     />
   );
 }

@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function RoleDriftPage({ searchParams }: { searchParams: Promise<{ module?: string }> }) {
   const actor = await requireTenantPage();
-  if (!canManageStationUsers(actor) && !canManageFleetUsers(actor)) redirect("/admin/unauthorized");
+  if (!canManageStationUsers(actor) && !canManageFleetUsers(actor)) redirect("/admin/fleet/unauthorized");
   const { module: m } = await searchParams;
   const only = m === "STATION" || m === "FLEET" ? m : undefined;
   const report = await roleDriftReport(actor, { module: only });

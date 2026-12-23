@@ -42,7 +42,7 @@ export default async function ClientInvoicesPage() {
             <tbody className="divide-y divide-border">
               {invoices.map((i) => (
                 <tr key={i.id} className="hover:bg-muted/30">
-                  <td className="p-3"><Link href={`/admin/station/clients/invoices/${i.id}`} className="font-medium hover:underline">{i.status === "DRAFT" ? "Draft" : i.invoiceNumber}</Link></td>
+                  <td className="p-3"><Link href={`/admin/finance/invoices/${i.id}`} className="font-medium hover:underline">{i.status === "DRAFT" ? "Draft" : i.invoiceNumber}</Link></td>
                   <td className="p-3">{clientName(i.client)}</td>
                   <td className="p-3 whitespace-nowrap">{formatDate(i.periodStart)} – {formatDate(new Date(i.periodEnd.getTime() - 1))}</td>
                   <td className="p-3 text-right tabular-nums">{formatMoney(i.totalAmount.toString())}</td>

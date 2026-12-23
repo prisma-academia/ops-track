@@ -295,6 +295,9 @@ model Tenant {
   clientKycDocuments     ClientKycDocument[]
   tankStrappingCharts    TankStrappingChart[]
   tankReadings           TankReading[]
+  posTerminals           PosTerminal[]
+  bankStatements         BankStatement[]
+  bankStatementLines     BankStatementLine[]
   locations              Location[]
   lanes                  Lane[]
   rateCards              RateCard[]
@@ -507,6 +510,8 @@ model Client {
   paymentTermsDays Int                @default(14)
   /// FIN-003 (D-64): days past due before the automatic credit hold.
   holdAfterDays    Int                @default(7)
+  /// FIN-009: short code the client quotes in a bank transfer narration, so the statement matcher can credit them.
+  paymentCode      String?
 
   // Authorization Policy
   approvalRequirement     ClientApprovalRequirement @default(MANAGER_ONLY)
@@ -525,6 +530,7 @@ model Client {
   @@unique([tenantId, email])
   /// ARCH-012: target of composite (tenantId, id) foreign keys.
   @@unique([tenantId, id])
+  @@unique([tenantId, paymentCode])
   @@index([tenantId])
 }
 
@@ -1136,6 +1142,7 @@ model Station {
   kpiStationDays  KpiStationDay[]
   locations       Location[]
   tankReadings    TankReading[]
+  posTerminals    PosTerminal[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -2471,6 +2478,9 @@ model BankAccount {
   transactions       Transaction[]        @relation("TransactionBankAccount")
   stationAssignments StationBankAccount[]
   cashMovements      CashMovement[]       @relation("CashMovementBankAccount")
+  posTerminals       PosTerminal[]
+  bankStatements     BankStatement[]
+  bankStatementLines BankStatementLine[]
 
   @@index([tenantId])
   @@index([organizationId])
@@ -3575,6 +3585,8 @@ model LedgerAccount {
   isActive      Boolean           @default(true)
   /// Seeded by the system (DM-003); renaming is allowed, deleting is not.
   isSystem      Boolean           @default(false)
+  /// FIN-010: the account code in the accountant's own chart (QuickBooks, Sage, Zoho), used in exports.
+  externalCode  String?
   lines         JournalLine[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
@@ -4569,4 +4581,107 @@ model LegalAcceptance {
   @@unique([tenantId, document, version])
   @@index([document, version])
   @@map("legal_acceptances")
+}
+
+/// FIN-008 (US-4.5): a card terminal at a station and the bank account it settles into.
+model PosTerminal {
+  id                String      @id @default(uuid())
+  tenantId          String
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId         String
+  station           Station     @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  /// Settlement account: where the acquirer pays the card takings.
+  bankAccountId     String
+  bankAccount       BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  /// Terminal ID as printed on the slip (unique per business).
+  terminalId        String
+  label             String?
+  /// Bank or processor that issued the terminal.
+  acquirer          String?
+  /// Days after the sale the money usually reaches the account (T+1 by default).
+  settlementLagDays Int         @default(1)
+  isActive          Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([tenantId, terminalId])
+  @@index([tenantId, stationId])
+  @@index([bankAccountId])
+  @@map("pos_terminals")
+}
+
+enum BankStatementLineStatus {
+  UNMATCHED
+  MATCHED
+  IGNORED
+}
+
+enum BankMatchKind {
+  LODGEMENT
+  POS_SETTLEMENT
+  TRANSFER
+  CLIENT_PAYMENT
+  OTHER
+}
+
+/// FIN-007 (US-4.3, B1): one imported bank statement file.
+model BankStatement {
+  id             String              @id @default(uuid())
+  tenantId       String
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankAccountId  String
+  bankAccount    BankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  fileName       String
+  /// SHA-256 of the file: the same file can't be imported twice.
+  fileHash       String
+  format         String              @default("CSV")
+  periodFrom     DateTime?           @db.Date
+  periodTo       DateTime?           @db.Date
+  lineCount      Int                 @default(0)
+  /// Lines already imported from an overlapping statement, skipped.
+  duplicateCount Int                 @default(0)
+  importedById   String?
+  createdAt      DateTime            @default(now())
+  lines          BankStatementLine[]
+
+  @@unique([tenantId, bankAccountId, fileHash])
+  @@index([tenantId, bankAccountId, createdAt])
+  @@map("bank_statements")
+}
+
+/// FIN-007: one transaction on a statement, and what it was matched to.
+model BankStatementLine {
+  id              String                  @id @default(uuid())
+  tenantId        String
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  statementId     String
+  statement       BankStatement           @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  bankAccountId   String
+  bankAccount     BankAccount             @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  valueDate       DateTime                @db.Date
+  description     String                  @db.Text
+  reference       String?
+  /// Money in is positive, money out negative.
+  amount          Decimal                 @db.Decimal(18, 2)
+  balance         Decimal?                @db.Decimal(18, 2)
+  /// Date, amount, text and position: unique per account, so overlapping statements don't count a line twice.
+  fingerprint     String
+  status          BankStatementLineStatus @default(UNMATCHED)
+  matchKind       BankMatchKind?
+  /// CashMovement, PosSettlement (terminal:date), SalesPayment or ClientPayment (payment reference). One line per target.
+  matchTargetType String?
+  matchTargetId   String?
+  /// What the match covered (terminal IDs, expected amount, fee, client), for the record.
+  matchDetail     Json?
+  matchConfidence Int?
+  matchedById     String?
+  matchedAt       DateTime?
+  note            String?                 @db.Text
+  createdAt       DateTime                @default(now())
+
+  @@unique([tenantId, bankAccountId, fingerprint])
+  @@unique([tenantId, matchTargetType, matchTargetId])
+  @@index([tenantId, bankAccountId, status, valueDate])
+  @@index([statementId])
+  @@map("bank_statement_lines")
 }

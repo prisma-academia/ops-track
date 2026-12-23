@@ -345,6 +345,15 @@ export const ERROR_CATALOGUE = {
   plan_not_found: 404,
   // CON-012 (part 2): staff sessions
   session_is_current: 409,
+  // FIN-007/008/009: bank statement reconciliation, POS terminals, client transfer codes
+  statement_unreadable: 400,
+  statement_already_imported: 409,
+  line_already_matched: 409,
+  match_not_available: 409,
+  match_locked: 409,
+  terminal_id_taken: 409,
+  // FIN-010: accounting exports
+  export_too_large: 413,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

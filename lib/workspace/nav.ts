@@ -170,6 +170,10 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "ageing", title: "Receivables & payables", href: "/admin/finance/ageing", icon: "Wallet02Icon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
       { key: "feeVariance", title: "Fee variance sign-off", href: "/admin/finance/fee-variance", icon: "ShieldCheckIcon", module: "FLEET", ownerOnly: true },
       { key: "ownerDrawings", title: "Owner drawings", href: "/admin/finance/owner-drawings", icon: "Wallet02Icon", module: "STATION", feature: "operations", ownerOnly: true },
+      // FIN-007/008/010: bank statement reconciliation, POS terminal register and settlements, accounting exports.
+      { key: "bankReconciliation", title: "Bank reconciliation", href: "/admin/finance/bank-reconciliation", icon: "BankIcon", module: "ANY", permission: P.TENANT_BANK_ACCOUNTS_READ.key },
+      { key: "posTerminals", title: "POS terminals", href: "/admin/finance/pos-terminals", icon: "CreditCardIcon", module: "STATION", feature: "operations", permission: P.TENANT_BANK_ACCOUNTS_READ.key },
+      { key: "accountingExports", title: "Accounting exports", href: "/admin/finance/exports", icon: "FileSpreadsheetIcon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
     ],
   },
   {

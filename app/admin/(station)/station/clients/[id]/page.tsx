@@ -5,6 +5,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { CreditHold } from "./credit-hold";
 import { RecordPayment } from "./record-payment";
 import { BillingTerms } from "./billing-terms";
+import { PaymentCode } from "./payment-code";
 import { AccountReview } from "./account-review";
 import { PageHeader } from "@/components/shell";
 import { ClientResetPasswordAction } from "./reset-action";
@@ -124,6 +125,7 @@ export default async function ClientDetailPage({
       />
       <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: `/api/tenant/clients/${client.id}/kyc/${d.id}`, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <RecordPayment clientId={client.id} billingModel={client.billingModel} /> : null}
+      <PaymentCode clientId={client.id} code={client.paymentCode} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {client.billingModel === "POSTPAID" ? (
         <BillingTerms
           clientId={client.id}

@@ -100,6 +100,16 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as bankStatements from "@/app/api/tenant/finance/bank-statements/route";
+import * as bankReconciliation from "@/app/api/tenant/finance/bank-reconciliation/route";
+import * as bankReconLine from "@/app/api/tenant/finance/bank-reconciliation/lines/[id]/route";
+import * as bankReconAuto from "@/app/api/tenant/finance/bank-reconciliation/auto/route";
+import * as posTerminals from "@/app/api/tenant/pos-terminals/route";
+import * as posTerminal from "@/app/api/tenant/pos-terminals/[id]/route";
+import * as posSettlements from "@/app/api/tenant/pos-terminals/settlements/route";
+import * as clientPaymentCode from "@/app/api/tenant/clients/[id]/payment-code/route";
+import * as accountingExports from "@/app/api/tenant/finance/exports/route";
+import * as accountMapping from "@/app/api/tenant/finance/account-mapping/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +245,16 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "POST", path: "/tenant/finance/bank-statements", tag: "Finance", summary: "Import a bank statement (CSV) into an account's reconciliation", spec: bankStatements.POST.spec },
+  { method: "GET", path: "/tenant/finance/bank-reconciliation", tag: "Finance", summary: "An account's statement lines with match suggestions, totals and recent imports", spec: bankReconciliation.GET.spec },
+  { method: "POST", path: "/tenant/finance/bank-reconciliation/lines/[id]", tag: "Finance", summary: "Match, explain, set aside or unmatch a statement line", spec: bankReconLine.POST.spec },
+  { method: "POST", path: "/tenant/finance/bank-reconciliation/auto", tag: "Finance", summary: "Apply every confident, unambiguous match on an account", spec: bankReconAuto.POST.spec },
+  { method: "GET", path: "/tenant/pos-terminals", tag: "Finance", summary: "The POS terminal register", spec: posTerminals.GET.spec },
+  { method: "POST", path: "/tenant/pos-terminals", tag: "Finance", summary: "Register a POS terminal (station and settlement account)", spec: posTerminals.POST.spec },
+  { method: "PATCH", path: "/tenant/pos-terminals/[id]", tag: "Finance", summary: "Change a POS terminal or take it out of use", spec: posTerminal.PATCH.spec },
+  { method: "GET", path: "/tenant/pos-terminals/settlements", tag: "Finance", summary: "POS takings per station and day against what reached the bank", spec: posSettlements.GET.spec },
+  { method: "POST", path: "/tenant/clients/[id]/payment-code", tag: "Commercial", summary: "The client's bank transfer code (create, or issue a new one)", spec: clientPaymentCode.POST.spec },
+  { method: "GET", path: "/tenant/finance/exports", tag: "Finance", summary: "Journal, trial balance or chart of accounts for a month as CSV or XLSX (audited)", spec: accountingExports.GET.spec },
+  { method: "GET", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Ledger accounts with the accountant's own codes", spec: accountMapping.GET.spec },
+  { method: "PATCH", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Save the accountant's codes for ledger accounts (owner)", spec: accountMapping.PATCH.spec },
 ];

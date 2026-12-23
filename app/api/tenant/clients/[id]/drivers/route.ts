@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -10,8 +11,8 @@ const CreateDriverSchema = z.object({
   fullName: z.string().min(2).max(100),
   phone: z.string().min(5).max(30),
   licenseNumber: z.string().max(50).optional().nullable(),
-  idCardPhotoUrl: z.string().url().optional().nullable(),
-  driverPhotoUrl: z.string().url().optional().nullable(),
+  idCardPhotoUrl: zUploadedFile().optional().nullable(),
+  driverPhotoUrl: zUploadedFile().optional().nullable(),
 });
 
 export async function GET(

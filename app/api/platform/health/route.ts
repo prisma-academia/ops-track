@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/client";
-import { checkS3Health } from "@/lib/storage/s3";
+import { checkPrivateBucketHealth, checkS3Health } from "@/lib/storage/s3";
 import { checkSmtpHealth } from "@/lib/email/transport";
 import { checkRedisHealth } from "@/lib/auth/rate-limit";
 
@@ -12,7 +12,8 @@ export async function GET() {
 
     const [dbResult, s3Result, smtpResult, redisResult] = await Promise.allSettled([
       prisma.tenant.findFirst({ select: { id: true } }).then(() => true).catch(() => false),
-      checkS3Health(),
+      // OPS-009: both buckets (public branding + private evidence) must answer.
+      Promise.all([checkS3Health(), checkPrivateBucketHealth()]).then(([pub, priv]) => pub && priv),
       checkSmtpHealth(),
       checkRedisHealth(),
     ]);

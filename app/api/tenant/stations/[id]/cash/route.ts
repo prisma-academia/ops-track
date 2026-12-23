@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -59,7 +60,7 @@ const Body = z.object({
   occurredAt: z.coerce.date().optional().nullable(),
   bankAccountId: z.string().optional().nullable(),
   reference: z.string().trim().max(80).optional().nullable(),
-  slipUrl: z.string().url().max(1000).optional().nullable(),
+  slipUrl: zUploadedFile(1000).optional().nullable(),
   note: z.string().trim().max(500).optional().nullable(),
 });
 

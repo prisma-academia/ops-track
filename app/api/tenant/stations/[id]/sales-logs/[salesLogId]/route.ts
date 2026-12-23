@@ -129,7 +129,7 @@ export async function DELETE(
       await tx.salesLog.delete({ where: { id: salesLogId } });
     });
 
-    cleanupUploadedFiles(receiptUrls).catch((err) => {
+    cleanupUploadedFiles(receiptUrls, actor.tenantId).catch((err) => {
       console.warn("Receipt cleanup error (non-critical):", err);
     });
 

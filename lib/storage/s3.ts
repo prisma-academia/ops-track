@@ -3,12 +3,14 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db/client";
+import { keyIsFor } from "./file-ref";
 
 /**
  * Tenant branding object storage (PRD §5.8, §8.3, §16.6).
@@ -204,5 +206,21 @@ export async function presignPrivateGet(key: string, expiresIn = 300): Promise<s
 
 /** Whether an object key was issued for this tenant and kind (keys look like tenants/<slug>-<tenantId>/<kind>/<random>.<ext>). */
 export function keyBelongsTo(key: string, tenantId: string, kind: PresignKind): boolean {
-  return /^tenants\/[a-z0-9-]*\/[a-z-]+\/[a-f0-9]{16}\.[a-z0-9]+$/.test(key) && key.split("/")[1].endsWith(`-${tenantId}`) && key.split("/")[2] === kind;
+  return keyIsFor(key, tenantId, kind);
+}
+
+/** OPS-009: remove an object (private bucket by default). */
+export async function deleteObject(key: string, bucket: "private" | "public" = "private"): Promise<void> {
+  await getClient().send(new DeleteObjectCommand({ Bucket: bucket === "private" ? privateBucket() : env.S3_BUCKET!, Key: key }));
+}
+
+/** OPS-009: the private bucket answers (health checks). */
+export async function checkPrivateBucketHealth(): Promise<boolean> {
+  if (!s3Configured()) return false;
+  try {
+    await getClient().send(new HeadBucketCommand({ Bucket: privateBucket() }));
+    return true;
+  } catch {
+    return false;
+  }
 }

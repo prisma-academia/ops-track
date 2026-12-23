@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
@@ -9,7 +10,7 @@ export const CloseShiftInput = z.object({
   declaredCash: z.coerce.number().nonnegative(),
   declaredPos: z.coerce.number().nonnegative(),
   declaredTransfer: z.coerce.number().nonnegative(),
-  closingPhotoUrl: z.url().max(2048).optional().nullable(),
+  closingPhotoUrl: zUploadedFile().optional().nullable(),
 });
 
 /**

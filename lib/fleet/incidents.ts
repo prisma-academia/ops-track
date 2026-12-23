@@ -1,5 +1,6 @@
 import type { IncidentType, InsuranceClaimStatus } from "@/lib/generated/prisma/client";
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
@@ -49,7 +50,7 @@ export const ReportIncident = z.object({
   description: z.string().trim().min(5).max(4000),
   litresLost: z.number().min(0).default(0),
   cost: z.number().min(0).default(0),
-  evidence: z.array(z.object({ label: z.string().trim().min(1).max(120), url: z.string().url() })).max(10).optional(),
+  evidence: z.array(z.object({ label: z.string().trim().min(1).max(120), url: zUploadedFile() })).max(10).optional(),
 });
 
 export const ActOnIncident = z.discriminatedUnion("action", [

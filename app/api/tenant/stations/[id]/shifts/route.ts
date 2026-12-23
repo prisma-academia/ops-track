@@ -1,6 +1,7 @@
 import { assertDayEditable } from "@/lib/station/day";
 import { checkOpeningReading } from "@/lib/station/meters";
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -17,7 +18,7 @@ const RecordShiftSchema = z.object({
   shiftDate: z.string().transform((v) => new Date(v)),
   /** STN-003: required when the opening reading is below the nozzle's last closing. */
   meterResetReason: z.string().trim().max(300).optional().nullable(),
-  openingPhotoUrl: z.url().max(2048).optional().nullable(),
+  openingPhotoUrl: zUploadedFile().optional().nullable(),
 });
 
 export async function GET(

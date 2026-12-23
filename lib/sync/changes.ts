@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { requireDayRead, serialiseDay } from "@/lib/station/day-api";
+import { purgedThrough } from "./retention";
 
 /**
  * ARCH-009 (`08` §8): what a station app needs to work offline, and what
@@ -45,12 +46,19 @@ export async function syncChanges(actor: TenantActor, q: z.infer<typeof ChangesQ
   requireDayRead(actor);
   const station = await prisma.station.findFirst({ where: { id: q.stationId, tenantId: actor.tenantId }, select: { id: true } });
   if (!station) throw new DomainError(404, "not_found", "Station not found.");
-  return q.since === undefined ? snapshot(actor, station.id) : changesSince(actor, station.id, parseCursor(q.since), q.limit);
+  const purged = await purgedThrough();
+  if (q.since === undefined) return snapshot(actor, station.id, purged);
+  const after = parseCursor(q.since);
+  // The log before this point was purged (retention): the device must start again from a snapshot.
+  if (after < purged) throw new DomainError(410, "cursor_expired", "This device hasn't synced for too long. Pull a fresh snapshot (leave out since).");
+  return changesSince(actor, station.id, after, q.limit);
 }
 
-async function snapshot(actor: TenantActor, stationId: string): Promise<ChangesPage> {
+async function snapshot(actor: TenantActor, stationId: string, purged: bigint): Promise<ChangesPage> {
   // Cursor first: anything that commits while we read comes again in the next pull (upserts are safe to repeat).
-  const last = await prisma.syncChange.findFirst({ where: { tenantId: actor.tenantId }, orderBy: { id: "desc" }, select: { id: true } });
+  const lastRow = await prisma.syncChange.findFirst({ where: { tenantId: actor.tenantId }, orderBy: { id: "desc" }, select: { id: true } });
+  // Never hand out a cursor below the purge line, or the next pull would be refused.
+  const last = lastRow && lastRow.id > purged ? lastRow : purged > BigInt(0) ? { id: purged } : null;
   const shiftCutoff = new Date(Date.now() - SNAPSHOT_SHIFT_DAYS * 86_400_000);
   const [tanks, pumps, nozzles, prices, days, shifts] = await Promise.all([
     prisma.tank.findMany({ where: { tenantId: actor.tenantId, stationId }, orderBy: { name: "asc" } }),

@@ -353,6 +353,12 @@ export function ApprovalsCard({ approvals, viewerId, canWrite, showTenant = fals
                 <TableRow key={a.id}>
                   <TableCell>
                     <div className="font-medium">{a.label}</div>
+                    {a.targetName ? (
+                      <div className="text-xs">
+                        <Link className="text-primary hover:underline" href={`/users/${a.targetId}`}>{a.targetName}</Link>
+                        {a.detail ? <span className="text-muted-foreground"> · {a.detail}</span> : null}
+                      </div>
+                    ) : null}
                     <div className="text-xs text-muted-foreground">{a.reason}</div>
                     {a.decisionNote ? <div className="text-xs text-muted-foreground">Note: {a.decisionNote}</div> : null}
                   </TableCell>

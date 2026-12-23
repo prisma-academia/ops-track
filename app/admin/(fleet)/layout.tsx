@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
+import { LegalAcceptanceBanner } from "@/components/tenant/legal-acceptance-banner";
 import { WhatsNew } from "@/components/tenant/whats-new";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
@@ -206,6 +207,7 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       <TenantAccentStyle colour={settings.primaryColor} />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       <AnnouncementBanners />
+      <LegalAcceptanceBanner />
       {children}
     </DashboardLayoutShell>
   );

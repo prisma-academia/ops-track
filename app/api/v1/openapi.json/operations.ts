@@ -93,6 +93,10 @@ import * as kioskDevice from "@/app/api/auth/kiosk/device/route";
 import * as reservedSlugs from "@/app/api/platform/reserved-slugs/route";
 import * as reservedSlug from "@/app/api/platform/reserved-slugs/[slug]/route";
 import * as trucksExport from "@/app/api/tenant/fleet/trucks/export/route";
+import * as legalStatus from "@/app/api/tenant/legal/route";
+import * as legalAccept from "@/app/api/tenant/legal/accept/route";
+import * as staffSessions from "@/app/api/platform/sessions/route";
+import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -221,4 +225,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/reserved-slugs", tag: "Console", summary: "Block a workspace address (reason audited)", spec: reservedSlugs.POST.spec },
   { method: "DELETE", path: "/platform/reserved-slugs/[slug]", tag: "Console", summary: "Release a blocked workspace address", spec: reservedSlug.DELETE.spec },
   { method: "GET", path: "/tenant/fleet/trucks/export", tag: "Fleet master data", summary: "Every truck matching the table's search, filter and sort, as a streamed CSV (audited)", spec: trucksExport.GET.spec },
+  { method: "GET", path: "/tenant/legal", tag: "Workspace", summary: "Legal documents in force (terms, privacy, DPA) and whether the workspace accepted them", spec: legalStatus.GET.spec },
+  { method: "POST", path: "/tenant/legal/accept", tag: "Workspace", summary: "Accept a legal document version for the workspace (owner)", spec: legalAccept.POST.spec },
+  { method: "GET", path: "/platform/sessions", tag: "Console", summary: "Live console staff sessions (who, where from, last seen)", spec: staffSessions.GET.spec },
+  { method: "POST", path: "/platform/sessions/revoke", tag: "Console", summary: "Sign a staff session out (fresh two-step check)", spec: staffSessionRevoke.POST.spec },
 ];

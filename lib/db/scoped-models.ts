@@ -121,6 +121,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "CutoverSignOff",
   // STN-002: tank readings (the day's tank sheet)
   "TankReading",
+  // CON-014: legal document acceptances (counted across workspaces in the console, platform context)
+  "LegalAcceptance",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

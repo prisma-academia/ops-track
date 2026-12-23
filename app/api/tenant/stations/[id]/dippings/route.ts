@@ -1,30 +1,12 @@
-import { z } from "zod";
-import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { idempotent } from "@/lib/api/idempotency";
-import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
-import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
-import { volumesFromDip } from "@/lib/station/strapping-service";
-import { recordReading } from "@/lib/station/tank-readings";
-import { getTenantPolicy } from "@/lib/tenant/policy";
-
-const CreateDippingSchema = z.object({
-  tankId: z.string().min(1),
-  /** Litres, or (STN-002) the dip in cm with the tank's strapping chart. */
-  dippingLiters: z.coerce.number().nonnegative().optional(),
-  dipCm: z.coerce.number().nonnegative().max(2000).optional(),
-  waterCm: z.coerce.number().nonnegative().max(2000).optional(),
-  temperatureC: z.coerce.number().min(-10).max(60).optional(),
-  dippingType: z.enum(["OPENING", "CLOSING"]).optional(),
-  reason: z.string().min(1),
-  pricePerLiter: z.coerce.number().positive().optional(),
-}).refine((b) => b.dippingLiters !== undefined || b.dipCm !== undefined, { message: "Enter the dip in litres or in centimetres.", path: ["dippingLiters"] });
+import { RecordDipInput, recordDip } from "@/lib/station/dips";
 
 async function postHandler(
   request: Request,
@@ -34,209 +16,11 @@ async function postHandler(
     await requireCsrf(request);
     const { id: stationId } = await params;
     const actor = await requireTenantActor(PERMISSIONS.TENANT_DIPPINGS_WRITE.key, "STATION");
-    const body = CreateDippingSchema.parse(await request.json());
+    const body = RecordDipInput.parse(await request.json());
     const meta = requestMeta(request);
 
-    // Resolve dippingType and reason for backward compatibility
-    let resolvedDippingType = body.dippingType;
-    let resolvedReason = body.reason;
-
-    if (!resolvedDippingType) {
-      if (body.reason === "OPENING_DIP") {
-        resolvedDippingType = "OPENING";
-        resolvedReason = "ROUTINE";
-      } else if (body.reason === "CLOSING_DIP") {
-        resolvedDippingType = "CLOSING";
-        resolvedReason = "ROUTINE";
-      }
-    }
-
-    // Verify station ownership
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    // Verify tank ownership and connection to station
-    const tank = await prisma.tank.findUnique({
-      where: { id: body.tankId },
-    });
-    if (!tank || tank.stationId !== stationId || tank.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Tank not found.");
-    }
-
-    // STN-002: a dip in cm becomes litres through the tank's strapping chart (water removed); the book holds those litres.
-    const measured = body.dipCm !== undefined
-      ? await volumesFromDip({ tenantId: actor.tenantId, tankId: tank.id, product: tank.productType, dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC })
-      : null;
-    const dippingLiters = measured ? measured.netLiters : body.dippingLiters!;
-
-    // Validate that no active/ongoing shifts are running on nozzles connected to this tank
-    const activeShifts = await prisma.shiftLog.findMany({
-      where: {
-        closingMeter: null,
-        nozzle: {
-          pump: {
-            tankId: body.tankId,
-          },
-        },
-      },
-      include: {
-        nozzle: {
-          include: {
-            pump: true,
-          },
-        },
-        attendant: {
-          select: {
-            firstName: true,
-            lastName: true,
-          },
-        },
-      },
-    });
-
-    if (activeShifts.length > 0) {
-      const activeDetails = activeShifts
-        .map(
-          (s) =>
-            `${s.nozzle.pump.name} - ${s.nozzle.name} (${s.attendant.firstName ?? ""} ${s.attendant.lastName ?? ""})`
-        )
-        .join(", ");
-      throw new DomainError(
-        400,
-        "active_shifts_running",
-        `Cannot record dipping: Active shifts must be closed first on nozzles connected to this tank: ${activeDetails}.`
-      );
-    }
-
-    // Block dipping if there are unapproved sales logs for this tank's product type
-    const pendingSales = await prisma.salesLog.findFirst({
-      where: {
-        stationId,
-        tenantId: actor.tenantId,
-        productType: tank.productType,
-        status: { notIn: ["APPROVED", "REJECTED"] },
-      },
-    });
-
-    if (pendingSales) {
-      throw new DomainError(
-        400,
-        "pending_sales_exists",
-        "Cannot record dipping: There are unapproved sales for this product type. Please approve or reject pending sales first to ensure accurate stock reconciliation."
-      );
-    }
-
-    // Validate opening and closing window rules for today
-    if (resolvedDippingType) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-
-      const latestDipToday = await prisma.tankDipping.findFirst({
-        where: {
-          tankId: body.tankId,
-          recordedAt: {
-            gte: today,
-            lt: tomorrow,
-          },
-        },
-        orderBy: { recordedAt: "desc" },
-      });
-
-      if (resolvedDippingType === "OPENING") {
-        // If latest dip is OPENING (or old OPENING_DIP), another opening is not allowed until closed
-        const isCurrentlyOpen = latestDipToday && (
-          latestDipToday.dippingType === "OPENING" || 
-          latestDipToday.reason === "OPENING_DIP"
-        );
-        if (isCurrentlyOpen) {
-          throw new DomainError(
-            400,
-            "unclosed_opening_exists",
-            "An unclosed Opening dip already exists for this tank today. Please record a Closing dip first."
-          );
-        }
-      } else if (resolvedDippingType === "CLOSING") {
-        // Closing dip requires an open dip to exist today
-        const isCurrentlyOpen = latestDipToday && (
-          latestDipToday.dippingType === "OPENING" || 
-          latestDipToday.reason === "OPENING_DIP"
-        );
-        if (!isCurrentlyOpen) {
-          throw new DomainError(
-            400,
-            "missing_opening_dip",
-            "No active Opening dip found for this tank today. Record an Opening dip first before recording a Closing dip."
-          );
-        }
-      }
-    }
-
-    // PRC-001: a price on a dip is only a price change when it differs, and only a price admin may make it.
-    let priceUpdated = false;
-    if (body.pricePerLiter !== undefined) {
-      const current = await findPriceAt(prisma, { tenantId: actor.tenantId, stationId, productType: tank.productType });
-      if (!current || !pricesMatch(current.pricePerLiter, body.pricePerLiter)) {
-        if (!isPriceAdmin(actor)) {
-          throw new DomainError(409, current ? "price_changed" : "price_control_missing", current ? `The price for ${tank.productType} is ₦${current.pricePerLiter.toLocaleString("en-NG")}/L. Ask a manager to change it in Price Control.` : `No selling price is configured for ${tank.productType} at this station. Ask a manager to set it in Price Control.`);
-        }
-        await setPriceInline(actor, { stationId, productType: tank.productType, pricePerLiter: body.pricePerLiter }, "DIPPING", prisma);
-        priceUpdated = true;
-      }
-    }
-
-    const { timezone } = await getTenantPolicy(actor.tenantId);
-    // Execute actions
-    const result = await prisma.$transaction(async (tx) => {
-      // Validate capacity inside transaction to prevent race conditions
-      const latestTank = await tx.tank.findUnique({
-        where: { id: body.tankId },
-      });
-      if (!latestTank) {
-         throw new DomainError(404, "not_found", "Tank not found.");
-      }
-      
-      const newLevel = dippingLiters;
-      if (newLevel > Number(latestTank.capacity)) {
-        throw new DomainError(400, "capacity_exceeded", `Dipping volume (${dippingLiters} L) would push tank "${latestTank.name}" to ${newLevel.toLocaleString()} L, exceeding capacity of ${Number(latestTank.capacity).toLocaleString()} L.`);
-      }
-
-      // Create TankDipping record
-      const dipping = await tx.tankDipping.create({
-        data: {
-          tenantId: actor.tenantId,
-          tankId: body.tankId,
-          dippingType: resolvedDippingType ?? null,
-          dippingLiters,
-          ...(measured ? { dipCm: body.dipCm, waterCm: body.waterCm ?? null, waterLiters: measured.waterLiters, temperatureC: body.temperatureC ?? null, liters15: measured.liters15, strappingChartId: measured.chartId } : {}),
-          reason: resolvedReason,
-          recordedAt: new Date(),
-        },
-      });
-
-      // STN-002: the reading on the day's tank sheet.
-      await recordReading(tx, {
-        tenantId: actor.tenantId,
-        stationId,
-        tankId: body.tankId,
-        kind: resolvedDippingType ?? "ROUTINE",
-        sourceType: "TankDipping",
-        sourceId: dipping.id,
-        liters: dippingLiters,
-        measured: measured && body.dipCm !== undefined ? { dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC, waterLiters: measured.waterLiters, liters15: measured.liters15, chartId: measured.chartId } : null,
-        recordedById: actor.userId,
-        recordedAt: dipping.recordedAt,
-        timeZone: timezone,
-      });
-
-      // Set the book to the physical dip (DM-005: through the stock ledger)
-      await StockMovementService.setTankLevel(tx as never, { tankId: body.tankId, target: dippingLiters, referenceType: "Dipping", referenceId: dipping.id, recordedById: actor.userId });
-
-      return dipping;
-    });
+    // ARCH-009: the same service runs for offline sync (dip.record).
+    const { dipping, auditAfter } = await recordDip(actor, stationId, body);
 
     await audit({
       actorType: "TENANT_USER",
@@ -244,19 +28,13 @@ async function postHandler(
       action: "tank_dipping.record",
       tenantId: actor.tenantId,
       targetType: "TankDipping",
-      targetId: result.id,
-      after: {
-        tankId: body.tankId,
-        dippingLiters,
-        ...(measured ? { dipCm: body.dipCm, liters15: measured.liters15, chartVersion: measured.chartVersion } : {}),
-        reason: body.reason,
-        priceUpdated,
-      } as object,
+      targetId: dipping.id,
+      after: auditAfter as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
 
-    return ok({ dipping: result });
+    return ok({ dipping });
   } catch (e) {
     return handleError(e);
   }
@@ -311,7 +89,7 @@ export async function GET(
         })
       ]);
 
-      const sessionDips: Array<{ id: string; tankId: string; recordedAt: Date; [k: string]: unknown }> = [];
+      const sessionDips: any[] = [];
       sessions.forEach((s) => {
         let prevLiters = Number(s.openingLiters);
         let prevPrice = Number(s.pricePerLiter);

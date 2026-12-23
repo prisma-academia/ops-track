@@ -336,6 +336,10 @@ export const ERROR_CATALOGUE = {
   too_many_photos: 409,
   slug_needs_review: 409,
   slug_already_reserved: 409,
+  // ARCH-009: a sync cursor older than the kept change log (pull a fresh snapshot)
+  cursor_expired: 410,
+  // CON-014: accepting a legal document version that is not the one in force
+  legal_version_not_current: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

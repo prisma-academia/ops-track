@@ -13,6 +13,7 @@ import { ClientDetailManager } from "./client-detail-manager";
 import { OfflineAllowanceSwitch } from "./offline-allowance";
 import { ClientMembers } from "./client-members";
 import { listMembers } from "@/lib/client-portal/members";
+import { StatementActions } from "@/components/documents/statement-actions";
 
 export default async function ClientDetailPage({
   params,
@@ -128,6 +129,7 @@ export default async function ClientDetailPage({
         backHref="/admin/station/clients"
         action={<ClientResetPasswordAction clientId={client.id} />}
       />
+      <StatementActions clientId={client.id} />
       <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: `/api/tenant/clients/${client.id}/kyc/${d.id}`, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <RecordPayment clientId={client.id} billingModel={client.billingModel} /> : null}
       <PaymentCode clientId={client.id} code={client.paymentCode} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />

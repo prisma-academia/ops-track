@@ -4,6 +4,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { WaybillDetailsManager } from "./waybill-details-manager";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
+import { DocumentActions } from "@/components/documents/document-actions";
 
 export default async function WaybillDetailsPage({
   params,
@@ -188,10 +189,16 @@ export default async function WaybillDetailsPage({
   };
 
   return (
-    <WaybillDetailsManager
-      waybill={serializedWaybill}
-      compatibleTanks={serializedCompatibleTanks}
-      canEditDippings={canEditDippings}
-    />
+    <div className="flex flex-col gap-4">
+      {/* UX-010: the waybill as a server PDF with a QR verification code, and share links. */}
+      <div className="flex justify-end">
+        <DocumentActions kind="waybill" id={waybill.id} label="Waybill PDF" />
+      </div>
+      <WaybillDetailsManager
+        waybill={serializedWaybill}
+        compatibleTanks={serializedCompatibleTanks}
+        canEditDippings={canEditDippings}
+      />
+    </div>
   );
 }

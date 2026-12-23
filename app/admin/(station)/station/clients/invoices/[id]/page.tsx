@@ -8,6 +8,7 @@ import { InvoiceActions } from "../actions";
 import { RecordPayment } from "../../[id]/record-payment";
 import { PAYABLE_INVOICE_STATUSES } from "@/lib/commercial/client-payments";
 import { INVOICE_STATUS_LABEL, clientName } from "../labels";
+import { DocumentActions } from "@/components/documents/document-actions";
 
 export const metadata = { title: "Invoice" };
 
@@ -29,6 +30,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      {/* UX-010: server PDF with QR verification, and signed share links. */}
+      {inv.status !== "DRAFT" ? <DocumentActions kind="invoice" id={inv.id} label="Download PDF" /> : null}
       {canWrite ? (
         <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
           <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} />

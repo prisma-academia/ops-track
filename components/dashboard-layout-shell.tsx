@@ -135,6 +135,8 @@ export function DashboardLayoutShell({
     setIsLoggingOut(true);
     try {
       await apiPost(logoutEndpoint, {}, { headers: { "x-logout-context": logoutContext } });
+      // UX-012: pages kept for offline use are dropped at sign-out (shared phones).
+      navigator.serviceWorker?.controller?.postMessage({ type: "opstrack:clear-pages" });
       window.location.assign(logoutRedirect);
     } catch (error) {
       console.error(error);
@@ -235,6 +237,7 @@ export function DashboardLayoutShell({
             open={searchOpen}
             onOpenChange={setSearchOpen}
             navItems={searchItems}
+            entitySearch={logoutContext === "tenant-admin"}
           />
           {quick ? (
             <MobileTabBar todayHref={quick.todayHref} inboxHref={quick.inboxHref} onSearch={() => setSearchOpen(true)} />

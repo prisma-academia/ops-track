@@ -159,6 +159,11 @@ import * as actionLinks from "@/app/api/tenant/action-links/route";
 import * as smsWebhook from "@/app/api/webhooks/sms/route";
 import * as tenantHealthTable from "@/app/api/platform/tenant-health/route";
 import * as tenantHealthExport from "@/app/api/platform/tenant-health/export/route";
+import * as attendantScorecards from "@/app/api/tenant/stations/scorecards/route";
+import * as entitySearch from "@/app/api/tenant/search/route";
+import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
+import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
+import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -369,4 +374,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/webhooks/sms", tag: "Workspace", summary: "SMS delivery reports from the SMS provider (shared token)", spec: smsWebhook.POST.spec },
   { method: "GET", path: "/platform/tenant-health", tag: "Console", summary: "Health and usage of every live workspace (score, last activity, days on time, errors, AI spend)", spec: tenantHealthTable.GET.spec },
   { method: "GET", path: "/platform/tenant-health/export", tag: "Console", summary: "The tenant health table as CSV (audited)", spec: tenantHealthExport.GET.spec },
+  { method: "GET", path: "/tenant/stations/scorecards", tag: "Station", summary: "Attendant scorecards for a period: short/over, clean-shift rate, share of shortages, litres per hour, with reasons", spec: attendantScorecards.GET.spec },
+  { method: "GET", path: "/tenant/search", tag: "Workspace", summary: "Search records the person may open (plates, waybills, orders, invoices, clients…) and quick actions", spec: entitySearch.GET.spec },
+  { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
+  { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
+  { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
 ];

@@ -243,6 +243,8 @@ function handleTenant(request: NextRequest) {
   const isAdmin = path === "/admin" || path.startsWith("/admin/");
 
   if (isAdmin) return handleAdmin(request);
+  // UX-010: the page a document's QR code opens is public and lives outside the client portal.
+  if (path.startsWith("/verify/")) return pass(request);
   return handleClient(request);
 }
 

@@ -59,10 +59,9 @@ export const ROUTE_ALIASES: readonly RouteAlias[] = [
   { canonical: "/admin/fleet", physical: "/admin", exact: true, temporary: true },
   ...FLEET_SEGMENTS.map((seg) => ({ canonical: `/admin/fleet/${seg}`, physical: `/admin/${seg}` })),
 
-  // Command lens (station pages today).
-  { canonical: "/admin/command/today", physical: "/admin/station/today" },
-  { canonical: "/admin/command/center", physical: "/admin/station/command" },
-  { canonical: "/admin/command/exceptions", physical: "/admin/station/exceptions" },
+  // Command lens. Today, Command Center and Exceptions are real pages under
+  // `app/admin/(workspace)/command` (UX-004: every tenant, fleet-only too),
+  // so they only need the redirects below.
   { canonical: "/admin/command/approvals", physical: "/admin/station/day-review" },
 
   // Finance lens.
@@ -84,6 +83,9 @@ export const ROUTE_ALIASES: readonly RouteAlias[] = [
 /** Old URLs that only redirect (the new URL is a real route). */
 export const ROUTE_REDIRECTS: readonly RouteAlias[] = [
   { canonical: "/admin/workspace/settings", physical: "/admin/settings" },
+  { canonical: "/admin/command/today", physical: "/admin/station/today" },
+  { canonical: "/admin/command/center", physical: "/admin/station/command" },
+  { canonical: "/admin/command/exceptions", physical: "/admin/station/exceptions" },
 ];
 
 function matchPrefix(path: string, prefix: string, exact?: boolean): string | null {

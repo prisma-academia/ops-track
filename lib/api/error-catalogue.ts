@@ -314,6 +314,8 @@ export const ERROR_CATALOGUE = {
   broadcast_not_draft: 409,
   broadcast_not_ready: 400,
   broadcast_finished: 409,
+  // EXC-001: a verified resolution that can't post to the books yet
+  exception_posting_blocked: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

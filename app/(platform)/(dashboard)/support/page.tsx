@@ -8,7 +8,8 @@ import { SupportDesk } from "./desk";
 export const dynamic = "force-dynamic";
 
 /** CON-009: the support desk: tickets from the in-app Help page, e-mail and WhatsApp. */
-export default async function SupportPage() {
+export default async function SupportPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const { q } = await searchParams;
   const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_TENANTS_READ.key);
   const [staff, tenants] = await Promise.all([
     prisma.platformUser.findMany({ where: { status: "ACTIVE" }, select: { id: true, firstName: true, lastName: true, email: true }, orderBy: { email: "asc" } }),
@@ -30,6 +31,7 @@ export default async function SupportPage() {
         canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key)}
         staff={staff.map((s) => ({ id: s.id, name: `${s.firstName ?? ""} ${s.lastName ?? ""}`.trim() || s.email }))}
         tenants={tenants}
+        initialQuery={typeof q === "string" ? q.slice(0, 80) : ""}
       />
     </div>
   );

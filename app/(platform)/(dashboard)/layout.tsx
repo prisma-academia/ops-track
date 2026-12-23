@@ -7,6 +7,7 @@ import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { StepUpDialog } from "@/components/auth/step-up-dialog";
 import { COMPANY_NAME, COMPANY_LOGO } from "@/lib/branding";
 import { staffRoleLabel } from "@/lib/auth/staff-roles";
+import { ConsolePalette } from "./_components/console-palette";
 
 const NAV = [
   { href: "/dashboard", title: "Dashboard", icon: "DashboardSquare01Icon", permission: null },
@@ -65,6 +66,8 @@ export default async function PlatformDashboardLayout({ children }: { children: 
     >
       <UnauthorizedToast />
       <StepUpDialog />
+      {/* CON-003 / CON-004: ⌘K search across pages, workspaces, invoices and tickets. */}
+      <ConsolePalette navItems={filteredNav.map((n) => ({ href: n.href, title: n.title }))} />
       {children}
     </DashboardLayoutShell>
   );

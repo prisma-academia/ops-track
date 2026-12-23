@@ -411,11 +411,12 @@ function MacrosCard({ macros, canWrite, onChanged }: { macros: Macro[]; canWrite
   );
 }
 
-export function SupportDesk({ viewerId, canWrite, staff, tenants }: { viewerId: string; canWrite: boolean; staff: Array<{ id: string; name: string }>; tenants: Array<{ id: string; name: string }> }) {
-  const [status, setStatus] = useState("ACTIVE");
+export function SupportDesk({ viewerId, canWrite, staff, tenants, initialQuery = "" }: { viewerId: string; canWrite: boolean; staff: Array<{ id: string; name: string }>; tenants: Array<{ id: string; name: string }>; initialQuery?: string }) {
+  // A ticket opened from the console search (⌘K) arrives as ?q=#123; show it whatever its status.
+  const [status, setStatus] = useState(initialQuery ? "" : "ACTIVE");
   const [assignee, setAssignee] = useState("");
   const [breached, setBreached] = useState(false);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [next, setNext] = useState<string | null>(null);

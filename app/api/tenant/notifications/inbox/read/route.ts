@@ -4,6 +4,7 @@ import { requireTenantActor } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { publishInboxChanged } from "@/lib/notifications/live";
 
 const BodySchema = z.object({
   id: z.string().optional(),
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
       data: { readAt: new Date() },
     });
 
+    // NOT-006: other open tabs and devices update their badge.
+    if (result.count) void publishInboxChanged(actor.tenantId, [actor.userId]);
     return ok({ updated: result.count });
   } catch (e) {
     return handleError(e);

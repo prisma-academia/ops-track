@@ -7,6 +7,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { idempotent } from "@/lib/api/idempotency";
+import { announceExpenseSubmitted } from "@/lib/notifications/action-links";
 
 const CreateExpenseSchema = z.object({
   stationId: z.string().min(1, "Station is required"),
@@ -211,6 +212,8 @@ async function postHandler(request: Request) {
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+    // NOT-005: approvers get a one-tap approval link.
+    await announceExpenseSubmitted(expense);
 
     return ok(expense);
   } catch (e) {

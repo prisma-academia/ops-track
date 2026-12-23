@@ -123,6 +123,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "TankReading",
   // CON-014: legal document acceptances (counted across workspaces in the console, platform context)
   "LegalAcceptance",
+  // NOT-005: approval links sent in notifications
+  "ActionLink",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

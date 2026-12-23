@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { parseEvolutionReceipts, verifyWhatsAppWebhookToken } from "@/lib/comms/whatsapp";
 import { applyWhatsAppReceipts } from "@/lib/comms/broadcast-sender";
+import { applyNotificationReceipts } from "@/lib/notifications/phone-channels";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
  * webhook). Point the instance's webhook at this URL with the shared token in
  * the `x-webhook-token` header or a `token` query value. Receipts only move a
  * broadcast message forward (sent → delivered → read) or mark it failed;
+ * NOT-004: they also mark notification deliveries delivered or failed;
  * unknown message ids are ignored. Always 200 once authenticated, so the
  * provider does not retry receipts we cannot match.
  */
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
   const receipts = parseEvolutionReceipts(payload);
   if (!receipts.length) return NextResponse.json({ ok: true, applied: 0 });
   try {
-    const applied = await runWithContext({ mode: "platform", tenantId: null }, () => applyWhatsAppReceipts(receipts));
+    const applied = await runWithContext({ mode: "platform", tenantId: null }, async () => (await applyWhatsAppReceipts(receipts)) + (await applyNotificationReceipts("MESSAGE", receipts)));
     return NextResponse.json({ ok: true, applied });
   } catch (err) {
     logger.error({ err }, "whatsapp_receipts_failed");

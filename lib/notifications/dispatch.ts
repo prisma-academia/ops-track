@@ -8,6 +8,8 @@ import { DomainError } from "@/lib/api/domain-error";
 import { enqueue } from "@/lib/outbox";
 import { drainSoon } from "@/lib/outbox/run";
 import { categoryOf, readPrefs, wantsEmail, wantsPush } from "./preferences";
+import { PHONE_CHANNELS, phoneSkipReason } from "./phone-channels";
+import { publishInboxChanged } from "./live";
 import type {
   AppModule,
   NotificationAudienceType,
@@ -131,10 +133,6 @@ export const NOTIFICATION_EVENT = "notification.dispatch";
 const MAX_DELIVERY_ATTEMPTS = 5;
 const OPTED_OUT = "Turned off by the recipient.";
 const PUSH_TZ = process.env.JOBS_TZ || "Africa/Lagos";
-const PROVIDER_MISSING: Partial<Record<NotificationChannel, string>> = {
-  SMS: "SMS provider is not configured.",
-  MESSAGE: "Message provider is not configured.",
-};
 
 const messageInclude = {
   createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -163,14 +161,20 @@ export async function queueNotificationMessage(message: NotificationMessage) {
   const now = new Date();
   // NOT-003: a recipient who turned e-mail off for this kind of message gets an honest SKIPPED row.
   const category = categoryOf(message);
-  const prefRows = channels.includes("EMAIL")
+  const wantsPhone = channels.some((c) => PHONE_CHANNELS.includes(c));
+  const prefRows = channels.includes("EMAIL") || wantsPhone
     ? await prisma.tenantUser.findMany({ where: { id: { in: recipients.map((r) => r.id) }, tenantId: message.tenantId }, select: { id: true, notificationPrefs: true } })
     : [];
   const noEmail = new Set(prefRows.filter((u) => !wantsEmail(readPrefs(u.notificationPrefs), category)).map((u) => u.id));
+  // NOT-004: until the preference centre has its own SMS/WhatsApp switches, the push switch covers phone messages.
+  const noPhone = new Set(prefRows.filter((u) => !readPrefs(u.notificationPrefs)[category].push).map((u) => u.id));
 
   const rows = recipients.flatMap((user) =>
     channels.map((channel) => {
-      const missing = PROVIDER_MISSING[channel] ?? (channel === "EMAIL" && noEmail.has(user.id) ? OPTED_OUT : undefined);
+      const missing =
+        (channel === "EMAIL" && noEmail.has(user.id)) || (PHONE_CHANNELS.includes(channel) && noPhone.has(user.id))
+          ? OPTED_OUT
+          : (phoneSkipReason(channel, user.phone) ?? undefined);
       return {
         tenantId: message.tenantId,
         messageId: message.id,
@@ -200,6 +204,9 @@ export async function queueNotificationMessage(message: NotificationMessage) {
     return tx.notificationMessage.findUniqueOrThrow({ where: { id: message.id }, include: messageInclude });
   });
   drainSoon();
+  // NOT-006: live inbox badges.
+  const inboxUsers = rows.filter((r) => r.channel === "IN_APP").map((r) => r.userId);
+  if (inboxUsers.length) void publishInboxChanged(message.tenantId, inboxUsers);
   return result;
 }
 
@@ -253,9 +260,10 @@ export async function deliverNotificationEmails(event: { payload: unknown }): Pr
       }
     }
   }
-  const stillPending = await prisma.notificationDelivery.count({ where: { messageId, status: "PENDING" } });
+  const stillPending = await prisma.notificationDelivery.count({ where: { messageId, status: "PENDING", channel: "EMAIL" } });
   if (stillPending) throw new Error(`${stillPending} deliveries will be retried`);
-  await settleMessageStatus(messageId);
+  // NOT-004: phone deliveries settle in their own subscriber; the last one to finish settles the message.
+  if ((await prisma.notificationDelivery.count({ where: { messageId, status: "PENDING" } })) === 0) await settleMessageStatus(messageId);
 }
 
 /** Outbox subscriber: one Expo push for the IN_APP audience (best effort; never retried to avoid duplicate pushes). */

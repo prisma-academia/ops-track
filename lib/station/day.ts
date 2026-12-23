@@ -6,6 +6,7 @@ import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permiss
 import { todayIn, zonedDayStart } from "@/lib/reports/date-range";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { businessDateOf } from "@/lib/shared/time";
 import { assertPeriodOpen } from "@/lib/finance/periods";
 import { enqueue } from "@/lib/outbox";
 import { meterSummary, type MeterSummary } from "./meters";
@@ -66,8 +67,8 @@ export function dayWindow(day: string, timeZone: string) {
   return { start: zonedDayStart(day, timeZone), end: zonedDayStart(nextDay(day), timeZone) };
 }
 
-/** Business date (YYYY-MM-DD) that a moment falls on. */
-export const businessDateOf = (at: Date, timeZone: string) => todayIn(timeZone, at);
+/** Business date (YYYY-MM-DD) that a moment falls on (DM-001: computed only in lib/shared/time). */
+export { businessDateOf };
 
 const n = (v: unknown) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;

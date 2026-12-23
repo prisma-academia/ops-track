@@ -199,6 +199,13 @@ export async function uploadPrivateObject(input: { tenantId: string; contentType
   return { key };
 }
 
+/** BIL-011: a workspace export archive, private bucket only (never a public link). */
+export async function uploadPrivateExport(input: { tenantId: string; body: Buffer }): Promise<{ key: string }> {
+  const key = `tenants/${input.tenantId}/workspace-export/${randomBytes(8).toString("hex")}.zip`;
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: "application/zip", Body: input.body }));
+  return { key };
+}
+
 /** A link that opens a private object for a few minutes. */
 export async function presignPrivateGet(key: string, expiresIn = 300): Promise<string> {
   return getSignedUrl(getPresignClient(), new GetObjectCommand({ Bucket: privateBucket(), Key: key }), { expiresIn });

@@ -314,6 +314,14 @@ export const ERROR_CATALOGUE = {
   broadcast_not_draft: 409,
   broadcast_not_ready: 400,
   broadcast_finished: 409,
+  // TEN-001: plan entitlements enforced in the guards
+  module_not_in_plan: 402,
+  plan_feature_missing: 402,
+  // BIL-011: workspace export and deletion
+  export_in_progress: 409,
+  export_limit_reached: 429,
+  export_not_ready: 409,
+  export_expired: 410,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

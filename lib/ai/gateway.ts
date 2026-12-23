@@ -4,6 +4,7 @@ import type { StandardSchemaV1 } from "@anthropic-ai/sdk/lib/standard-schema";
 import { prisma } from "@/lib/db/client";
 import { logger } from "@/lib/logger";
 import { isFeatureEnabled } from "@/lib/ops/flags";
+import { aiCreditsLimit } from "@/lib/tenant/entitlements";
 import { aiModel, costMicros } from "./models";
 
 /**
@@ -11,7 +12,8 @@ import { aiModel, costMicros } from "./models";
  *  1. global kill switch (AI_ENABLED=true and ANTHROPIC_API_KEY set), and the
  *     console kill switch "ai" (CON-011: global or per tenant)
  *  2. tenant opt-in (owner enabled + accepted the data notice)
- *  3. monthly budget (sum of metered cost)
+ *  3. monthly budget (sum of metered cost), and the plan's AI credits
+ *     (TEN-001: one credit = one successful answer this month)
  *  4. call: structured output, adaptive thinking (always on for the default
  *     model; depth via effort), server-side refusal fallbacks
  *  5. metering row in AiInteraction (no prompt or answer text stored)
@@ -41,11 +43,21 @@ export async function tenantAiStatus(tenantId: string, now = new Date()) {
   const spent = await prisma.aiInteraction.aggregate({ where: { tenantId, createdAt: { gte: monthStart(now) } }, _sum: { costMicros: true } });
   const spentMicros = spent._sum.costMicros ?? BigInt(0);
   const budgetMicros = settings?.monthlyBudgetMicros ?? BigInt(20_000_000);
-  const tenantReason = !settings?.enabled ? "tenant_off" : !settings.consentAt ? "no_consent" : spentMicros >= budgetMicros ? "budget_exhausted" : null;
+  const creditLimit = await aiCreditsLimit(tenantId);
+  const creditsUsed = creditLimit === null ? 0 : await prisma.aiInteraction.count({ where: { tenantId, ok: true, createdAt: { gte: monthStart(now) } } });
+  const tenantReason = !settings?.enabled
+    ? "tenant_off"
+    : !settings.consentAt
+      ? "no_consent"
+      : spentMicros >= budgetMicros
+        ? "budget_exhausted"
+        : creditLimit !== null && creditsUsed >= creditLimit
+          ? "plan_credits_exhausted"
+          : null;
   // CON-011: the console switch stops every call, including test clients.
   const paused = !(await isFeatureEnabled(null, "ai")) ? "ai_disabled" : !(await isFeatureEnabled(tenantId, "ai")) ? "ai_paused" : null;
   const reason = paused ?? (aiGloballyEnabled() ? tenantReason : "ai_disabled");
-  return { allowed: reason === null, reason, tenantReason: paused ?? tenantReason, spentMicros, budgetMicros, settings };
+  return { allowed: reason === null, reason, tenantReason: paused ?? tenantReason, spentMicros, budgetMicros, settings, credits: { limit: creditLimit, used: creditsUsed } };
 }
 
 export type StructuredCall<S extends StandardSchemaV1> = {

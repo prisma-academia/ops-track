@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { selfServeBillingEnabled } from "./access";
 import { checkLimit, computeEntitlements, type Entitlements, type LimitKey } from "./entitlements";
+import { entitlementCache } from "./entitlement-cache";
 
 /**
  * BIL-005: plan limits at create time. No-ops unless self-serve billing is
@@ -22,6 +23,11 @@ export async function tenantEntitlements(tenantId: string): Promise<Entitlements
     addons: sub.items.map((i) => ({ entitlementKey: i.addon.entitlementKey, quantity: i.quantity })),
     overrides: sub.overrides,
   });
+}
+
+/** TEN-001: the same, cached 30 s per process (cleared by invalidateTenantAccess). For guards and UI gating. */
+export function cachedTenantEntitlements(tenantId: string): Promise<Entitlements | null> {
+  return entitlementCache.getOrLoad(tenantId, () => tenantEntitlements(tenantId));
 }
 
 export async function usageFor(tenantId: string, key: Exclude<LimitKey, "aiCredits">): Promise<number> {

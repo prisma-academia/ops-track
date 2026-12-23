@@ -7,6 +7,7 @@ import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
 import { assertTenantOpen } from "@/lib/tenant/gate";
+import { assertModuleInPlan, planFeature } from "@/lib/tenant/entitlements";
 import { DomainError } from "@/lib/api/domain-error";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { consoleGate } from "@/lib/auth/console-access";
@@ -98,6 +99,8 @@ export async function requireTenantActor(
   if (module && tenant && !tenant.activeModules.includes(module)) {
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);
   }
+  // TEN-001: the module must also be in the plan (self-serve billing only; cached 30 s).
+  if (module) await assertModuleInPlan(session.tenantId, module);
   // BIL-012: rebind with the billing write policy (read-only states).
   const writePolicy = writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
   if (writePolicy) enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy });
@@ -145,6 +148,10 @@ export async function requireClientActor(): Promise<ClientActor> {
   const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true, readOnlyAt: true } });
   if (!tenant) throw new AuthError(401, "Authentication required.");
   assertTenantOpen(tenant, "client", { maintenanceMessage: await globalMaintenance() });
+  // TEN-001: a plan can leave the customer portal out (feature clientPortal: false).
+  if (!(await planFeature(session.tenantId, "clientPortal"))) {
+    throw new DomainError(403, "portal_disabled", "The customer portal isn't available for this workspace.");
+  }
   if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
     throw new AuthError(401, "Client not found or inactive.");
   }

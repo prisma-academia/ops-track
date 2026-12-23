@@ -3,6 +3,7 @@ import type { WritePolicy } from "@/lib/db/tenant-context";
 import { accessFor, type AccessDecision, type SubStatus } from "./lifecycle";
 import { getBillingPolicy } from "./policy";
 import { createSharedCache } from "@/lib/cache/shared";
+import { entitlementCache } from "./entitlement-cache";
 
 /**
  * BIL-012: billing access for a tenant. Off unless BILLING_SELF_SERVE=true
@@ -25,6 +26,7 @@ type SubRow = { status: string; trialEndsAt: Date | null; currentPeriodEnd: Date
 const subs = createSharedCache<SubRow | null>({ name: "billing-sub", ttlMs: 30_000, redisTtlSec: 300 });
 
 export function invalidateTenantAccess(tenantId: string): Promise<void> {
+  entitlementCache.delete(tenantId);
   return subs.invalidate(tenantId);
 }
 

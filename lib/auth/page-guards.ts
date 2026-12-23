@@ -6,6 +6,7 @@ import { clientIpFrom } from "@/lib/net/client-ip";
 import { consoleGate } from "@/lib/auth/console-access";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { gateDecision } from "@/lib/tenant/gate";
+import { moduleInPlan, planEntitlements } from "@/lib/tenant/entitlements";
 import { prisma } from "@/lib/db/client";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { enterContext } from "@/lib/db/tenant-context";
@@ -101,6 +102,10 @@ export async function requireTenantPage(
     } else {
       redirect(tenant.activeModules.includes("FLEET") ? "/admin" : "/admin/auth/login?error=no_access");
     }
+  }
+  // TEN-001: switched on but not in the plan → Billing, which explains and offers the upgrade.
+  if (module && !moduleInPlan(await planEntitlements(user.tenantId), module)) {
+    redirect(`/admin/billing?upsell=${module}`);
   }
 
   const actor: TenantActor = {

@@ -68,6 +68,10 @@ import * as period from "@/app/api/tenant/periods/[period]/route";
 import * as ticketResolve from "@/app/api/tenant/tickets/[id]/resolve/route";
 import * as approvalLimit from "@/app/api/tenant/users/[id]/approval-limit/route";
 import * as notificationPrefs from "@/app/api/tenant/users/me/notification-preferences/route";
+import * as entitlements from "@/app/api/tenant/entitlements/route";
+import * as workspaceExports from "@/app/api/tenant/workspace/exports/route";
+import * as workspaceExportDownload from "@/app/api/tenant/workspace/exports/[id]/download/route";
+import * as workspaceDelete from "@/app/api/tenant/workspace/delete/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -161,4 +165,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/users/[id]/approval-limit", tag: "Auth", summary: "Set how much a user may approve (owner only)", spec: approvalLimit.PATCH.spec },
   { method: "GET", path: "/tenant/users/me/notification-preferences", tag: "Auth", summary: "Your notification preferences", spec: notificationPrefs.GET.spec },
   { method: "PUT", path: "/tenant/users/me/notification-preferences", tag: "Auth", summary: "Save your notification preferences", spec: notificationPrefs.PUT.spec },
+  { method: "GET", path: "/tenant/entitlements", tag: "Workspace", summary: "What the workspace may do: modules, plan limits with usage, features, switches, billing access", spec: entitlements.GET.spec },
+  { method: "GET", path: "/tenant/workspace/exports", tag: "Workspace", summary: "Recent workspace exports (owner)", spec: workspaceExports.GET.spec },
+  { method: "POST", path: "/tenant/workspace/exports", tag: "Workspace", summary: "Ask for a full workspace export; a download link is e-mailed when ready (owner)", spec: workspaceExports.POST.spec },
+  { method: "GET", path: "/tenant/workspace/exports/[id]/download", tag: "Workspace", summary: "Download an export (signed link from the e-mail, or the signed-in owner)", spec: workspaceExportDownload.GET.spec },
+  { method: "POST", path: "/tenant/workspace/delete", tag: "Workspace", summary: "Delete the workspace: password and typed address; closes now, deleted after the cooling-off (owner)", spec: workspaceDelete.POST.spec },
 ];

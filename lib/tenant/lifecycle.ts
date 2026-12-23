@@ -13,8 +13,9 @@ import { invalidateTenant } from "./gate-cache";
  * CON-003 adds scheduled deletion: SUSPENDED/ARCHIVED → PENDING_DELETION
  * (four-eyes in the console, lib/platform/four-eyes.ts) with a cooling-off
  * window, and cancel_deletion back to ARCHIVED while the workspace still exists.
+ * BIL-011 adds request_deletion: the owner closes their own workspace.
  */
-export type TenantAction = "suspend" | "archive" | "restore" | "schedule_deletion" | "cancel_deletion";
+export type TenantAction = "suspend" | "archive" | "restore" | "schedule_deletion" | "cancel_deletion" | "request_deletion";
 
 export const tenantMachine = defineMachine<TenantStatus, TenantAction>("tenant", {
   suspend: { from: ["ACTIVE"], to: "SUSPENDED", label: "Suspend the workspace" },
@@ -22,6 +23,8 @@ export const tenantMachine = defineMachine<TenantStatus, TenantAction>("tenant",
   restore: { from: ["SUSPENDED", "ARCHIVED"], to: "ACTIVE", label: "Restore the workspace" },
   schedule_deletion: { from: ["SUSPENDED", "ARCHIVED"], to: "PENDING_DELETION", label: "Schedule deletion of the workspace" },
   cancel_deletion: { from: ["PENDING_DELETION"], to: "ARCHIVED", label: "Cancel the scheduled deletion" },
+  // BIL-011: the owner asks for deletion themselves (password + typed address; lib/tenant/exit.ts).
+  request_deletion: { from: ["ACTIVE", "SUSPENDED", "ARCHIVED"], to: "PENDING_DELETION", label: "Delete the workspace (owner request)" },
 });
 
 /** Actions that may run without a reason (system restore paths keep working). */

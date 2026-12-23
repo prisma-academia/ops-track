@@ -28,6 +28,7 @@ import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
 import { purgeWebhookLog } from "@/lib/webhooks/deliver";
+import { syncAllParties } from "@/lib/parties/sync";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -81,4 +82,6 @@ export const JOBS: Job[] = [
   { name: "litre-test-due", schedule: { kind: "daily", at: "07:15" }, run: (now) => runLitreTestDueAlerts(now) },
   // ARCH-014: outbound webhook delivery log kept 30 days.
   { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
+  // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
+  { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
 ];

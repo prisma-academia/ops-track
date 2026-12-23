@@ -30,7 +30,29 @@ export const BroadcastAudienceSchema = z.object({
   /** Tenant.region, compared case-insensitively. */
   regions: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
   ownersOnly: z.boolean().optional(),
+  /** CON-006: people in these role segments (see BROADCAST_ROLE_SEGMENTS); owners always count. Empty or absent = everyone. */
+  roleSegments: z.array(z.enum(["managers", "approvers", "finance", "fleet_ops", "station_ops"])).max(5).optional(),
 });
+
+/**
+ * CON-006: segments by what people may do. TenantUser has no role field
+ * (role templates are copied into permissions at assignment, AGENTS.md), so a
+ * segment is "anyone holding at least one of these permissions". Owners hold
+ * every permission, so they are in every segment.
+ */
+export const BROADCAST_ROLE_SEGMENTS = {
+  managers: { label: "Managers (manage users or stations)", permissions: ["tenant.users:write", "tenant.station.users:write", "tenant.stations:write", "tenant.fleet.settings:write"] },
+  approvers: { label: "Approvers (approve station days)", permissions: ["tenant.station-day:approve", "tenant.variance-audit:write"] },
+  finance: { label: "Finance (payments, bank accounts, ledger)", permissions: ["tenant.bank-accounts:write", "tenant.fleet.payments:write", "tenant.fleet.ledger:write", "tenant.fleet.bank-accounts:write", "tenant.expenses:write"] },
+  fleet_ops: { label: "Fleet operations (orders, trips, trucks)", permissions: ["tenant.fleet.orders:write", "tenant.fleet.transports:write", "tenant.fleet.trucks:write", "tenant.fleet.drivers:write"] },
+  station_ops: { label: "Station operations (shifts, dippings, prices)", permissions: ["tenant.shifts:write", "tenant.dippings:write", "tenant.station-day:operate", "tenant.prices:write"] },
+} as const satisfies Record<string, { label: string; permissions: readonly string[] }>;
+export type BroadcastRoleSegment = keyof typeof BROADCAST_ROLE_SEGMENTS;
+
+/** Pure: the permission keys that put a person in any of the chosen segments. */
+export function segmentPermissions(segments: readonly BroadcastRoleSegment[] | undefined): string[] {
+  return [...new Set((segments ?? []).flatMap((s) => BROADCAST_ROLE_SEGMENTS[s].permissions))];
+}
 export type BroadcastAudience = z.infer<typeof BroadcastAudienceSchema>;
 
 export function parseBroadcastAudience(raw: unknown): BroadcastAudience {
@@ -62,7 +84,11 @@ export function describeAudience(a: BroadcastAudience): string {
   if (a.subscriptionStatuses?.length) parts.push(`status ${a.subscriptionStatuses.map((s) => s.toLowerCase().replace(/_/g, " ")).join(" or ")}`);
   if (a.modules?.length) parts.push(`using ${a.modules.map((m) => (m === "FLEET" ? "Fleet" : "Station")).join(" or ")}`);
   if (a.regions?.length) parts.push(`in ${a.regions.join(" or ")}`);
-  const who = a.ownersOnly ? "Owners" : "Everyone";
+  const who = a.ownersOnly
+    ? "Owners"
+    : a.roleSegments?.length
+      ? `Owners and ${a.roleSegments.map((s) => BROADCAST_ROLE_SEGMENTS[s].label.replace(/ \(.*\)$/, "").toLowerCase()).join(" or ")}`
+      : "Everyone";
   return parts.length ? `${who} in workspaces with ${parts.join(", ")}` : `${who} in every workspace (archived ones excluded)`;
 }
 

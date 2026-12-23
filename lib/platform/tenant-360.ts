@@ -6,6 +6,7 @@ import { tenantEntitlements, usageFor } from "@/lib/billing/limits";
 import { formatNaira, ZERO } from "@/lib/billing/money";
 import { CONSOLE_ACTION_INFO, consoleActionsFor } from "./tenant-actions";
 import { listApprovals } from "./four-eyes";
+import { listTenantNotes, NOTE_KIND_LABEL, type TenantNote } from "./notes";
 
 /**
  * CON-003: tenant 360° for the console (todov1/22 §2.2): lifecycle and the
@@ -65,7 +66,7 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
   if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-  const [sub, invoices, credit, lastLogin, failedActions7d, openCriticalFindings, transitions, approvals, entitlements, usage] = await Promise.all([
+  const [sub, invoices, credit, lastLogin, failedActions7d, openCriticalFindings, transitions, approvals, entitlements, usage, notes, tickets, creditEntries] = await Promise.all([
     prisma.billingSubscription.findUnique({ where: { tenantId }, include: { planVersion: { include: { plan: true } } } }),
     prisma.billingInvoice.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 8 }),
     prisma.tenantCreditEntry.aggregate({ where: { tenantId }, _sum: { amountKobo: true } }),
@@ -76,13 +77,16 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
     listApprovals({ tenantId, take: 20 }, now),
     tenantEntitlements(tenantId),
     Promise.all(USAGE_KEYS.map((k) => usageFor(tenantId, k))),
+    listTenantNotes(tenantId, 50),
+    prisma.supportTicket.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, number: true, subject: true, status: true, priority: true, channel: true, createdAt: true, resolvedAt: true } }),
+    prisma.tenantCreditEntry.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, type: true, amountKobo: true, note: true, createdById: true, createdAt: true } }),
   ]);
 
   const limits = USAGE_KEYS.map((key, i) => ({ key, used: usage[i], limit: entitlements ? entitlements[key] : null }));
   const ratios = limits.filter((l) => l.limit !== null && l.limit > 0).map((l) => l.used / (l.limit as number));
   const overdue = invoices.filter((i) => (i.status === "OPEN" || i.status === "PARTIALLY_PAID") && i.dueAt && i.dueAt.getTime() < now.getTime());
 
-  const staffIds = [...new Set(transitions.map((t) => t.actorId).filter((v): v is string => !!v && !v.includes(":")))];
+  const staffIds = [...new Set([...transitions.map((t) => t.actorId), ...creditEntries.map((c) => c.createdById)].filter((v): v is string => !!v && !v.includes(":")))];
   const staff = staffIds.length ? await prisma.platformUser.findMany({ where: { id: { in: staffIds } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
   const who = new Map(staff.map((s) => [s.id, staffName(s)]));
 
@@ -150,7 +154,47 @@ export async function loadTenant360(tenantId: string, now = new Date()) {
     },
     usage: limits,
     health,
+    notes,
+    timeline: buildTimeline({
+      notes,
+      history: transitions.map((t) => ({ id: t.id, action: t.action, fromState: t.fromState, toState: t.toState, reason: t.reason, actor: t.actorId ? (who.get(t.actorId) ?? t.actorId) : "System", at: t.createdAt })),
+      tickets,
+      invoices,
+      credits: creditEntries.map((c) => ({ ...c, actor: c.createdById ? (who.get(c.createdById) ?? null) : null })),
+    }),
   };
+}
+
+export type TimelineItem = { id: string; at: string; type: "note" | "ticket" | "lifecycle" | "invoice" | "payment" | "credit"; title: string; detail: string | null; actor: string | null; href: string | null; pinned?: boolean };
+
+const words = (s: string) => s.replace(/_/g, " ").toLowerCase();
+
+/**
+ * CON-003: one timeline for the 360 view, newest first: staff notes, support
+ * tickets, lifecycle changes and billing events (invoices issued and paid,
+ * credit entries). Pure, so the order and wording are easy to test.
+ */
+export function buildTimeline(src: {
+  notes: TenantNote[];
+  history: { id: string; action: string; fromState: string | null; toState: string; reason: string | null; actor: string; at: Date }[];
+  tickets: { id: string; number: number; subject: string; status: string; priority: string; channel: string; createdAt: Date; resolvedAt: Date | null }[];
+  invoices: { id: string; number: string | null; kind: string; status: string; totalKobo: bigint; issuedAt: Date | null; paidAt: Date | null; createdAt: Date }[];
+  credits: { id: string; type: string; amountKobo: bigint; note: string | null; actor: string | null; createdAt: Date }[];
+}, limit = 80): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  for (const n of src.notes) items.push({ id: `note:${n.id}`, at: n.createdAt, type: "note", title: `${NOTE_KIND_LABEL[n.kind]}${n.pinned ? " (pinned)" : ""}`, detail: n.body, actor: n.author, href: null, pinned: n.pinned });
+  for (const h of src.history) items.push({ id: `life:${h.id}`, at: h.at.toISOString(), type: "lifecycle", title: `${words(h.action)}: ${h.fromState ? `${words(h.fromState)} → ` : ""}${words(h.toState)}`, detail: h.reason, actor: h.actor, href: null });
+  for (const t of src.tickets) {
+    items.push({ id: `ticket:${t.id}`, at: t.createdAt.toISOString(), type: "ticket", title: `Ticket #${t.number} opened (${words(t.channel)}, ${words(t.priority)})`, detail: t.subject, actor: null, href: "/support" });
+    if (t.resolvedAt) items.push({ id: `ticket-done:${t.id}`, at: t.resolvedAt.toISOString(), type: "ticket", title: `Ticket #${t.number} resolved`, detail: t.subject, actor: null, href: "/support" });
+  }
+  for (const i of src.invoices) {
+    const label = i.number ?? "Draft invoice";
+    items.push({ id: `inv:${i.id}`, at: (i.issuedAt ?? i.createdAt).toISOString(), type: "invoice", title: `${label} issued (${words(i.kind)})`, detail: `${formatNaira(i.totalKobo)} · ${words(i.status)}`, actor: null, href: null });
+    if (i.paidAt) items.push({ id: `paid:${i.id}`, at: i.paidAt.toISOString(), type: "payment", title: `${label} paid`, detail: formatNaira(i.totalKobo), actor: null, href: null });
+  }
+  for (const c of src.credits) items.push({ id: `credit:${c.id}`, at: c.createdAt.toISOString(), type: "credit", title: `Credit ${words(c.type)}: ${formatNaira(c.amountKobo)}`, detail: c.note, actor: c.actor, href: null });
+  return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, limit);
 }
 
 export type Tenant360 = Awaited<ReturnType<typeof loadTenant360>>;

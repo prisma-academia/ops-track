@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell";
 import { duplicateSuggestions, listParties } from "@/lib/parties/service";
 import { PARTY_READ_ANY_OF } from "@/lib/parties/access";
 import { PartiesScreen } from "./parties-screen";
+import { NewPartyButton } from "./party-forms";
 
 export const metadata = { title: "Counterparties" };
 
@@ -20,7 +21,7 @@ export default async function PartiesPage() {
   const [{ total, items }, suggestions] = await Promise.all([listParties(actor.tenantId, { take, skip: 0 }), duplicateSuggestions(actor.tenantId)]);
   return (
     <div>
-      <PageHeader title="Counterparties" />
+      <PageHeader title="Counterparties" action={actor.isOwner ? <NewPartyButton /> : null} />
       <PartiesScreen
         initialItems={JSON.parse(JSON.stringify(items))}
         initialTotal={total}

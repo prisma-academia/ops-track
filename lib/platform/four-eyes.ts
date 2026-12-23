@@ -3,6 +3,10 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, PERMISSIONS, type PermissionKey, type PlatformActor } from "@/lib/auth/permissions";
 import { applyTenantTransitionTx } from "@/lib/tenant/lifecycle";
+import { enqueueBillingNotice } from "@/lib/billing/comms";
+import { adjustCredit } from "@/lib/billing/console";
+import { grantCouponTx } from "@/lib/billing/coupons";
+import { formatNaira } from "@/lib/billing/money";
 import { assignStaffRole, platformActorFromDb, type AssignableStaffRole } from "@/lib/auth/staff-role-assign";
 import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, type StaffRole } from "@/lib/auth/staff-roles";
 
@@ -26,14 +30,18 @@ export const APPROVAL_KINDS = {
   "tenant.schedule_deletion": {
     label: "Schedule workspace deletion",
     permission: PERMISSIONS.PLATFORM_TENANTS_WRITE.key,
-    execute: (async (tx, a, approverId, now) =>
-      applyTenantTransitionTx(tx, {
+    execute: (async (tx, a, approverId, now) => {
+      const row = await applyTenantTransitionTx(tx, {
         tenantId: a.targetId,
         action: "schedule_deletion",
         reason: `${a.reason} (approved by a second staff member)`,
         actorId: approverId,
         now,
-      })) as Executor,
+      });
+      // CON-003: tell the owners, with the date (T-7 and T-1 warnings follow from the daily job).
+      if (row.deletionDueAt) await enqueueBillingNotice(tx, a.targetId, "deletion_scheduled", { date: row.deletionDueAt }, `deletion_scheduled:${a.targetId}:${now.toISOString()}`);
+      return row;
+    }) as Executor,
   },
   // CON-001 / todov1/22 §2.1: a staff role change needs a second approver. It runs as the
   // approver, so they need the same rights the change needs (an owner for owner changes).
@@ -45,6 +53,27 @@ export const APPROVAL_KINDS = {
       if (!role || !(ASSIGNABLE_STAFF_ROLES as readonly string[]).includes(role)) throw new DomainError(409, "approval_closed", "This request no longer names a valid role.");
       const approver = await platformActorFromDb(approverId, tx);
       return assignStaffRole(approver, a.targetId, role as AssignableStaffRole, tx);
+    }) as Executor,
+  },
+  // CON-004: credit adjustments of ₦100,000 or more (either way) and strong coupons
+  // (lib/billing/four-eyes-rules.ts). The entry is recorded as made by the requester.
+  "billing.credit_adjust": {
+    label: "Adjust workspace credit",
+    permission: PERMISSIONS.PLATFORM_BILLING_WRITE.key,
+    execute: (async (tx, a) => {
+      const p = (a.payload as { amountKobo?: string; note?: string } | null) ?? {};
+      if (!a.tenantId || !p.amountKobo || !/^-?\d{1,13}$/.test(p.amountKobo)) throw new DomainError(409, "approval_closed", "This request no longer names a valid amount.");
+      return adjustCredit(a.tenantId, BigInt(p.amountKobo), `${p.note ?? a.reason} (approved by a second staff member)`, a.requestedById, tx);
+    }) as Executor,
+  },
+  "billing.coupon_grant": {
+    label: "Apply a coupon to a workspace",
+    permission: PERMISSIONS.PLATFORM_BILLING_WRITE.key,
+    execute: (async (tx, a, _approverId, now) => {
+      const code = (a.payload as { code?: string } | null)?.code;
+      if (!a.tenantId || !code) throw new DomainError(409, "approval_closed", "This request no longer names a coupon.");
+      // The executor runs inside decideApproval's transaction; the types differ only in how they are derived.
+      return grantCouponTx(tx as unknown as Parameters<typeof grantCouponTx>[0], a.tenantId, code, a.requestedById, now);
     }) as Executor,
   },
 } satisfies Record<string, { label: string; permission: PermissionKey; execute: Executor }>;
@@ -201,6 +230,15 @@ export async function listApprovals(filter: { status?: PlatformApproval["status"
 }
 
 function detailOf(r: PlatformApproval): string | null {
+  if (r.kind === "billing.credit_adjust") {
+    const amount = (r.payload as { amountKobo?: string } | null)?.amountKobo;
+    if (amount && /^-?\d+$/.test(amount)) return `${amount.startsWith("-") ? "Remove" : "Add"} ${formatNaira(BigInt(amount.replace("-", "")))} credit`;
+    return null;
+  }
+  if (r.kind === "billing.coupon_grant") {
+    const p = (r.payload as { code?: string; describe?: string } | null) ?? {};
+    return p.describe ?? (p.code ? `Coupon ${p.code}` : null);
+  }
   if (r.kind === "staff.set_role") {
     const role = (r.payload as { role?: string; fromRole?: string } | null) ?? {};
     const label = (k?: string) => (k && k in STAFF_ROLE_INFO ? STAFF_ROLE_INFO[k as StaffRole].label : null);

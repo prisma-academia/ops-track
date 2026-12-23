@@ -27,6 +27,12 @@ export const BILLING_TEMPLATE_KINDS = [
   "deletion_scheduled",
   "deletion_warning",
   "export_ready",
+  // CON-003: owners hear about lifecycle changes made from the console.
+  "workspace_suspended",
+  "workspace_archived",
+  "workspace_restored",
+  "workspace_read_only",
+  "workspace_read_only_ended",
 ] as const;
 export type BillingTemplateKind = (typeof BILLING_TEMPLATE_KINDS)[number];
 
@@ -143,6 +149,36 @@ const BILLING_TEXT: Record<BillingTemplateKind, { name: string; email: TemplateC
     "Your OpsTrack data export is ready",
     "Data export ready",
     "The export of {{tenantName}} is ready. Download it (the link works until {{date}}): {{actionUrl}}",
+  ),
+  workspace_suspended: both(
+    "Workspace suspended by OpsTrack",
+    "Your OpsTrack workspace has been suspended",
+    "Workspace suspended",
+    "OpsTrack support has suspended {{tenantName}}. Nobody can sign in or use the apps until it is restored. Your data is kept.\nIf you did not expect this, contact OpsTrack support.",
+  ),
+  workspace_archived: both(
+    "Workspace closed by OpsTrack",
+    "Your OpsTrack workspace has been closed",
+    "Workspace closed",
+    "OpsTrack support has closed (archived) {{tenantName}}. Your data is kept and the workspace can be restored.\nIf you did not expect this, contact OpsTrack support.",
+  ),
+  workspace_restored: both(
+    "Workspace restored",
+    "Your OpsTrack workspace is open again",
+    "Workspace restored",
+    "{{tenantName}} has been restored and your team can sign in again. Plans and billing: {{billingUrl}}",
+  ),
+  workspace_read_only: both(
+    "Workspace made read-only by OpsTrack",
+    "Your OpsTrack workspace is read-only for now",
+    "Workspace is read-only",
+    "OpsTrack support has made {{tenantName}} read-only. Your team can still sign in, read and export, but nothing can be changed until it is lifted.\nIf you did not expect this, contact OpsTrack support.",
+  ),
+  workspace_read_only_ended: both(
+    "Read-only lifted",
+    "Your OpsTrack workspace can make changes again",
+    "Read-only lifted",
+    "{{tenantName}} is no longer read-only. Your team can work as normal again.",
   ),
 };
 

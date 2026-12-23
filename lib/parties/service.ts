@@ -113,7 +113,11 @@ export async function mergeParties(input: { tenantId: string; keepId: string; me
     if (keep.status === "INACTIVE" && merge.status === "ACTIVE") fill.status = "ACTIVE";
     const roleIds = merge.roles.map((r) => r.id);
     // Conditional writes: a merge running at the same time on either party loses here instead of chaining.
-    const tomb = await tx.party.updateMany({ where: { id: merge.id, tenantId: input.tenantId, status: { not: "MERGED" } }, data: { status: "MERGED", mergedIntoId: keep.id, mergedAt: new Date(), mergedById: input.actorId } });
+    const tomb = await tx.party.updateMany({
+      where: { id: merge.id, tenantId: input.tenantId, status: { not: "MERGED" } },
+      // DM-004 un-merge: remember what this merge moved and filled, so it can be undone exactly.
+      data: { status: "MERGED", mergedIntoId: keep.id, mergedAt: new Date(), mergedById: input.actorId, mergeMovedRoleIds: roleIds, mergeFilledFields: Object.keys(fill).filter((k) => k !== "status") },
+    });
     const live = await tx.party.updateMany({ where: { id: keep.id, tenantId: input.tenantId, status: { not: "MERGED" } }, data: { updatedAt: new Date() } });
     if (tomb.count !== 1 || live.count !== 1) throw new DomainError(409, "party_already_merged", "One of these counterparties has already been merged.");
     await tx.partyRole.updateMany({ where: { tenantId: input.tenantId, partyId: merge.id }, data: { partyId: keep.id } });

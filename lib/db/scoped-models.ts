@@ -186,6 +186,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["BillingSettlementLine", "BIL-015: platform-owned Yusr settlement lines; tenantId names the matched workspace (plain id, kept after deletion), read in the console"],
   ["TenantDeletion", "TEN-004: platform record of a carried-out workspace deletion; outlives the workspace (plain id, no foreign key)"],
   ["PlatformApproval", "CON-003: platform-owned four-eyes requests for console actions; tenantId names the workspace, read in the console"],
+  ["PlatformNote", "CON-003: platform-owned staff notes about a workspace (never shown to it); tenantId names the workspace, read in the console"],
 ]);
 
 /**

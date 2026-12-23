@@ -430,6 +430,9 @@ export const ERROR_CATALOGUE = {
   generator_not_running: 409,
   generator_meter_backwards: 409,
   generator_retired: 409,
+  // DM-004: role added by hand twice; undo of a merge that is not (or no longer) merged.
+  party_role_exists: 409,
+  party_not_merged: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

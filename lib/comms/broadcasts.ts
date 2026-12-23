@@ -15,6 +15,7 @@ import {
   TEMPLATE_CHANNEL_FOR,
   missingCampaignValues,
   parseBroadcastAudience,
+  segmentPermissions,
   tallyStats,
   tenantMatches,
   type BroadcastAudience,
@@ -138,7 +139,7 @@ export async function resolveBroadcastAudience(audience: BroadcastAudience): Pro
   );
   if (!matched.length) return { tenants: [], users: [] };
   const users = await prisma.tenantUser.findMany({
-    where: { tenantId: { in: matched.map((t) => t.id) }, status: "ACTIVE", ...(audience.ownersOnly ? { isOwner: true } : {}) },
+    where: { tenantId: { in: matched.map((t) => t.id) }, status: "ACTIVE", ...(audience.ownersOnly ? { isOwner: true } : segmentWhere(audience)) },
     select: { id: true, tenantId: true, email: true, phone: true, firstName: true, lastName: true, expoPushTokens: true, notificationPrefs: true },
     orderBy: [{ tenantId: "asc" }, { createdAt: "asc" }],
   });
@@ -146,6 +147,13 @@ export async function resolveBroadcastAudience(audience: BroadcastAudience): Pro
     tenants: matched.map((t) => ({ id: t.id, name: t.name, slug: t.slug, locale: parseTenantSettings(t.settingsJson).locale, modules: t.activeModules })),
     users,
   };
+}
+
+/** CON-006: role segments: owners, plus anyone holding one of the segment permissions (station or fleet). */
+function segmentWhere(audience: BroadcastAudience): Prisma.TenantUserWhereInput {
+  const keys = segmentPermissions(audience.roleSegments);
+  if (!keys.length) return {};
+  return { OR: [{ isOwner: true }, { stationPermissions: { hasSome: keys } }, { fleetPermissions: { hasSome: keys } }] };
 }
 
 /** Values for one recipient: the campaign's fixed values plus who they are. */

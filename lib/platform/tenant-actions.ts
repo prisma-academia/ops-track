@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { applyTenantTransitionTx, setTenantReadOnlyTx, tenantMachine, type TenantAction } from "@/lib/tenant/lifecycle";
 import { invalidateTenant } from "@/lib/tenant/gate-cache";
 import { requestApproval, type ApprovalKind } from "./four-eyes";
+import { enqueueBillingNotice, type BillingNotice } from "@/lib/billing/comms";
 
 /**
  * CON-003: lifecycle actions offered on the console's tenant 360 view
@@ -39,6 +40,20 @@ export const CONSOLE_ACTION_INFO: Record<ConsoleTenantAction, ActionInfo> = {
   cancel_deletion: { label: "Cancel deletion", description: "Stops the scheduled deletion; the workspace goes back to archived.", fourEyes: false, destructive: false, revokesSessions: false },
   set_read_only: { label: "Make read-only", description: "Staff can still sign in, read and export, but nothing can be changed.", fourEyes: false, destructive: false, revokesSessions: false },
   clear_read_only: { label: "End read-only", description: "Lets the workspace make changes again.", fourEyes: false, destructive: false, revokesSessions: false },
+};
+
+/**
+ * CON-003: the notice each console action sends the workspace owners (e-mail
+ * and in-app, through the outbox in the same transaction). The staff reason
+ * is internal and is not included. cancel_deletion goes back to archived, so
+ * owners are told when it is restored, not at this step.
+ */
+export const OWNER_NOTICE: Partial<Record<ConsoleTenantAction, BillingNotice>> = {
+  suspend: "workspace_suspended",
+  archive: "workspace_archived",
+  restore: "workspace_restored",
+  set_read_only: "workspace_read_only",
+  clear_read_only: "workspace_read_only_ended",
 };
 
 const FOUR_EYES_KIND: Partial<Record<ConsoleTenantAction, ApprovalKind>> = { schedule_deletion: "tenant.schedule_deletion" };
@@ -86,11 +101,15 @@ export async function runConsoleTenantAction(input: {
   }
 
   const before = { status: tenant.status, readOnly: !!tenant.readOnlyAt };
-  const row = await prisma.$transaction((tx) =>
-    input.action === "set_read_only" || input.action === "clear_read_only"
-      ? setTenantReadOnlyTx(tx, { tenantId: tenant.id, readOnly: input.action === "set_read_only", reason, actorId: input.actorId, now: input.now })
-      : applyTenantTransitionTx(tx, { tenantId: tenant.id, action: input.action as TenantAction, reason, actorId: input.actorId, now: input.now }),
-  );
+  const now = input.now ?? new Date();
+  const notice = OWNER_NOTICE[input.action];
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await (input.action === "set_read_only" || input.action === "clear_read_only"
+      ? setTenantReadOnlyTx(tx, { tenantId: tenant.id, readOnly: input.action === "set_read_only", reason, actorId: input.actorId, now })
+      : applyTenantTransitionTx(tx, { tenantId: tenant.id, action: input.action as TenantAction, reason, actorId: input.actorId, now }));
+    if (notice) await enqueueBillingNotice(tx, tenant.id, notice, {}, `console:${input.action}:${tenant.id}:${now.toISOString()}`);
+    return updated;
+  });
   invalidateTenant(tenant.id);
   return { outcome: "done", action: input.action, before, after: { status: row.status, readOnly: !!row.readOnlyAt } };
 }

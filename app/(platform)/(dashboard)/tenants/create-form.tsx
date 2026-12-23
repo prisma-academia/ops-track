@@ -194,7 +194,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
       <CardHeader className="p-0 gap-0">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               {meta.category}
             </span>
             <CardTitle className="text-2xl font-bold text-card-foreground tracking-tight">
@@ -265,7 +265,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                   </div>
                   <Badge
                     variant="outline"
-                    className="text-[11px] font-mono border-emerald-500/40 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+                    className="text-xs font-mono border-emerald-500/40 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
                   >
                     Active Code
                   </Badge>
@@ -897,7 +897,7 @@ function CompanyForm({
               <Sliders className="h-4 w-4 text-primary" />
               <span>Platform Admin Controls</span>
             </div>
-            <Badge variant="outline" className="text-[11px]">
+            <Badge variant="outline" className="text-xs">
               Admin Only
             </Badge>
           </div>
@@ -991,7 +991,7 @@ function CompanyForm({
                 />
                 <div>
                   <div className="text-xs font-medium">Station Management</div>
-                  <div className="text-[11px] text-muted-foreground">Pumps, tanks, sales logs, shift tracking</div>
+                  <div className="text-xs text-muted-foreground">Pumps, tanks, sales logs, shift tracking</div>
                 </div>
               </div>
 
@@ -1010,7 +1010,7 @@ function CompanyForm({
                 />
                 <div>
                   <div className="text-xs font-medium">Fleet Logistics</div>
-                  <div className="text-[11px] text-muted-foreground">Trucks, drivers, waybills, transport orders</div>
+                  <div className="text-xs text-muted-foreground">Trucks, drivers, waybills, transport orders</div>
                 </div>
               </div>
             </div>

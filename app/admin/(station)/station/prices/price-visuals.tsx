@@ -14,7 +14,7 @@ export function stationInitials(name: string) {
 export function StationPriceAvatar({ name }: { name: string }) {
   return (
     <Avatar className="size-9">
-      <AvatarFallback className="bg-primary/10 text-[11px] font-semibold text-primary">
+      <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
         {stationInitials(name)}
       </AvatarFallback>
     </Avatar>

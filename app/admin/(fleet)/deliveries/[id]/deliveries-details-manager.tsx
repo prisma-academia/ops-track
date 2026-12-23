@@ -651,7 +651,7 @@ export function SalesDetailsManager({
               <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Purchase Cost</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">
                     {fmtQty(
                       pnlBreakdownRow.totalAmountSoldQty ??
                         pnlBreakdownRow.litersReceived ??
@@ -668,7 +668,7 @@ export function SalesDetailsManager({
               <div className="p-3.5 rounded-lg bg-amber-500/5 border border-amber-500/10 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Loading Cost</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">
                     {fmtMoney(pnlBreakdownRow.loadingCostPerLitre ?? 0)}/{volumeUnit}
                   </p>
                 </div>
@@ -682,7 +682,7 @@ export function SalesDetailsManager({
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     {depotName} → {primaryDestination}
                   </p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">
                     {fmtMoneyLocal(depotToPrimaryRate)}/{volumeUnit}
                   </p>
                 </div>
@@ -694,7 +694,7 @@ export function SalesDetailsManager({
               <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Delivery Transport</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">
                     {deliveryTransportRate != null
                       ? `${fmtMoneyLocal(deliveryTransportRate)}/${volumeUnit}`
                       : "Primary to destination"}
@@ -708,7 +708,7 @@ export function SalesDetailsManager({
               <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Fleet Expenses</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">Allocated trip maintenance</p>
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">Allocated trip maintenance</p>
                 </div>
                 <p className="text-lg font-bold font-mono text-foreground">
                   {fmtMoney(pnlBreakdownRow.totalFleetExpenses)}
@@ -718,7 +718,7 @@ export function SalesDetailsManager({
               <div className="p-3.5 rounded-lg bg-indigo-500/5 border border-indigo-500/10 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Cost</p>
-                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">Allocated to this delivery</p>
+                  <p className="text-xs text-muted-foreground/70 mt-0.5">Allocated to this delivery</p>
                 </div>
                 <p className="text-lg font-bold font-mono text-foreground">
                   {fmtMoney(pnlBreakdownRow.totalCost)}
@@ -738,7 +738,7 @@ export function SalesDetailsManager({
             <div className="p-3.5 rounded-lg bg-indigo-500/5 border border-indigo-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Expected Amount</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                <p className="text-xs text-muted-foreground/70 mt-0.5">
                   {fmtQtyLocal(litersReceived ?? litersDespatched)} {volumeUnit} @{" "}
                   {fmtMoneyLocal(amountPerLiter)}/{volumeUnit}
                 </p>
@@ -751,7 +751,7 @@ export function SalesDetailsManager({
             <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Received</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Volume confirmed</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Volume confirmed</p>
               </div>
               <p className={cn(
                 "text-lg font-bold font-mono",
@@ -767,7 +767,7 @@ export function SalesDetailsManager({
             )}>
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Variance</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Despatched − received</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Despatched − received</p>
               </div>
               <p className={cn(
                 "text-lg font-bold font-mono",
@@ -786,7 +786,7 @@ export function SalesDetailsManager({
             <div className="p-3.5 rounded-lg bg-emerald-500/5 border border-emerald-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Paid</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Amount received</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Amount received</p>
               </div>
               <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
                 {fmtMoneyLocal(pnlBreakdownRow ? pnlBreakdownRow.amountPaid : paymentReceived)}
@@ -801,7 +801,7 @@ export function SalesDetailsManager({
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   {pnlBreakdownRow ? "Debt Remaining" : "Outstanding Balance"}
                 </p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Unpaid remainder</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Unpaid remainder</p>
               </div>
               <p className={cn(
                 "text-lg font-bold font-mono",
@@ -819,20 +819,20 @@ export function SalesDetailsManager({
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Transporter</p>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Transporter</p>
                     <p className="font-medium text-foreground">{transporterName}</p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Truck</p>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Truck</p>
                     <p className="font-medium text-foreground font-mono">{truckPlate}</p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Driver</p>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Driver</p>
                     <p className="font-medium text-foreground">{driverName}</p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Cost Borne By</p>
-                    <Badge variant={delivery.transportCostBorneBy === "COMPANY" ? "secondary" : "default"} className="mt-0.5 text-[10px]">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Cost Borne By</p>
+                    <Badge variant={delivery.transportCostBorneBy === "COMPANY" ? "secondary" : "default"} className="mt-0.5 text-xs">
                       {delivery.transportCostBorneBy || "—"}
                     </Badge>
                   </div>
@@ -847,17 +847,17 @@ export function SalesDetailsManager({
             <Card className="shadow-xs border-border/40 bg-card p-4 space-y-4">
               <div className="grid grid-cols-3 gap-3 text-center sm:text-left items-center">
                 <div className="space-y-1">
-                  <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-wider">Shortage</p>
+                  <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Shortage</p>
                   <p className="text-base font-bold font-mono text-rose-600 dark:text-rose-400">
                     {fmtQtyLocal(variance)} <span className="text-xs font-normal text-muted-foreground">{volumeUnit}</span>
                   </p>
                 </div>
                 <div className="space-y-1 border-x border-border/40 px-2 sm:px-4">
-                  <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-wider">Price / Litre</p>
+                  <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Price / Litre</p>
                   <p className="text-base font-bold font-mono text-foreground">{fmtMoneyLocal(amountPerLiter)}</p>
                 </div>
                 <div className="space-y-1 text-right">
-                  <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-wider">
+                  <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">
                     {shortageDeducted ? shortageChargeLabel : "Charge waived"}
                   </p>
                   <p className="text-base font-bold font-mono text-rose-600 dark:text-rose-400">{fmtMoneyLocal(totalDeductionAmount)}</p>
@@ -917,7 +917,7 @@ export function SalesDetailsManager({
                     </TableCell>
                     <TableCell className="px-3 py-3 font-medium text-foreground">{tx.paymentMethod || "N/A"}</TableCell>
                     <TableCell className="px-3 py-3 text-muted-foreground">{tx.description || "—"}</TableCell>
-                    <TableCell className="px-3 py-3 text-muted-foreground font-mono text-[11px]">{tx.reference || "—"}</TableCell>
+                    <TableCell className="px-3 py-3 text-muted-foreground font-mono text-xs">{tx.reference || "—"}</TableCell>
                     <TableCell className="px-3 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                       +{fmtMoneyLocal(Number(tx.amount))}
                     </TableCell>
@@ -955,7 +955,7 @@ export function SalesDetailsManager({
                   ? `${fmtMoneyLocal(orderPurchasePricePerLitre)}/${volumeUnit}`
                   : "—"}
               </p>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 Selling price should not match purchase cost unless that is intentional.
               </p>
             </div>
@@ -1017,7 +1017,7 @@ export function SalesDetailsManager({
                 <div className="flex items-center justify-between">
                   <Label htmlFor="stationId">Station</Label>
                   {isReceived && (
-                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
+                    <span className="text-xs font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
                       <Lock className="w-3 h-3" /> Locked (Received)
                     </span>
                   )}
@@ -1078,7 +1078,7 @@ export function SalesDetailsManager({
                   </Popover>
                 )}
                 {isReceived && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Station cannot be changed after delivery has been received.
                   </p>
                 )}
@@ -1090,11 +1090,11 @@ export function SalesDetailsManager({
               <div className="flex items-center justify-between">
                 <Label htmlFor="litersDespatched">Dispatch Volume ({volumeUnit})</Label>
                 {isReceived ? (
-                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
+                  <span className="text-xs font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
                     <Lock className="w-3 h-3" /> Locked (Received)
                   </span>
                 ) : maxAvailableVolume !== null ? (
-                  <span className="text-[11px] font-medium text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Available: <strong className="text-foreground">{fmtQtyLocal(maxAvailableVolume)} {volumeUnit}</strong>
                   </span>
                 ) : null}
@@ -1111,11 +1111,11 @@ export function SalesDetailsManager({
                 prefixIcon={<Droplets className="w-4 h-4 text-muted-foreground" />}
               />
               {isReceived ? (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Dispatch volume cannot be modified after delivery has been received.
                 </p>
               ) : maxAvailableVolume !== null ? (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Truck loaded capacity: {fmtQtyLocal(carried)} {volumeUnit} (Max available for this delivery: {fmtQtyLocal(maxAvailableVolume)} {volumeUnit})
                 </p>
               ) : null}
@@ -1179,7 +1179,7 @@ export function SalesDetailsManager({
                       </div>
 
                       {editShortageMode === "PENDING" && (
-                        <div className="p-2.5 rounded-md border border-blue-500/20 bg-blue-500/10 text-[11px] space-y-1 text-blue-950 dark:text-blue-200">
+                        <div className="p-2.5 rounded-md border border-blue-500/20 bg-blue-500/10 text-xs space-y-1 text-blue-950 dark:text-blue-200">
                           <p className="text-muted-foreground leading-normal">
                             {diff.toLocaleString()} {volumeUnit} stays pending until the client receives more.
                             No supplier or transporter charge applies.
@@ -1188,7 +1188,7 @@ export function SalesDetailsManager({
                       )}
 
                       {editShortageMode === "CONFIRM_SHORTAGE" && (
-                        <div className="p-2.5 rounded-md border border-rose-500/20 bg-rose-500/10 text-[11px] space-y-1 text-rose-950 dark:text-rose-200">
+                        <div className="p-2.5 rounded-md border border-rose-500/20 bg-rose-500/10 text-xs space-y-1 text-rose-950 dark:text-rose-200">
                           {shortageParty === "UNCONFIGURED" ? (
                             <p className="flex items-center gap-1.5 font-medium">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -1217,7 +1217,7 @@ export function SalesDetailsManager({
                       )}
 
                       {editShortageMode === "SHORTAGE_WAIVE" && (
-                        <div className="p-2.5 rounded-md border border-amber-500/20 bg-amber-500/10 text-[11px] space-y-1 text-amber-950 dark:text-amber-200">
+                        <div className="p-2.5 rounded-md border border-amber-500/20 bg-amber-500/10 text-xs space-y-1 text-amber-950 dark:text-amber-200">
                           <p className="text-muted-foreground leading-normal">
                             The {diff.toLocaleString()} {volumeUnit} variance is recorded without charging the
                             supplier or transporter.
@@ -1267,15 +1267,15 @@ export function SalesDetailsManager({
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-3 gap-2 p-3 rounded-lg border bg-muted/30 text-xs">
               <div>
-                <p className="text-muted-foreground uppercase text-[10px] font-semibold">Dispatched</p>
+                <p className="text-muted-foreground uppercase text-xs font-semibold">Dispatched</p>
                 <p className="text-sm font-semibold text-foreground mt-0.5">{litersDespatched.toLocaleString()} {volumeUnit}</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase text-[10px] font-semibold">Received</p>
+                <p className="text-muted-foreground uppercase text-xs font-semibold">Received</p>
                 <p className="text-sm font-semibold text-foreground mt-0.5">{(litersReceived ?? 0).toLocaleString()} {volumeUnit}</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase text-[10px] font-semibold">Shortfall</p>
+                <p className="text-muted-foreground uppercase text-xs font-semibold">Shortfall</p>
                 <p className="text-sm font-semibold text-rose-600 mt-0.5">{unreceived.toLocaleString()} {volumeUnit}</p>
               </div>
             </div>
@@ -1289,7 +1289,7 @@ export function SalesDetailsManager({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 px-2 text-[11px] text-primary hover:text-primary hover:bg-primary/10"
+                  className="h-6 px-2 text-xs text-primary hover:text-primary hover:bg-primary/10"
                   onClick={() => {
                     setReturnAmount(unreceived.toString());
                     if (returnError) setReturnError(null);
@@ -1310,7 +1310,7 @@ export function SalesDetailsManager({
                 }}
                 prefixIcon={<Droplet className="w-4 h-4 text-muted-foreground" />}
               />
-              <p className="text-[11px] text-muted-foreground leading-normal">
+              <p className="text-xs text-muted-foreground leading-normal">
                 This volume remains physically on the truck (e.g. station tank was full). It becomes available for reassignment to another station or customer, and will <strong>not</strong> be deducted as a loss from the driver.
               </p>
             </div>

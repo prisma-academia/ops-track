@@ -130,9 +130,9 @@ const columns: ColumnDef<DriverRow>[] = [
           <span className="text-sm">{num}</span>
           {expiry ? (
             isExpired ? (
-              <Badge variant="destructive" className="text-[10px] h-4 px-1 py-0">Expired</Badge>
+              <Badge variant="destructive" className="text-xs h-4 px-1 py-0">Expired</Badge>
             ) : (
-              <Badge variant="outline" className="text-[10px] h-4 px-1 py-0 border-emerald-200 text-emerald-600 bg-emerald-50">Active</Badge>
+              <Badge variant="outline" className="text-xs h-4 px-1 py-0 border-emerald-200 text-emerald-600 bg-emerald-50">Active</Badge>
             )
           ) : null}
         </div>

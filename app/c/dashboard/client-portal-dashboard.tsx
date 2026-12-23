@@ -255,8 +255,8 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                   variant={client.billingModel === "PREPAID" ? "default" : "secondary"}
                   className={
                     client.billingModel === "PREPAID"
-                      ? "bg-primary/15 text-primary border-primary/30 text-[11px] font-mono font-semibold"
-                      : "bg-muted text-foreground border-border text-[11px] font-mono font-semibold"
+                      ? "bg-primary/15 text-primary border-primary/30 text-xs font-mono font-semibold"
+                      : "bg-muted text-foreground border-border text-xs font-mono font-semibold"
                   }
                 >
                   {client.billingModel} ACCOUNT
@@ -272,7 +272,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           {/* Quick Header Summary Stats (Concept Image Header Right Stats) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-border/60">
             <div className="flex flex-col">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
+              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                 {client.billingModel === "PREPAID" ? "Deposit" : "Debt"}
               </span>
               <span className="font-mono text-sm sm:text-base font-bold text-foreground">
@@ -280,7 +280,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
+              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                 Fleet
               </span>
               <span className="font-mono text-sm sm:text-base font-bold text-foreground">
@@ -288,7 +288,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
+              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                 Drivers
               </span>
               <span className="font-mono text-sm sm:text-base font-bold text-foreground">
@@ -296,7 +296,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
+              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
                 Volume
               </span>
               <span className="font-mono text-sm sm:text-base font-bold text-foreground">
@@ -317,7 +317,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-primary border border-border/70">
                 <AppIcon icon={Wallet01Icon} size={18} strokeWidth={2} />
               </div>
-              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+              <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 {client.billingModel}
               </span>
             </div>
@@ -330,7 +330,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </div>
             </div>
             <div className="pt-2 border-t border-border/40">
-              <span className="inline-flex items-center text-[10px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
                 {client.billingModel === "PREPAID"
                   ? "Instant Paystack Settlement"
                   : `Credit Limit: ₦${Number(client.creditLimit).toLocaleString()}`}
@@ -344,7 +344,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
                 <AppIcon icon={Invoice01Icon} size={18} strokeWidth={2} />
               </div>
-              <div className="flex items-center gap-1 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+              <div className="flex items-center gap-1 text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                 <span>+18%</span>
                 <AppIcon icon={ArrowUpRight01Icon} size={11} strokeWidth={2} />
               </div>
@@ -358,7 +358,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </div>
             </div>
             <div className="pt-2 border-t border-border/40">
-              <span className="inline-flex items-center text-[10px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
                 {totalVolume.toLocaleString()} Liters Dispensed
               </span>
             </div>
@@ -370,7 +370,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
                 <AppIcon icon={Car01Icon} size={18} strokeWidth={2} />
               </div>
-              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60">
+              <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60">
                 All Active
               </span>
             </div>
@@ -383,7 +383,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </div>
             </div>
             <div className="pt-2 border-t border-border/40">
-              <span className="inline-flex items-center text-[10px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
                 Assigned Branch Access
               </span>
             </div>
@@ -395,7 +395,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
                 <AppIcon icon={UserGroupIcon} size={18} strokeWidth={2} />
               </div>
-              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+              <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 Verified
               </span>
             </div>
@@ -408,7 +408,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </div>
             </div>
             <div className="pt-2 border-t border-border/40">
-              <span className="inline-flex items-center text-[10px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
                 SMS Token Ready
               </span>
             </div>
@@ -458,11 +458,11 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                         : "bg-muted/70 group-hover:bg-muted"
                     }`}
                   >
-                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-popover text-popover-foreground text-[10px] font-mono px-1.5 py-0.5 rounded shadow-sm pointer-events-none whitespace-nowrap z-10 border border-border">
+                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-popover text-popover-foreground text-xs font-mono px-1.5 py-0.5 rounded shadow-sm pointer-events-none whitespace-nowrap z-10 border border-border">
                       {item.liters > 0 ? `${item.liters} L` : `${item.day}`}
                     </div>
                   </div>
-                  <span className={`text-[11px] font-mono ${item.isPeak ? "font-bold text-primary" : "text-muted-foreground"}`}>
+                  <span className={`text-xs font-mono ${item.isPeak ? "font-bold text-primary" : "text-muted-foreground"}`}>
                     {item.day}
                   </span>
                 </div>
@@ -477,7 +477,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                 <AppIcon icon={Fuel01Icon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">PMS Petrol</span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">PMS Petrol</span>
                 <span className="font-mono text-xs font-bold text-foreground">{pmsVolume.toLocaleString()} Liters</span>
               </div>
             </div>
@@ -487,7 +487,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                 <AppIcon icon={TruckIcon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">AGO Diesel</span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">AGO Diesel</span>
                 <span className="font-mono text-xs font-bold text-foreground">{agoVolume.toLocaleString()} Liters</span>
               </div>
             </div>
@@ -497,7 +497,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                 <AppIcon icon={ReceiptDollarIcon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Network Limit</span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Network Limit</span>
                 <span className="font-mono text-xs font-bold text-foreground">
                   {client.dailyMaxLiters ? `${client.dailyMaxLiters} L / Day` : "Unlimited"}
                 </span>
@@ -690,13 +690,13 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                         {st.code}
                       </div>
                       {st.location && (
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground pt-1">
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
                           <AppIcon icon={Location01Icon} size={13} strokeWidth={2} className="shrink-0" />
                           <span className="truncate">{st.location}</span>
                         </div>
                       )}
                     </div>
-                    <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/10">
+                    <Badge variant="outline" className="text-xs text-primary border-primary/30 bg-primary/10">
                       Approved
                     </Badge>
                   </div>
@@ -754,7 +754,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                       <td className="py-3 px-3 font-mono font-bold text-foreground">{v.plateNumber}</td>
                       <td className="py-3 px-3 text-foreground">{v.makeModel || "—"}</td>
                       <td className="py-3 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono border-border bg-muted/50">
+                        <Badge variant="outline" className="text-xs font-mono border-border bg-muted/50">
                           {v.fuelType}
                         </Badge>
                       </td>
@@ -888,14 +888,14 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                       <td className="py-3 px-3">{o.driver?.fullName}</td>
                       <td className="py-3 px-3 font-mono">
                         <span className="font-bold">{o.liters} L</span>{" "}
-                        <span className="text-[10px] text-muted-foreground">({o.productType})</span>
+                        <span className="text-xs text-muted-foreground">({o.productType})</span>
                       </td>
                       <td className="py-3 px-3 font-mono">₦{o.pricePerLiter}</td>
                       <td className="py-3 px-3 font-mono font-bold text-foreground">
                         ₦{Number(o.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-3">
-                        <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/10">
+                        <Badge variant="outline" className="text-xs text-primary border-primary/30 bg-primary/10">
                           {o.status}
                         </Badge>
                       </td>
@@ -946,8 +946,8 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                           variant="outline"
                           className={
                             l.type === "CREDIT"
-                              ? "text-[10px] font-mono text-primary border-primary/30 bg-primary/10"
-                              : "text-[10px] font-mono border-border bg-muted/50"
+                              ? "text-xs font-mono text-primary border-primary/30 bg-primary/10"
+                              : "text-xs font-mono border-border bg-muted/50"
                           }
                         >
                           {l.type}
@@ -1018,7 +1018,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                     key={amt}
                     type="button"
                     onClick={() => setDepositAmount(amt)}
-                    className={`px-2.5 py-1 text-[11px] font-mono rounded-lg border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
                       depositAmount === amt
                         ? "bg-primary text-primary-foreground border-primary"
                         : "bg-muted/50 border-border text-muted-foreground hover:text-foreground"
@@ -1031,7 +1031,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
               {fundError && <p className="text-destructive text-xs font-medium">{fundError}</p>}
 
-              <div className="p-3 rounded-xl bg-muted/40 border border-border text-[11px] text-muted-foreground leading-relaxed">
+              <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
                 You will be redirected to the secure Paystack checkout to complete payment via Card, Bank Transfer, or USSD.
               </div>
 

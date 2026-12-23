@@ -236,7 +236,7 @@ export function UserSecurityCard({
                   Generate
                 </Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Must include upper and lowercase letters, a number, and a symbol.
               </p>
             </div>

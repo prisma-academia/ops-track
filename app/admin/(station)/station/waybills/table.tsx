@@ -73,7 +73,7 @@ export function WaybillsTable({
                 {stationNames}
               </span>
               {(plate || driver) && (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {[plate, driver].filter(Boolean).join(" · ")}
                 </span>
               )}
@@ -89,7 +89,7 @@ export function WaybillsTable({
         const pending = row.original.status === "DISPATCHED";
         return (
           <span
-            className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+            className={`text-xs px-2 py-0.5 rounded font-bold uppercase ${
               pending
                 ? "bg-amber-100 text-amber-800"
                 : "bg-emerald-100 text-emerald-800"
@@ -136,7 +136,7 @@ export function WaybillsTable({
                   {Number(w.litersReceived).toLocaleString()}
                 </span>
                 <span
-                  className={`flex items-center gap-1 text-[10px] font-bold ${
+                  className={`flex items-center gap-1 text-xs font-bold ${
                     variance < 0 ? "text-rose-600" : variance > 0 ? "text-amber-500" : "text-emerald-600"
                   }`}
                 >

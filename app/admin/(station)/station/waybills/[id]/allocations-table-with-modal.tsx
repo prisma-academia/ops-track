@@ -419,15 +419,15 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           <form onSubmit={handleAddDipping} className="space-y-4 pt-2">
             <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/30 p-3 text-center text-xs">
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Expected</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Expected</p>
                 <p className="font-semibold mt-0.5">{expectedLiters.toLocaleString()} L</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Received</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Received</p>
                 <p className="font-semibold mt-0.5 text-emerald-600">{receivedSoFar.toLocaleString()} L</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Remaining</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Remaining</p>
                 <p className={`font-semibold mt-0.5 ${remainingDispatch > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                   {Math.max(0, remainingDispatch).toLocaleString()} L
                 </p>
@@ -788,7 +788,7 @@ export function AllocationsTableWithModal({
                 <TableRow className={`text-sm ${selectedAlloc?.id === a.id ? 'bg-muted/10 border-b-0' : ''}`}>
                   <TableCell className="font-medium">
                     <div>{a.station.name}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{a.station.code}</div>
+                    <div className="text-xs text-muted-foreground font-mono">{a.station.code}</div>
                   </TableCell>
                   <TableCell className="text-right font-mono">{expected.toLocaleString()} L</TableCell>
                   <TableCell className="text-right font-mono">₦{Number(a.costPerLiter).toFixed(2)}</TableCell>
@@ -816,7 +816,7 @@ export function AllocationsTableWithModal({
                       {a.status}
                     </Badge>
                     {a.matchStatus ? (
-                      <p className={`mt-1 text-[11px] ${a.matchStatus === "DISPUTED" ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`} title={a.match?.reasons.join(" ") || undefined}>
+                      <p className={`mt-1 text-xs ${a.matchStatus === "DISPUTED" ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`} title={a.match?.reasons.join(" ") || undefined}>
                         {a.matchStatus === "RECONCILED"
                           ? "Matched within tolerance"
                           : a.match && a.match.chargeable > 0
@@ -862,7 +862,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className="text-xs font-semibold">Dispatched</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Loaded at depot</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Loaded at depot</p>
                             </div>
                           </div>
 
@@ -872,7 +872,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className="text-xs font-semibold">Manifest</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Waybill issued</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Waybill issued</p>
                             </div>
                           </div>
 
@@ -882,7 +882,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className={`text-xs font-semibold ${(a.status === "DELIVERED" || a.status === "COMPLETED") ? "text-foreground" : "text-muted-foreground"}`}>In Transit</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">En route</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">En route</p>
                             </div>
                           </div>
 
@@ -892,7 +892,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className={`text-xs font-semibold ${(a.status === "DELIVERED" || a.status === "COMPLETED") ? "text-foreground" : "text-muted-foreground"}`}>Delivered</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Arrived at station</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Arrived at station</p>
                             </div>
                           </div>
                         </div>
@@ -902,7 +902,7 @@ export function AllocationsTableWithModal({
                           <div className="flex justify-between items-start">
                             <div>
                               <p className="text-sm font-semibold text-foreground">Status Details</p>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {(a.status === "DELIVERED" || a.status === "COMPLETED")
                                   ? `Arrived on ${formatHumanReadableDate(a.deliveredAt)}`
                                   : `Dispatched on ${formatHumanReadableDate(dispatchedAt)} - En route to destination`}
@@ -913,8 +913,8 @@ export function AllocationsTableWithModal({
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Location tracking */}
                             {(a.status === "DELIVERED" || a.status === "COMPLETED") && (
-                              <div className="bg-background rounded-lg p-3 space-y-1.5 border border-muted-foreground/10 text-[11px]">
-                                <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider">Location Tracking</div>
+                              <div className="bg-background rounded-lg p-3 space-y-1.5 border border-muted-foreground/10 text-xs">
+                                <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Location Tracking</div>
                                 {a.gpsLatitude && a.gpsLongitude ? (
                                   <a
                                     href={`https://www.google.com/maps/search/?api=1&query=${a.gpsLatitude},${a.gpsLongitude}`}
@@ -937,7 +937,7 @@ export function AllocationsTableWithModal({
                             {/* Verifications checklists */}
                             {(a.status === "DELIVERED" || a.status === "COMPLETED") && (
                               <div className="space-y-1.5 text-xs text-muted-foreground bg-background rounded-lg p-3 border border-muted-foreground/10">
-                                <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider mb-2">Verification Checklist</div>
+                                <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider mb-2">Verification Checklist</div>
                                 <div className="flex items-center gap-2">
                                   <Check className={`size-4 ${a.truckNumberVerified ? "text-emerald-600 font-bold" : "text-muted-foreground/40"}`} />
                                   <span className={a.truckNumberVerified ? "text-foreground font-medium" : ""}>Truck plate verified</span>
@@ -986,7 +986,7 @@ export function AllocationsTableWithModal({
                         {/* Verification Pictures */}
                         {a.status === "DELIVERED" && a.arrivalPictures?.length > 0 && (
                           <div className="border-t pt-4 space-y-2">
-                            <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider">Verification Photos</div>
+                            <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Verification Photos</div>
                             <div className="flex flex-wrap gap-2">
                               {a.arrivalPictures.map((pic, idx) => (
                                 <FilePreviewThumbnail

@@ -25,7 +25,7 @@ function StoreButton({
         className={cn("size-7 object-contain", iconClassName)}
       />
       <span className="flex flex-col items-start leading-tight">
-        <span className="text-[10px] font-normal uppercase tracking-wide opacity-100">{caption}</span>
+        <span className="text-xs font-normal uppercase tracking-wide opacity-100">{caption}</span>
         <span className="text-base font-medium">{title}</span>
       </span>
     </a>

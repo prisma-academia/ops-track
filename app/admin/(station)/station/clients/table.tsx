@@ -71,7 +71,7 @@ const columns: ColumnDef<ClientRow>[] = [
             <span className="font-mono text-xs font-semibold text-primary">
               ₦{c.depositBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </span>
-            <span className="text-[10px] text-muted-foreground">Prepaid Deposit</span>
+            <span className="text-xs text-muted-foreground">Prepaid Deposit</span>
           </div>
         );
       }
@@ -80,7 +80,7 @@ const columns: ColumnDef<ClientRow>[] = [
           <span className="font-mono text-xs font-semibold text-destructive">
             Debt: ₦{c.outstandingDebt.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </span>
-          <span className="text-[10px] text-muted-foreground font-mono">
+          <span className="text-xs text-muted-foreground font-mono">
             Limit: ₦{c.creditLimit.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </span>
         </div>

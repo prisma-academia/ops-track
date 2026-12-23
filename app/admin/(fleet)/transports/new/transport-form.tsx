@@ -278,7 +278,7 @@ export function CreateTransportForm({
                   {/* Top Progress & Target Header */}
                   <div className="flex items-baseline justify-between">
                     <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Order Target: </span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Order Target: </span>
                       <span className="font-mono font-bold text-sm text-foreground">{targetVolume.toLocaleString()}L</span>
                     </div>
                     <div className="font-mono text-xs">
@@ -570,7 +570,7 @@ export function CreateTransportForm({
                       const truckCapacity = selectedTruck?.capacityLiters ? Number(selectedTruck.capacityLiters) : 0;
                       if (truckCapacity > 0 && Number(lC) > truckCapacity) {
                         return (
-                          <p className="text-[11px] text-amber-600 dark:text-amber-500 mt-1 flex items-center gap-1">
+                          <p className="text-xs text-amber-600 dark:text-amber-500 mt-1 flex items-center gap-1">
                             <AlertTriangle className="h-3 w-3" />
                             Volume exceeds truck capacity ({truckCapacity.toLocaleString()}L).
                           </p>

@@ -72,7 +72,7 @@ export function TransportVolumeChart({ data }: { data: ChartData[] }) {
           <span className="text-[13px] font-bold font-mono tracking-tight leading-none text-foreground">
             {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(0)}K` : totalVolume}
           </span>
-          <span className="text-[9px] font-medium text-muted-foreground mt-0.5 leading-none">Total</span>
+          <span className="text-xs font-medium text-muted-foreground mt-0.5 leading-none">Total</span>
         </div>
       </div>
 

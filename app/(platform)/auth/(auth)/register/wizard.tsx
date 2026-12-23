@@ -175,7 +175,7 @@ export function RegisterWizard() {
       <CardHeader className="p-0 gap-0">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               {meta.category}
             </span>
             <CardTitle className="text-2xl font-bold text-card-foreground tracking-tight">

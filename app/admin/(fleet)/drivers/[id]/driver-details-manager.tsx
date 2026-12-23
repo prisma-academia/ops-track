@@ -72,7 +72,7 @@ export function DriverDetailsManager({
                 <User size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
                 <p className="font-semibold text-foreground text-sm">{driver.firstName} {driver.lastName}</p>
               </div>
             </div>
@@ -82,7 +82,7 @@ export function DriverDetailsManager({
                 <Phone size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Phone Number</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Phone Number</p>
                 <p className="font-medium text-foreground text-sm">{driver.phone || "N/A"}</p>
               </div>
             </div>
@@ -92,7 +92,7 @@ export function DriverDetailsManager({
                 <FileText size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">License Information</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">License Information</p>
                 <p className="font-mono text-foreground font-semibold text-sm">{driver.licenseNumber || "N/A"}</p>
                 {driver.licenseExpiryDate && (
                   <p className="text-xs text-muted-foreground mt-0.5">Expires: {formatHumanReadableDate(driver.licenseExpiryDate)}</p>
@@ -105,7 +105,7 @@ export function DriverDetailsManager({
                 <MapPin size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Address</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Address</p>
                 <p className="font-medium text-foreground text-sm">{driver.address || "N/A"}</p>
               </div>
             </div>
@@ -122,7 +122,7 @@ export function DriverDetailsManager({
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-center items-center text-center p-6">
             <Building2 size={48} className="text-stone-300 dark:text-stone-700 mb-4" />
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Employed By</p>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Employed By</p>
             <p className="text-lg font-bold text-foreground mt-1 mb-4">{driver.transporter?.name || "Unknown Transporter"}</p>
             
             {driver.transporter && (

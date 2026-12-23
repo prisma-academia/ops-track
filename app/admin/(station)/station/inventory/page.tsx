@@ -181,14 +181,14 @@ export default function InventoryAnalyticsPage() {
                     <div className="flex justify-between items-start gap-2">
                       <div className="truncate">
                         <span className="font-bold text-sm text-foreground block">{tank.station}</span>
-                        <span className="text-[10px] text-muted-foreground font-medium block uppercase tracking-wide truncate">{tank.product}</span>
+                        <span className="text-xs text-muted-foreground font-medium block uppercase tracking-wide truncate">{tank.product}</span>
                       </div>
-                      <Badge variant="outline" className={cn("text-[9px] font-bold px-1.5 py-0 border-none shrink-0", percent > 50 ? "bg-emerald-500/10 text-emerald-500" : percent >= 20 ? "bg-amber-500/10 text-amber-500" : "bg-rose-500/10 text-rose-500")}>
+                      <Badge variant="outline" className={cn("text-xs font-bold px-1.5 py-0 border-none shrink-0", percent > 50 ? "bg-emerald-500/10 text-emerald-500" : percent >= 20 ? "bg-amber-500/10 text-amber-500" : "bg-rose-500/10 text-rose-500")}>
                         {getStatusLabel(percent)}
                       </Badge>
                     </div>
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] font-mono">
+                      <div className="flex justify-between text-xs font-mono">
                         <span className="text-muted-foreground">{tank.current.toLocaleString()} L / {tank.capacity.toLocaleString()} L</span>
                         <span className={cn("font-bold", getTextColor(percent))}>{percent}%</span>
                       </div>

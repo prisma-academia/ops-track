@@ -292,7 +292,7 @@ export function BankAccountFormModal({
             <div className="flex items-center justify-between">
               <Label>Account Number</Label>
               {hasTransactions && (
-                <span className="text-[11px] text-amber-600 dark:text-amber-500 font-medium">
+                <span className="text-xs text-amber-600 dark:text-amber-500 font-medium">
                   Locked (has transactions)
                 </span>
               )}
@@ -324,7 +324,7 @@ export function BankAccountFormModal({
               )}
             </div>
             {hasTransactions ? (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Account number cannot be changed because this account has transaction records.
               </p>
             ) : errors.accountNumber ? (
@@ -343,7 +343,7 @@ export function BankAccountFormModal({
                   <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">
                     Verifying account name...
                   </p>
-                  <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80">
+                  <p className="text-xs text-blue-700/80 dark:text-blue-300/80">
                     Checking account details with NIBSS database
                   </p>
                 </div>
@@ -355,12 +355,12 @@ export function BankAccountFormModal({
                 </div>
                 <div className="flex-1 min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       Verified Account Name
                     </span>
                     <Badge
                       variant="outline"
-                      className="h-4 px-1.5 text-[10px] font-medium border-emerald-300 text-emerald-700 bg-emerald-100/50 dark:border-emerald-800 dark:text-emerald-300 dark:bg-emerald-900/30"
+                      className="h-4 px-1.5 text-xs font-medium border-emerald-300 text-emerald-700 bg-emerald-100/50 dark:border-emerald-800 dark:text-emerald-300 dark:bg-emerald-900/30"
                     >
                       NIBSS Verified
                     </Badge>
@@ -434,7 +434,7 @@ export function BankAccountFormModal({
                 <button
                   type="button"
                   onClick={() => setIsManualEntry(true)}
-                  className="text-[11px] text-muted-foreground underline hover:text-foreground shrink-0 ml-2"
+                  className="text-xs text-muted-foreground underline hover:text-foreground shrink-0 ml-2"
                 >
                   Enter manually
                 </button>
@@ -455,7 +455,7 @@ export function BankAccountFormModal({
                 <Badge
                   variant="secondary"
                   className={cn(
-                    "text-[11px] font-semibold px-2 py-0.5",
+                    "text-xs font-semibold px-2 py-0.5",
                     isActive
                       ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                       : "bg-muted text-muted-foreground border border-border"

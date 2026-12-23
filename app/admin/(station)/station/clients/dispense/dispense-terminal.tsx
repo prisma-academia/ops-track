@@ -283,7 +283,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
                         >
                           <div className="flex flex-col min-w-0 pr-2">
                             <span className="font-medium truncate">{s.name}</span>
-                            <span className="text-[10px] text-muted-foreground truncate">
+                            <span className="text-xs text-muted-foreground truncate">
                               Code: {s.code}{s.state ? ` • ${s.state}` : ""}
                             </span>
                           </div>
@@ -409,19 +409,19 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
           {/* Vehicle Specs Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-muted/30 border text-xs">
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Make / Model</span>
+              <span className="text-muted-foreground block text-xs uppercase">Make / Model</span>
               <span className="font-medium">{selectedMatch.vehicle.makeModel || "Not specified"}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Tank Max Capacity</span>
+              <span className="text-muted-foreground block text-xs uppercase">Tank Max Capacity</span>
               <span className="font-mono font-bold text-foreground">{tankCapacity} Liters</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Daily Limit</span>
+              <span className="text-muted-foreground block text-xs uppercase">Daily Limit</span>
               <span className="font-mono">{selectedMatch.vehicle.dailyLimitLiters ? `${selectedMatch.vehicle.dailyLimitLiters} L` : "Unlimited"}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Branch Authorization</span>
+              <span className="text-muted-foreground block text-xs uppercase">Branch Authorization</span>
               <span className="text-emerald-600 font-semibold flex items-center gap-1">
                 <CheckCircle2 className="size-3" /> Validated
               </span>
@@ -620,7 +620,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
                   ₦{successReceipt.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div className="flex justify-between text-muted-foreground text-[11px]">
+              <div className="flex justify-between text-muted-foreground text-xs">
                 <span>Updated Client Balance</span>
                 <span className="font-mono font-semibold text-foreground">
                   ₦{Number(successReceipt.newBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}

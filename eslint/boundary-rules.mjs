@@ -52,7 +52,19 @@ export const PURE_FILES = [
   "lib/commercial/dunning-rules.ts",
 ];
 
+/** UX-001: no text below 12 px (Tailwind's text-xs is the floor). */
+const TINY_TEXT = "/(^|[\\s:])text-\\[(([0-9]|1[01])(\\.[0-9]+)?px|0?\\.[0-6][0-9]*rem)\\]/";
+const TINY_MESSAGE = "UX-001: no text below 12 px. Use text-xs or larger.";
+const noTinyText = {
+  "no-restricted-syntax": [
+    "error",
+    { selector: `Literal[value=${TINY_TEXT}]`, message: TINY_MESSAGE },
+    { selector: `TemplateElement[value.raw=${TINY_TEXT}]`, message: TINY_MESSAGE },
+  ],
+};
+
 export const boundaryRulesConfig = [
+  { files: ["app/**/*.tsx", "components/**/*.tsx"], rules: noTinyText },
   { files: ["app/**/*.{ts,tsx}"], rules: rule(UNEXTENDED) },
   { files: ["components/**/*.{ts,tsx}"], rules: rule(DB) },
   { files: ["lib/**/*.{ts,tsx}"], ignores: ["lib/db/**", "**/*.test.ts"], rules: rule(UI, UNEXTENDED) },

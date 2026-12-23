@@ -490,7 +490,7 @@ export function SalesReportDetails({
                 {format(new Date(row.original.logDate), "LLL dd, y")}
               </span>
               {time && (
-                <span className="text-[11px] text-muted-foreground font-mono">
+                <span className="text-xs text-muted-foreground font-mono">
                   {time}
                 </span>
               )}
@@ -1085,7 +1085,7 @@ export function SalesReportDetails({
               <div className="flex items-center justify-between px-3.5 py-2 border-b bg-muted/20">
                 <span className="text-xs font-semibold text-foreground">Receipt Document</span>
                 {reviewLine?.receiptUrl && (
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {reviewLine.receiptUrl.toLowerCase().includes(".pdf")
                       ? "PDF Document"
                       : "Image Receipt"}
@@ -1102,7 +1102,7 @@ export function SalesReportDetails({
                         <FileText className="size-6" />
                       </div>
                       <p className="text-xs font-medium text-foreground">PDF Receipt Attached</p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         Click &quot;View in another tab&quot; below to open the PDF.
                       </p>
                     </div>
@@ -1122,7 +1122,7 @@ export function SalesReportDetails({
                       <ImageIcon className="size-6" />
                     </div>
                     <p className="text-xs font-medium text-foreground">No Receipt Attached</p>
-                    <p className="mt-0.5 max-w-[220px] text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 max-w-[220px] text-xs text-muted-foreground">
                       No document has been uploaded for this payment yet.
                     </p>
                   </div>
@@ -1222,7 +1222,7 @@ export function SalesReportDetails({
               {/* Compact Summary Card */}
               <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Payment Summary
                   </span>
                   <span className="text-base font-bold tracking-tight text-foreground">
@@ -1230,7 +1230,7 @@ export function SalesReportDetails({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-1 border-t text-[11px]">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-1 border-t text-xs">
                   <div>
                     <span className="text-muted-foreground">Method: </span>
                     <span className="font-medium text-foreground">{reviewLine?.method ?? "—"}</span>
@@ -1298,7 +1298,7 @@ export function SalesReportDetails({
                       </Label>
                       <span
                         className={cn(
-                          "text-[11px]",
+                          "text-xs",
                           reason.trim().length < 5
                             ? "text-muted-foreground"
                             : "text-emerald-600 font-medium"

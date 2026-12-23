@@ -115,7 +115,7 @@ function SectionCard({
         </span>
         <div className="min-w-0">
           <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-          <p className="text-[11px] text-muted-foreground">{hint}</p>
+          <p className="text-xs text-muted-foreground">{hint}</p>
         </div>
       </div>
       <div className="divide-y">{children}</div>
@@ -243,7 +243,7 @@ export function FleetSettingsForm({ initialFleet }: { initialFleet: FleetSetting
           <div className="flex items-center gap-2">
             <Badge
               variant={fleet.useAttributionPnL ? "default" : "outline"}
-              className="h-5 px-1.5 text-[10px] font-medium"
+              className="h-5 px-1.5 text-xs font-medium"
             >
               {fleet.useAttributionPnL ? "Active" : "Legacy"}
             </Badge>
@@ -362,7 +362,7 @@ export function FleetSettingsForm({ initialFleet }: { initialFleet: FleetSetting
             );
           })}
         </div>
-        <p className="flex items-center gap-1.5 px-4 py-2.5 text-[11px] text-muted-foreground">
+        <p className="flex items-center gap-1.5 px-4 py-2.5 text-xs text-muted-foreground">
           <AppIcon icon={Shield01Icon} size={12} />
           Unchecked types stay on loss logs but do not hit company P&L under attribution.
         </p>

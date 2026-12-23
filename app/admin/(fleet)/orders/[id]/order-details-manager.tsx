@@ -69,14 +69,14 @@ import { getOrderProcurementDisplay } from "@/lib/fleet/order-procurement";
 function ProcurementStatLabel({ label, hint }: { label: string; hint?: string }) {
   if (!hint) {
     return (
-      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
         {label}
       </p>
     );
   }
   return (
     <div className="flex items-center justify-center sm:justify-start gap-1">
-      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
         {label}
       </p>
       <Tooltip>
@@ -366,7 +366,7 @@ export function OrderDetailsManager({
                     <FileText size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Product & Volume</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Product & Volume</p>
                     <p className="font-semibold text-foreground text-sm">{order.productType} — {Number(order.litersOrdered).toLocaleString()} Liters</p>
                   </div>
                 </div>
@@ -376,7 +376,7 @@ export function OrderDetailsManager({
                     <MapPin size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Source Depot</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Source Depot</p>
                     <p className="font-medium text-foreground text-sm">{order.sourceDepot || "Not specified"}</p>
                   </div>
                 </div>
@@ -386,7 +386,7 @@ export function OrderDetailsManager({
                     <Building2 size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Supplier</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Supplier</p>
                     <p className="font-medium text-foreground text-sm">
                       {supplierDisplayName ?? "Not specified"}
                     </p>
@@ -401,7 +401,7 @@ export function OrderDetailsManager({
                     <Truck size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Dispatched Transports</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Dispatched Transports</p>
                     <p className="font-medium text-foreground text-sm">{transports.length} {transports.length === 1 ? 'Trip' : 'Trips'}</p>
                   </div>
                 </div>
@@ -410,7 +410,7 @@ export function OrderDetailsManager({
               <div className="space-y-4 sm:min-w-[140px]">
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Dispensed</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Dispensed</p>
                     <p className="font-semibold text-emerald-600 dark:text-emerald-500 text-sm">{totalTransportedLiters.toLocaleString()} L</p>
                   </div>
                   <div className="size-8 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-500 shrink-0 order-first sm:order-last">
@@ -420,7 +420,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Remaining</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Remaining</p>
                     <p className="font-semibold text-amber-600 dark:text-amber-500 text-sm">{Math.max(0, Number(order.litersOrdered) - totalTransportedLiters).toLocaleString()} L</p>
                   </div>
                   <div className="size-8 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500 shrink-0 order-first sm:order-last">
@@ -430,7 +430,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Price per Litre</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Price per Litre</p>
                     <p className="font-semibold text-foreground text-sm">₦{Number(order.pricePerLitre).toLocaleString()}/L</p>
                   </div>
                   <div className="size-8 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-500 shrink-0 order-first sm:order-last">
@@ -440,7 +440,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Loading Cost per Litre</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Loading Cost per Litre</p>
                     <p className="font-semibold text-foreground text-sm">₦{Number(order.loadingCostPerLitre).toLocaleString()}/L</p>
                   </div>
                   <div className="size-8 rounded-full bg-violet-100 dark:bg-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-500 shrink-0 order-first sm:order-last">

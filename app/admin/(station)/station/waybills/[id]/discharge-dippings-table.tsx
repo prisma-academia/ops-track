@@ -224,7 +224,7 @@ export function DischargeDippingsTable({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-foreground text-sm font-semibold">Discharge Dippings</span>
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-mono font-medium">
+                <Badge variant="secondary" className="text-xs px-1.5 py-0 h-4 font-mono font-medium">
                   {dippings.length} {dippings.length === 1 ? "entry" : "entries"}
                 </Badge>
               </div>
@@ -235,15 +235,15 @@ export function DischargeDippingsTable({
         <Table>
           <TableHeader className="bg-muted/30">
             <TableRow>
-              {/* <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Station</TableHead> */}
-              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Tank</TableHead>
-              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Recorded By</TableHead>
-              <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Date</TableHead>
-              <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Before</TableHead>
-              <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">After</TableHead>
-              <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Net</TableHead>
+              {/* <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Station</TableHead> */}
+              <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Tank</TableHead>
+              <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Recorded By</TableHead>
+              <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Date</TableHead>
+              <TableHead className="text-right font-semibold text-xs uppercase tracking-wider text-muted-foreground">Before</TableHead>
+              <TableHead className="text-right font-semibold text-xs uppercase tracking-wider text-muted-foreground">After</TableHead>
+              <TableHead className="text-right font-semibold text-xs uppercase tracking-wider text-muted-foreground">Net</TableHead>
               {canEdit && (
-                <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Actions</TableHead>
+                <TableHead className="text-right font-semibold text-xs uppercase tracking-wider text-muted-foreground">Actions</TableHead>
               )}
             </TableRow>
           </TableHeader>
@@ -387,7 +387,7 @@ export function DischargeDippingsTable({
                       </SelectContent>
                     </Select>
                     {selectedTank && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Current stock level: {Number(selectedTank.currentLiters).toLocaleString()} L /{" "}
                         {Number(selectedTank.capacity).toLocaleString()} L
                       </p>
@@ -435,7 +435,7 @@ export function DischargeDippingsTable({
                       </span>
                     </div>
                     {netDelta !== 0 && (
-                      <div className="flex items-center justify-between text-[11px] pt-1 border-t">
+                      <div className="flex items-center justify-between text-xs pt-1 border-t">
                         <span className="text-muted-foreground">Adjustment Difference:</span>
                         <span className={`font-semibold ${netDelta > 0 ? "text-emerald-600" : "text-amber-600"}`}>
                           {netDelta > 0 ? "+" : ""}
@@ -444,7 +444,7 @@ export function DischargeDippingsTable({
                       </div>
                     )}
                     {exceedsCapacity && (
-                      <div className="flex items-center gap-1.5 text-rose-600 font-medium text-[11px] pt-1">
+                      <div className="flex items-center gap-1.5 text-rose-600 font-medium text-xs pt-1">
                         <AlertCircle className="size-3.5 shrink-0" />
                         <span>After reading exceeds tank capacity ({tankCapacity.toLocaleString()} L).</span>
                       </div>
@@ -514,7 +514,7 @@ export function DischargeDippingsTable({
                   </div>
 
                   {/* Help notice in sidebar */}
-                  <div className="rounded-lg bg-muted/40 p-3 text-[11px] text-muted-foreground hidden md:block space-y-1 border">
+                  <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground hidden md:block space-y-1 border">
                     <p className="font-semibold text-foreground">Safe Stock Recalculation</p>
                     <p>
                       Submitting will update the allocation received quantity and reconcile physical tank stock levels automatically.

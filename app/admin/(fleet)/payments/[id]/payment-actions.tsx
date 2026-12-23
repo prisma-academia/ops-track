@@ -44,7 +44,7 @@ export function PaymentActions({
             <span className="text-2xl font-bold text-amber-600 dark:text-amber-400">
               ₦{tripOutstanding.toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Remaining balance on this transport trip
             </span>
           </CardContent>

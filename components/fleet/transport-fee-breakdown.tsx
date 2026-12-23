@@ -190,7 +190,7 @@ export function TransportFeeBreakdown({
           <div>
             <p className="font-medium">{label}</p>
             {rowLostLiters > 0 && (
-              <p className="text-[11px] text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {rowLostLiters.toLocaleString()} L lost
                 {lossDestination ? ` at ${lossDestination}` : ""}
                 {rowRate > 0 ? ` × ${formatRate(rowRate)}` : ""}
@@ -219,7 +219,7 @@ export function TransportFeeBreakdown({
           <div className={cn("text-right font-mono", rowLoss > 0 && "text-destructive")}>
             <p>{rowLoss > 0 ? `−${formatMoney(rowLoss)}` : formatMoney(0)}</p>
             {lossDestination && rowLoss > 0 ? (
-              <p className="text-[11px] font-sans font-medium text-muted-foreground mt-0.5">
+              <p className="text-xs font-sans font-medium text-muted-foreground mt-0.5">
                 {lossDestination}
               </p>
             ) : null}
@@ -279,11 +279,11 @@ export function TransportFeeBreakdown({
           <div className="border-t-2 border-primary/20 bg-primary/5 dark:bg-primary/10 p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-bold text-foreground">Full trip summary</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Expected minus paid, loss deduction, and fleet expense
               </p>
               {lossByDeliveryId.size > 0 ? (
-                <p className="text-[11px] text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Loss at{" "}
                   {Array.from(lossByDeliveryId.values())
                     .map((entry) => entry.destination)
@@ -293,27 +293,27 @@ export function TransportFeeBreakdown({
             </div>
             <div className="flex gap-6 text-right flex-wrap justify-end">
               <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Expected</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Expected</p>
                 <p className="font-mono font-bold text-foreground">{formatMoney(fullTripRow.expected)}</p>
               </div>
               {lossDeduction > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Loss Ded.</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Loss Ded.</p>
                   <p className="font-mono font-bold text-destructive">−{formatMoney(lossDeduction)}</p>
                 </div>
               )}
               {fleetExpense > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Fleet Exp.</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Fleet Exp.</p>
                   <p className="font-mono font-bold text-amber-600 dark:text-amber-500">{formatMoney(fleetExpense)}</p>
                 </div>
               )}
               <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Paid</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Paid</p>
                 <p className="font-mono font-bold text-emerald-600 dark:text-emerald-500">{formatMoney(fullTripRow.paid)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Remaining</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Remaining</p>
                 <p className="font-mono font-bold text-foreground">{formatMoney(netOutstanding)}</p>
               </div>
               <div className="self-end pb-0.5">

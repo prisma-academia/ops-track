@@ -169,7 +169,7 @@ export function DataTableFilterDrawer({
           <Filter className="h-4 w-4" />
           <span>Filter</span>
           {activeCount > 0 && (
-            <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-[10px]">
+            <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-xs">
               {activeCount}
             </Badge>
           )}

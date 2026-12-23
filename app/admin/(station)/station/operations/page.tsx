@@ -249,17 +249,17 @@ export default function OperationsAnalyticsPage() {
                     <TableRow key={pump.id}>
                       <TableCell>
                         <div className="font-semibold text-xs sm:text-sm">{pump.id}</div>
-                        <div className="text-[10px] text-muted-foreground">{pump.station} • <span className="font-semibold">{pump.type}</span></div>
+                        <div className="text-xs text-muted-foreground">{pump.station} • <span className="font-semibold">{pump.type}</span></div>
                       </TableCell>
                       <TableCell>
                         <div className="space-y-1">
-                          <span className="text-[10px] font-mono text-muted-foreground">{pump.utilization}%</span>
+                          <span className="text-xs font-mono text-muted-foreground">{pump.utilization}%</span>
                           <Progress value={pump.utilization} className="h-1.5" />
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="space-y-1">
-                          <span className="text-[10px] font-mono text-muted-foreground">{pump.flowRate} ({pump.throughput}%)</span>
+                          <span className="text-xs font-mono text-muted-foreground">{pump.flowRate} ({pump.throughput}%)</span>
                           <Progress value={pump.throughput} indicatorClassName="bg-indigo-500" className="h-1.5" />
                         </div>
                       </TableCell>

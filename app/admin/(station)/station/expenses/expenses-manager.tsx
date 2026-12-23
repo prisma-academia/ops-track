@@ -727,7 +727,7 @@ export function ExpensesManager({
                 <div>
                   <span className="text-xs text-muted-foreground block font-medium">Station</span>
                   <span className="font-semibold text-foreground">{currentSelectedExpense.station?.name}</span>
-                  <span className="text-[10px] text-muted-foreground font-mono block">({currentSelectedExpense.station?.code})</span>
+                  <span className="text-xs text-muted-foreground font-mono block">({currentSelectedExpense.station?.code})</span>
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground block font-medium">Amount</span>
@@ -793,7 +793,7 @@ export function ExpensesManager({
                         </strong>{" "}
                         ({currentSelectedExpense.recordedBy?.email || "No email"})
                       </span>
-                      <span className="text-[10px] text-muted-foreground font-mono">
+                      <span className="text-xs text-muted-foreground font-mono">
                         {formatHumanReadableDate(currentSelectedExpense.createdAt)}
                       </span>
                     </div>

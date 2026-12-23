@@ -640,12 +640,12 @@ export function CreateWaybillForm({
                     {sumMatches ? (
                       <>
                         <div className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-emerald-600 text-[11px]">Allocations Match Loaded Liters</span>
+                        <span className="text-emerald-600 text-xs">Allocations Match Loaded Liters</span>
                       </>
                     ) : (
                       <>
                         <div className="size-2 rounded-full bg-rose-600 animate-pulse" />
-                        <span className="text-rose-600 text-[11px]">Allocations Must Equal Loaded Liters</span>
+                        <span className="text-rose-600 text-xs">Allocations Must Equal Loaded Liters</span>
                       </>
                     )}
                   </div>

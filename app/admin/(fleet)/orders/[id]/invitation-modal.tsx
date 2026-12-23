@@ -222,7 +222,7 @@ export function TransportInvitationModal({ orderId, isOpen, onOpenChange, maxLit
                                     }}>
                                       <div className="flex flex-col">
                                         <span>{s.name}</span>
-                                        <span className="text-[10px] text-muted-foreground">{s.location || s.state}</span>
+                                        <span className="text-xs text-muted-foreground">{s.location || s.state}</span>
                                       </div>
                                     </CommandItem>
                                   ))}
@@ -280,7 +280,7 @@ export function TransportInvitationModal({ orderId, isOpen, onOpenChange, maxLit
                       <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{sourceDepotName || "No Depot Set"}</p>
                     </div>
                     <Badge variant="outline" className={cn(
-                      "capitalize text-[11px] font-medium tracking-tight",
+                      "capitalize text-xs font-medium tracking-tight",
                       inv.status === "PENDING" && "text-amber-600 bg-amber-50 border-amber-200",
                       inv.status === "ACCEPTED" && "text-emerald-600 bg-emerald-50 border-emerald-200",
                       inv.status !== "PENDING" && inv.status !== "ACCEPTED" && "text-stone-500 border-stone-200 bg-stone-50"

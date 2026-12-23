@@ -412,7 +412,7 @@ export function StationActivityTable({
               <span className="font-medium text-xs text-foreground">
                 {format(d, "MMM dd, yyyy")}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
+              <span className="font-mono text-xs text-muted-foreground flex items-center gap-1">
                 <Clock className="size-3 text-muted-foreground/60 shrink-0" />
                 {format(d, "HH:mm:ss")}
               </span>
@@ -431,7 +431,7 @@ export function StationActivityTable({
           return (
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-tight",
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium tracking-tight",
                 isSuccess
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
                   : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
@@ -469,7 +469,7 @@ export function StationActivityTable({
                 <span className="truncate text-xs font-medium text-foreground">
                   {display || "—"}
                 </span>
-                <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">
                   {actorType.replace(/_/g, " ")}
                 </span>
               </div>
@@ -482,7 +482,7 @@ export function StationActivityTable({
         header: ({ column }) => <DataTableColumnHeader column={column} title="Action" />,
         meta: { label: "Action" },
         cell: ({ row }) => (
-          <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-foreground border border-border/50">
+          <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground border border-border/50">
             {row.original.action}
           </span>
         ),
@@ -905,29 +905,29 @@ export function StationActivityTable({
               <div className="space-y-5 pt-2">
                 <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 rounded-lg border border-border/40 bg-muted/20 p-3.5">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Actor
                     </span>
                     <p className="font-medium text-foreground">{selectedActivity.actorDisplay || "—"}</p>
-                    <p className="text-[11px] text-muted-foreground capitalize">{selectedActivity.actorType.replace(/_/g, " ")}</p>
+                    <p className="text-xs text-muted-foreground capitalize">{selectedActivity.actorType.replace(/_/g, " ")}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Target
                     </span>
                     <p className="font-medium text-foreground">{selectedActivity.targetDisplay || "—"}</p>
                     {selectedActivity.targetType ? (
-                      <p className="text-[11px] text-muted-foreground capitalize">{selectedActivity.targetType}</p>
+                      <p className="text-xs text-muted-foreground capitalize">{selectedActivity.targetType}</p>
                     ) : null}
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Action
                     </span>
                     <p className="font-mono text-foreground">{selectedActivity.action}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       IP Address
                     </span>
                     <p className="font-mono text-foreground">{selectedActivity.ip || "—"}</p>

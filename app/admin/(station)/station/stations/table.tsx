@@ -96,7 +96,7 @@ const columns: ColumnDef<StationRow>[] = [
           </span>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {formattedDate && <span>{formattedDate}</span>}
-            <span className="text-[11px] text-muted-foreground/80 truncate max-w-[220px]" title={litersLabel}>
+            <span className="text-xs text-muted-foreground/80 truncate max-w-[220px]" title={litersLabel}>
               {formattedDate ? "• " : ""}{litersLabel}
             </span>
           </div>

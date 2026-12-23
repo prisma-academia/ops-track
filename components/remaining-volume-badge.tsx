@@ -77,7 +77,7 @@ export function RemainingVolumeBadge({
     >
       <Icon className="size-3 shrink-0" />
       <span className="font-mono tabular-nums">{formatLiters(volume)}</span>
-      <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">{tone.label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide opacity-80">{tone.label}</span>
     </Badge>
   );
 }

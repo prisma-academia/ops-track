@@ -303,7 +303,7 @@ export function TenantProfileView({ initialUser }: TenantProfileViewProps) {
                   <dt className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Address</dt>
                   <dd className="mt-1 font-medium flex items-center gap-2 text-foreground">
                     {user.email}
-                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-normal">
+                    <Badge variant="secondary" className="text-xs py-0 px-1.5 font-normal">
                       Verified
                     </Badge>
                   </dd>

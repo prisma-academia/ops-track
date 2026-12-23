@@ -134,7 +134,7 @@ const columns: ColumnDef<TransactionRow>[] = [
             {payer || "—"}
           </span>
           {payer ? (
-            <span className="text-[10px] text-muted-foreground uppercase font-mono tracking-wider">
+            <span className="text-xs text-muted-foreground uppercase font-mono tracking-wider">
               {isCredit ? "Payer" : "Payee"}
             </span>
           ) : null}

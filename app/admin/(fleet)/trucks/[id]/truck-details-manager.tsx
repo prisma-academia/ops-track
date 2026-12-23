@@ -72,10 +72,10 @@ export function TruckDetailsManager({
                 <Hash size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Truck Name & Plate Number</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Truck Name & Plate Number</p>
                 <p className="font-semibold text-foreground text-sm">{truck.name}</p>
                 {truck.plateNumber && (
-                  <Badge variant="outline" className="font-mono text-[10px] mt-1 bg-background">{truck.plateNumber}</Badge>
+                  <Badge variant="outline" className="font-mono text-xs mt-1 bg-background">{truck.plateNumber}</Badge>
                 )}
               </div>
             </div>
@@ -85,7 +85,7 @@ export function TruckDetailsManager({
                 <Settings size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Make & Model</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Make & Model</p>
                 <p className="font-medium text-foreground text-sm">{truck.truckType || "N/A"}</p>
                 <p className="text-xs text-muted-foreground">
                   {truck.truckBrand ? truck.truckBrand : ""} {truck.model ? `• ${truck.model}` : ""}
@@ -98,7 +98,7 @@ export function TruckDetailsManager({
                 <Droplet size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Capacity & Fuel Type</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Capacity & Fuel Type</p>
                 <p className="font-mono text-foreground font-semibold text-sm">{Number(truck.capacityLiters).toLocaleString()} Liters</p>
                 {truck.fuelType && <p className="text-xs text-muted-foreground mt-0.5">{truck.fuelType}</p>}
               </div>
@@ -116,7 +116,7 @@ export function TruckDetailsManager({
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-center items-center text-center p-6">
             <Building2 size={48} className="text-stone-300 dark:text-stone-700 mb-4" />
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Operated By</p>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Operated By</p>
             <p className="text-lg font-bold text-foreground mt-1 mb-4">{truck.transporter?.name || "Unknown Transporter"}</p>
             
             {truck.transporter && (

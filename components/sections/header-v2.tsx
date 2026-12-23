@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { apiGet, apiPost } from "@/lib/client/api"
-import { Bell, Check, Info, Moon, Search, Sun } from "lucide-react"
+import { Bell, Check, Contrast, Info, Moon, Search, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useState } from "react"
 
@@ -17,6 +17,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+
+/** UX-001: dark → light → field (high-contrast light for sunlight) → dark. */
+const THEME_CYCLE: Record<string, string> = { dark: "light", light: "field", field: "dark" }
+function nextTheme(current: string | undefined) {
+  return THEME_CYCLE[current ?? "dark"] ?? "dark"
+}
 
 type InboxItem = {
   id: string
@@ -112,7 +118,7 @@ export default function HeaderV2({
             >
               <Search className="size-4 shrink-0" />
               <span className="flex-1 truncate text-left">Search pages...</span>
-              <kbd className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded border bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline-flex">
+              <kbd className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded border bg-background px-1.5 font-mono text-xs font-medium text-muted-foreground sm:inline-flex">
                 {modKey}K
               </kbd>
             </button>
@@ -174,7 +180,7 @@ export default function HeaderV2({
                       <div className="space-y-1 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-sm font-semibold text-foreground leading-tight">{n.message.title}</p>
-                          <span className="text-[10px] text-muted-foreground whitespace-nowrap">{timeAgo(n.createdAt)}</span>
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">{timeAgo(n.createdAt)}</span>
                         </div>
                         <p className="text-xs text-muted-foreground leading-normal">{n.message.body}</p>
                       </div>
@@ -196,11 +202,13 @@ export default function HeaderV2({
             variant="outline"
             size="icon-lg"
             className={`${headerCircleButtonClass} relative text-foreground`}
-            onClick={() => setTheme(isDark ? "light" : "dark")}
+            onClick={() => setTheme(nextTheme(isDark ? "dark" : theme))}
+            title="Theme: dark, light, or field (high contrast for sunlight)"
           >
-            <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-            <span className="sr-only">Toggle theme</span>
+            <Sun aria-hidden="true" className="h-5 w-5 dark:hidden in-[.field]:hidden" />
+            <Moon aria-hidden="true" className="hidden h-5 w-5 dark:block" />
+            <Contrast aria-hidden="true" className="hidden h-5 w-5 in-[.field]:block" />
+            <span className="sr-only">Change theme: dark, light, or field (high contrast)</span>
           </Button>
 
           {/* Profile Dropdown */}

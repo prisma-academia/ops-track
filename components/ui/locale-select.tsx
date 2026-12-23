@@ -62,7 +62,7 @@ export function LocaleSelect({ value, onChange, disabled }: LocaleSelectProps) {
                 <span className="font-medium text-foreground truncate">
                   {selected.name}
                 </span>
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                <Badge variant="outline" className="text-xs px-1.5 py-0 font-mono">
                   {selected.code}
                 </Badge>
               </div>
@@ -115,12 +115,12 @@ export function LocaleSelect({ value, onChange, disabled }: LocaleSelectProps) {
                       <span className="text-xs font-semibold text-foreground">
                         {l.name}
                       </span>
-                      <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-muted text-muted-foreground border">
+                      <span className="text-xs font-mono px-1 py-0.2 rounded bg-muted text-muted-foreground border">
                         {l.code}
                       </span>
                     </div>
                     {l.nativeName && (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {l.nativeName} • {l.region}
                       </span>
                     )}

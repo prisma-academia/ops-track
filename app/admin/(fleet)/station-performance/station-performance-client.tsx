@@ -68,7 +68,7 @@ function formatLastSale(iso: string | null, daysSince: number | null) {
 function MetricCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1 rounded-lg border border-border/30 bg-muted/40 p-3">
-      <span className="text-[10px] font-bold uppercase text-muted-foreground">{label}</span>
+      <span className="text-xs font-bold uppercase text-muted-foreground">{label}</span>
       <p className="font-mono text-sm font-bold text-foreground">{value}</p>
     </div>
   );
@@ -195,7 +195,7 @@ export function StationPerformanceClient({
                   style={{ width: `${station.fillPercentage}%` }}
                 />
               </div>
-              <span className="block text-center text-[10px] font-semibold text-muted-foreground">
+              <span className="block text-center text-xs font-semibold text-muted-foreground">
                 {station.fillPercentage}%
               </span>
             </div>
@@ -281,7 +281,7 @@ export function StationPerformanceClient({
             <Badge
               variant="outline"
               className={cn(
-                "text-[10px] font-bold uppercase tracking-wider",
+                "text-xs font-bold uppercase tracking-wider",
                 priority === "CRITICAL"
                   ? "border-red-500/30 bg-red-500/10 text-red-500"
                   : priority === "HIGH"
@@ -306,7 +306,7 @@ export function StationPerformanceClient({
               +{row.original.recommendedAllocation.toLocaleString()} L
             </span>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Optimal</span>
+            <span className="text-xs text-muted-foreground">Optimal</span>
           ),
         footer: ({ table }) =>
           `${table
@@ -421,7 +421,7 @@ export function StationPerformanceClient({
                     <AlertTriangle className="size-4 shrink-0" />
                     <div>
                       <p className="font-bold">Resupply Status: {selectedStation.priority}</p>
-                      <p className="text-[11px] opacity-90">
+                      <p className="text-xs opacity-90">
                         {selectedStation.daysStockRemaining < 99
                           ? `Estimated stock exhaustion in ${selectedStation.daysStockRemaining} days.`
                           : "Stock levels are healthy."}
@@ -484,12 +484,12 @@ export function StationPerformanceClient({
 
                 {productEntries.length > 0 ? (
                   <div className="rounded-lg border border-border/30 bg-muted/40 p-3">
-                    <p className="mb-2 text-[10px] font-bold uppercase text-muted-foreground">
+                    <p className="mb-2 text-xs font-bold uppercase text-muted-foreground">
                       {windowDays}d volume by product
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {productEntries.map(([product, liters]) => (
-                        <Badge key={product} variant="outline" className="font-mono text-[11px]">
+                        <Badge key={product} variant="outline" className="font-mono text-xs">
                           {product}: {liters.toLocaleString()} L
                         </Badge>
                       ))}
@@ -537,7 +537,7 @@ export function StationPerformanceClient({
               </div>
             </div>
             <div className="overflow-hidden rounded-lg border border-border/40">
-              <div className="flex justify-between border-b border-border/40 bg-muted/40 p-2.5 text-[10px] font-bold uppercase text-muted-foreground">
+              <div className="flex justify-between border-b border-border/40 bg-muted/40 p-2.5 text-xs font-bold uppercase text-muted-foreground">
                 <span>Station Target</span>
                 <span>Calculated Allocation</span>
               </div>
@@ -558,7 +558,7 @@ export function StationPerformanceClient({
                       <div key={station.id} className="flex items-center justify-between p-2.5">
                         <div>
                           <p className="font-semibold text-foreground">{station.name}</p>
-                          <p className="text-[10px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             Current Stock: {station.currentStock.toLocaleString()} L ({station.fillPercentage}%)
                           </p>
                         </div>
@@ -566,7 +566,7 @@ export function StationPerformanceClient({
                           <span className="font-mono text-sm font-bold text-primary">
                             {allocatedLiters.toLocaleString()} L
                           </span>
-                          <span className="block text-[10px] text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground">
                             ({Math.round(share * 100)}% of shipment)
                           </span>
                         </div>

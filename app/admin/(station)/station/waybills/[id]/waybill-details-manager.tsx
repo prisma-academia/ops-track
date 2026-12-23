@@ -269,7 +269,7 @@ export function WaybillDetailsManager({
 
         {variance !== null && (
           <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-lg border border-border/50 bg-muted/30 self-stretch sm:self-auto justify-between sm:justify-end">
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Overall Variance:
             </span>
             <span
@@ -360,7 +360,7 @@ export function WaybillDetailsManager({
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-base font-bold text-foreground">{a.station.name}</h2>
                       {a.station.code && (
-                        <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                        <Badge variant="outline" className="font-mono text-xs uppercase">
                           {a.station.code}
                         </Badge>
                       )}
@@ -407,14 +407,14 @@ export function WaybillDetailsManager({
                           Supply &amp; Dispatch Information
                         </h3>
                       </div>
-                      <Badge variant="secondary" className="font-mono text-[10px] uppercase">
+                      <Badge variant="secondary" className="font-mono text-xs uppercase">
                         {waybill.productType}
                       </Badge>
                     </div>
 
                     <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Product Type
                         </dt>
                         <dd className="font-bold text-sm text-foreground flex items-center gap-1.5">
@@ -423,7 +423,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Total Volume Loaded
                         </dt>
                         <dd className="font-bold text-sm text-foreground tabular-nums">
@@ -431,7 +431,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Supplier
                         </dt>
                         <dd className="font-medium text-sm text-foreground flex items-center gap-1.5">
@@ -440,7 +440,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Loading Depot
                         </dt>
                         <dd className="font-medium text-sm text-foreground flex items-center gap-1.5">
@@ -449,7 +449,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div className="border-t border-border/40 pt-3">
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Dispatched At
                         </dt>
                         <dd className="font-medium text-xs text-foreground flex items-center gap-1.5">
@@ -458,7 +458,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div className="border-t border-border/40 pt-3">
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Expected Delivery
                         </dt>
                         <dd className="font-medium text-xs text-foreground flex items-center gap-1.5">
@@ -485,7 +485,7 @@ export function WaybillDetailsManager({
 
                     <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Truck Plate Number
                         </dt>
                         <dd className="font-bold text-sm text-foreground tracking-wide font-mono">
@@ -493,7 +493,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Driver Name
                         </dt>
                         <dd className="font-bold text-sm text-foreground flex items-center gap-1.5">
@@ -502,7 +502,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Driver Phone
                         </dt>
                         <dd className="font-medium text-sm text-foreground">
@@ -520,7 +520,7 @@ export function WaybillDetailsManager({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                           Transport Company
                         </dt>
                         <dd className="font-medium text-sm text-foreground">
@@ -532,7 +532,7 @@ export function WaybillDetailsManager({
                     {/* Manifest Documentation Photos */}
                     {waybill.pictures && waybill.pictures.length > 0 && (
                       <div className="mt-4 pt-3 border-t border-border/40">
-                        <dt className="text-muted-foreground mb-2 text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground mb-2 text-xs uppercase tracking-wider font-semibold">
                           Manifest Documents ({waybill.pictures.length})
                         </dt>
                         <dd className="flex items-center gap-2 flex-wrap">
@@ -569,14 +569,14 @@ export function WaybillDetailsManager({
                             Station Allocation &amp; Financials
                           </h3>
                         </div>
-                        <Badge variant="outline" className="font-mono text-[10px]">
+                        <Badge variant="outline" className="font-mono text-xs">
                           ₦{Number(a.costPerLiter).toFixed(2)} / L
                         </Badge>
                       </div>
 
                       <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
                         <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                          <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                             Expected Volume
                           </dt>
                           <dd className="font-bold text-sm text-foreground tabular-nums">
@@ -584,7 +584,7 @@ export function WaybillDetailsManager({
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                          <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                             Received Volume
                           </dt>
                           <dd className="font-bold text-sm tabular-nums">
@@ -596,7 +596,7 @@ export function WaybillDetailsManager({
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                          <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                             Cost / Liter
                           </dt>
                           <dd className="font-semibold text-sm text-foreground tabular-nums">
@@ -604,7 +604,7 @@ export function WaybillDetailsManager({
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
+                          <dt className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider font-semibold">
                             Transport Cost
                           </dt>
                           <dd className="font-semibold text-sm text-foreground tabular-nums">
@@ -613,7 +613,7 @@ export function WaybillDetailsManager({
                         </div>
                         {allocationVariance !== null && (
                           <div className="col-span-2 pt-3 border-t border-border/40 flex items-center justify-between">
-                            <dt className="text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
+                            <dt className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">
                               Station Variance
                             </dt>
                             <dd className={cn(
@@ -638,7 +638,7 @@ export function WaybillDetailsManager({
                           </h3>
                         </div>
                         {isDelivered && a.deliveredAt && (
-                          <span className="text-[11px] text-muted-foreground font-medium">
+                          <span className="text-xs text-muted-foreground font-medium">
                             Arrived {formatHumanReadableDate(a.deliveredAt)}
                           </span>
                         )}
@@ -653,7 +653,7 @@ export function WaybillDetailsManager({
                           return (
                             <React.Fragment key={step}>
                               <div className={cn(
-                                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors",
+                                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors",
                                 stepDone
                                   ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                                   : "bg-muted text-muted-foreground"
@@ -681,7 +681,7 @@ export function WaybillDetailsManager({
                             Arrival Verification Checklist
                           </h3>
                         </div>
-                        <span className="text-[11px] font-semibold text-muted-foreground">
+                        <span className="text-xs font-semibold text-muted-foreground">
                           {verifiedCount}/3 Completed
                         </span>
                       </div>
@@ -718,11 +718,11 @@ export function WaybillDetailsManager({
                     {/* Subsection 6: Physical Arrival Photos */}
                     <div className="border-t border-border/40 pt-5">
                       <div className="flex items-center justify-between mb-2.5">
-                        <dt className="text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
+                        <dt className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">
                           Arrival Photos
                         </dt>
                         {a.arrivalPictures && a.arrivalPictures.length > 0 && (
-                          <span className="text-[11px] text-muted-foreground font-mono">
+                          <span className="text-xs text-muted-foreground font-mono">
                             {a.arrivalPictures.length} captured
                           </span>
                         )}

@@ -623,7 +623,7 @@ export function TransportDetailsManager({
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 p-4 rounded-2xl border bg-card">
         <div>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Transporter</p>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Transporter</p>
           <p className="text-sm font-medium text-foreground mt-0.5">
             {(() => {
               const raw = transport.isOneTime ? transport.oneTimeTransporterName : transport.transporter?.name;
@@ -632,7 +632,7 @@ export function TransportDetailsManager({
           </p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Truck</p>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Truck</p>
           <p className="text-sm font-medium text-foreground mt-0.5">
             {(() => {
               const raw = transport.isOneTime
@@ -643,7 +643,7 @@ export function TransportDetailsManager({
           </p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Driver</p>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Driver</p>
           <p className="text-sm font-medium text-foreground mt-0.5">
             {(() => {
               const raw = transport.isOneTime
@@ -654,11 +654,11 @@ export function TransportDetailsManager({
           </p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Product Type</p>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Product Type</p>
           <p className="text-sm font-medium text-foreground mt-0.5">{transport.productType}</p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Order Reference</p>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Order Reference</p>
           <div className="flex items-center gap-2 mt-0.5">
             {transport.order?.reference ? (
               <Link href={`/admin/orders/${transport.order.id}`} className="text-sm font-medium text-primary hover:underline">
@@ -763,7 +763,7 @@ export function TransportDetailsManager({
                             <div className="flex items-start gap-2">
                               <div className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700 mt-1" />
                               <div>
-                                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mb-1">Loaded Volume</p>
+                                <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold mb-1">Loaded Volume</p>
                                 <p className="text-lg font-bold text-foreground leading-none">{carriedVolume.toLocaleString()} L</p>
                               </div>
                             </div>
@@ -771,7 +771,7 @@ export function TransportDetailsManager({
                             <div className="flex items-start gap-2">
                               <div className="w-2.5 h-2.5 rounded-full bg-primary mt-1" />
                               <div>
-                                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mb-1">Delivered</p>
+                                <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold mb-1">Delivered</p>
                                 <p className="text-lg font-bold text-foreground leading-none">{deliveredOutOfTruckVolume.toLocaleString()} L</p>
                               </div>
                             </div>
@@ -779,10 +779,10 @@ export function TransportDetailsManager({
                             <div className="flex items-start gap-2">
                               <div className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1" />
                               <div>
-                                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mb-1">Remaining</p>
+                                <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold mb-1">Remaining</p>
                                 <div className="flex flex-col gap-1">
                                   <p className="text-lg font-bold text-foreground leading-none">{remainingVolume.toLocaleString()} L</p>
-                                  {loggedLostVolume > 0 && <span className="text-[10px] text-destructive leading-none font-medium mt-0.5">{loggedLostVolume.toLocaleString()} L logged as lost</span>}
+                                  {loggedLostVolume > 0 && <span className="text-xs text-destructive leading-none font-medium mt-0.5">{loggedLostVolume.toLocaleString()} L logged as lost</span>}
                                 </div>
                               </div>
                             </div>
@@ -790,13 +790,13 @@ export function TransportDetailsManager({
                             <div className="flex items-start gap-2">
                               <div className={cn("w-2.5 h-2.5 rounded-full mt-1", variance > 0 ? "bg-destructive" : "bg-emerald-500")} />
                               <div>
-                                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mb-1">Shortage (Variance)</p>
+                                <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold mb-1">Shortage (Variance)</p>
                                 <div className="flex items-end gap-1.5">
                                   <p className={cn("text-lg font-bold leading-none", variance > 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-500")}>
                                     {variance.toLocaleString()} L
                                   </p>
                                   {variance > 0 && (
-                                    <span className="text-[10px] font-medium text-destructive leading-none mb-0.5">({variancePercentage.toFixed(2)}%)</span>
+                                    <span className="text-xs font-medium text-destructive leading-none mb-0.5">({variancePercentage.toFixed(2)}%)</span>
                                   )}
                                 </div>
                               </div>
@@ -868,7 +868,7 @@ export function TransportDetailsManager({
                               <div className="font-medium text-foreground">
                                 {sale.customer ? sale.customer.name : sale.station ? sale.station.name : 'Unknown'}
                               </div>
-                              <div className="text-[10px] text-muted-foreground uppercase">
+                              <div className="text-xs text-muted-foreground uppercase">
                                 {sale.customer ? 'EXTERNAL CLIENT' : 'OWNED STATION'}
                               </div>
                             </td>
@@ -879,11 +879,11 @@ export function TransportDetailsManager({
                                   <span className="font-medium text-emerald-600 dark:text-emerald-500">{Number(sale.litersReceived).toLocaleString()} L</span>
                                   {Number(sale.litersDespatched || sale.litersSold) !== Number(sale.litersReceived) && (
                                     <div className="flex flex-col items-end gap-0.5 mt-0.5">
-                                      <span className="text-[10px] text-destructive font-medium uppercase">
+                                      <span className="text-xs text-destructive font-medium uppercase">
                                         Shortfall: {(Number(sale.litersDespatched || sale.litersSold) - Number(sale.litersReceived)).toLocaleString()} L
                                       </span>
                                       {Number(sale.litersReturned || 0) > 0 && (
-                                        <span className="text-[10px] text-blue-600 font-medium uppercase">
+                                        <span className="text-xs text-blue-600 font-medium uppercase">
                                           ({Number(sale.litersReturned).toLocaleString()} L in Truck)
                                         </span>
                                       )}
@@ -896,7 +896,7 @@ export function TransportDetailsManager({
                             </td>
                             <td className="text-right py-3 px-4 text-foreground/90 font-mono text-xs">₦{Number(sale.amountPerLiter || 0).toLocaleString()}</td>
                             <td className="text-right py-3 px-4 text-foreground/90">
-                              <Badge variant={sale.transportCostBorneBy === 'COMPANY' ? 'secondary' : 'default'} className="text-[10px]">
+                              <Badge variant={sale.transportCostBorneBy === 'COMPANY' ? 'secondary' : 'default'} className="text-xs">
                                 {sale.transportCostBorneBy === 'COMPANY' ? 'COMPANY' : 'CLIENT'}
                               </Badge>
                             </td>
@@ -949,7 +949,7 @@ export function TransportDetailsManager({
 
                          return (
                            <tr className="bg-destructive/5 border-t border-destructive/20 font-bold text-destructive">
-                             <td colSpan={3} className="text-right py-3 px-4 uppercase text-[11px] tracking-wider">Total Variance / Shortage:</td>
+                             <td colSpan={3} className="text-right py-3 px-4 uppercase text-xs tracking-wider">Total Variance / Shortage:</td>
                              <td className="text-right py-3 px-4">{variance.toLocaleString()} L</td>
                              <td colSpan={3}></td>
                            </tr>
@@ -1100,7 +1100,7 @@ export function TransportDetailsManager({
                           </td>
                           <td className="py-3 px-4">
                             <div className="text-foreground/90">{txn.paymentMethod || "N/A"}</div>
-                            {txn.reference && <div className="text-[10px] text-muted-foreground uppercase mt-0.5">{txn.reference}</div>}
+                            {txn.reference && <div className="text-xs text-muted-foreground uppercase mt-0.5">{txn.reference}</div>}
                           </td>
                           <td className="text-right py-3 px-4">
                             {txn.receiptUrl ? (
@@ -1222,11 +1222,11 @@ export function TransportDetailsManager({
               <div className="space-y-2">
                 <Label>Lost quantity (L)*</Label>
                 <FormattedNumberInput min="0" value={lostQuantity} onChange={(e) => setLostQuantity(e.target.value)} placeholder="0" prefixIcon={<Droplet className="w-4 h-4 text-muted-foreground" />} />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Remaining on truck: {remainingVolume.toLocaleString()} L of {carriedVolume.toLocaleString()} L loaded
                 </p>
                 {exceedsRemaining && incidentQuantity <= maxLosableVolume && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-500">
+                  <p className="text-xs text-amber-600 dark:text-amber-500">
                     This is more than the remaining {remainingVolume.toLocaleString()} L on the truck. Continue only if deliveries were recorded before this incident.
                   </p>
                 )}
@@ -1234,7 +1234,7 @@ export function TransportDetailsManager({
               <div className="space-y-2">
                 <Label>Incident expenses (₦)</Label>
                 <FormattedNumberInput min="0" value={expensesIncurred} onChange={(e) => setExpensesIncurred(e.target.value)} placeholder="0" prefixText="₦" />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Costs tied to this product loss, not vehicle repairs.
                 </p>
               </div>
@@ -1362,7 +1362,7 @@ export function TransportDetailsManager({
                           {stat.value}
                         </div>
                         {stat.subtitle ? (
-                          <p className="text-[11px] text-muted-foreground mt-1.5 leading-snug">{stat.subtitle}</p>
+                          <p className="text-xs text-muted-foreground mt-1.5 leading-snug">{stat.subtitle}</p>
                         ) : null}
                       </div>
                     </TooltipTrigger>

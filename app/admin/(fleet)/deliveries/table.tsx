@@ -156,7 +156,7 @@ function DeliveryPaymentStatusBadge({ status }: { status: string }) {
     <Badge
       variant="outline"
       className={cn(
-        "h-[22px] gap-1.5 rounded-md px-2 text-[11px] font-medium capitalize tracking-normal shadow-none",
+        "h-[22px] gap-1.5 rounded-md px-2 text-xs font-medium capitalize tracking-normal shadow-none",
         tone.text,
         tone.surface,
         tone.border
@@ -286,7 +286,7 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
               )}
               <span>{isAlreadyReceived ? "Edit Receipt" : "Receive Delivery"}</span>
               {isTransportFinalized && (
-                <span className="ml-auto text-[10px] text-muted-foreground font-medium">Locked</span>
+                <span className="ml-auto text-xs text-muted-foreground font-medium">Locked</span>
               )}
             </DropdownMenuItem>
           )}
@@ -389,7 +389,7 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 px-2 text-[11px] text-primary hover:text-primary hover:bg-primary/10"
+                  className="h-6 px-2 text-xs text-primary hover:text-primary hover:bg-primary/10"
                   onClick={() => {
                     setLitersReceived(row.litersDespatched.toString());
                     if (receiveError) setReceiveError(null);
@@ -496,7 +496,7 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
                             ).toLocaleString()}
                           </span>
                         </div>
-                        <p className="text-[11px] leading-snug text-rose-900/80 dark:text-rose-200/80">
+                        <p className="text-xs leading-snug text-rose-900/80 dark:text-rose-200/80">
                           {row.shortageParty === "SUPPLIER"
                             ? "Local supplier. The supplier bill uses the litres received. The transporter fee is not reduced."
                             : "Depot supplier. This shortage is taken from the transporter fee, not the supplier bill."}
@@ -556,7 +556,7 @@ const customerColumn: ColumnDef<SaleRow> = {
             <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>
               {name}
             </span>
-            <span className="text-[11px] text-muted-foreground truncate leading-snug" title={details}>
+            <span className="text-xs text-muted-foreground truncate leading-snug" title={details}>
               {details}
             </span>
           </div>
@@ -580,12 +580,12 @@ const stationColumn: ColumnDef<SaleRow> = {
           <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>
             {name}
             {row.original.isTransfer && (
-              <span className="ml-1.5 rounded border border-border px-1 py-px text-[10px] font-normal text-muted-foreground" title="Delivered to one of your own stations: an inventory transfer">
+              <span className="ml-1.5 rounded border border-border px-1 py-px text-xs font-normal text-muted-foreground" title="Delivered to one of your own stations: an inventory transfer">
                 Transfer
               </span>
             )}
           </span>
-          <span className="text-[11px] text-muted-foreground truncate leading-snug" title={details}>
+          <span className="text-xs text-muted-foreground truncate leading-snug" title={details}>
             {details}
           </span>
         </div>
@@ -604,7 +604,7 @@ const receivedColumn: ColumnDef<SaleRow> = {
         return (
           <Badge
             variant="outline"
-            className="h-[22px] gap-1.5 rounded-md border-border/80 bg-muted/30 px-2 text-[11px] font-medium text-muted-foreground shadow-none"
+            className="h-[22px] gap-1.5 rounded-md border-border/80 bg-muted/30 px-2 text-xs font-medium text-muted-foreground shadow-none"
           >
             <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/70" aria-hidden />
             Pending
@@ -614,7 +614,7 @@ const receivedColumn: ColumnDef<SaleRow> = {
       return (
         <span className="font-mono text-xs tabular-nums text-foreground">
           {vol.toLocaleString()}
-          <span className="ml-0.5 text-[10px] font-sans text-muted-foreground">{unit}</span>
+          <span className="ml-0.5 text-xs font-sans text-muted-foreground">{unit}</span>
         </span>
       );
     },
@@ -628,7 +628,7 @@ const dispatchedColumn: ColumnDef<SaleRow> = {
     return (
       <span className="font-mono text-xs tabular-nums text-foreground">
         {row.original.litersDespatched.toLocaleString()}
-        <span className="ml-0.5 text-[10px] font-sans text-muted-foreground">{unit}</span>
+        <span className="ml-0.5 text-xs font-sans text-muted-foreground">{unit}</span>
       </span>
     );
   },
@@ -655,7 +655,7 @@ const varianceColumn: ColumnDef<SaleRow> = {
         return (
           <Badge
             variant="outline"
-            className="h-[22px] gap-1.5 rounded-md border-emerald-200/80 bg-emerald-50/60 px-2 text-[11px] font-medium text-emerald-700 shadow-none dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-400"
+            className="h-[22px] gap-1.5 rounded-md border-emerald-200/80 bg-emerald-50/60 px-2 text-xs font-medium text-emerald-700 shadow-none dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-400"
           >
             <span className="size-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden />
             Balanced
@@ -671,7 +671,7 @@ const varianceColumn: ColumnDef<SaleRow> = {
           )}
         >
           {display}
-          <span className="ml-0.5 text-[10px] font-sans font-normal text-muted-foreground">{unit}</span>
+          <span className="ml-0.5 text-xs font-sans font-normal text-muted-foreground">{unit}</span>
         </span>
       );
     },
@@ -683,7 +683,7 @@ const rateColumn: ColumnDef<SaleRow> = {
     cell: ({ row }) => (
       <span className="font-mono text-xs tabular-nums text-muted-foreground">
         {formatDeliveryNaira(row.original.amountPerLiter)}
-        <span className="text-[10px] font-sans">/L</span>
+        <span className="text-xs font-sans">/L</span>
       </span>
     ),
 };
@@ -805,7 +805,7 @@ const dateColumn: ColumnDef<SaleRow> = {
           <span className="text-xs font-medium text-foreground tabular-nums">
             {format(date, "MMM d, yyyy")}
           </span>
-          <span suppressHydrationWarning className="text-[11px] text-muted-foreground">
+          <span suppressHydrationWarning className="text-xs text-muted-foreground">
             {formatDistanceToNow(date, { addSuffix: true })}
           </span>
         </div>
@@ -911,7 +911,7 @@ function DeliveriesViewTabs({
             <span>{tab.label}</span>
             <span
               className={cn(
-                "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
+                "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
                 active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
               )}
             >

@@ -124,13 +124,13 @@ function isToday(dateInput: string | Date): boolean {
 const StatusBadge = ({ status }: { status: string }) => {
   switch (status) {
     case "ACTIVE":
-      return <Badge variant="outline" className="text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 text-[10px] ml-2">Active</Badge>;
+      return <Badge variant="outline" className="text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 text-xs ml-2">Active</Badge>;
     case "MAINTENANCE":
-      return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30 text-[10px] ml-2">Maintenance</Badge>;
+      return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30 text-xs ml-2">Maintenance</Badge>;
     case "OFFLINE":
-      return <Badge variant="outline" className="text-stone-600 border-stone-200 bg-stone-50 dark:bg-stone-900/30 text-[10px] ml-2">Offline</Badge>;
+      return <Badge variant="outline" className="text-stone-600 border-stone-200 bg-stone-50 dark:bg-stone-900/30 text-xs ml-2">Offline</Badge>;
     case "ISSUE":
-      return <Badge variant="outline" className="text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30 text-[10px] ml-2">Issue</Badge>;
+      return <Badge variant="outline" className="text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30 text-xs ml-2">Issue</Badge>;
     default:
       return null;
   }
@@ -428,7 +428,7 @@ export function StationDetailsManager({
                 </div>
                 <div className="space-y-0.5">
                   <p className="text-xs font-semibold text-foreground/80">No station image</p>
-                  <p className="text-[11px] text-muted-foreground">Upload a photo via Edit Station</p>
+                  <p className="text-xs text-muted-foreground">Upload a photo via Edit Station</p>
                 </div>
               </div>
             )}
@@ -444,7 +444,7 @@ export function StationDetailsManager({
                   <User size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Station Manager</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Station Manager</p>
                   <p className="truncate font-semibold text-foreground">{managerNames}</p>
                 </div>
               </div>
@@ -453,7 +453,7 @@ export function StationDetailsManager({
                   <Landmark size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">State</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">State</p>
                   <p className="truncate font-semibold text-foreground">{station.state || "N/A"}</p>
                 </div>
               </div>
@@ -462,7 +462,7 @@ export function StationDetailsManager({
                   <MapPin size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Address</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Address</p>
                   <p className="truncate text-xs font-semibold text-foreground">
                     {[station.ward, station.lga, station.location].filter(Boolean).join(" / ") || "N/A"}
                   </p>
@@ -473,8 +473,8 @@ export function StationDetailsManager({
                   <Store size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Station Code</p>
-                  <Badge variant="outline" className="mt-0.5 h-5 bg-background px-2 py-0.5 font-mono text-[10px]">{station.code}</Badge>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Station Code</p>
+                  <Badge variant="outline" className="mt-0.5 h-5 bg-background px-2 py-0.5 font-mono text-xs">{station.code}</Badge>
                 </div>
               </div>
               {((station.latitude != null) || (station.longitude != null) || (station.altitude != null)) && (
@@ -483,7 +483,7 @@ export function StationDetailsManager({
                     <MapPin size={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">GPS</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">GPS</p>
                     <p className="truncate font-mono text-xs font-semibold text-foreground">
                       {[
                         station.latitude != null ? `LAT ${Number(station.latitude).toFixed(6)}` : null,
@@ -508,7 +508,7 @@ export function StationDetailsManager({
                       {PRODUCT_ICONS[product] || <Flame size={16} />}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <p className="truncate text-xs font-bold uppercase tracking-wider text-muted-foreground">
                         {PRODUCT_NAMES[product] ? PRODUCT_NAMES[product].split(" ")[0] : product} Price
                       </p>
                       <p className="font-mono font-semibold text-foreground">
@@ -527,7 +527,7 @@ export function StationDetailsManager({
                   <Receipt size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Expected</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Expected</p>
                   <p className="font-mono font-semibold text-foreground">{money(expectedRevenue)}</p>
                 </div>
               </div>
@@ -536,7 +536,7 @@ export function StationDetailsManager({
                   <Wallet size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Collected</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Collected</p>
                   <p className="font-mono font-semibold text-foreground">{money(totalReceived)}</p>
                 </div>
               </div>
@@ -546,10 +546,10 @@ export function StationDetailsManager({
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                       {isOverpayment ? "Surplus" : "Shortfall"}
                     </p>
-                    <Badge variant="outline" className={cn("h-5 gap-1 px-1.5 text-[9px] font-semibold uppercase tracking-wide", ledgerTone.badge)}>
+                    <Badge variant="outline" className={cn("h-5 gap-1 px-1.5 text-xs font-semibold uppercase tracking-wide", ledgerTone.badge)}>
                       {ledgerTone.label}
                     </Badge>
                   </div>
@@ -597,8 +597,8 @@ export function StationDetailsManager({
                       <div key={sale.id} className="flex items-center justify-between gap-3 py-2 border-b border-border/40 last:border-0">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px] font-mono">{sale.productType}</Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
+                            <Badge variant="secondary" className="text-xs font-mono">{sale.productType}</Badge>
+                            <span className="text-xs text-muted-foreground truncate">
                               {formatHumanReadableDateOnly(sale.logDate)}
                             </span>
                           </div>
@@ -611,7 +611,7 @@ export function StationDetailsManager({
                             ₦{revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </p>
                           <Badge variant="outline" className={cn(
-                            "text-[8px] mt-0.5",
+                            "text-xs mt-0.5",
                             sale.status === "APPROVED" ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30" :
                             sale.status === "REJECTED" ? "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30" :
                             "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30"
@@ -667,10 +667,10 @@ export function StationDetailsManager({
                       <div key={expense.id} className="flex items-start justify-between gap-2 py-2 border-b border-border/40 last:border-0">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px]">
+                            <Badge variant="secondary" className="text-xs">
                               {expense.category?.replace(/_/g, " ") || "EXPENSE"}
                             </Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
+                            <span className="text-xs text-muted-foreground truncate">
                               {expenseDate ? formatHumanReadableDateOnly(expenseDate) : "—"}
                             </span>
                           </div>
@@ -684,7 +684,7 @@ export function StationDetailsManager({
                           </p>
                           {expense.status && (
                             <Badge variant="outline" className={cn(
-                              "text-[8px] mt-0.5",
+                              "text-xs mt-0.5",
                               expense.status === "APPROVED" ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30" :
                               expense.status === "REJECTED" ? "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/30" :
                               "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/30"
@@ -744,10 +744,10 @@ export function StationDetailsManager({
                       <div key={wb.id} className="flex items-center justify-between gap-3 py-2 border-b border-border/40 last:border-0">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[9px] font-mono">
+                            <Badge variant="secondary" className="text-xs font-mono">
                               {productType}
                             </Badge>
-                            <span className="text-[10px] text-muted-foreground truncate">
+                            <span className="text-xs text-muted-foreground truncate">
                               {dispatchedAt ? formatHumanReadableDate(dispatchedAt).split(" ").slice(0, 3).join(" ") : "—"}
                             </span>
                           </div>
@@ -859,7 +859,7 @@ export function StationDetailsManager({
                       />
                     </Link>
                     <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1 pointer-events-none">
-                      <Badge variant="outline" className="font-mono text-[9px] bg-background/80 backdrop-blur-sm pointer-events-auto">
+                      <Badge variant="outline" className="font-mono text-xs bg-background/80 backdrop-blur-sm pointer-events-auto">
                         {tank.productType}
                       </Badge>
                       <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -1063,7 +1063,7 @@ export function StationDetailsManager({
                   <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
                   <div className="space-y-0.5">
                     <p className="font-semibold">Protected Tank Records</p>
-                    <p className="text-[11px] text-amber-700/90 dark:text-amber-300/80 leading-relaxed">
+                    <p className="text-xs text-amber-700/90 dark:text-amber-300/80 leading-relaxed">
                       Product type and current stock are locked because this tank has operational records (pumps, dippings, or stock ledger entries).
                     </p>
                   </div>
@@ -1080,7 +1080,7 @@ export function StationDetailsManager({
                     <div className="flex items-center justify-between">
                       <span>Product Type</span>
                       {editingTankHasRecords && (
-                        <span className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-normal">
+                        <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 font-normal">
                           <Lock className="size-3" /> Locked (records exist)
                         </span>
                       )}
@@ -1124,7 +1124,7 @@ export function StationDetailsManager({
                       <div className="flex items-center justify-between">
                         <span>Current Stock (L)</span>
                         {editingTankHasRecords && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-normal">
+                          <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 font-normal">
                             <Lock className="size-3" /> Managed by ops
                           </span>
                         )}

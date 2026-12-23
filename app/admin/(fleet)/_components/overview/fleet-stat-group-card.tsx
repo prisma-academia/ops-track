@@ -93,7 +93,7 @@ export function FleetStatGroupCard({ group }: { group: FleetStatGroup }) {
               {group.title}
             </p>
             {group.hint ? (
-              <p className={cn("text-[11px] mt-0.5", accent.hint)}>{group.hint}</p>
+              <p className={cn("text-xs mt-0.5", accent.hint)}>{group.hint}</p>
             ) : null}
           </div>
         </div>

@@ -56,7 +56,7 @@ export function DeliveryCollectionProgressRing({
         </svg>
         <span
           className={cn(
-            "absolute inset-0 flex items-center justify-center text-[10px] font-semibold tabular-nums",
+            "absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums",
             complete ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"
           )}
         >
@@ -64,11 +64,11 @@ export function DeliveryCollectionProgressRing({
         </span>
       </div>
       <div className="flex flex-col gap-0.5 min-w-0">
-        <span className="text-[11px] text-muted-foreground leading-tight">Received</span>
+        <span className="text-xs text-muted-foreground leading-tight">Received</span>
         <span className="text-xs font-medium tabular-nums text-foreground truncate">
           {formatNaira(collected)}
         </span>
-        <span className="text-[11px] text-muted-foreground leading-tight">
+        <span className="text-xs text-muted-foreground leading-tight">
           {complete ? (
             <span className="font-medium text-emerald-600 dark:text-emerald-400">Balanced</span>
           ) : (

@@ -277,7 +277,7 @@ export function DippingCorrectDialog({
                 title={levelTone.hint || undefined}
               />
               {hasLevelValues && levelTone.hint ? (
-                <p className="mt-1 text-[10px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {levelTone.hint} · {remainingPct.toFixed(0)}% of opening
                 </p>
               ) : null}

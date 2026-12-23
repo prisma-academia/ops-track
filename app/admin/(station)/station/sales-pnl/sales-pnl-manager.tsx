@@ -719,7 +719,7 @@ export function SalesPnlManager({
             <PopoverContent className="w-72 p-3 space-y-3" align="end">
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-foreground">Purchase Cost (COGS) Sourcing</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   By default, each sale is costed at the weighted-average landed cost (purchase + transport per litre) of the deliveries into that station&apos;s product before it.
                 </p>
               </div>
@@ -737,7 +737,7 @@ export function SalesPnlManager({
               </div>
               {useBenchmarkCost && (
                 <div className="space-y-1 pt-1 border-t">
-                  <Label className="text-[11px] text-muted-foreground">Fixed Purchase Cost (₦/L)</Label>
+                  <Label className="text-xs text-muted-foreground">Fixed Purchase Cost (₦/L)</Label>
                   <Input
                     type="number"
                     value={benchmarkCost}
@@ -835,7 +835,7 @@ export function SalesPnlManager({
                         <div>
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-xs text-foreground">{p.product}</span>
-                            <span className="text-[10px] text-muted-foreground font-mono">
+                            <span className="text-xs text-muted-foreground font-mono">
                               #{p.rank} ({p.sharePct.toFixed(1)}%)
                             </span>
                           </div>
@@ -908,7 +908,7 @@ export function SalesPnlManager({
                 <div className="flex items-start gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-slate-400 dark:bg-slate-500 mt-1 shrink-0" />
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold leading-none">
                       Gross Revenue
                     </p>
                     <p className="text-sm font-bold text-foreground leading-tight mt-0.5">
@@ -921,7 +921,7 @@ export function SalesPnlManager({
                 <div className="flex items-start gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-blue-500 mt-1 shrink-0" />
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold leading-none">
                       Fuel Cost (COGS)
                     </p>
                     <p className="text-sm font-bold text-foreground leading-tight mt-0.5">
@@ -939,7 +939,7 @@ export function SalesPnlManager({
                   <div className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1 shrink-0" />
                   <div>
                     <div className="flex items-center gap-1">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
+                      <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold leading-none">
                         Operating Expenses
                       </p>
                       <ExternalLink className="w-2.5 h-2.5 text-muted-foreground" />
@@ -959,7 +959,7 @@ export function SalesPnlManager({
                     )}
                   />
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold leading-none">
                       Net Profit / (Loss)
                     </p>
                     <p
@@ -1027,7 +1027,7 @@ export function SalesPnlManager({
             </div>
             <div className="flex flex-wrap gap-1.5 pt-1">
               {expensesByCategory.map(([cat, amt]) => (
-                <Badge key={cat} variant="secondary" className="text-[11px] font-normal py-0.5">
+                <Badge key={cat} variant="secondary" className="text-xs font-normal py-0.5">
                   <span className="font-medium mr-1">{cat.replace(/_/g, " ")}:</span>
                   <span className="font-mono font-semibold">{fmtMoney(amt)}</span>
                 </Badge>
@@ -1047,7 +1047,7 @@ export function SalesPnlManager({
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="font-semibold text-foreground">{e.description || "Station Expense"}</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {e.station?.name || "Station"} • {format(new Date(e.createdAt), "LLL dd, yyyy")}
                       </p>
                     </div>
@@ -1056,8 +1056,8 @@ export function SalesPnlManager({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t text-muted-foreground">
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                  <div className="flex items-center justify-between text-xs pt-1 border-t text-muted-foreground">
+                    <Badge variant="outline" className="text-xs px-1.5 py-0">
                       {e.category.replace(/_/g, " ")}
                     </Badge>
                     <div className="flex items-center gap-2">

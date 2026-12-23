@@ -325,7 +325,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     <span className="block text-sm font-semibold tabular-nums text-foreground">
                       ₦{Number(order.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
-                    <span className="block text-[11px] text-muted-foreground">{order.status}</span>
+                    <span className="block text-xs text-muted-foreground">{order.status}</span>
                   </span>
                 </li>
               ))}
@@ -383,7 +383,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <span className="block truncate text-xs font-medium text-foreground">
                         {entry.description || entry.reference || entry.type}
                       </span>
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {new Date(entry.createdAt).toLocaleDateString()}
                       </span>
                     </span>
@@ -518,9 +518,9 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <div>
                         <div className="font-semibold text-sm text-foreground">{st.name}</div>
                         <div className="text-xs text-muted-foreground font-mono">{st.code}</div>
-                        {st.location && <div className="text-[11px] text-muted-foreground mt-1">{st.location}</div>}
+                        {st.location && <div className="text-xs text-muted-foreground mt-1">{st.location}</div>}
                       </div>
-                      <Badge variant="outline" className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
+                      <Badge variant="outline" className="text-xs text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
                         Authorized
                       </Badge>
                     </div>
@@ -549,7 +549,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     >
                       <div>
                         <div className="font-semibold">{st.name}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono">{st.code}</div>
+                        <div className="text-xs text-muted-foreground font-mono">{st.code}</div>
                       </div>
                       <div
                         className={`size-4 rounded flex items-center justify-center border ${
@@ -606,7 +606,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <td className="py-2.5 px-3 font-mono font-bold text-foreground">{v.plateNumber}</td>
                       <td className="py-2.5 px-3">{v.makeModel || "—"}</td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {v.fuelType}
                         </Badge>
                       </td>
@@ -658,7 +658,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     <div className="font-semibold text-sm text-foreground">{d.fullName}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">{d.phone}</div>
                     {d.licenseNumber && (
-                      <div className="text-[10px] text-muted-foreground font-mono mt-1">Lic: {d.licenseNumber}</div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">Lic: {d.licenseNumber}</div>
                     )}
                   </div>
                   <button
@@ -706,7 +706,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <td className="py-2.5 px-3 font-mono font-bold text-foreground">{o.vehicle?.plateNumber}</td>
                       <td className="py-2.5 px-3">{o.driver?.fullName}</td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {o.productType}
                         </Badge>
                       </td>
@@ -753,7 +753,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                         {new Date(l.createdAt).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {l.type}
                         </Badge>
                       </td>

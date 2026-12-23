@@ -107,7 +107,7 @@ export function OrderFinancialSummary({ summary }: { summary?: OrderPnlSummary |
                       <tspan
                         x={viewBox.cx}
                         y={(viewBox.cy || 0) - 8}
-                        className="fill-muted-foreground text-[11px]"
+                        className="fill-muted-foreground text-xs"
                       >
                         Revenue
                       </tspan>
@@ -147,7 +147,7 @@ export function OrderFinancialSummary({ summary }: { summary?: OrderPnlSummary |
                   {formatNaira(row.value)}
                 </span>
                 {basis > 0 && (
-                  <Badge variant="secondary" className="text-[10px] font-medium tabular-nums shadow-none">
+                  <Badge variant="secondary" className="text-xs font-medium tabular-nums shadow-none">
                     {pct.toFixed(1)}%
                   </Badge>
                 )}

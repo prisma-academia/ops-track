@@ -414,7 +414,7 @@ export function ActivityTable({
               <span className="font-medium text-xs text-foreground">
                 {format(d, "MMM dd, yyyy")}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
+              <span className="font-mono text-xs text-muted-foreground flex items-center gap-1">
                 <Clock className="size-3 text-muted-foreground/60 shrink-0" />
                 {format(d, "HH:mm:ss")}
               </span>
@@ -433,7 +433,7 @@ export function ActivityTable({
           return (
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-tight",
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium tracking-tight",
                 isSuccess
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
                   : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
@@ -459,7 +459,7 @@ export function ActivityTable({
           const display = row.original.tenantDisplay;
           if (isPlatform) {
             return (
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                 <ShieldCheck className="size-3 shrink-0 text-indigo-500" />
                 Platform System
               </span>
@@ -493,7 +493,7 @@ export function ActivityTable({
                 <span className="truncate text-xs font-medium text-foreground">
                   {display || "—"}
                 </span>
-                <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">
                   {actorType.replace(/_/g, " ")}
                 </span>
               </div>
@@ -506,7 +506,7 @@ export function ActivityTable({
         header: ({ column }) => <DataTableColumnHeader column={column} title="Action" />,
         meta: { label: "Action" },
         cell: ({ row }) => (
-          <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-foreground border border-border/50">
+          <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground border border-border/50">
             {row.original.action}
           </span>
         ),
@@ -723,7 +723,7 @@ export function ActivityTable({
                         />
                         <div className="flex flex-col truncate">
                           <span className="truncate">{t.name}</span>
-                          <span className="text-[10px] text-muted-foreground font-mono">{t.slug}</span>
+                          <span className="text-xs text-muted-foreground font-mono">{t.slug}</span>
                         </div>
                       </CommandItem>
                     ))}
@@ -789,7 +789,7 @@ export function ActivityTable({
                         />
                         <div className="flex flex-col truncate">
                           <span className="truncate font-medium">{u.name}</span>
-                          <span className="text-[10px] text-muted-foreground truncate">
+                          <span className="text-xs text-muted-foreground truncate">
                             {u.role ? `${u.role} · ` : ""}
                             {u.email}
                           </span>
@@ -898,7 +898,7 @@ export function ActivityTable({
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tracking-tight",
+                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tracking-tight",
                         (selectedActivity.status ?? getActivityStatus(selectedActivity.action)) === "SUCCESS"
                           ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
                           : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
@@ -926,19 +926,19 @@ export function ActivityTable({
               <div className="space-y-6 pt-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div className="space-y-1">
-                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-[10px]">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-xs">
                       Actor / User
                     </span>
                     <p className="font-semibold text-foreground">
                       {selectedActivity.actorDisplay || selectedActivity.actorType || "—"}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Type: {selectedActivity.actorType} · ID: {selectedActivity.actorId || "—"}
                     </p>
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-[10px]">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-xs">
                       Tenant
                     </span>
                     <p className="font-semibold text-foreground">
@@ -946,28 +946,28 @@ export function ActivityTable({
                         (selectedActivity.tenantId === null ? "Platform System" : selectedActivity.tenantId ?? "—")}
                     </p>
                     {selectedActivity.tenantId && (
-                      <p className="text-[10px] text-muted-foreground font-mono">
+                      <p className="text-xs text-muted-foreground font-mono">
                         Tenant ID: {selectedActivity.tenantId}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-[10px]">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-xs">
                       Target Entity
                     </span>
                     <p className="font-semibold text-foreground">
                       {selectedActivity.targetDisplay || selectedActivity.targetType || "—"}
                     </p>
                     {selectedActivity.targetId && (
-                      <p className="text-[10px] text-muted-foreground font-mono">
+                      <p className="text-xs text-muted-foreground font-mono">
                         {selectedActivity.targetType}: {selectedActivity.targetId}
                       </p>
                     )}
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-[10px]">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider text-xs">
                       IP Address
                     </span>
                     <p className="font-mono text-foreground">{selectedActivity.ip || "—"}</p>
@@ -975,10 +975,10 @@ export function ActivityTable({
 
                   {selectedActivity.userAgent && (
                     <div className="sm:col-span-2 space-y-1">
-                      <span className="text-muted-foreground font-medium uppercase tracking-wider text-[10px]">
+                      <span className="text-muted-foreground font-medium uppercase tracking-wider text-xs">
                         User Agent
                       </span>
-                      <p className="font-mono text-[11px] text-muted-foreground break-all bg-muted/30 p-2.5 rounded-md border border-border/40">
+                      <p className="font-mono text-xs text-muted-foreground break-all bg-muted/30 p-2.5 rounded-md border border-border/40">
                         {selectedActivity.userAgent}
                       </p>
                     </div>
@@ -993,7 +993,7 @@ export function ActivityTable({
 
                     {Boolean(selectedActivity.afterJson) && (
                       <div className="space-y-1">
-                        <span className="text-[11px] font-medium text-muted-foreground">
+                        <span className="text-xs font-medium text-muted-foreground">
                           New State / Payload:
                         </span>
                         <pre className="p-3 bg-muted/40 rounded-lg text-xs font-mono overflow-x-auto border border-border/40 max-h-60">
@@ -1004,7 +1004,7 @@ export function ActivityTable({
 
                     {Boolean(selectedActivity.beforeJson) && (
                       <div className="space-y-1">
-                        <span className="text-[11px] font-medium text-muted-foreground">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Previous State:
                         </span>
                         <pre className="p-3 bg-muted/40 rounded-lg text-xs font-mono overflow-x-auto border border-border/40 max-h-60">

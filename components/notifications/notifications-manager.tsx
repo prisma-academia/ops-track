@@ -333,7 +333,7 @@ export function NotificationsManager({
                     ))}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{message.body}</p>
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {message._count?.deliveries ?? 0} deliveries
                     {message.sentAt ? ` · ${new Date(message.sentAt).toLocaleString()}` : ""}
                   </p>

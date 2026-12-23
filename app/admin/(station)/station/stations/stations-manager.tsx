@@ -221,7 +221,7 @@ export function StationsManager({
       {/* Active Filter Chips (if any filters applied from the table filter drawer) */}
       {hasActiveFilters && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted-foreground text-[11px] font-semibold">Active Filters:</span>
+          <span className="text-muted-foreground text-xs font-semibold">Active Filters:</span>
           {selectedStationId !== "ALL" && (
             <Badge variant="secondary" className="gap-1.5 py-1 px-2.5 text-xs font-normal">
               <span>Station: {stationScopeLabel}</span>
@@ -286,7 +286,7 @@ export function StationsManager({
             variant="ghost"
             size="sm"
             onClick={clearAllFilters}
-            className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+            className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
             Clear all
           </Button>

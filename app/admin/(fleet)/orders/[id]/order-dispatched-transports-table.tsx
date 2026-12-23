@@ -197,7 +197,7 @@ function SubsequentDestinationsPanel({
     <div className="px-4 sm:px-6 py-4 bg-muted/5 border-b space-y-4">
       {litersLost > 0 ? (
         <div>
-          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">
             Loss deductions
           </p>
           <div className="flex flex-wrap gap-2">
@@ -220,7 +220,7 @@ function SubsequentDestinationsPanel({
         <p className="text-xs text-muted-foreground">No subsequent destinations from the primary stop.</p>
       ) : (
         <>
-          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Subsequent destinations
           </p>
           <div className="rounded-lg border border-border/60 overflow-hidden bg-card">
@@ -383,7 +383,7 @@ export function OrderDispatchedTransportsTable({
             return <span className="text-xs text-muted-foreground">Primary only</span>;
           }
           return (
-            <Badge variant="outline" className="text-[10px] font-medium">
+            <Badge variant="outline" className="text-xs font-medium">
               +{count} subsequent
             </Badge>
           );

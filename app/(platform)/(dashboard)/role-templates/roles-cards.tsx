@@ -87,7 +87,7 @@ export function RolesCards({
                       </div>
                     </div>
                     {role.isSystem ? (
-                      <Badge variant="secondary" className="shrink-0 text-[10px]">System</Badge>
+                      <Badge variant="secondary" className="shrink-0 text-xs">System</Badge>
                     ) : null}
                   </div>
                 </CardHeader>

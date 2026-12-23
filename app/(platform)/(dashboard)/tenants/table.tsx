@@ -40,7 +40,7 @@ const columns: ColumnDef<TenantRow>[] = [
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar size="sm" className="rounded-md after:rounded-md">
             {tenant.logoUrl ? <AvatarImage src={tenant.logoUrl} alt={tenant.name} /> : null}
-            <AvatarFallback className="rounded-md text-[10px] font-semibold">
+            <AvatarFallback className="rounded-md text-xs font-semibold">
               {initials(tenant.name)}
             </AvatarFallback>
           </Avatar>

@@ -222,7 +222,7 @@ export function TransporterDetailsManager({
           <div className="flex flex-col">
             <span className="font-medium text-foreground text-xs">{row.original.truckName}</span>
             {row.original.truckPlate && row.original.truckPlate !== "—" && (
-              <span className="text-[11px] text-muted-foreground font-mono">{row.original.truckPlate}</span>
+              <span className="text-xs text-muted-foreground font-mono">{row.original.truckPlate}</span>
             )}
           </div>
         ),
@@ -329,7 +329,7 @@ export function TransporterDetailsManager({
             <Badge
               variant="outline"
               className={cn(
-                "text-[10px] uppercase tracking-wider font-semibold",
+                "text-xs uppercase tracking-wider font-semibold",
                 status === "COMPLETED" && "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800",
                 status === "IN_TRANSIT" && "text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800",
                 status === "CANCELLED" && "text-destructive bg-destructive/10 border-destructive/20"
@@ -578,13 +578,13 @@ export function TransporterDetailsManager({
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Truck size={20} className="text-muted-foreground mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{trucks.length}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Trucks</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Trucks</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Users size={20} className="text-muted-foreground mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{drivers.length}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Drivers</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Drivers</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
@@ -592,25 +592,25 @@ export function TransporterDetailsManager({
                   <p className="text-xl font-bold text-foreground">
                     {Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(calculatedStats.totalVolume)} L
                   </p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Volume</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Volume</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Package size={20} className="text-teal-500 mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{calculatedStats.totalDeliveries}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Deliveries</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Deliveries</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-blue-500/20 bg-blue-500/5">
                   <Clock size={20} className="text-blue-500 mb-1.5" />
                   <p className="text-xl font-bold text-blue-600 dark:text-blue-400">{calculatedStats.activeDeliveries}</p>
-                  <p className="text-[10px] font-bold text-blue-600/70 dark:text-blue-400/70 uppercase tracking-wider">Active</p>
+                  <p className="text-xs font-bold text-blue-600/70 dark:text-blue-400/70 uppercase tracking-wider">Active</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
                   <CheckCircle2 size={20} className="text-emerald-500 mb-1.5" />
                   <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{calculatedStats.completedDeliveries}</p>
-                  <p className="text-[10px] font-bold text-emerald-600/70 dark:text-emerald-400/70 uppercase tracking-wider">Completed</p>
+                  <p className="text-xs font-bold text-emerald-600/70 dark:text-emerald-400/70 uppercase tracking-wider">Completed</p>
                 </div>
               </div>
             </CardContent>
@@ -707,7 +707,7 @@ export function TransporterDetailsManager({
                             <Truck className="h-4 w-4 text-muted-foreground" />
                             <span className="font-medium text-xs text-foreground">{t.name}</span>
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">{t.plateNumber}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{t.plateNumber}</span>
                         </Link>
                       ))}
                     </div>
@@ -730,7 +730,7 @@ export function TransporterDetailsManager({
                             <Users className="h-4 w-4 text-muted-foreground" />
                             <span className="font-medium text-xs text-foreground">{d.firstName} {d.lastName}</span>
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">{d.phone || "—"}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{d.phone || "—"}</span>
                         </Link>
                       ))}
                     </div>

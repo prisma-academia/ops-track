@@ -23,4 +23,9 @@ describe("ARCH-003 import boundaries", () => {
     expect(await restricted("lib/ledger/posting-rules.ts", `import { prisma } from "@/lib/db/client";\nexport const p = prisma;\n`)).toBe(1);
     expect(await restricted("lib/shared/x.ts", `import { headers } from "next/headers";\nexport const h = headers;\n`)).toBe(1);
   }, 60_000);
+
+  it("UX-001: no text below 12 px in app and component markup", async () => {
+    const [res] = await eslint.lintText(`export const A = () => <p className="sm:text-[10px] text-[11px]">x</p>;\nexport const B = () => <p className="text-xs text-[13px]">x</p>;\n`, { filePath: "components/x.tsx" });
+    expect(res.messages.filter((m) => m.ruleId === "no-restricted-syntax").map((m) => m.line)).toEqual([1]);
+  }, 60_000);
 });

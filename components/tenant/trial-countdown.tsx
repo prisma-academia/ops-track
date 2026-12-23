@@ -47,7 +47,7 @@ export function TrialCountdown({ endsAt }: { endsAt: string }) {
             >
               {value}
             </span>
-            <span className="mt-1 text-[10px] font-normal uppercase tracking-wide opacity-70">
+            <span className="mt-1 text-xs font-normal uppercase tracking-wide opacity-70">
               {unit.label}
             </span>
           </span>

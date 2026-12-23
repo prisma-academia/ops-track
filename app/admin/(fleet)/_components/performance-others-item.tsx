@@ -24,7 +24,7 @@ export function PerformanceOthersItem({
                 {item.name.substring(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <div className="absolute -top-2 -right-2 w-5 h-5 bg-muted rounded-full flex items-center justify-center text-[10px] text-muted-foreground font-bold">
+            <div className="absolute -top-2 -right-2 w-5 h-5 bg-muted rounded-full flex items-center justify-center text-xs text-muted-foreground font-bold">
               {index + 4}
             </div>
           </div>

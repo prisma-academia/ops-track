@@ -259,7 +259,7 @@ export default async function TenantSettingsProfilePage({
                         <Clock className="size-3.5 text-muted-foreground" />
                         <span className="font-medium">{settings.timezone}</span>
                         {tz && (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                          <Badge variant="outline" className="text-xs px-1.5 py-0 font-mono">
                             {tz.offset}
                           </Badge>
                         )}
@@ -275,7 +275,7 @@ export default async function TenantSettingsProfilePage({
                       <div className="flex items-center gap-2">
                         <Globe className="size-3.5 text-muted-foreground" />
                         <span>{loc ? loc.name : settings.locale}</span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                        <Badge variant="outline" className="text-xs px-1.5 py-0 font-mono">
                           {settings.locale}
                         </Badge>
                       </div>

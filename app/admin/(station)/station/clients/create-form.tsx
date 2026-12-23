@@ -233,7 +233,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
                 >
                   <div className="min-w-0 pr-2">
                     <div className="truncate font-semibold">{st.name}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{st.code} {st.state ? `• ${st.state}` : ""}</div>
+                    <div className="text-xs text-muted-foreground font-mono">{st.code} {st.state ? `• ${st.state}` : ""}</div>
                   </div>
                   <div
                     className={`size-4 rounded flex items-center justify-center shrink-0 border ${

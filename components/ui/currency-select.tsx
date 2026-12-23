@@ -117,7 +117,7 @@ export function CurrencySelect({ value, onChange, disabled }: CurrencySelectProp
                         </span>
                       </span>
                       {c.region && (
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {c.region}
                         </span>
                       )}

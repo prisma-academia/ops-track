@@ -208,7 +208,7 @@ function CellularVolumeBarFromPercent({
 function OrderStatusLabel({ status }: { status: string }) {
   const tone = statusTone(status);
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-semibold capitalize", tone.text)}>
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold capitalize", tone.text)}>
       <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} aria-hidden />
       {tone.label}
     </span>
@@ -250,7 +250,7 @@ function OrderVolumeBarTooltip({
         </div>
       </TooltipTrigger>
       <TooltipContent side="top" className="p-3 max-w-[260px]">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
           {title}
         </p>
         <ul className="space-y-1.5 text-xs">
@@ -359,7 +359,7 @@ const columns: ColumnDef<OrderRow>[] = [
               <span className="text-xs font-semibold font-mono tabular-nums text-foreground">
                 {formatLiters(litersOrdered)}
               </span>
-              <span className="text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
+              <span className="text-xs font-mono font-medium text-muted-foreground tabular-nums">
                 {fulfillmentProgress}%
               </span>
             </div>
@@ -368,7 +368,7 @@ const columns: ColumnDef<OrderRow>[] = [
               status={status}
               remainderColor={litersRemaining > 0 ? REMAINING_BAR_COLOR : "bg-muted"}
             />
-            <span className="text-[10px] leading-tight text-muted-foreground">{liftNote}</span>
+            <span className="text-xs leading-tight text-muted-foreground">{liftNote}</span>
           </div>
         </OrderVolumeBarTooltip>
       );
@@ -422,7 +422,7 @@ const columns: ColumnDef<OrderRow>[] = [
               <span className="text-xs font-semibold font-mono tabular-nums text-foreground">
                 {formatLiters(litersSold)}
               </span>
-              <span className="text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
+              <span className="text-xs font-mono font-medium text-muted-foreground tabular-nums">
                 {soldProgress}%
               </span>
             </div>
@@ -430,7 +430,7 @@ const columns: ColumnDef<OrderRow>[] = [
               segments={barSegments}
               remainderColor={soldRemaining > 0 ? REMAINING_BAR_EMPTY : "bg-muted"}
             />
-            <span className={cn("text-[10px] leading-tight", footnote.className)}>
+            <span className={cn("text-xs leading-tight", footnote.className)}>
               {footnote.text}
             </span>
           </div>
@@ -466,7 +466,7 @@ const columns: ColumnDef<OrderRow>[] = [
       const count = row.original.transportCount;
       return (
         <span
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-transparent px-2 text-[11px] font-semibold text-foreground"
+          className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-transparent px-2 text-xs font-semibold text-foreground"
         >
           <AppIcon
             icon={TankerTruckIcon}

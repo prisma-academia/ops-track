@@ -326,7 +326,7 @@ export function TicketDetails({
                       {isPdf ? (
                         <div className="flex flex-col items-center justify-center p-1 text-center">
                           <FileText className="size-6 text-primary mb-1" />
-                          <span className="text-[10px] font-medium leading-none">PDF</span>
+                          <span className="text-xs font-medium leading-none">PDF</span>
                         </div>
                       ) : (
                         <Image src={url} alt="Evidence" fill className="object-cover" />

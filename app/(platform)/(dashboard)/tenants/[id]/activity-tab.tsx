@@ -233,7 +233,7 @@ export function TenantActivityTab({
         cell: ({ row }) => (
           <div className="flex flex-col gap-0.5">
             <span className="text-sm">{row.original.actorDisplay ?? "—"}</span>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground">
               {row.original.actorType}
             </span>
           </div>
@@ -451,28 +451,28 @@ export function TenantActivityTab({
               <div className="space-y-6 pt-2">
                 <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       Actor
                     </span>
                     <p className="font-semibold">{selectedActivity.actorDisplay || "—"}</p>
-                    <p className="text-[10px] uppercase text-muted-foreground">
+                    <p className="text-xs uppercase text-muted-foreground">
                       {selectedActivity.actorType}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       Target
                     </span>
                     <p className="font-semibold">{selectedActivity.targetDisplay || "—"}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       Action
                     </span>
                     <p className="font-mono">{selectedActivity.action}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       IP Address
                     </span>
                     <p className="font-mono">{selectedActivity.ip || "—"}</p>
@@ -483,7 +483,7 @@ export function TenantActivityTab({
                   <div className="space-y-3 border-t border-border/40 pt-3">
                     {selectedActivity.afterJson ? (
                       <div className="space-y-1">
-                        <span className="text-[11px] font-medium text-muted-foreground">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Payload
                         </span>
                         <pre className="max-h-60 overflow-x-auto rounded-lg border border-border/40 bg-muted/40 p-3 font-mono text-xs">
@@ -493,7 +493,7 @@ export function TenantActivityTab({
                     ) : null}
                     {selectedActivity.beforeJson ? (
                       <div className="space-y-1">
-                        <span className="text-[11px] font-medium text-muted-foreground">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Previous state
                         </span>
                         <pre className="max-h-60 overflow-x-auto rounded-lg border border-border/40 bg-muted/40 p-3 font-mono text-xs">

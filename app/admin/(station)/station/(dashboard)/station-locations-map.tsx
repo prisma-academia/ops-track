@@ -193,9 +193,9 @@ export default function StationLocationsMap({
                   <p className="text-sm font-semibold">{station.name}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{station.code}</p>
                   {station.location && (
-                    <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{station.location}</p>
+                    <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{station.location}</p>
                   )}
-                  <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2 text-[10px] text-muted-foreground">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2 text-xs text-muted-foreground">
                     <span>{station.tanks.length} tanks</span>
                     <span className="font-mono">
                       {station.latitude.toFixed(4)}, {station.longitude.toFixed(4)}
@@ -295,10 +295,10 @@ export default function StationLocationsMap({
                       height={300}
                       className="size-14 object-contain opacity-60"
                     />
-                    <p className="text-[11px] text-muted-foreground font-medium -mt-2">No station photo</p>
+                    <p className="text-xs text-muted-foreground font-medium -mt-2">No station photo</p>
                   </div>
                 )}
-                <div className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                <div className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
                   {selectedStation.code}
                 </div>
               </div>

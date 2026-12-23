@@ -291,7 +291,7 @@ export function FileViewerModal({
             <DialogTitle className="text-base font-semibold truncate">
               {fileName}
             </DialogTitle>
-            <Badge variant="outline" className="text-[10px] uppercase font-mono px-1.5 py-0 shrink-0">
+            <Badge variant="outline" className="text-xs uppercase font-mono px-1.5 py-0 shrink-0">
               {resolvedFileType}
             </Badge>
           </div>
@@ -489,7 +489,7 @@ export function FilePreviewThumbnail({
         {detected === "pdf" ? (
           <div className="flex size-full flex-col items-center justify-center p-2 text-center">
             <FileText className="size-6 text-primary mb-1" />
-            <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">
+            <span className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">
               PDF
             </span>
           </div>

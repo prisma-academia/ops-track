@@ -196,10 +196,10 @@ function SaleEstimatePanel({
   return (
     <div className="space-y-3 rounded-lg border border-border/50 bg-background/80 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Sold to
         </span>
-        <Badge variant="outline" className="text-[10px] uppercase">
+        <Badge variant="outline" className="text-xs uppercase">
           {recipientKind === "STATION" ? "Managed station" : "B2B client"}
         </Badge>
       </div>
@@ -244,7 +244,7 @@ function SaleEstimatePanel({
                 {isProfit ? "" : "−"}
                 {formatFullNaira(Math.abs(pnlEstimate.grossProfit))}
               </p>
-              <p className="text-[10px] leading-snug text-muted-foreground">
+              <p className="text-xs leading-snug text-muted-foreground">
                 Margin {pnlEstimate.marginPercent.toFixed(2)}% ·{" "}
                 {formatFullNaira(pnlEstimate.marginPerLiter)}/L
               </p>
@@ -271,7 +271,7 @@ function SaleEstimatePanel({
           </div>
         </div>
       ) : !orderLinked ? (
-        <p className="text-[11px] text-amber-700 dark:text-amber-400">
+        <p className="text-xs text-amber-700 dark:text-amber-400">
           Link this trip to an order to estimate profit or loss.
         </p>
       ) : null}
@@ -295,7 +295,7 @@ function SaleEstimatePanel({
           {pnlEstimate ? (
             <div className="space-y-4">
               <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Net result
                 </p>
                 <p
@@ -349,7 +349,7 @@ function SaleEstimatePanel({
                 </div>
               ) : null}
 
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Haulage uses the trip rate on this transport. Product and loading use the linked order rates.
                 {transportCostBorneBy === "COMPANY"
                   ? " Delivery transport is included in landed cost."
@@ -426,7 +426,7 @@ function TripSummaryCard({
             Trip Summary
           </CardTitle>
           {transport.order?.productType ? (
-            <Badge variant="outline" className="font-mono text-[10px] uppercase shrink-0">
+            <Badge variant="outline" className="font-mono text-xs uppercase shrink-0">
               {transport.order.productType}
             </Badge>
           ) : null}
@@ -435,7 +435,7 @@ function TripSummaryCard({
       <CardContent className="space-y-4">
         <div className="space-y-2.5 rounded-lg border border-border/50 bg-muted/20 p-3">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Order
             </span>
             {transport.order?.id ? (
@@ -445,7 +445,7 @@ function TripSummaryCard({
             )}
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Transport
             </span>
             <TripRefLink href={`/admin/transports/${transport.id}`}>{tripRef}</TripRefLink>
@@ -756,7 +756,7 @@ export function CreateSaleForm({
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="font-semibold text-sm truncate">{s.name}</span>
                                       {locationInfo && (
-                                        <span className="text-[11px] text-muted-foreground/80 font-medium shrink-0">
+                                        <span className="text-xs text-muted-foreground/80 font-medium shrink-0">
                                           {locationInfo}
                                         </span>
                                       )}
@@ -822,11 +822,11 @@ export function CreateSaleForm({
                                       {formatDestination(t.destination)}
                                     </span>
                                     <div className="flex items-center gap-1.5 shrink-0">
-                                      <span className="text-[11px] font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                                      <span className="text-xs font-mono font-medium text-emerald-600 dark:text-emerald-400">
                                         {available.toLocaleString()} L avail.
                                       </span>
                                       {loggedLost > 0 && (
-                                        <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400">
+                                        <span className="text-xs font-mono text-rose-600 dark:text-rose-400">
                                           (-{loggedLost.toLocaleString()} L loss)
                                         </span>
                                       )}
@@ -837,7 +837,7 @@ export function CreateSaleForm({
                                       {(t.truck?.plateNumber || t.oneTimeTruckPlate) || (t.truck?.name || "")} • {t.transporter?.name || t.oneTimeTransporterName}
                                     </span>
                                     {t.createdAt && (
-                                      <span className="text-[10px] text-muted-foreground/80 shrink-0 ml-2 font-mono">
+                                      <span className="text-xs text-muted-foreground/80 shrink-0 ml-2 font-mono">
                                         {formatHumanReadableDate(t.createdAt)}
                                       </span>
                                     )}
@@ -927,7 +927,7 @@ export function CreateSaleForm({
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-sm">Company</span>
-                              <Badge variant="secondary" className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0">
+                              <Badge variant="secondary" className="text-xs font-semibold tracking-wide uppercase px-1.5 py-0">
                                 Default
                               </Badge>
                             </div>
@@ -1013,7 +1013,7 @@ export function CreateSaleForm({
                   </div>
 
                   {rateMode === "FLAT" && (!litersDespatched || litersDespatched <= 0) && (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
                       Enter volume despatched above to compute the rate per litre.
                     </p>
                   )}

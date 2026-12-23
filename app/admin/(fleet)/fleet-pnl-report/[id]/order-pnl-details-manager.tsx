@@ -284,7 +284,7 @@ export function OrderPnlDetailsManager({
                     <TooltipTrigger asChild>
                       <div className="p-4 flex items-start justify-between print:p-0 cursor-default hover:bg-muted/30 transition-colors h-full">
                         <div className="flex flex-col gap-2 print:gap-0.5">
-                          <p className="text-xs font-medium text-muted-foreground print:text-[10px] print:text-black/60 uppercase tracking-wider">{item.title}</p>
+                          <p className="text-xs font-medium text-muted-foreground print:text-xs print:text-black/60 uppercase tracking-wider">{item.title}</p>
                           <div>
                             <p className={cn("text-md font-semibold text-card-foreground print:text-[13px] print:text-black", item.valueColor)}>
                               {item.value}
@@ -306,7 +306,7 @@ export function OrderPnlDetailsManager({
                 ) : (
                   <div className="p-4 flex items-start justify-between print:p-0 cursor-default hover:bg-muted/30 transition-colors h-full">
                     <div className="flex flex-col gap-2 print:gap-0.5">
-                      <p className="text-xs font-medium text-muted-foreground print:text-[10px] print:text-black/60 uppercase tracking-wider">{item.title}</p>
+                      <p className="text-xs font-medium text-muted-foreground print:text-xs print:text-black/60 uppercase tracking-wider">{item.title}</p>
                       <div>
                         <p className={cn("text-md font-semibold text-card-foreground print:text-[13px] print:text-black", item.valueColor)}>
                           {item.value}
@@ -367,7 +367,7 @@ export function OrderPnlDetailsManager({
             <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Order</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                <p className="text-xs text-muted-foreground/70 mt-0.5">
                   {fmtQty(summary.litersOrdered)} {volumeUnit} @ {fmtMoney(summary.priceBought)}/{volumeUnit}
                 </p>
               </div>
@@ -379,7 +379,7 @@ export function OrderPnlDetailsManager({
             <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Transport</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                <p className="text-xs text-muted-foreground/70 mt-0.5">
                   Depot → Primary {fmtMoney(summary.totalDepotToPrimaryCost ?? 0)} · Delivery {fmtMoney(summary.totalDeliveryTransportCost ?? 0)}
                 </p>
               </div>
@@ -391,7 +391,7 @@ export function OrderPnlDetailsManager({
             <div className="p-3.5 rounded-lg bg-indigo-500/5 border border-indigo-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Amount Sold</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                <p className="text-xs text-muted-foreground/70 mt-0.5">
                   {fmtQty(summary.totalAmountSoldQty)} {volumeUnit}
                   {soldPrice > 0 ? ` @ ${fmtMoney(soldPrice)}/${volumeUnit}` : ""}
                 </p>
@@ -404,7 +404,7 @@ export function OrderPnlDetailsManager({
             <div className="p-3.5 rounded-lg bg-emerald-500/5 border border-emerald-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Paid</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Amount received</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Amount received</p>
               </div>
               <p className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
                 {fmtMoney(summary.amountPaid)}
@@ -417,7 +417,7 @@ export function OrderPnlDetailsManager({
             )}>
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Debt Remaining</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Unpaid balance</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Unpaid balance</p>
               </div>
               <p className={cn(
                 "text-lg font-bold font-mono",
@@ -430,7 +430,7 @@ export function OrderPnlDetailsManager({
             <div className="p-3.5 rounded-lg bg-slate-500/5 border border-slate-500/10 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Cost</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">Order &amp; logistics cost</p>
+                <p className="text-xs text-muted-foreground/70 mt-0.5">Order &amp; logistics cost</p>
               </div>
               <p className="text-lg font-bold font-mono text-foreground">
                 {fmtMoney(summary.totalCost)}
@@ -444,13 +444,13 @@ export function OrderPnlDetailsManager({
           <Card className="shadow-xs border-border/40 bg-card p-4">
             <div className="grid grid-cols-2 gap-3 text-center sm:text-left items-center">
               <div className="space-y-1">
-                <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-wider">Litres Lost</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Litres Lost</p>
                 <p className="text-base font-bold font-mono text-rose-600 dark:text-rose-400">
                   {fmtQty(lossLitres)} <span className="text-xs font-normal text-muted-foreground">{volumeUnit}</span>
                 </p>
               </div>
               <div className="space-y-1 text-right">
-                <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-wider">Loss</p>
+                <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider">Loss</p>
                 <p className="text-base font-bold font-mono text-rose-600 dark:text-rose-400">
                   {fmtMoney(lossAmount)}
                 </p>

@@ -380,6 +380,14 @@ export const ERROR_CATALOGUE = {
   terminal_id_taken: 409,
   // FIN-010: accounting exports
   export_too_large: 413,
+  // FLT-010: driver trip cash
+  trip_cash_settled: 409,
+  trip_cash_receipts_missing: 409,
+  trip_still_in_transit: 409,
+  // FLT-011: driver trip links
+  driver_link_invalid: 410,
+  driver_phone_missing: 409,
+  whatsapp_not_configured: 503,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

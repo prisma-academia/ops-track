@@ -137,6 +137,16 @@ import * as posSettlements from "@/app/api/tenant/pos-terminals/settlements/rout
 import * as clientPaymentCode from "@/app/api/tenant/clients/[id]/payment-code/route";
 import * as accountingExports from "@/app/api/tenant/finance/exports/route";
 import * as accountMapping from "@/app/api/tenant/finance/account-mapping/route";
+import * as fleetExposure from "@/app/api/tenant/fleet/exposure/route";
+import * as fleetLaneAnalytics from "@/app/api/tenant/fleet/lane-analytics/route";
+import * as fleetLaneTerms from "@/app/api/tenant/fleet/lanes/[id]/route";
+import * as tripCashLines from "@/app/api/tenant/fleet/transports/[id]/cash/route";
+import * as tripCashLine from "@/app/api/tenant/fleet/transports/[id]/cash/[lineId]/route";
+import * as tripCashSettlement from "@/app/api/tenant/fleet/transports/[id]/cash/settlement/route";
+import * as tripDriverLink from "@/app/api/tenant/fleet/transports/[id]/driver-link/route";
+import * as driverTripCard from "@/app/api/tenant/driver-trip/[token]/route";
+import * as driverTripCheckIns from "@/app/api/tenant/driver-trip/[token]/check-ins/route";
+import * as driverTripPod from "@/app/api/tenant/driver-trip/[token]/pod/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -317,4 +327,18 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/finance/exports", tag: "Finance", summary: "Journal, trial balance or chart of accounts for a month as CSV or XLSX (audited)", spec: accountingExports.GET.spec },
   { method: "GET", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Ledger accounts with the accountant's own codes", spec: accountMapping.GET.spec },
   { method: "PATCH", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Save the accountant's codes for ledger accounts (owner)", spec: accountMapping.PATCH.spec },
+  { method: "GET", path: "/tenant/fleet/exposure", tag: "Fleet", summary: "Depot stock and exposure: paid or ordered but not lifted (aged), supplier credit notes, stock in transit, ledger balances", spec: fleetExposure.GET.spec },
+  { method: "GET", path: "/tenant/fleet/lane-analytics", tag: "Fleet", summary: "Transit, waiting, turnaround, demurrage and loss per lane, truck, transporter and driver", spec: fleetLaneAnalytics.GET.spec },
+  { method: "PATCH", path: "/tenant/fleet/lanes/[id]", tag: "Fleet master data", summary: "Set a lane's normal transit time and demurrage terms (audited)", spec: fleetLaneTerms.PATCH.spec },
+  { method: "GET", path: "/tenant/fleet/transports/[id]/cash", tag: "Fleet", summary: "A trip's driver advances, expenses, balance and settlement", spec: tripCashLines.GET.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/cash", tag: "Fleet", summary: "Record a driver advance or an expense with its receipt", spec: tripCashLines.POST.spec },
+  { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/[lineId]", tag: "Fleet", summary: "Void a driver cash line (reason kept)", spec: tripCashLine.PATCH.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Settle the driver's cash on a finished trip", spec: tripCashSettlement.POST.spec },
+  { method: "DELETE", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Reopen a settled trip's driver cash", spec: tripCashSettlement.DELETE.spec },
+  { method: "GET", path: "/tenant/fleet/transports/[id]/driver-link", tag: "Fleet", summary: "A trip's live driver link, check-ins and proofs of delivery", spec: tripDriverLink.GET.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/driver-link", tag: "Fleet", summary: "Make a new driver trip link and send it on WhatsApp when possible", spec: tripDriverLink.POST.spec },
+  { method: "DELETE", path: "/tenant/fleet/transports/[id]/driver-link", tag: "Fleet", summary: "Stop every driver link for a trip", spec: tripDriverLink.DELETE.spec },
+  { method: "GET", path: "/tenant/driver-trip/[token]", tag: "Driver", summary: "The driver's trip card (signed trip link, no account)", spec: driverTripCard.GET.spec },
+  { method: "POST", path: "/tenant/driver-trip/[token]/check-ins", tag: "Driver", summary: "Driver check-in with location (at depot, loaded, departed, arrived); safe to resend", spec: driverTripCheckIns.POST.spec },
+  { method: "POST", path: "/tenant/driver-trip/[token]/pod", tag: "Driver", summary: "Driver proof of delivery (receiver, litres, signature); receiver gets a WhatsApp copy", spec: driverTripPod.POST.spec },
 ];

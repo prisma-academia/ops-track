@@ -2,6 +2,11 @@ import { prisma } from "@/lib/db/client";
 import { TripSettlement, type SettlementView } from "@/components/fleet/trip-settlement";
 import { TripIncidents } from "@/components/fleet/trip-incidents";
 import { TripMilestones } from "@/components/fleet/trip-milestones";
+import { TripCash } from "@/components/fleet/trip-cash";
+import { TripDriverLink } from "@/components/fleet/trip-driver-link";
+import { tripCash } from "@/lib/fleet/trip-cash";
+import { driverActivity } from "@/lib/fleet/driver-trip";
+import { hasPermission } from "@/lib/auth/permissions";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
@@ -102,6 +107,9 @@ export default async function TransportDetailsPage({
     prisma.transaction.aggregate({ where: { tenantId: actor.tenantId, transportId: transport.id, type: "OUTFLOW", category: "TRANSPORT_PAYMENT" }, _sum: { amount: true } }),
   ]);
   const incidents = await prisma.tripIncident.findMany({ where: { tenantId: actor.tenantId, transportId: transport.id }, orderBy: { occurredAt: "desc" } });
+  // FLT-010 / FLT-011: driver cash and driver check-ins.
+  const [cash, driver] = await Promise.all([tripCash(actor.tenantId, transport.id), driverActivity(actor.tenantId, transport.id)]);
+  const canWriteTrips = hasPermission(actor, PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key);
 
   return (
     <div className="space-y-6">
@@ -140,6 +148,24 @@ export default async function TransportDetailsPage({
               }
             : null
         }
+      />
+      <TripDriverLink
+        transportId={transport.id}
+        inTransit={transport.status === "IN_TRANSIT"}
+        canWrite={canWriteTrips}
+        driverPhone={transport.driver?.phone ?? null}
+        liveLink={driver.liveLink}
+        checkIns={driver.checkIns}
+        pods={driver.pods}
+      />
+      <TripCash
+        transportId={transport.id}
+        tripStatus={transport.status}
+        lines={cash.lines}
+        totals={cash.totals}
+        settlement={cash.settlement}
+        canWrite={canWriteTrips}
+        canSettle={hasPermission(actor, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key)}
       />
       <TripIncidents
         transportId={transport.id}

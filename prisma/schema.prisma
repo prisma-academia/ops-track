@@ -266,6 +266,11 @@ model Tenant {
   transportLossLogs      TransportLossLog[]
   tripIncidents          TripIncident[]
   tripSettlements        TripSettlement[]
+  tripCashLines          TripCashLine[]
+  tripCashSettlements    TripCashSettlement[]
+  driverTripLinks        DriverTripLink[]
+  driverCheckIns         DriverCheckIn[]
+  tripProofsOfDelivery   TripProofOfDelivery[]
   dippingSessions        DippingSession[]
   dippingClosings        DippingClosing[]
   truckMaintenance       TruckMaintenanceHistory[]
@@ -1904,6 +1909,166 @@ model TripIncident {
   @@map("fleet_trip_incidents")
 }
 
+/// FLT-010 (US-9.4): cash handed to a trip's driver, and what they spent it on.
+enum TripCashKind {
+  ADVANCE
+  EXPENSE
+}
+
+enum TripCashCategory {
+  DIESEL
+  TOLLS
+  FEEDING
+  UNION_LEVY
+  POLICE
+  REPAIRS
+  PARKING
+  OTHER
+}
+
+/// FLT-010: how the balance between advances and spending was cleared.
+enum TripCashSettleMethod {
+  CASH
+  TRANSFER
+  SALARY_DEDUCTION
+  WRITE_OFF
+}
+
+/// FLT-010: one advance or one expense line on a trip. Voided, never deleted.
+model TripCashLine {
+  id          String           @id @default(uuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId String
+  transport   Transport        @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  kind        TripCashKind
+  category    TripCashCategory
+  amount      Decimal          @db.Decimal(18, 2)
+  occurredAt  DateTime
+  /// File reference of the receipt (lib/storage/file-ref.ts).
+  receiptRef  String?
+  note        String?          @db.Text
+
+  recordedById String
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([transportId])
+  @@map("fleet_trip_cash_lines")
+}
+
+/// FLT-010: the driver's cash on a trip, settled once. Balance > 0: the driver hands it back; < 0: the company owes the driver.
+model TripCashSettlement {
+  id              String               @id @default(uuid())
+  tenantId        String
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId     String               @unique
+  transport       Transport            @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  advanced        Decimal              @db.Decimal(18, 2)
+  spent           Decimal              @db.Decimal(18, 2)
+  balance         Decimal              @db.Decimal(18, 2)
+  missingReceipts Int                  @default(0)
+  method          TripCashSettleMethod
+  note            String?              @db.Text
+  settledAt       DateTime
+  settledById     String
+  createdAt       DateTime             @default(now())
+
+  @@index([tenantId])
+  @@map("fleet_trip_cash_settlements")
+}
+
+/// FLT-011 (US-9.1): a signed link that lets a trip's driver check in and collect a proof of delivery without an account.
+model DriverTripLink {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId String
+  transport   Transport @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  /// WHATSAPP when it was sent through the WhatsApp adapter, otherwise null (copied by staff).
+  sentVia     String?
+  sentAt      DateTime?
+  lastUsedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  checkIns DriverCheckIn[]
+
+  @@index([tenantId])
+  @@index([transportId])
+  @@map("fleet_driver_trip_links")
+}
+
+enum DriverCheckInStage {
+  AT_DEPOT
+  LOADED
+  DEPARTED
+  ARRIVED
+}
+
+/// FLT-011: a driver's check-in, with where it was made. `clientRef` makes offline retries safe.
+model DriverCheckIn {
+  id          String             @id @default(uuid())
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId String
+  transport   Transport          @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  linkId      String?
+  link        DriverTripLink?    @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  stage       DriverCheckInStage
+  /// When the driver tapped it (device time; queued check-ins arrive later).
+  at          DateTime
+  receivedAt  DateTime           @default(now())
+  latitude    Decimal?           @db.Decimal(9, 6)
+  longitude   Decimal?           @db.Decimal(9, 6)
+  accuracyM   Decimal?           @db.Decimal(8, 1)
+  /// PWA, WHATSAPP or STAFF.
+  source      String             @default("PWA")
+  clientRef   String
+  /// Loading ticket number and seal numbers (US-9.2), a note.
+  details     Json?
+
+  @@unique([transportId, clientRef])
+  @@index([tenantId])
+  @@index([transportId, at])
+  @@map("fleet_driver_check_ins")
+}
+
+/// FLT-011 (US-9.3): proof of delivery collected by the driver: receiver, signature, litres.
+model TripProofOfDelivery {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transportId    String
+  transport      Transport @relation(fields: [transportId], references: [id], onDelete: Cascade)
+  deliveryId     String?
+  delivery       Delivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  receiverName   String
+  receiverPhone  String?
+  litresReceived Decimal?  @db.Decimal(12, 2)
+  /// PNG data URL of the receiver's signature (capped in size by the API).
+  signature      String?   @db.Text
+  note           String?   @db.Text
+  latitude       Decimal?  @db.Decimal(9, 6)
+  longitude      Decimal?  @db.Decimal(9, 6)
+  at             DateTime
+  clientRef      String
+  /// The receiver's WhatsApp copy: SENT, SKIPPED (no number or no provider) or FAILED, with the reason.
+  receiverCopy   String?
+  receiverCopyAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([transportId, clientRef])
+  @@index([tenantId])
+  @@index([transportId])
+  @@map("fleet_trip_pods")
+}
+
 /// FLT-005: a trip's settlement. Paid is derived from payments, never stored.
 enum SettlementStatus {
   COMPUTED
@@ -2265,6 +2430,13 @@ model Transport {
   transactions      Transaction[]
   transportTripLegs TransportTripLeg[]
   settlement        TripSettlement?
+  /// FLT-010: driver cash (advances and spending) and its settlement.
+  cashLines         TripCashLine[]
+  cashSettlement    TripCashSettlement?
+  /// FLT-011: driver trip links, check-ins and proofs of delivery.
+  driverLinks       DriverTripLink[]
+  driverCheckIns    DriverCheckIn[]
+  proofsOfDelivery  TripProofOfDelivery[]
 
   @@index([tenantId])
   @@index([orderId])
@@ -2346,6 +2518,7 @@ model Delivery {
 
   transactions       Transaction[]
   waybillAllocations WaybillAllocation[]
+  proofsOfDelivery   TripProofOfDelivery[]
 
   @@index([tenantId])
   @@index([organizationId])
@@ -3951,6 +4124,9 @@ model Lane {
   destination          Location @relation("LaneDestination", fields: [destinationId], references: [id], onDelete: Restrict)
   distanceKm           Decimal? @db.Decimal(8, 1)
   standardTransitHours Decimal? @db.Decimal(6, 1)
+  /// FLT-009: hours a truck may wait at the destination before demurrage runs, and the charge per day after that.
+  demurrageFreeHours   Decimal? @db.Decimal(6, 1)
+  demurrageRatePerDay  Decimal? @db.Decimal(18, 2)
   active               Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

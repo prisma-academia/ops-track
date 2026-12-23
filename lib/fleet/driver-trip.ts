@@ -1,0 +1,372 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { prisma } from "@/lib/db/client";
+import { runWithContext } from "@/lib/db/tenant-context";
+import { DomainError } from "@/lib/api/domain-error";
+import { Prisma } from "@/lib/generated/prisma/client";
+import type { TenantActor } from "@/lib/auth/permissions";
+import { tenantHttpOrigin } from "@/lib/url/tenant";
+import { toWhatsAppNumber, whatsappAdapter, WhatsAppSendError, type WhatsAppAdapter } from "@/lib/comms/whatsapp";
+import { milestoneUpdate, type Milestone } from "@/lib/fleet/trip";
+import { loadTenantGate } from "@/lib/tenant/gate-cache";
+import { assertTenantOpen } from "@/lib/tenant/gate";
+import { globalMaintenance } from "@/lib/ops/flags";
+import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
+
+/**
+ * FLT-011 (US-9.1–9.3, `13` D1): the driver's trip without an app or an account.
+ *
+ * Staff create a **trip link** for a trip on the road and send it to the
+ * driver on WhatsApp (through the adapter, D-08) or copy it. The link opens a
+ * light page (`/admin/driver/<token>`) that works on low-end Android phones:
+ * the trip card, four check-in buttons (at depot, loaded, departed, arrived)
+ * that capture the phone's location, the loading ticket and seal numbers when
+ * loaded, and a proof of delivery (receiver, litres, signature). Taps made
+ * without signal are queued on the phone and sent later; each carries a
+ * `clientRef`, so a retry never records twice.
+ *
+ * The token is `<tenantId>.<linkId>.<expiry>.<hmac>`: signed (SESSION_SECRET),
+ * expiring, and revocable through the link row. Loaded / departed / arrived
+ * check-ins also set the trip's milestones (FLT-002) when they are not set yet
+ * and fit the order; otherwise the check-in is kept and the milestone left.
+ * The receiver gets a WhatsApp copy of the proof of delivery when a number is
+ * given and WhatsApp is set up.
+ */
+
+export const LINK_TTL_DAYS = 7;
+export const CHECK_IN_STAGES = ["AT_DEPOT", "LOADED", "DEPARTED", "ARRIVED"] as const;
+export type CheckInStage = (typeof CHECK_IN_STAGES)[number];
+const MILESTONE_OF: Partial<Record<CheckInStage, Milestone>> = { LOADED: "LOADED", DEPARTED: "DEPARTED", ARRIVED: "ARRIVED" };
+/** A signature PNG drawn on a phone canvas is ~5–40 KB; the cap keeps rows small. */
+export const MAX_SIGNATURE_CHARS = 200_000;
+
+function secret(): string {
+  const s = process.env.SESSION_SECRET;
+  if (!s) throw new Error("SESSION_SECRET is not set");
+  return s;
+}
+
+const sign = (tenantId: string, linkId: string, exp: number) => createHmac("sha256", secret()).update(`driver-trip:${tenantId}:${linkId}:${exp}`).digest("base64url");
+
+export function driverToken(tenantId: string, linkId: string, exp: number): string {
+  return `${tenantId}.${linkId}.${exp}.${sign(tenantId, linkId, exp)}`;
+}
+
+/** Checks the signature and expiry only (the link row is checked by `openDriverLink`). */
+export function parseDriverToken(token: string, now = Date.now()): { tenantId: string; linkId: string; exp: number } | null {
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [tenantId, linkId, expRaw, sig] = parts;
+  const exp = Number(expRaw);
+  if (!tenantId || !linkId || !Number.isFinite(exp) || exp < now) return null;
+  const want = Buffer.from(sign(tenantId, linkId, exp));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got) ? { tenantId, linkId, exp } : null;
+}
+
+const INVALID = () => new DomainError(410, "driver_link_invalid", "This trip link has expired or was replaced. Ask dispatch for a new one.");
+
+type OpenLink = { tenantId: string; linkId: string; transportId: string };
+
+/** Run `fn` bound to the link's workspace, once the link is valid and live. */
+export async function withDriverLink<T>(token: string, fn: (link: OpenLink) => Promise<T>, now = new Date()): Promise<T> {
+  const parsed = parseDriverToken(token, now.getTime());
+  if (!parsed) throw INVALID();
+  const { tenantId } = parsed;
+  // Same gates as a signed-in request: workspace open, fleet module on, billing write policy (BIL-012).
+  const writePolicy = await runWithContext({ mode: "tenant-admin", tenantId }, async () => {
+    const gate = await loadTenantGate(tenantId);
+    if (!gate) throw INVALID();
+    assertTenantOpen(gate, "admin", { maintenanceMessage: await globalMaintenance() });
+    if (!gate.activeModules.includes("FLEET")) throw INVALID();
+    return writePolicyFor(await tenantAccess(tenantId), !!gate.readOnlyAt);
+  });
+  return runWithContext({ mode: "tenant-admin", tenantId, ...(writePolicy ? { writePolicy } : {}) }, async () => {
+    const link = await prisma.driverTripLink.findFirst({ where: { id: parsed.linkId, tenantId }, select: { id: true, transportId: true, revokedAt: true, expiresAt: true } });
+    if (!link || link.revokedAt || link.expiresAt < now) throw INVALID();
+    // Best effort: a read-only workspace still shows the trip card.
+    await prisma.driverTripLink.update({ where: { id: link.id, tenantId }, data: { lastUsedAt: now } }).catch(() => undefined);
+    return fn({ tenantId, linkId: link.id, transportId: link.transportId });
+  }) as Promise<T>;
+}
+
+const L = (n: number) => `${n.toLocaleString("en-NG", { maximumFractionDigits: 0 })} L`;
+const lagos = (d: Date) => d.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" });
+
+async function tripForLink(tenantId: string, transportId: string) {
+  const trip = await prisma.transport.findFirst({
+    where: { id: transportId, tenantId },
+    select: {
+      id: true, status: true, destination: true, productType: true, litersCarried: true, createdAt: true, loadedAt: true, departedAt: true, arrivedAt: true,
+      oneTimeTruckPlate: true, oneTimeDriverName: true,
+      truck: { select: { name: true, plateNumber: true } },
+      driver: { select: { firstName: true, lastName: true, phone: true } },
+      order: { select: { reference: true, sourceDepot: true, productType: true } },
+      originLocation: { select: { name: true } },
+      destinationLocation: { select: { name: true } },
+      deliveries: { select: { id: true, litersDespatched: true, station: { select: { name: true } }, customer: { select: { name: true } } } },
+    },
+  });
+  if (!trip) throw new DomainError(404, "not_found", "Transport not found.");
+  return trip;
+}
+
+// ---------------------------------------------------------------- staff side
+
+export const CreateLink = z.object({ send: z.boolean().default(true) });
+
+/** Create a fresh link (older live links for the trip stop working) and send it on WhatsApp if asked. */
+export async function createDriverLink(actor: TenantActor, transportId: string, opts: { send: boolean }, deps: { adapter?: WhatsAppAdapter | null; now?: Date } = {}) {
+  const now = deps.now ?? new Date();
+  const trip = await tripForLink(actor.tenantId, transportId);
+  if (trip.status !== "IN_TRANSIT") throw new DomainError(409, "invalid_transition", "Trip links are for trips on the road.");
+  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { slug: true, name: true } });
+  if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
+
+  const expiresAt = new Date(now.getTime() + LINK_TTL_DAYS * 86_400_000);
+  const link = await prisma.$transaction(async (tx) => {
+    await tx.driverTripLink.updateMany({ where: { tenantId: actor.tenantId, transportId, revokedAt: null }, data: { revokedAt: now } });
+    return tx.driverTripLink.create({ data: { tenantId: actor.tenantId, transportId, expiresAt, createdById: actor.userId } });
+  });
+  const url = `${tenantHttpOrigin(tenant.slug)}/admin/driver/${driverToken(actor.tenantId, link.id, expiresAt.getTime())}`;
+
+  let sent: { ok: boolean; reason?: string } = { ok: false, reason: "Not sent: copy the link to the driver." };
+  if (opts.send) {
+    const to = toWhatsAppNumber(trip.driver?.phone);
+    const adapter = deps.adapter === undefined ? whatsappAdapter() : deps.adapter;
+    if (!to) sent = { ok: false, reason: "The driver has no phone number on record. Copy the link instead." };
+    else if (!adapter) sent = { ok: false, reason: "WhatsApp is not set up for this workspace. Copy the link instead." };
+    else {
+      const truck = trip.truck?.name ?? trip.oneTimeTruckPlate ?? "your truck";
+      const text = [
+        `${tenant.name}: your trip`,
+        `${String(trip.productType ?? trip.order?.productType ?? "")} ${L(Number(trip.litersCarried))} on ${truck}`.trim(),
+        `From ${trip.originLocation?.name ?? trip.order?.sourceDepot ?? "the depot"} to ${trip.destinationLocation?.name ?? trip.destination}`,
+        "",
+        "Tap to check in at the depot, when loaded, on departure and on arrival, and to collect the proof of delivery:",
+        url,
+      ].join("\n");
+      try {
+        await adapter.sendText(to, text);
+        await prisma.driverTripLink.update({ where: { id: link.id, tenantId: actor.tenantId }, data: { sentVia: "WHATSAPP", sentAt: new Date() } });
+        sent = { ok: true };
+      } catch (e) {
+        sent = { ok: false, reason: e instanceof WhatsAppSendError ? e.message : "WhatsApp did not take the message. Copy the link instead." };
+      }
+    }
+  }
+  return { link: { id: link.id, expiresAt: link.expiresAt.toISOString() }, url, sent };
+}
+
+export async function revokeDriverLinks(actor: TenantActor, transportId: string, now = new Date()) {
+  const r = await prisma.driverTripLink.updateMany({ where: { tenantId: actor.tenantId, transportId, revokedAt: null }, data: { revokedAt: now } });
+  return r.count;
+}
+
+/** What staff see on the trip page: live link, check-ins, proofs of delivery. */
+export async function driverActivity(tenantId: string, transportId: string, now = new Date()) {
+  const [links, checkIns, pods] = await Promise.all([
+    prisma.driverTripLink.findMany({ where: { tenantId, transportId }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, expiresAt: true, revokedAt: true, sentVia: true, sentAt: true, lastUsedAt: true, createdAt: true } }),
+    prisma.driverCheckIn.findMany({ where: { tenantId, transportId }, orderBy: { at: "asc" } }),
+    prisma.tripProofOfDelivery.findMany({ where: { tenantId, transportId }, orderBy: { at: "asc" }, select: { id: true, receiverName: true, receiverPhone: true, litresReceived: true, note: true, at: true, latitude: true, longitude: true, receiverCopy: true, deliveryId: true, signature: true } }),
+  ]);
+  const live = links.find((l) => !l.revokedAt && l.expiresAt > now) ?? null;
+  return {
+    liveLink: live ? { id: live.id, expiresAt: live.expiresAt.toISOString(), sentVia: live.sentVia, lastUsedAt: live.lastUsedAt?.toISOString() ?? null } : null,
+    checkIns: checkIns.map((c) => ({
+      id: c.id, stage: c.stage, at: c.at.toISOString(), receivedAt: c.receivedAt.toISOString(), source: c.source,
+      latitude: c.latitude === null ? null : Number(c.latitude), longitude: c.longitude === null ? null : Number(c.longitude),
+      details: (c.details ?? null) as { loadingTicket?: string; seals?: string[]; note?: string; milestone?: string } | null,
+    })),
+    pods: pods.map((p) => ({
+      id: p.id, receiverName: p.receiverName, receiverPhone: p.receiverPhone, litresReceived: p.litresReceived === null ? null : Number(p.litresReceived), note: p.note,
+      at: p.at.toISOString(), latitude: p.latitude === null ? null : Number(p.latitude), longitude: p.longitude === null ? null : Number(p.longitude),
+      receiverCopy: p.receiverCopy, deliveryId: p.deliveryId, signature: p.signature,
+    })),
+  };
+}
+export type DriverActivity = Awaited<ReturnType<typeof driverActivity>>;
+
+// --------------------------------------------------------------- driver side
+
+/** The trip card the driver sees. No prices, no other trips, no staff names. */
+export async function driverTripCard(link: OpenLink) {
+  const trip = await tripForLink(link.tenantId, link.transportId);
+  const tenant = await prisma.tenant.findUnique({ where: { id: link.tenantId }, select: { name: true } });
+  const [checkIns, pods] = await Promise.all([
+    prisma.driverCheckIn.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { at: "asc" }, select: { stage: true, at: true } }),
+    prisma.tripProofOfDelivery.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { at: "asc" }, select: { receiverName: true, litresReceived: true, at: true, deliveryId: true } }),
+  ]);
+  const last = new Map(checkIns.map((c) => [c.stage, c.at.toISOString()]));
+  return {
+    company: tenant?.name ?? "",
+    reference: trip.order?.reference ?? null,
+    status: trip.status,
+    product: String(trip.productType ?? trip.order?.productType ?? ""),
+    litres: Number(trip.litersCarried),
+    truck: trip.truck ? `${trip.truck.name}${trip.truck.plateNumber ? ` (${trip.truck.plateNumber})` : ""}` : trip.oneTimeTruckPlate,
+    driver: trip.driver ? `${trip.driver.firstName} ${trip.driver.lastName}`.trim() : trip.oneTimeDriverName,
+    from: trip.originLocation?.name ?? trip.order?.sourceDepot ?? null,
+    to: trip.destinationLocation?.name ?? trip.destination,
+    stages: CHECK_IN_STAGES.map((s) => {
+      const milestone = s === "LOADED" ? trip.loadedAt : s === "DEPARTED" ? trip.departedAt : s === "ARRIVED" ? trip.arrivedAt : null;
+      return { stage: s, at: last.get(s) ?? milestone?.toISOString() ?? null };
+    }),
+    drops: trip.deliveries.map((d) => ({ id: d.id, to: d.station?.name ?? d.customer?.name ?? "Drop", litres: Number(d.litersDespatched) })),
+    pods: pods.map((p) => ({ receiverName: p.receiverName, litres: p.litresReceived === null ? null : Number(p.litresReceived), at: p.at.toISOString(), deliveryId: p.deliveryId })),
+  };
+}
+export type DriverTripCard = Awaited<ReturnType<typeof driverTripCard>>;
+
+const zLat = z.coerce.number().min(-90).max(90).nullish();
+const zLng = z.coerce.number().min(-180).max(180).nullish();
+const zAt = z.string().datetime({ offset: true });
+const zClientRef = z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
+
+export const CheckInBody = z.object({
+  stage: z.enum(CHECK_IN_STAGES),
+  at: zAt,
+  clientRef: zClientRef,
+  latitude: zLat,
+  longitude: zLng,
+  accuracyM: z.coerce.number().min(0).max(100_000).nullish(),
+  loadingTicket: z.string().trim().max(60).nullish(),
+  seals: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  note: z.string().trim().max(500).nullish(),
+});
+export type CheckInInput = z.infer<typeof CheckInBody>;
+
+/** Device time is trusted within reason: not ahead of the server, not more than 3 days old (offline queue). */
+function checkedTime(raw: string, now: Date): Date {
+  const at = new Date(raw);
+  if (at.getTime() > now.getTime() + 5 * 60_000) return now;
+  if (at.getTime() < now.getTime() - 3 * 86_400_000) throw new DomainError(400, "validation_error", "This check-in is too old to record. Tell dispatch instead.");
+  return at;
+}
+
+const dec = (n: number | null | undefined, places: number) => (n === null || n === undefined ? null : new Prisma.Decimal(n.toFixed(places)));
+
+export async function recordCheckIn(link: OpenLink, input: CheckInInput, now = new Date()) {
+  const existing = await prisma.driverCheckIn.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, stage: true } });
+  if (existing) return { checkIn: existing, milestone: null as string | null, replay: true };
+
+  const trip = await prisma.transport.findFirst({ where: { id: link.transportId, tenantId: link.tenantId }, select: { id: true, status: true, loadedAt: true, departedAt: true, arrivedAt: true } });
+  if (!trip) throw INVALID();
+  if (trip.status !== "IN_TRANSIT") throw new DomainError(409, "invalid_transition", "This trip is closed. Tell dispatch if something is wrong.");
+  const at = checkedTime(input.at, now);
+
+  // Milestone (FLT-002) when not yet set and in order; a check-in is kept either way.
+  let milestone: string | null = null;
+  let milestoneData: Record<string, Date> | null = null;
+  const m = MILESTONE_OF[input.stage];
+  if (m) {
+    const field = { LOADED: "loadedAt", DEPARTED: "departedAt", ARRIVED: "arrivedAt" }[m] as "loadedAt" | "departedAt" | "arrivedAt";
+    if (!trip[field]) {
+      try {
+        milestoneData = milestoneUpdate(trip, m, at, now) as Record<string, Date>;
+        milestone = "recorded";
+      } catch (e) {
+        milestone = e instanceof DomainError ? `not recorded: ${e.message}` : "not recorded";
+      }
+    } else milestone = "already recorded";
+  }
+
+  const details: Record<string, unknown> = {};
+  if (input.loadingTicket) details.loadingTicket = input.loadingTicket;
+  if (input.seals?.length) details.seals = input.seals;
+  if (input.note) details.note = input.note;
+  if (milestone) details.milestone = milestone;
+
+  try {
+    const checkIn = await prisma.$transaction(async (tx) => {
+      const c = await tx.driverCheckIn.create({
+        data: {
+          tenantId: link.tenantId, transportId: link.transportId, linkId: link.linkId, stage: input.stage, at,
+          latitude: dec(input.latitude, 6), longitude: dec(input.longitude, 6), accuracyM: dec(input.accuracyM, 1),
+          source: "PWA", clientRef: input.clientRef, details: Object.keys(details).length ? (details as Prisma.InputJsonValue) : undefined,
+        },
+        select: { id: true, stage: true },
+      });
+      if (milestoneData) await tx.transport.update({ where: { id: trip.id, tenantId: link.tenantId }, data: milestoneData });
+      return c;
+    });
+    return { checkIn, milestone, replay: false };
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await prisma.driverCheckIn.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, stage: true } });
+      if (again) return { checkIn: again, milestone: null, replay: true };
+    }
+    throw e;
+  }
+}
+
+export const PodBody = z.object({
+  clientRef: zClientRef,
+  at: zAt,
+  deliveryId: z.string().uuid().nullish(),
+  receiverName: z.string().trim().min(2).max(120),
+  receiverPhone: z.string().trim().max(30).nullish(),
+  litresReceived: z.coerce.number().min(0).max(100_000).nullish(),
+  signature: z.string().max(MAX_SIGNATURE_CHARS).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, "The signature isn't a picture.").nullish(),
+  note: z.string().trim().max(1000).nullish(),
+  latitude: zLat,
+  longitude: zLng,
+});
+export type PodInput = z.infer<typeof PodBody>;
+
+export async function recordProofOfDelivery(link: OpenLink, input: PodInput, deps: { adapter?: WhatsAppAdapter | null; now?: Date } = {}) {
+  const now = deps.now ?? new Date();
+  const existing = await prisma.tripProofOfDelivery.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, receiverCopy: true } });
+  if (existing) return { pod: existing, replay: true };
+
+  const trip = await tripForLink(link.tenantId, link.transportId);
+  if (trip.status === "CANCELLED") throw new DomainError(409, "invalid_transition", "This trip was cancelled.");
+  if (input.deliveryId && !trip.deliveries.some((d) => d.id === input.deliveryId)) throw new DomainError(404, "not_found", "That drop is not on this trip.");
+  const at = checkedTime(input.at, now);
+
+  let pod: { id: string; receiverCopy: string | null };
+  try {
+    pod = await prisma.tripProofOfDelivery.create({
+      data: {
+        tenantId: link.tenantId, transportId: link.transportId, deliveryId: input.deliveryId ?? null,
+        receiverName: input.receiverName, receiverPhone: input.receiverPhone ?? null, litresReceived: dec(input.litresReceived, 2),
+        signature: input.signature ?? null, note: input.note ?? null, latitude: dec(input.latitude, 6), longitude: dec(input.longitude, 6),
+        at, clientRef: input.clientRef,
+      },
+      select: { id: true, receiverCopy: true },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await prisma.tripProofOfDelivery.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, receiverCopy: true } });
+      if (again) return { pod: again, replay: true };
+    }
+    throw e;
+  }
+
+  // US-9.3: the receiver gets a WhatsApp copy.
+  const to = toWhatsAppNumber(input.receiverPhone);
+  const adapter = deps.adapter === undefined ? whatsappAdapter() : deps.adapter;
+  let copy: string;
+  if (!to) copy = "SKIPPED: no receiver number";
+  else if (!adapter) copy = "SKIPPED: WhatsApp is not set up";
+  else {
+    const tenant = await prisma.tenant.findUnique({ where: { id: link.tenantId }, select: { name: true } });
+    const drop = input.deliveryId ? trip.deliveries.find((d) => d.id === input.deliveryId) : null;
+    const text = [
+      `${tenant?.name ?? "Delivery"}: proof of delivery`,
+      `${String(trip.productType ?? trip.order?.productType ?? "Product")}${input.litresReceived ? ` ${L(input.litresReceived)}` : ""} delivered${drop ? ` to ${drop.station?.name ?? drop.customer?.name}` : ""}`,
+      `Truck: ${trip.truck?.name ?? trip.oneTimeTruckPlate ?? "-"}`,
+      `Received by ${input.receiverName} on ${lagos(at)}`,
+      trip.order?.reference ? `Ref: ${trip.order.reference}` : "",
+      "Reply to this message if anything is wrong.",
+    ].filter(Boolean).join("\n");
+    try {
+      await adapter.sendText(to, text);
+      copy = "SENT";
+    } catch (e) {
+      copy = `FAILED: ${e instanceof Error ? e.message.slice(0, 160) : "not sent"}`;
+    }
+  }
+  await prisma.tripProofOfDelivery.update({ where: { id: pod.id, tenantId: link.tenantId }, data: { receiverCopy: copy, receiverCopyAt: new Date() } });
+  return { pod: { id: pod.id, receiverCopy: copy }, replay: false };
+}

@@ -55,6 +55,9 @@ const FLEET_SEGMENTS = [
   "notifications",
   "profile",
   "unauthorized",
+  // FLT-008 / FLT-009
+  "exposure",
+  "lane-analytics",
 ] as const;
 
 export const ROUTE_ALIASES: readonly RouteAlias[] = [

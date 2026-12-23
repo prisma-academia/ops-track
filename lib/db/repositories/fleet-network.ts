@@ -88,6 +88,14 @@ export function fleetNetworkRepo(scope: TenantScope) {
     createRateCard(data: { laneId: string; transporterId: string | null; productType: ProductType | null; ratePerLiter: number; effectiveFrom: Date; createdById: string }) {
       return db.rateCard.create({ data: { tenantId, ...data } });
     },
+
+    /** FLT-009: the lane's normal transit time and demurrage terms (null clears a value). */
+    async updateLaneTerms(id: string, data: { standardTransitHours?: number | null; demurrageFreeHours?: number | null; demurrageRatePerDay?: number | null }) {
+      const before = await db.lane.findFirst({ where: { id, tenantId }, select: { id: true, standardTransitHours: true, demurrageFreeHours: true, demurrageRatePerDay: true } });
+      if (!before) throw new DomainError(404, "not_found", "Lane not found.");
+      const after = await db.lane.update({ where: { id, tenantId }, data, select: { id: true, standardTransitHours: true, demurrageFreeHours: true, demurrageRatePerDay: true } });
+      return { before, after };
+    },
   };
 }
 

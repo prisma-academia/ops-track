@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
+import { isFileRef } from "@/lib/storage/file-ref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -329,7 +330,7 @@ export function TicketDetails({
                           <span className="text-xs font-medium leading-none">PDF</span>
                         </div>
                       ) : (
-                        <Image src={url} alt="Evidence" fill className="object-cover" />
+                        <Image src={url} alt="Evidence" fill className="object-cover" unoptimized={isFileRef(url)} />
                       )}
                     </button>
                   );

@@ -24,6 +24,7 @@ describe("DOM-002 API allow-list per host", () => {
     ["api", "/api/v1/tenant/sales", true],
     ["api", "/api/v1/client/kyc", true],
     ["api", "/api/v1/openapi.json", true],
+    ["api", "/api/v1/sdk.ts", true],
     ["api", "/api/v1/platform/tenants", false],
     ["api", "/api/v1/webhooks/paystack", false],
     ["tenant", "/api/v1/tenant/sales", false],

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import type { StationDayStatus, TenderMethod } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
@@ -12,7 +13,7 @@ export const TenderInput = z.object({
   method: z.enum(TENDER_METHODS as [TenderMethod, ...TenderMethod[]]),
   amount: z.number().min(0).max(1_000_000_000),
   reference: z.string().trim().max(120).optional().nullable(),
-  evidenceUrl: z.url().max(2048).optional().nullable(),
+  evidenceUrl: zUploadedFile().optional().nullable(),
   note: z.string().trim().max(300).optional().nullable(),
 });
 

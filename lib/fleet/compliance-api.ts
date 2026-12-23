@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zUploadedFile } from "@/lib/storage/file-ref";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { AuthError } from "@/lib/auth/guards";
@@ -14,7 +15,7 @@ export const DocInput = z.object({
   number: z.string().trim().max(80).optional().nullable(),
   issuedAt: day.optional().nullable(),
   expiresAt: day,
-  fileUrl: z.url().max(2048).optional().nullable(),
+  fileUrl: zUploadedFile().optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 });
 export const DocPatch = DocInput.omit({ type: true, truckId: true, driverId: true }).partial();

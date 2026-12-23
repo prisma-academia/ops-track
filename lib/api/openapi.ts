@@ -16,8 +16,8 @@ const SECURITY: Record<RouteSpec["auth"]["kind"], Record<string, string[]>[]> = 
   public: [],
 };
 
-const schemaOf = (s: z.ZodType) => {
-  const { $schema: _drop, ...rest } = z.toJSONSchema(s, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
+const schemaOf = (s: z.ZodType, io: "input" | "output" = "input") => {
+  const { $schema: _drop, ...rest } = z.toJSONSchema(s, { io, unrepresentable: "any" }) as Record<string, unknown>;
   void _drop;
   return rest;
 };
@@ -55,7 +55,7 @@ export function buildOpenApi(ops: Operation[], info: { version: string; serverUr
       ...(parameters.length ? { parameters } : {}),
       ...(op.spec.body ? { requestBody: { required: true, content: { "application/json": { schema: schemaOf(op.spec.body) } } } } : {}),
       responses: {
-        [String(op.spec.status)]: { description: "Success", content: { "application/json": { schema: { $ref: "#/components/schemas/Envelope" } } } },
+        [String(op.spec.status)]: { description: "Success", content: { "application/json": { schema: op.spec.response ? envelopeOf(schemaOf(op.spec.response, "output")) : { $ref: "#/components/schemas/Envelope" } } } },
         default: { description: "Error (see `error.code`)", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } },
       },
     };
@@ -83,4 +83,9 @@ export function buildOpenApi(ops: Operation[], info: { version: string; serverUr
       },
     },
   };
+}
+
+/** ARCH-008: the success envelope with a typed `data`, for routes that declare `response`. */
+function envelopeOf(data: Record<string, unknown>) {
+  return { type: "object", properties: { data, error: { type: "null" }, meta: { type: ["object", "null"] } }, required: ["data", "error"] };
 }

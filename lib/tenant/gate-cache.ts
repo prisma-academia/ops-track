@@ -1,15 +1,15 @@
 import { prisma } from "@/lib/db/client";
-import { createTtlCache } from "@/lib/cache/ttl";
+import { createSharedCache } from "@/lib/cache/shared";
 import { invalidateTenantAccess } from "@/lib/billing/access";
+import { invalidateTenantSlug } from "@/lib/tenant/by-slug";
 
 /**
- * ARCH-010: the tenant fields every guard reads (status, settings, modules),
- * cached for 15 s per process. Changes made here invalidate at once; another
- * instance sees them within 15 s. That bound applies to suspension too, and
- * sessions are revoked on suspend/archive, so access ends on the next request.
+ * ARCH-010: the tenant fields every guard reads (status, settings, modules).
+ * Two tiers (lib/cache/shared.ts): 15 s in each process, 5 min in the shared
+ * Redis. `invalidateTenant` clears both and tells every other process at once
+ * (pub/sub); if that message is lost, a process sees the change within 15 s.
+ * Suspend/archive also revoke sessions, so access ends on the next request.
  */
-const TTL_MS = 15_000;
-
 const select = {
   status: true,
   settingsJson: true,
@@ -19,22 +19,25 @@ const select = {
 };
 
 type Gate = NonNullable<Awaited<ReturnType<typeof load>>>;
-const cache = createTtlCache<Gate | null>({ ttlMs: TTL_MS });
+const cache = createSharedCache<Gate | null>({ name: "tenant-gate", ttlMs: 15_000, redisTtlSec: 300 });
 
 function load(tenantId: string) {
   return prisma.tenant.findUnique({ where: { id: tenantId }, select });
 }
 
 export function loadTenantGate(tenantId: string) {
-  return cache.getOrLoad(tenantId, () => load(tenantId));
+  return cache.get(tenantId, () => load(tenantId));
 }
 
-/** Call after changing a tenant's status, settings or modules. */
-export function invalidateTenant(tenantId: string) {
-  cache.delete(tenantId);
-  invalidateTenantAccess(tenantId);
+/**
+ * Call after changing a tenant's status, settings, modules, name or slug.
+ * Local copies go at once; the Redis copies and other processes follow
+ * (await the result where the next read must see the change everywhere).
+ */
+export function invalidateTenant(tenantId: string): Promise<void> {
+  return Promise.all([cache.invalidate(tenantId), invalidateTenantAccess(tenantId), invalidateTenantSlug(tenantId)]).then(() => undefined);
 }
 
 export function clearTenantGateCache() {
-  cache.clear();
+  cache.clearLocal();
 }

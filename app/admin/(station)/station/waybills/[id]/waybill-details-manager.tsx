@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { isFileRef } from "@/lib/storage/file-ref";
 import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -545,6 +546,7 @@ export function WaybillDetailsManager({
                             >
                               <Image
                                 src={pic}
+                                unoptimized={isFileRef(pic)}
                                 alt={`Manifest ${idx + 1}`}
                                 fill
                                 className="object-cover"
@@ -738,6 +740,7 @@ export function WaybillDetailsManager({
                             >
                               <Image
                                 src={pic}
+                                unoptimized={isFileRef(pic)}
                                 alt={`Arrival ${idx + 1}`}
                                 fill
                                 className="object-cover"
@@ -793,6 +796,7 @@ export function WaybillDetailsManager({
             <div className="relative w-full h-[65vh] rounded-lg overflow-hidden bg-black/5 flex items-center justify-center">
               <Image
                 src={selectedImage}
+                unoptimized={isFileRef(selectedImage)}
                 alt="Waybill Manifest Document"
                 fill
                 className="object-contain"

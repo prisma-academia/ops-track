@@ -52,6 +52,8 @@ export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q
   idempotent?: boolean;
   /** Per actor (or per IP for public routes). */
   rateLimit?: RateLimitPreset;
+  /** ARCH-008: the shape of `data` on success, for the OpenAPI document and the generated client (not checked at run time). */
+  response?: z.ZodType;
   /** Status for a successful envelope. Default 200. */
   status?: number;
   handler: (ctx: RouteContext<A, B, Q, P>) => Promise<unknown>;
@@ -117,12 +119,12 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
   const useKey = opts.idempotent ?? true;
   const handler = useKey ? idempotentForMutations(run) : run;
   // ARCH-008: what the OpenAPI document is generated from.
-  const spec: RouteSpec = { auth: opts.auth, body: opts.body, query: opts.query, status: opts.status ?? 200, idempotent: useKey };
+  const spec: RouteSpec = { auth: opts.auth, body: opts.body, query: opts.query, response: opts.response, status: opts.status ?? 200, idempotent: useKey };
   return Object.assign(handler, { spec });
 }
 
 /** ARCH-008: the contract a route was defined with, read by `lib/api/openapi.ts`. */
-export type RouteSpec = { auth: RouteAuth; body?: z.ZodType; query?: z.ZodType; status: number; idempotent: boolean };
+export type RouteSpec = { auth: RouteAuth; body?: z.ZodType; query?: z.ZodType; response?: z.ZodType; status: number; idempotent: boolean };
 
 /** Idempotency only applies to mutations; reads pass straight through. */
 function idempotentForMutations<P>(run: (request: Request, ctx?: { params: Promise<P> }) => Promise<Response>) {

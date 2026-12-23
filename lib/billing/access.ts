@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import type { WritePolicy } from "@/lib/db/tenant-context";
 import { accessFor, type AccessDecision, type SubStatus } from "./lifecycle";
 import { getBillingPolicy } from "./policy";
+import { createSharedCache } from "@/lib/cache/shared";
 
 /**
  * BIL-012: billing access for a tenant. Off unless BILLING_SELF_SERVE=true
@@ -13,26 +14,24 @@ export function selfServeBillingEnabled(): boolean {
   return process.env.BILLING_SELF_SERVE === "true";
 }
 
-const TTL_MS = 30_000;
-const MAX = 5_000;
-const cache = new Map<string, { at: number; decision: AccessDecision | null }>();
+/**
+ * ARCH-010: the subscription row is kept in the shared two-tier cache (30 s
+ * per process, 5 min in Redis). The decision is computed from it on every
+ * call, so trial and grace ends still take effect on time. Billing changes,
+ * including those made by the worker's jobs, clear it in every process.
+ */
+const subSelect = { status: true, trialEndsAt: true, currentPeriodEnd: true, graceEndsAt: true, cancelAtPeriodEnd: true } as const;
+type SubRow = { status: string; trialEndsAt: Date | null; currentPeriodEnd: Date | null; graceEndsAt: Date | null; cancelAtPeriodEnd: boolean };
+const subs = createSharedCache<SubRow | null>({ name: "billing-sub", ttlMs: 30_000, redisTtlSec: 300 });
 
-export function invalidateTenantAccess(tenantId: string): void {
-  cache.delete(tenantId);
+export function invalidateTenantAccess(tenantId: string): Promise<void> {
+  return subs.invalidate(tenantId);
 }
 
 export async function tenantAccess(tenantId: string, now = new Date()): Promise<AccessDecision | null> {
   if (!selfServeBillingEnabled()) return null;
-  const hit = cache.get(tenantId);
-  if (hit && now.getTime() - hit.at < TTL_MS) return hit.decision;
-  const sub = await prisma.billingSubscription.findUnique({
-    where: { tenantId },
-    select: { status: true, trialEndsAt: true, currentPeriodEnd: true, graceEndsAt: true, cancelAtPeriodEnd: true },
-  });
-  const decision = sub ? accessFor({ ...sub, status: sub.status as SubStatus }, now, await getBillingPolicy()) : null;
-  if (cache.size >= MAX) cache.delete(cache.keys().next().value as string);
-  cache.set(tenantId, { at: now.getTime(), decision });
-  return decision;
+  const sub: SubRow | null = await subs.get(tenantId, () => prisma.billingSubscription.findUnique({ where: { tenantId }, select: subSelect }));
+  return sub ? accessFor({ ...sub, status: sub.status as SubStatus }, now, await getBillingPolicy()) : null;
 }
 
 /** CON-003: console staff set the workspace read-only (lib/tenant/lifecycle.ts setTenantReadOnlyTx). */

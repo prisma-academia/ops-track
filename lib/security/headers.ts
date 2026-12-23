@@ -37,6 +37,20 @@ function extraOrigins(name: string): string[] {
     .filter((s) => /^https:\/\/[a-z0-9.*-]+(:\d+)?$/i.test(s));
 }
 
+
+/** OPS-009: private files redirect to signed links on the S3 endpoint, so its origin may serve images and frames. */
+function storageOrigins(): string[] {
+  const out = new Set<string>();
+  for (const name of ["S3_PUBLIC_ENDPOINT", "S3_ENDPOINT", "S3_PUBLIC_BASE_URL"]) {
+    try {
+      const v = process.env[name];
+      if (v && v.startsWith("https://")) out.add(new URL(v).origin);
+    } catch {
+      // ignore a malformed value
+    }
+  }
+  return [...out];
+}
 export function reportOnlyPolicy(isDev = process.env.NODE_ENV === "development"): string {
   const glitchtip = (() => {
     try {
@@ -49,12 +63,12 @@ export function reportOnlyPolicy(isDev = process.env.NODE_ENV === "development")
     "default-src": ["'self'"],
     "script-src": ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com", ...(isDev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:", ...IMG, ...extraOrigins("CSP_EXTRA_IMG")],
+    "img-src": ["'self'", "data:", "blob:", ...IMG, ...storageOrigins(), ...extraOrigins("CSP_EXTRA_IMG")],
     "font-src": ["'self'", "data:"],
     "connect-src": ["'self'", ...CONNECT, ...glitchtip, ...extraOrigins("CSP_EXTRA_CONNECT"), ...(isDev ? ["ws:"] : [])],
-    "frame-src": ["'self'", "blob:", ...FRAME],
+    "frame-src": ["'self'", "blob:", ...FRAME, ...storageOrigins()],
     "worker-src": ["'self'", "blob:"],
-    "media-src": ["'self'", "blob:", "https://res.cloudinary.com"],
+    "media-src": ["'self'", "blob:", "https://res.cloudinary.com", ...storageOrigins()],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],

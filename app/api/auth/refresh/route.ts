@@ -15,6 +15,14 @@ export const POST = defineRoute({
   idempotent: false,
   rateLimit: RATE_PRESETS.REFRESH,
   body: z.object({ refreshToken: z.string().min(20).max(200) }),
+  // ARCH-008: typed in the OpenAPI document and the generated client.
+  response: z.object({
+    token: z.string().describe("New session token (bearer)."),
+    expiresAt: z.iso.datetime(),
+    refreshToken: z.string().describe("The next refresh token; the one sent is now spent."),
+    refreshExpiresAt: z.iso.datetime(),
+    deviceId: z.string(),
+  }),
   handler: async ({ body, meta }) => {
     const device = await spendRefreshToken(body.refreshToken);
     const mustChange =

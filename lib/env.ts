@@ -47,7 +47,7 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => (v == null ? undefined : v !== "false")),
-  // Cloudinary
+  // Cloudinary: no longer written to (OPS-009); kept optional so old deployments still start. Remove after the storage backfill.
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),

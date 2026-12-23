@@ -284,6 +284,9 @@ model Tenant {
   locations              Location[]
   lanes                  Lane[]
   rateCards              RateCard[]
+  parties                Party[]
+  partyRoles             PartyRole[]
+  partyDismissals        PartyDuplicateDismissal[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -4017,4 +4020,108 @@ model RestoreDrill {
 
   @@index([startedAt])
   @@map("restore_drills")
+}
+
+/// DM-004 (ADR-DM-01): one counterparty record per real-world business or
+/// person, whatever roles it plays. Added beside the legacy Customer, Client,
+/// Organization, Supplier and Transporter tables (which stay authoritative
+/// until reads switch); PartyRole links each legacy row to its party.
+/// No balance columns: a party's balances are the ledger lines tagged with
+/// its linked rows (JournalLine.partyType/partyId).
+model Party {
+  id            String      @id @default(uuid())
+  tenantId      String
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind          PartyKind   @default(ORGANIZATION)
+  legalName     String
+  tradingName   String?
+  /// Normalised name used by the dedupe assistant (lib/parties/dedupe.ts).
+  matchKey      String
+  rcNumber      String?
+  tin           String?
+  email         String?
+  phone         String?
+  /// Last 10 digits of the phone, so 0803... and +234803... match.
+  phoneKey      String?
+  address       String?
+  state         String?
+  lga           String?
+  contactPerson String?
+  contactPhone  String?
+  status        PartyStatus @default(ACTIVE)
+  /// Set when a person confirmed this party is a duplicate of another.
+  mergedIntoId  String?
+  mergedInto    Party?      @relation("PartyMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom    Party[]     @relation("PartyMerge")
+  mergedAt      DateTime?
+  mergedById    String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  roles PartyRole[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, matchKey])
+  @@index([tenantId, tin])
+  @@index([tenantId, phoneKey])
+  @@map("parties")
+}
+
+/// DM-004: a role a party plays. sourceType/sourceId point at the legacy row
+/// the role came from (the same pair the ledger tags lines with), so balances
+/// follow the party through a merge without moving any money.
+model PartyRole {
+  id         String        @id @default(uuid())
+  tenantId   String
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  partyId    String
+  party      Party         @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  role       PartyRoleType
+  /// "Customer" | "Client" | "Organization" | "Supplier" | "Transporter"; null for roles added by hand.
+  sourceType String?
+  sourceId   String?
+  /// Role-specific terms, validated by lib/parties/terms.ts.
+  terms      Json          @default("{}")
+  active     Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+
+  @@unique([tenantId, sourceType, sourceId, role])
+  @@index([tenantId, partyId])
+  @@index([tenantId, role])
+  @@map("party_roles")
+}
+
+/// DM-004: a pair of parties a person said are not the same, so the dedupe
+/// assistant stops suggesting them. partyAId sorts before partyBId.
+model PartyDuplicateDismissal {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  partyAId      String
+  partyBId      String
+  dismissedById String
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, partyAId, partyBId])
+  @@map("party_duplicate_dismissals")
+}
+
+enum PartyKind {
+  ORGANIZATION
+  PERSON
+}
+
+enum PartyStatus {
+  ACTIVE
+  INACTIVE
+  MERGED
+}
+
+enum PartyRoleType {
+  CUSTOMER
+  CLIENT_ACCOUNT_HOLDER
+  SUPPLIER
+  TRANSPORTER
+  INTERNAL_COMPANY
+  EXTERNAL_STATION_OWNER
 }

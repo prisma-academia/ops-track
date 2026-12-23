@@ -143,6 +143,13 @@ const FLEET_NAV = [
         permission: PERMISSIONS.TENANT_FLEET_CUSTOMERS_READ.key,
       },
       {
+        href: "/admin/parties",
+        key: "parties",
+        title: "Counterparties",
+        icon: "UserGroupIcon",
+        permission: PERMISSIONS.TENANT_FLEET_CUSTOMERS_READ.key,
+      },
+      {
         href: "/admin/suppliers",
         key: "suppliers",
         title: "Suppliers",

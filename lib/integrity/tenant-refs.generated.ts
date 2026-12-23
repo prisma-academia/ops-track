@@ -484,6 +484,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "TenantUser"
   },
   {
+    model: "Party",
+    table: "parties",
+    column: "mergedIntoId",
+    relation: "mergedInto",
+    parentModel: "Party",
+    parentTable: "parties"
+  },
+  {
+    model: "PartyRole",
+    table: "party_roles",
+    column: "partyId",
+    relation: "party",
+    parentModel: "Party",
+    parentTable: "parties"
+  },
+  {
     model: "PriceChange",
     table: "price_changes",
     column: "decidedById",

@@ -99,6 +99,9 @@ export const ERROR_CATALOGUE = {
   unresolved_variance: 400,
   validation: 400,
   validation_error: 400,
+  ledger_bad_line: 400,
+  ledger_unbalanced: 400,
+  ledger_account_not_found: 400,
   weak_password: 400,
   wrong_host: 400,
   // 401: Not signed in, or credentials/codes rejected
@@ -147,6 +150,8 @@ export const ERROR_CATALOGUE = {
   meter_below_previous: 409,
   invalid_transition: 409,
   stale_version: 409,
+  ledger_account_inactive: 409,
+  journal_is_reversal: 409,
   day_not_ready: 409,
   day_frozen: 409,
   self_approval: 403,

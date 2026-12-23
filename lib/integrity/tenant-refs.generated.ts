@@ -340,6 +340,38 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "fleet_trucks"
   },
   {
+    model: "Journal",
+    table: "journals",
+    column: "reversalOfId",
+    relation: "reversalOf",
+    parentModel: "Journal",
+    parentTable: "journals"
+  },
+  {
+    model: "JournalLine",
+    table: "journal_lines",
+    column: "accountId",
+    relation: "account",
+    parentModel: "LedgerAccount",
+    parentTable: "ledger_accounts"
+  },
+  {
+    model: "JournalLine",
+    table: "journal_lines",
+    column: "journalId",
+    relation: "journal",
+    parentModel: "Journal",
+    parentTable: "journals"
+  },
+  {
+    model: "LedgerAccount",
+    table: "ledger_accounts",
+    column: "parentId",
+    relation: "parent",
+    parentModel: "LedgerAccount",
+    parentTable: "ledger_accounts"
+  },
+  {
     model: "NotificationDelivery",
     table: "notification_deliveries",
     column: "messageId",

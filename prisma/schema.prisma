@@ -241,6 +241,10 @@ model Tenant {
   cashMovements          CashMovement[]
   announcementDismissals AnnouncementDismissal[]
   accountingPeriods      AccountingPeriod[]
+  ledgerAccounts         LedgerAccount[]
+  journals               Journal[]
+  journalLines           JournalLine[]
+  journalCounter         JournalCounter?
 
   @@index([status])
   @@index([trialEndsAt])
@@ -3223,4 +3227,118 @@ model AccountingPeriod {
 
   @@unique([tenantId, period])
   @@map("accounting_periods")
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum JournalStatus {
+  POSTED
+  REVERSED
+}
+
+/// DM-002: a tenant's chart of accounts (double-entry ledger, `09` §4).
+model LedgerAccount {
+  id            String            @id @default(uuid())
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// "1000", "1000-<station>", ... unique per tenant.
+  code          String
+  name          String
+  type          LedgerAccountType
+  subtype       String?
+  parentId      String?
+  parent        LedgerAccount?    @relation("LedgerAccountTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children      LedgerAccount[]   @relation("LedgerAccountTree")
+  /// Dimension links (no FK: an account outlives a renamed or archived station).
+  stationId     String?
+  bankAccountId String?
+  partyType     String?
+  partyId       String?
+  currency      String            @default("NGN")
+  /// Control accounts are posted to only through their sub-ledger.
+  isControl     Boolean           @default(false)
+  isActive      Boolean           @default(true)
+  /// Seeded by the system (DM-003); renaming is allowed, deleting is not.
+  isSystem      Boolean           @default(false)
+  lines         JournalLine[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, type])
+  @@map("ledger_accounts")
+}
+
+/// DM-002: one balanced posting. Immutable once written (database triggers);
+/// corrections are reversals. A closed accounting period accepts no journals.
+model Journal {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Sequential per tenant, from 1.
+  number         Int
+  /// Business date in the tenant time zone.
+  businessDate   DateTime      @db.Date
+  /// "YYYY-MM" of businessDate (checked by the database).
+  period         String
+  sourceType     String
+  sourceId       String?
+  description    String
+  status         JournalStatus @default(POSTED)
+  reversalOfId   String?       @unique
+  reversalOf     Journal?      @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy     Journal?      @relation("JournalReversal")
+  /// One journal per business event: posting twice with the same key returns the first.
+  idempotencyKey String
+  createdById    String?
+  lines          JournalLine[]
+  createdAt      DateTime      @default(now())
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, businessDate])
+  @@index([tenantId, sourceType, sourceId])
+  @@map("journals")
+}
+
+/// DM-002: a debit or a credit (exactly one of them non-zero, never negative).
+model JournalLine {
+  id          String        @id @default(uuid())
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  journalId   String
+  journal     Journal       @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  lineNo      Int
+  accountId   String
+  account     LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debit       Decimal       @default(0) @db.Decimal(18, 2)
+  credit      Decimal       @default(0) @db.Decimal(18, 2)
+  stationId   String?
+  tripId      String?
+  orderId     String?
+  partyType   String?
+  partyId     String?
+  productCode String?
+  litres      Decimal?      @db.Decimal(14, 3)
+  memo        String?
+
+  @@unique([journalId, lineNo])
+  @@index([tenantId, accountId])
+  @@index([accountId])
+  @@map("journal_lines")
+}
+
+/// DM-002: last journal number per tenant (the row lock makes numbering sequential).
+model JournalCounter {
+  tenantId   String @id
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lastNumber Int    @default(0)
+
+  @@map("journal_counters")
 }

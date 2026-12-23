@@ -25,6 +25,14 @@ async function snapshot(db) {
   };
 }
 
+// Database-only guarantees that schema.prisma cannot express (check
+// constraints, constraint triggers). They must exist in the migrations; they
+// are not drift. Plain triggers are listed too, so dropping one fails the gate.
+const DB_ONLY = {
+  constraints: ["journal_lines_one_side", "journals_period_matches_date", "journals_number_positive", "journals_balanced", "journal_lines_balanced"],
+  triggers: ["journals_balanced", "journal_lines_balanced", "journals_immutable", "journal_lines_immutable", "journals_period_open"],
+};
+
 const fromMigrations = new PGlite();
 const dirs = fs.readdirSync(migDir).filter((d) => fs.statSync(path.join(migDir, d)).isDirectory()).sort();
 for (const d of dirs) {
@@ -38,7 +46,18 @@ for (const d of dirs) {
 const fromSchema = new PGlite();
 await fromSchema.exec(fullSql);
 
+const triggers = new Set((await fromMigrations.query(`SELECT tgname FROM pg_trigger WHERE NOT tgisinternal OR tgconstraint <> 0`)).rows.map((r) => r.tgname));
+const constraintNames = new Set((await fromMigrations.query(`SELECT conname FROM pg_constraint WHERE connamespace='public'::regnamespace`)).rows.map((r) => r.conname));
+let missing = 0;
+for (const t of DB_ONLY.triggers) if (!triggers.has(t)) { missing++; console.log(`missing database-only trigger ${t}`); }
+for (const c of DB_ONLY.constraints) if (!constraintNames.has(c)) { missing++; console.log(`missing database-only constraint ${c}`); }
+if (missing) {
+  console.error(`✗ ${missing} database-only guarantee(s) missing from the migrations.`);
+  process.exit(2);
+}
+
 const a = await snapshot(fromMigrations);
+a.constraints = a.constraints.filter((r) => !DB_ONLY.constraints.includes(r.conname));
 const b = await snapshot(fromSchema);
 let diffs = 0;
 for (const kind of Object.keys(a)) {

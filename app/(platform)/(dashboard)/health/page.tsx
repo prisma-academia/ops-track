@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon } from "lucide-react";
+import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon, MessageCircle as WhatsAppIcon, CreditCard as PaymentsIcon } from "lucide-react";
 import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 type HealthStatus = {
@@ -14,11 +14,14 @@ type HealthStatus = {
   s3: boolean;
   smtp: boolean;
   redis: boolean;
+  /** CON-011: null = not set up on this server (not counted as a failure). */
+  whatsapp?: boolean | null;
+  yusr?: boolean | null;
   capabilities?: { databaseBackup?: boolean };
 };
 
 const CHECKS: {
-  key: keyof Pick<HealthStatus, "database" | "s3" | "smtp" | "redis">;
+  key: keyof Pick<HealthStatus, "database" | "s3" | "smtp" | "redis" | "whatsapp" | "yusr">;
   title: string;
   description: string;
   icon: AppIconType;
@@ -47,7 +50,32 @@ const CHECKS: {
     description: "Upstash Redis used for rate limiting and short-lived cache.",
     icon: CloudServerIcon,
   },
+  {
+    key: "whatsapp",
+    title: "WhatsApp",
+    description: "WhatsApp gateway used for broadcasts (the instance must be connected to its phone).",
+    icon: WhatsAppIcon,
+  },
+  {
+    key: "yusr",
+    title: "Payments (Yusr)",
+    description: "Yusr API used when workspaces pay their OpsTrack invoices or top up credit.",
+    icon: PaymentsIcon,
+  },
 ];
+
+/** A check that is not set up here (null) is left out of the count. */
+const counted = (s: HealthStatus) => CHECKS.filter((c) => s[c.key] !== null && s[c.key] !== undefined);
+
+async function loadHealth(): Promise<{ data: HealthStatus } | { error: string }> {
+  try {
+    const res = await fetch("/api/platform/health");
+    if (!res.ok) throw new Error("Failed to fetch health status");
+    return { data: (await res.json()) as HealthStatus };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to fetch health status" };
+  }
+}
 
 export default function HealthPage() {
   const [status, setStatus] = useState<HealthStatus | null>(null);
@@ -55,30 +83,32 @@ export default function HealthPage() {
   const [error, setError] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 
+  const apply = (r: { data: HealthStatus } | { error: string }) => {
+    if ("data" in r) {
+      setStatus(r.data);
+      setCheckedAt(new Date());
+    } else {
+      setError(r.error);
+    }
+    setLoading(false);
+  };
+
   const fetchHealth = async () => {
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch("/api/platform/health");
-      if (!res.ok) throw new Error("Failed to fetch health status");
-      const data = (await res.json()) as HealthStatus;
-      setStatus(data);
-      setCheckedAt(new Date());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch health status");
-    } finally {
-      setLoading(false);
-    }
+    apply(await loadHealth());
   };
 
   useEffect(() => {
-    fetchHealth();
+    // First check on mount (state is set in the callback, after the request).
+    void loadHealth().then(apply);
   }, []);
 
   const healthyCount = status
-    ? CHECKS.filter((check) => status[check.key]).length
+    ? counted(status).filter((check) => status[check.key]).length
     : 0;
-  const allHealthy = !!status && healthyCount === CHECKS.length;
+  const totalCount = status ? counted(status).length : CHECKS.length;
+  const allHealthy = !!status && healthyCount === totalCount;
 
   return (
     <div className="space-y-6">
@@ -117,7 +147,7 @@ export default function HealthPage() {
                     ? "Checking services…"
                     : allHealthy
                       ? "All services are responding"
-                      : `${healthyCount} of ${CHECKS.length} services are responding`}
+                      : `${healthyCount} of ${totalCount} services are responding`}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {checkedAt
@@ -144,12 +174,13 @@ export default function HealthPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {CHECKS.map((check) => {
               const healthy = !!status?.[check.key];
+              const notSetUp = !!status && (status[check.key] === null || status[check.key] === undefined);
               return (
                 <Card key={check.key} className="gap-0 overflow-hidden p-0 py-0">
                   <div
                     className={cn(
                       "h-1",
-                      loading ? "bg-muted" : healthy ? "bg-emerald-500" : "bg-destructive"
+                      loading || notSetUp ? "bg-muted" : healthy ? "bg-emerald-500" : "bg-destructive"
                     )}
                   />
                   <div className="flex flex-col gap-4 p-5">
@@ -160,6 +191,10 @@ export default function HealthPage() {
                       {loading ? (
                         <Badge variant="outline" className="text-muted-foreground">
                           Checking
+                        </Badge>
+                      ) : notSetUp ? (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          Not set up
                         </Badge>
                       ) : (
                         <Badge

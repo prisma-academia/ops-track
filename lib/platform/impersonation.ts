@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
+import { logger } from "@/lib/logger";
+import { sendEmail } from "@/lib/email/send";
+import { notificationEmail } from "@/lib/email/templates";
 
 /**
  * CON-012: the impersonation ("view as tenant") log. The console has no
@@ -71,6 +74,63 @@ export async function endImpersonation(id: string, actor: { userId: string; isSu
   const r = await prisma.impersonationLog.updateMany({ where: { id, endedAt: null }, data: { endedAt: expired ? row.expiresAt : now, endReason: expired ? "expired" : "ended" } });
   if (r.count === 0) throw new DomainError(409, "impersonation_ended", "This session has already ended.");
   return prisma.impersonationLog.findUniqueOrThrow({ where: { id } });
+}
+
+/**
+ * CON-012: the workspace is told when OpsTrack support opens it (`22` §2.1:
+ * "impersonate with reason, audited, time-boxed, tenant notified"). Active
+ * owners get an in-app inbox item and an e-mail with who, why and until when.
+ * Best effort: a failed e-mail is logged and never blocks the support session
+ * (the in-app item and the audit log still record it).
+ */
+export async function notifyImpersonationStart(row: { id: string; tenantId: string; platformUserId: string; reason: string; readOnly: boolean; expiresAt: Date; targetUserId: string | null }) {
+  const [tenant, staff, owners, target] = await Promise.all([
+    prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { name: true, activeModules: true } }),
+    prisma.platformUser.findUnique({ where: { id: row.platformUserId }, select: { firstName: true, email: true } }),
+    prisma.tenantUser.findMany({ where: { tenantId: row.tenantId, isOwner: true, status: "ACTIVE" }, select: { id: true, email: true, firstName: true } }),
+    row.targetUserId ? prisma.tenantUser.findFirst({ where: { id: row.targetUserId, tenantId: row.tenantId }, select: { firstName: true, email: true } }) : Promise.resolve(null),
+  ]);
+  if (!tenant || owners.length === 0) return { notified: 0 };
+  const until = row.expiresAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" });
+  const who = staff?.firstName ? `${staff.firstName} from OpsTrack support` : "OpsTrack support";
+  const as = target ? ` as ${target.firstName || "one of your users"}` : "";
+  const title = "OpsTrack support is viewing your workspace";
+  const body = [
+    `${who} opened ${tenant.name}${as} to help you${row.readOnly ? " (view only: nothing can be changed)" : ""}.`,
+    `Reason: ${row.reason}`,
+    `Access ends by ${until} (Lagos time). If you did not ask for help, reply to this message or contact OpsTrack support.`,
+  ].join("\n");
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const message = await tx.notificationMessage.create({
+      data: {
+        tenantId: row.tenantId,
+        module: tenant.activeModules.includes("FLEET") ? "FLEET" : "STATION",
+        title,
+        body,
+        channels: ["IN_APP"],
+        audienceType: "USERS",
+        audienceIds: owners.map((o) => o.id),
+        audienceActorType: "TENANT_USER",
+        createdById: null, // system notice
+        status: "SENT",
+        sentAt: now,
+      },
+    });
+    await tx.notificationDelivery.createMany({
+      data: owners.map((o) => ({ tenantId: row.tenantId, messageId: message.id, userId: o.id, actorType: "TENANT_USER" as const, channel: "IN_APP" as const, status: "SENT" as const, sentAt: now })),
+    });
+  });
+  let emailed = 0;
+  for (const o of owners) {
+    try {
+      await sendEmail({ to: o.email, subject: title, html: notificationEmail({ name: o.firstName, title, body, moduleLabel: "Security" }) });
+      emailed++;
+    } catch (err) {
+      logger.warn({ err, impersonationId: row.id }, "impersonation notice e-mail failed");
+    }
+  }
+  return { notified: owners.length, emailed };
 }
 
 export const ImpersonationQuery = z.object({

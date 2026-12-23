@@ -74,3 +74,18 @@ export async function discardOutboxEvent(id: string, reason: string, actorId: st
   if (!r.count) throw new DomainError(409, "outbox_not_discardable", "Only failed items that aren't being delivered can be discarded.");
   return { before };
 }
+
+/**
+ * CON-011: retry every failed item at once (optionally of one type), e.g. after
+ * the mail server is back. Gave-up items start over; retrying ones skip their
+ * wait. Items a relay holds right now are left alone.
+ */
+export async function retryAllFailed(opts: { type?: string | null } = {}, now = new Date()) {
+  const type = opts.type ? { type: opts.type } : {};
+  const notHeld = { OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] };
+  const [dead, retrying] = await prisma.$transaction([
+    prisma.outboxEvent.updateMany({ where: { status: "DEAD", ...type }, data: { status: "PENDING", attempts: 0, availableAt: now, lastError: null } }),
+    prisma.outboxEvent.updateMany({ where: { status: "PENDING", attempts: { gt: 0 }, availableAt: { gt: now }, ...type, ...notHeld }, data: { availableAt: now } }),
+  ]);
+  return { requeued: dead.count, retryNow: retrying.count };
+}

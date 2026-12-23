@@ -8,6 +8,7 @@ import { parseTenantSettings } from "@/lib/tenant/settings";
 import { renderWithFallback } from "@/lib/comms/templates";
 import { BILLING_VARIABLES, billingStarter, billingTemplateKey, type BillingTemplateKind } from "@/lib/comms/catalogue";
 import { renderTemplate } from "@/lib/shared/message-template";
+import { formatDaysLeft, formatTemplateDate } from "@/lib/comms/locale-format";
 
 /**
  * BIL-013: lifecycle messages (email for now; WhatsApp/in-app via the
@@ -84,17 +85,21 @@ export function billingMessage(kind: BillingNotice, c: NoticeContext): { subject
   }
 }
 
-/** CON-007: the values a billing template can use, formatted the way the built-in text formats them. */
-export function billingTemplateData(c: NoticeContext): Record<string, string> {
+/**
+ * CON-007: the values a billing template can use. English is formatted the way
+ * the built-in text formats it; Hausa, Yoruba and Igbo get their own date and
+ * day words (lib/comms/locale-format.ts).
+ */
+export function billingTemplateData(c: NoticeContext, locale = "en"): Record<string, string> {
   return {
     tenantName: c.tenantName,
     billingUrl: c.billingUrl,
     planName: c.planName ?? "OpsTrack",
     amount: c.amountKobo !== undefined ? formatNaira(c.amountKobo) : "",
     invoiceNumber: c.invoiceNumber ?? "",
-    date: d(c.date),
+    date: formatTemplateDate(c.date, locale),
     daysLeft: c.daysLeft === undefined ? "" : String(c.daysLeft),
-    daysLeftText: c.daysLeft === undefined ? "" : `${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"}`,
+    daysLeftText: formatDaysLeft(c.daysLeft, locale),
     actionUrl: c.actionUrl ?? "",
   };
 }
@@ -105,7 +110,8 @@ export function billingTemplateData(c: NoticeContext): Record<string, string> {
  * render, the built-in `billingMessage` text goes out.
  */
 export async function billingMessages(kind: BillingNotice, c: NoticeContext, locale = "en") {
-  const data = billingTemplateData(c);
+  // Values follow the language of the version actually used (English when the workspace's language has none live).
+  const data = (used: string) => billingTemplateData(c, used);
   const fallback = () => billingMessage(kind, c);
   const key = billingTemplateKey(kind);
   const [email, inApp] = await Promise.all([renderWithFallback(key, "EMAIL", locale, data, fallback), renderWithFallback(key, "IN_APP", locale, data, fallback)]);

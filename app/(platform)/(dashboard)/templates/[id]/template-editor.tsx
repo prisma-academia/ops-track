@@ -22,12 +22,62 @@ import {
   type TemplateLocale,
   type TemplateVariable,
 } from "@/lib/shared/message-template";
+import { diffLines, hasChanges, type DiffOp } from "@/lib/shared/text-diff";
 
 type Version = { id: string; locale: string; version: number; status: "DRAFT" | "PUBLISHED" | "RETIRED"; subject: string | null; title: string | null; body: string; note: string | null; publishedAt: string | null; updatedAt: string };
 type Template = { id: string; key: string; channel: TemplateChannel; name: string; description: string | null; isSystem: boolean; variables: TemplateVariable[] };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const STATUS_LABEL = { DRAFT: "Draft", PUBLISHED: "Live", RETIRED: "Earlier" } as const;
+const FIELD_LABEL = { subject: "Subject", title: "Heading", body: "Message" } as const;
+type Words = { subject: string | null; title: string | null; body: string };
+
+/** CON-007: what changed between two versions, field by field (removed lines struck through, added lines in green). */
+function VersionDiff({ fields, before, after, beforeLabel, afterLabel, onClose }: { fields: Array<keyof typeof FIELD_LABEL>; before: Words; after: Words; beforeLabel: string; afterLabel: string; onClose: () => void }) {
+  const parts = fields.map((f) => ({ field: f, ops: diffLines(before[f], after[f]) }));
+  const changed = parts.some((p) => hasChanges(p.ops));
+  const line = (o: DiffOp, n: number) => (
+    <div
+      key={n}
+      className={
+        o.kind === "added"
+          ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+          : o.kind === "removed"
+            ? "bg-destructive/10 text-destructive line-through decoration-destructive/40"
+            : "text-muted-foreground"
+      }
+    >
+      <span aria-hidden className="mr-2 inline-block w-3 select-none">{o.kind === "added" ? "+" : o.kind === "removed" ? "-" : " "}</span>
+      <span className="sr-only">{o.kind === "added" ? "Added: " : o.kind === "removed" ? "Removed: " : ""}</span>
+      {o.text || "\u00a0"}
+    </div>
+  );
+  return (
+    <div className="mt-4 space-y-3 rounded-md border p-3" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">
+          Changes from {beforeLabel} to {afterLabel}
+        </p>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
+      </div>
+      {!changed ? (
+        <p className="text-sm text-muted-foreground">The words are the same.</p>
+      ) : (
+        parts.map((p) =>
+          p.ops.length === 0 ? null : (
+            <div key={p.field} className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                {FIELD_LABEL[p.field]}
+                {hasChanges(p.ops) ? "" : " (no change)"}
+              </p>
+              <div className="whitespace-pre-wrap rounded bg-muted/30 p-2 font-mono text-xs">{p.ops.map(line)}</div>
+            </div>
+          ),
+        )
+      )}
+    </div>
+  );
+}
 
 export function TemplateEditor({ template, versions, canWrite }: { template: Template; versions: Version[]; canWrite: boolean }) {
   const router = useRouter();
@@ -43,6 +93,8 @@ export function TemplateEditor({ template, versions, canWrite }: { template: Tem
   const [samples, setSamples] = useState<Record<string, string>>(() => sampleData(template.variables));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // CON-007: the version being compared (with the live one, or with the editor when it is the live one).
+  const [compareId, setCompareId] = useState<string | null>(null);
 
   const fields = fieldsFor(template.channel);
   const { rendered, issues } = previewTemplate(template.channel, template.variables, content, samples);
@@ -55,6 +107,7 @@ export function TemplateEditor({ template, versions, canWrite }: { template: Tem
     const s = vs.find((v) => v.status === "DRAFT") ?? vs.find((v) => v.status === "PUBLISHED") ?? english ?? null;
     setContent({ subject: s?.subject ?? "", title: s?.title ?? "", body: s?.body ?? "", note: vs.find((v) => v.status === "DRAFT")?.note ?? "" });
     setMessage(null);
+    setCompareId(null);
   }
 
   async function run<T>(label: string, fn: () => Promise<{ data: T | null; error: { message: string } | null }>, done: string) {
@@ -207,13 +260,36 @@ export function TemplateEditor({ template, versions, canWrite }: { template: Tem
                   <Badge variant={v.status === "PUBLISHED" ? "default" : "outline"}>{STATUS_LABEL[v.status]}</Badge>
                   <span className="text-muted-foreground">{v.publishedAt ? `last published ${when(v.publishedAt)}` : `saved ${when(v.updatedAt)}`}</span>
                   {v.note && <span className="text-muted-foreground">· {v.note}</span>}
+                  <Button type="button" size="sm" variant="ghost" className="ml-auto" aria-pressed={compareId === v.id} onClick={() => setCompareId(compareId === v.id ? null : v.id)}>
+                    {v.status === "PUBLISHED" || !live ? "Compare with editor" : `Compare with live v${live.version}`}
+                  </Button>
                   {canWrite && v.status === "RETIRED" && (
-                    <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => publishVersion(v)}>Publish this version</Button>
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => publishVersion(v)}>Publish this version</Button>
                   )}
                 </li>
               ))}
             </ul>
           )}
+          {(() => {
+            const v = forLocale.find((x) => x.id === compareId);
+            if (!v) return null;
+            const editor: Words = { subject: content.subject || null, title: content.title || null, body: content.body };
+            if (v.status === "PUBLISHED" || !live) {
+              return <VersionDiff fields={fields} before={v} after={editor} beforeLabel={`v${v.version}`} afterLabel="the editor" onClose={() => setCompareId(null)} />;
+            }
+            // Older version first, so "added" reads as what the newer one brought.
+            const older = v.version < live.version;
+            return (
+              <VersionDiff
+                fields={fields}
+                before={older ? v : live}
+                after={older ? live : v}
+                beforeLabel={older ? `v${v.version}` : `live v${live.version}`}
+                afterLabel={older ? `live v${live.version}` : `v${v.version}`}
+                onClose={() => setCompareId(null)}
+              />
+            );
+          })()}
         </CardContent>
       </Card>
     </div>

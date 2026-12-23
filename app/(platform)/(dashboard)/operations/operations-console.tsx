@@ -15,9 +15,10 @@ type Flag = {
   kind: "kill" | "feature" | "maintenance";
   label: string;
   description: string;
-  scopes: Array<"global" | "tenant">;
+  scopes: Array<"global" | "plan" | "tenant">;
   global: { enabled: boolean; message: string | null; updatedAt: string } | null;
   effectiveGlobal: boolean;
+  planOverrides: Array<{ planCode: string; planName: string; enabled: boolean; updatedAt: string }>;
   overrides: Array<{ tenantId: string; tenantName: string; enabled: boolean; message: string | null; updatedAt: string }>;
 };
 type Job = {
@@ -105,6 +106,7 @@ function flagStateText(f: Flag, enabled: boolean) {
 function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; onDone: () => void }) {
   const [message, setMessage] = useState(flag.global?.message ?? "");
   const [tenant, setTenant] = useState("");
+  const [plan, setPlan] = useState("");
   const [busy, setBusy] = useState(false);
   const isMaintenance = flag.kind === "maintenance";
   const globalOn = flag.effectiveGlobal;
@@ -129,9 +131,20 @@ function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; o
     setTenant("");
     onDone();
   }
-  async function clear(tenantId: string | null) {
+  async function setForPlan(enabled: boolean) {
+    if (!plan.trim()) return toast.error("Enter the plan code.");
+    if (!confirm(`${enabled ? "Turn on" : "Turn off"} "${flag.label}" for every workspace on plan "${plan.trim()}"? You may be asked for your second factor.`)) return;
     setBusy(true);
-    const r = await apiDelete(`/api/platform/operations/flags/${flag.key}`, { tenantId });
+    const r = await apiPut(`/api/platform/operations/flags/${flag.key}`, { tenant: null, plan: plan.trim(), enabled });
+    setBusy(false);
+    if (r.error) return toast.error(r.error.message);
+    toast.success("Saved for that plan. Workspaces pick it up within a minute.");
+    setPlan("");
+    onDone();
+  }
+  async function clear(tenantId: string | null, planCode: string | null = null) {
+    setBusy(true);
+    const r = await apiDelete(`/api/platform/operations/flags/${flag.key}`, { tenantId, plan: planCode });
     setBusy(false);
     if (r.error) return toast.error(r.error.message);
     toast.success("Back to the default.");
@@ -168,6 +181,46 @@ function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; o
               Reset to default
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {flag.scopes.includes("plan") ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm font-medium">Per plan</p>
+          {flag.planOverrides.length === 0 ? <p className="text-sm text-muted-foreground">No plan-specific settings.</p> : null}
+          <ul className="space-y-1 text-sm">
+            {flag.planOverrides.map((o) => (
+              <li key={o.planCode} className="flex flex-wrap items-center gap-2">
+                <span>
+                  {o.planName} <span className="font-mono text-xs text-muted-foreground">{o.planCode}</span>
+                </span>
+                <Badge variant={o.enabled ? "secondary" : "destructive"}>{o.enabled ? "On" : "Off"}</Badge>
+                <span className="text-xs text-muted-foreground">since {when(o.updatedAt)}</span>
+                {canWrite ? (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => clear(null, o.planCode)}>
+                    Remove
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {canWrite ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor={`plan-${flag.key}`}>Plan code</Label>
+                <Input id={`plan-${flag.key}`} value={plan} placeholder="e.g. growth" onChange={(e) => setPlan(e.target.value)} />
+              </div>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setForPlan(false)}>
+                Turn off for this plan
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setForPlan(true)}>
+                Turn on
+              </Button>
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {flag.kind === "kill" ? "Off at any level wins." : "The most specific setting wins: workspace, then plan, then everywhere."}
+          </p>
         </div>
       ) : null}
 
@@ -247,6 +300,12 @@ export function OperationsConsole({ canWrite, canReplay }: { canWrite: boolean; 
     await load();
   }
 
+  function retryAll(type: string | null) {
+    const what = type ? `every failed "${type}" item` : "every failed item";
+    if (!confirm(`Retry ${what} now? You may be asked for your second factor.`)) return;
+    void act(type ? `all:${type}` : "all", "/api/platform/operations/outbox/retry-failed", { type }, "Queued to retry now.");
+  }
+
   function discard(id: string) {
     const reason = prompt("Why should this never be delivered? (recorded in the audit log)");
     if (reason === null) return;
@@ -286,6 +345,21 @@ export function OperationsConsole({ canWrite, canReplay }: { canWrite: boolean; 
             </p>
           ) : (
             <div className="overflow-x-auto">
+              {canWrite ? (
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => retryAll(null)}>
+                    Retry all failed
+                  </Button>
+                  {outbox.byType
+                    .filter((t) => t.dead > 0)
+                    .slice(0, 5)
+                    .map((t) => (
+                      <Button key={t.type} size="sm" variant="ghost" disabled={busy !== null} onClick={() => retryAll(t.type)}>
+                        Retry {t.type} ({t.dead})
+                      </Button>
+                    ))}
+                </div>
+              ) : null}
               <table className="w-full text-sm">
                 <thead className="text-left text-muted-foreground">
                   <tr>

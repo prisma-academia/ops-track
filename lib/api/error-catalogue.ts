@@ -334,6 +334,11 @@ export const ERROR_CATALOGUE = {
   arrival_checks_incomplete: 400,
   arrival_notes_required: 400,
   too_many_photos: 409,
+  // CON-011 (part 2): payments kill switch, plan-scoped switches
+  payments_paused: 503,
+  plan_not_found: 404,
+  // CON-012 (part 2): staff sessions
+  session_is_current: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

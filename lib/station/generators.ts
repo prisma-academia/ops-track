@@ -6,6 +6,7 @@ import { assertOrgAccess } from "@/lib/auth/org-scope";
 import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { addDays, businessDateOf, businessDayWindow, toDbDate, type BusinessDate } from "@/lib/shared/time";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { GeneratorLogInput, StopRunInput, type GeneratorLogBody } from "@opstrack/contracts/generators";
 import { csvCell, generatorMonthFigures, monthDays, runHours, type MonthFigures } from "./generator-math";
 
 /**
@@ -44,47 +45,8 @@ export const GeneratorUpdate = GeneratorInput.omit({ hourMeter: true }).partial(
   status: z.enum(["ACTIVE", "RETIRED"]).optional(),
 });
 
-export const GeneratorLogInput = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("RUN"),
-    generatorId: z.string().min(1),
-    startedAt: at.optional(),
-    /** Leave out to start a run that is going now; give it to log a finished run. */
-    endedAt: at.optional().nullable(),
-    hourMeterStart: meter.optional().nullable(),
-    hourMeterEnd: meter.optional().nullable(),
-    reason: z.enum(RUN_REASONS).optional(),
-    meterResetReason: text(300),
-    note: text(500),
-  }),
-  z.object({
-    kind: z.literal("REFUEL"),
-    generatorId: z.string().min(1),
-    at: at.optional(),
-    litres: z.coerce.number().positive().max(100_000),
-    unitPrice: z.coerce.number().positive().max(1_000_000).optional().nullable(),
-    amount: z.coerce.number().min(0).max(1_000_000_000).optional().nullable(),
-    hourMeter: meter.optional().nullable(),
-    expenseId: z.string().min(1).optional().nullable(),
-    meterResetReason: text(300),
-    note: text(500),
-  }),
-  z.object({
-    kind: z.literal("READING"),
-    generatorId: z.string().min(1),
-    at: at.optional(),
-    hourMeter: meter,
-    meterResetReason: text(300),
-    note: text(500),
-  }),
-]);
-export type GeneratorLogBody = z.infer<typeof GeneratorLogInput>;
-
-export const StopRunInput = z.object({
-  endedAt: at.optional(),
-  hourMeterEnd: meter.optional().nullable(),
-  note: text(500),
-});
+// ARCH-011: the log and stop payloads are shared with the station app (packages/contracts/src/generators.ts).
+export { GeneratorLogInput, StopRunInput, type GeneratorLogBody };
 
 /**
  * STN-013: correct a logged entry in place (managers), instead of removing it
@@ -110,6 +72,11 @@ export const EditGeneratorLogInput = z.object({
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const blank = (v: string | null | undefined) => v?.trim() || null;
+
+/** Runs, refuels and readings are station-day work (also checked here for the sync path, which has no route guard per command). */
+function assertOperate(actor: TenantActor) {
+  if (!hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)) throw new DomainError(403, "forbidden", "You don't have permission to do that.");
+}
 
 async function stationFor(actor: TenantActor, stationId: string) {
   const station = await prisma.station.findFirst({ where: { id: stationId, tenantId: actor.tenantId }, select: { id: true, name: true, code: true, organizationId: true } });
@@ -251,6 +218,7 @@ export async function updateGenerator(actor: TenantActor, stationId: string, gen
 // Log entries
 
 export async function recordGeneratorLog(actor: TenantActor, stationId: string, body: GeneratorLogBody) {
+  assertOperate(actor);
   await stationFor(actor, stationId);
   const g = await generatorAt(actor, stationId, body.generatorId);
   if (g.status === "RETIRED") throw new DomainError(409, "generator_retired", "This generator is retired. Reactivate it to log against it.");
@@ -351,6 +319,7 @@ export async function recordGeneratorLog(actor: TenantActor, stationId: string, 
 
 /** Stop a run that is going (closing meter optional). */
 export async function stopGeneratorRun(actor: TenantActor, stationId: string, logId: string, input: z.infer<typeof StopRunInput>) {
+  assertOperate(actor);
   await stationFor(actor, stationId);
   const log = await prisma.generatorLog.findFirst({ where: { id: logId, tenantId: actor.tenantId, stationId }, include: { generator: true } });
   if (!log) throw new DomainError(404, "not_found", "Log entry not found at this station.");

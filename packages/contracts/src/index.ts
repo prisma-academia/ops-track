@@ -10,11 +10,12 @@
  *
  * See docs/adr/ADR-ARCH-02-monorepo.md.
  */
-export const CONTRACTS_VERSION = "1.0.0";
+export const CONTRACTS_VERSION = "1.1.0";
 
 export * from "./common";
 export * from "./auth";
 export * from "./dips";
 export * from "./shifts";
 export * from "./tenders";
+export * from "./generators";
 export * from "./sync";

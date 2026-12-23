@@ -17,6 +17,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
 import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { addTender } from "@/lib/station/tenders";
 import { recordOfflineFill } from "@/lib/commercial/offline-allowance";
+import { recordGeneratorLog, stopGeneratorRun } from "@/lib/station/generators";
 
 /**
  * ARCH-009 (`08` §8): offline devices queue commands and send them in order.
@@ -245,6 +246,22 @@ async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType
       const r = await recordOfflineFill(actor, input, { capturedAt, commandId: row.clientCommandId, inTx: (tx, data) => finish(row, "APPLIED", { data }, tx) });
       await log("client.fuel_order.offline_dispense", "ClientFuelOrder", r.order.id, { liters: input.liters, totalAmount: r.order.totalAmount, issues: r.issues.length, exceptionId: r.exceptionId });
       return r;
+    }
+    case "generator.log": {
+      // STN-013: with no time given, the entry is dated when the device captured it (when its clock is in range).
+      const { stationId, ...input } = SYNC_COMMANDS["generator.log"].parse(raw);
+      const captured = trustClock && row.occurredAt ? row.occurredAt : undefined;
+      const body = input.kind === "RUN" ? { ...input, startedAt: input.startedAt ?? captured } : { ...input, at: input.at ?? captured };
+      const l = await recordGeneratorLog(actor, stationId, body);
+      await log(`generator.${l.kind.toLowerCase()}_logged`, "GeneratorLog", l.id, { generatorId: l.generatorId, kind: l.kind, startedAt: l.startedAt, endedAt: l.endedAt, litres: l.litres === null ? null : Number(l.litres), amount: l.amount === null ? null : Number(l.amount) });
+      return { log: { id: l.id, generatorId: l.generatorId, kind: l.kind, startedAt: l.startedAt, endedAt: l.endedAt, hours: l.hours === null ? null : Number(l.hours) } };
+    }
+    case "generator.stop": {
+      const { stationId, logId, ...input } = SYNC_COMMANDS["generator.stop"].parse(raw);
+      const captured = trustClock && row.occurredAt ? row.occurredAt : undefined;
+      const l = await stopGeneratorRun(actor, stationId, logId, { ...input, endedAt: input.endedAt ?? captured });
+      await log("generator.run_stopped", "GeneratorLog", l.id, { hours: Number(l.hours), fromMeter: l.hoursFromMeter });
+      return { log: { id: l.id, hours: l.hours === null ? null : Number(l.hours), hoursFromMeter: l.hoursFromMeter } };
     }
   }
 }

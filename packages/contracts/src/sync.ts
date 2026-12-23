@@ -3,6 +3,7 @@ import { zId, zIsoDate } from "./common";
 import { RecordDipInput } from "./dips";
 import { CloseShiftInput, OpenShiftInput } from "./shifts";
 import { TenderInput } from "./tenders";
+import { GeneratorLogInput, StopRunInput } from "./generators";
 
 /**
  * ARCH-009 / ARCH-011 (`todov1/08` §8): the offline sync protocol.
@@ -51,6 +52,10 @@ export const SYNC_COMMANDS = {
   "dip.record": z.intersection(RecordDipInput, z.object({ stationId: zId })),
   /** COM-005: a prepaid client fill pumped offline. */
   "client_fill.offline": OfflineFillInput,
+  /** STN-013: a generator run (started or finished), refuel or hour-meter reading. Times default to when the device captured it. */
+  "generator.log": z.intersection(GeneratorLogInput, z.object({ stationId: zId })),
+  /** STN-013: stop a generator run that is going. */
+  "generator.stop": StopRunInput.extend({ stationId: zId, logId: zId }),
 } as const;
 export type SyncCommandType = keyof typeof SYNC_COMMANDS;
 export type SyncCommandPayload<T extends SyncCommandType> = z.input<(typeof SYNC_COMMANDS)[T]>;

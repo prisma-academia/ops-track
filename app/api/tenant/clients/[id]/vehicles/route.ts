@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientsRepo, tenantScope } from "@/lib/db/repositories";
 
 const CreateVehicleSchema = z.object({
   plateNumber: z.string().min(2).max(20).transform((v) => v.toUpperCase().trim()),
@@ -14,72 +12,24 @@ const CreateVehicleSchema = z.object({
   dailyLimitLiters: z.number().positive().optional().nullable(),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_READ.key);
+/** Every vehicle on a client account, newest first. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
+  handler: async ({ params }) => {
+    const repo = clientsRepo(tenantScope());
+    await repo.requireClient(params.id);
+    return { vehicles: await repo.listVehicles(params.id) };
+  },
+});
 
-    const client = await prisma.client.findUnique({ where: { id } });
-    if (!client || client.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client not found.");
-    }
-
-    const vehicles = await prisma.clientVehicle.findMany({
-      where: { clientId: id, tenantId: actor.tenantId },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return ok({ vehicles });
-  } catch (e) {
-    return handleError(e);
-  }
-}
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_WRITE.key);
-    const body = CreateVehicleSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const client = await prisma.client.findUnique({ where: { id } });
-    if (!client || client.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Client not found.");
-    }
-
-    const existing = await prisma.clientVehicle.findUnique({
-      where: {
-        tenantId_clientId_plateNumber: {
-          tenantId: actor.tenantId,
-          clientId: id,
-          plateNumber: body.plateNumber,
-        },
-      },
-    });
-    if (existing) {
-      throw new DomainError(409, "plate_exists", "A vehicle with this plate number is already registered for this client.");
-    }
-
-    const vehicle = await prisma.clientVehicle.create({
-      data: {
-        tenantId: actor.tenantId,
-        clientId: id,
-        plateNumber: body.plateNumber,
-        makeModel: body.makeModel ?? null,
-        fuelType: body.fuelType,
-        tankCapacity: body.tankCapacity,
-        dailyLimitLiters: body.dailyLimitLiters ?? null,
-        isActive: true,
-      },
-    });
-
+/** Register a vehicle on a client account (plates are unique per client). */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_WRITE.key },
+  body: CreateVehicleSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const repo = clientsRepo(tenantScope());
+    await repo.requireClient(params.id);
+    const vehicle = await repo.createVehicle(params.id, body);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -91,9 +41,6 @@ export async function POST(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ vehicle });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { vehicle };
+  },
+});

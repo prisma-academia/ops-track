@@ -1,16 +1,9 @@
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
 import { draftCycleInvoices } from "@/lib/commercial/invoicing";
 
 /** FIN-001: draft due invoices now instead of waiting for the nightly job (this workspace only). */
-export async function POST(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_WRITE.key, "STATION");
-    return ok(await draftCycleInvoices(new Date(), { tenantId: actor.tenantId }));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_WRITE.key, module: "STATION" },
+  handler: async ({ actor }) => draftCycleInvoices(new Date(), { tenantId: actor.tenantId }),
+});

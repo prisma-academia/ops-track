@@ -1,40 +1,26 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
 import { requireDayRead } from "@/lib/station/day-api";
 import { addTender, TenderInput } from "@/lib/station/tenders";
-
-type Ctx = { params: Promise<{ id: string; dayId: string }> };
+import { stationDaysRepo, tenantScope } from "@/lib/db/repositories";
 
 /** STN-004: the day's tenders. */
-export async function GET(_request: Request, ctx: Ctx) {
-  try {
-    const actor = await requireTenantActor(undefined, "STATION");
+export const GET = defineRoute({
+  auth: { kind: "tenant", module: "STATION" },
+  handler: async ({ actor, params }) => {
     requireDayRead(actor);
-    const { id: stationId, dayId } = await ctx.params;
-    const day = await prisma.stationDay.findFirst({ where: { id: dayId, tenantId: actor.tenantId, stationId }, select: { id: true } });
-    if (!day) throw new DomainError(404, "not_found", "Station day not found.");
-    const rows = await prisma.stationDayTender.findMany({ where: { dayId: day.id }, orderBy: { createdAt: "asc" } });
-    return ok(rows.map((r) => ({ ...r, amount: Number(r.amount) })));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return stationDaysRepo(tenantScope()).tenders(params.id, params.dayId);
+  },
+});
 
-export async function POST(request: Request, ctx: Ctx) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireTenantActor(undefined, "STATION");
-    const { id: stationId, dayId } = await ctx.params;
-    const body = TenderInput.parse(await request.json());
+/** STN-004: record a tender (cash, POS, transfer…) against the day. */
+export const POST = defineRoute({
+  auth: { kind: "tenant", module: "STATION" },
+  body: TenderInput,
+  handler: async ({ actor, body, params, meta }) => {
+    const { id: stationId, dayId } = params;
     const row = await addTender(actor, stationId, dayId, body);
-    const meta = requestMeta(request);
     await audit({ actorType: "TENANT_USER", actorId: actor.userId, action: "station.day.tender.add", tenantId: actor.tenantId, targetType: "StationDayTender", targetId: row.id, after: { dayId, method: body.method, amount: body.amount }, ip: meta.ip, userAgent: meta.userAgent });
-    return ok({ ...row, amount: Number(row.amount) });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { ...row, amount: Number(row.amount) };
+  },
+});

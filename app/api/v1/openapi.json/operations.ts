@@ -273,6 +273,68 @@ import * as fltLedgerTransports from "@/app/api/tenant/fleet/ledger/transports/r
 import * as fltTripIncidents from "@/app/api/tenant/fleet/transports/[id]/incidents/route";
 import * as fltTripMilestones from "@/app/api/tenant/fleet/transports/[id]/milestones/route";
 import * as fltTripLegStatus from "@/app/api/tenant/fleet/transports/[id]/trip-legs/[legId]/status/route";
+import * as migClientDriversOne from "@/app/api/client/drivers/[id]/route";
+import * as migClientDrivers from "@/app/api/client/drivers/route";
+import * as migClientKycUpload from "@/app/api/client/kyc/upload/route";
+import * as migClientProfile from "@/app/api/client/profile/route";
+import * as migClientVehiclesOne from "@/app/api/client/vehicles/[id]/route";
+import * as migClientVehicles from "@/app/api/client/vehicles/route";
+import * as migClientsDriversOne from "@/app/api/tenant/clients/[id]/drivers/[driverId]/route";
+import * as migClientsDrivers from "@/app/api/tenant/clients/[id]/drivers/route";
+import * as migClientsKycOne from "@/app/api/tenant/clients/[id]/kyc/[docId]/route";
+import * as migClientsResetPassword from "@/app/api/tenant/clients/[id]/reset-password/route";
+import * as migClientsOne from "@/app/api/tenant/clients/[id]/route";
+import * as migClientsStations from "@/app/api/tenant/clients/[id]/stations/route";
+import * as migClientsVehiclesOne from "@/app/api/tenant/clients/[id]/vehicles/[vehicleId]/route";
+import * as migClientsVehicles from "@/app/api/tenant/clients/[id]/vehicles/route";
+import * as migClientsDispenseLookup from "@/app/api/tenant/clients/dispense/lookup/route";
+import * as migClientsDispense from "@/app/api/tenant/clients/dispense/route";
+import * as migClientsInvoicesOne from "@/app/api/tenant/clients/invoices/[id]/route";
+import * as migClientsInvoices from "@/app/api/tenant/clients/invoices/route";
+import * as migClientsInvoicesRun from "@/app/api/tenant/clients/invoices/run/route";
+import * as migClients from "@/app/api/tenant/clients/route";
+import * as migStationOneActivityLogs from "@/app/api/tenant/stations/[id]/activity-logs/route";
+import * as migStationsCashOne from "@/app/api/tenant/stations/[id]/cash/[movementId]/route";
+import * as migStationsCash from "@/app/api/tenant/stations/[id]/cash/route";
+import * as migStationsDaysActions from "@/app/api/tenant/stations/[id]/days/[dayId]/actions/route";
+import * as migStationsDaysPayments from "@/app/api/tenant/stations/[id]/days/[dayId]/payments/route";
+import * as migStationsDaysOne from "@/app/api/tenant/stations/[id]/days/[dayId]/route";
+import * as migStationsDaysTendersOne from "@/app/api/tenant/stations/[id]/days/[dayId]/tenders/[tenderId]/route";
+import * as migStationsDaysTenders from "@/app/api/tenant/stations/[id]/days/[dayId]/tenders/route";
+import * as migStationsDays from "@/app/api/tenant/stations/[id]/days/route";
+import * as migStationsDippings from "@/app/api/tenant/stations/[id]/dippings/route";
+import * as migStationsDippingSessionsClosingsCorrect from "@/app/api/tenant/stations/[id]/dipping-sessions/[sessionId]/closings/[closingId]/correct/route";
+import * as migStationsDippingSessionsClosings from "@/app/api/tenant/stations/[id]/dipping-sessions/[sessionId]/closings/route";
+import * as migStationsDippingSessionsCorrect from "@/app/api/tenant/stations/[id]/dipping-sessions/[sessionId]/correct/route";
+import * as migStationsDippingSessionsOne from "@/app/api/tenant/stations/[id]/dipping-sessions/[sessionId]/route";
+import * as migStationsDippingSessions from "@/app/api/tenant/stations/[id]/dipping-sessions/route";
+import * as migStationsExpensesOne from "@/app/api/tenant/stations/[id]/expenses/[expenseId]/route";
+import * as migStationsExpenses from "@/app/api/tenant/stations/[id]/expenses/route";
+import * as migStationsLocationPhoto from "@/app/api/tenant/stations/[id]/location-photo/route";
+import * as migStationsPrices from "@/app/api/tenant/stations/[id]/prices/route";
+import * as migStationsPumps from "@/app/api/tenant/stations/[id]/pumps/route";
+import * as migStationsOne from "@/app/api/tenant/stations/[id]/route";
+import * as migStationsSalesLogsCorrectPrice from "@/app/api/tenant/stations/[id]/sales-logs/[salesLogId]/correct-price/route";
+import * as migStationsSalesLogsEdit from "@/app/api/tenant/stations/[id]/sales-logs/[salesLogId]/edit/route";
+import * as migStationsSalesLogsPaymentsOne from "@/app/api/tenant/stations/[id]/sales-logs/[salesLogId]/payments/[paymentId]/route";
+import * as migStationsSalesLogsOne from "@/app/api/tenant/stations/[id]/sales-logs/[salesLogId]/route";
+import * as migStationsSalesLogs from "@/app/api/tenant/stations/[id]/sales-logs/route";
+import * as migStationsShiftsClose from "@/app/api/tenant/stations/[id]/shifts/[shiftId]/close/route";
+import * as migStationsShiftsEdit from "@/app/api/tenant/stations/[id]/shifts/[shiftId]/edit/route";
+import * as migStationsShiftsReconcile from "@/app/api/tenant/stations/[id]/shifts/[shiftId]/reconcile/route";
+import * as migStationsShifts from "@/app/api/tenant/stations/[id]/shifts/route";
+import * as migStationsStaff from "@/app/api/tenant/stations/[id]/staff/route";
+import * as migStationsStockReports from "@/app/api/tenant/stations/[id]/stock-reports/route";
+import * as migStationsTanksOne from "@/app/api/tenant/stations/[id]/tanks/[tankId]/route";
+import * as migStationsTanksStockMovements from "@/app/api/tenant/stations/[id]/tanks/[tankId]/stock-movements/route";
+import * as migStationsTanks from "@/app/api/tenant/stations/[id]/tanks/route";
+import * as migStationsTicketsOne from "@/app/api/tenant/stations/[id]/tickets/[ticketId]/route";
+import * as migStationsTickets from "@/app/api/tenant/stations/[id]/tickets/route";
+import * as migStationsWaybills from "@/app/api/tenant/stations/[id]/waybills/route";
+import * as migStationsActivityLogs from "@/app/api/tenant/stations/activity-logs/route";
+import * as migStations from "@/app/api/tenant/stations/route";
+import * as migStationsStats from "@/app/api/tenant/stations/stats/route";
+import * as migStationsStock from "@/app/api/tenant/stations/stock/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -621,4 +683,96 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/fleet/transports/[id]/incidents", tag: "Fleet", summary: "Report an incident on a trip in transit", spec: fltTripIncidents.POST.spec },
   { method: "POST", path: "/tenant/fleet/transports/[id]/milestones", tag: "Fleet", summary: "Record that a trip loaded, departed or arrived", spec: fltTripMilestones.POST.spec },
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/trip-legs/[legId]/status", tag: "Fleet", summary: "Set a trip leg's status (stamps start and completion)", spec: fltTripLegStatus.PATCH.spec },
+  { method: "DELETE", path: "/client/drivers/[id]", tag: "Client portal", summary: "Remove a driver from the account (kept for history, marked inactive)", spec: migClientDriversOne.DELETE.spec },
+  { method: "GET", path: "/client/drivers", tag: "Client portal", summary: "The account's active drivers", spec: migClientDrivers.GET.spec },
+  { method: "POST", path: "/client/drivers", tag: "Client portal", summary: "Add a driver to the account", spec: migClientDrivers.POST.spec },
+  { method: "POST", path: "/client/kyc/upload", tag: "Client portal", summary: "COM-001: a client uploads a KYC document (photo or PDF, 8 MB)", spec: migClientKycUpload.POST.spec },
+  { method: "PATCH", path: "/client/profile", tag: "Client portal", summary: "The account's contact details and display name", spec: migClientProfile.PATCH.spec },
+  { method: "DELETE", path: "/client/vehicles/[id]", tag: "Client portal", summary: "Remove a vehicle from the account (kept for history, marked inactive)", spec: migClientVehiclesOne.DELETE.spec },
+  { method: "GET", path: "/client/vehicles", tag: "Client portal", summary: "The account's active vehicles", spec: migClientVehicles.GET.spec },
+  { method: "POST", path: "/client/vehicles", tag: "Client portal", summary: "Add a vehicle (a removed one with the same plate comes back)", spec: migClientVehicles.POST.spec },
+  { method: "PATCH", path: "/tenant/clients/[id]/drivers/[driverId]", tag: "Commercial", summary: "Change a client's driver; fields left out keep their value", spec: migClientsDriversOne.PATCH.spec },
+  { method: "DELETE", path: "/tenant/clients/[id]/drivers/[driverId]", tag: "Commercial", summary: "Delete a driver, or switch it off when it has fills on record", spec: migClientsDriversOne.DELETE.spec },
+  { method: "GET", path: "/tenant/clients/[id]/drivers", tag: "Commercial", summary: "Every driver on a client account, newest first", spec: migClientsDrivers.GET.spec },
+  { method: "POST", path: "/tenant/clients/[id]/drivers", tag: "Commercial", summary: "Add a driver to a client account", spec: migClientsDrivers.POST.spec },
+  { method: "GET", path: "/tenant/clients/[id]/kyc/[docId]", tag: "Commercial", summary: "D-65: open a client's KYC document through a 5-minute signed link", spec: migClientsKycOne.GET.spec },
+  { method: "POST", path: "/tenant/clients/[id]/reset-password", tag: "Commercial", summary: "E-mail the client a temporary password and sign out every session", spec: migClientsResetPassword.POST.spec },
+  { method: "GET", path: "/tenant/clients/[id]", tag: "Commercial", summary: "A client account with its stations, vehicles, drivers, latest wallet entries, fills and invoices", spec: migClientsOne.GET.spec },
+  { method: "PATCH", path: "/tenant/clients/[id]", tag: "Commercial", summary: "Change a client's terms or details; `allowedStationIds` replaces the station list", spec: migClientsOne.PATCH.spec },
+  { method: "PUT", path: "/tenant/clients/[id]/stations", tag: "Commercial", summary: "Replace the stations a client may fuel at", spec: migClientsStations.PUT.spec },
+  { method: "PATCH", path: "/tenant/clients/[id]/vehicles/[vehicleId]", tag: "Commercial", summary: "Change a client's vehicle; fields left out keep their value", spec: migClientsVehiclesOne.PATCH.spec },
+  { method: "DELETE", path: "/tenant/clients/[id]/vehicles/[vehicleId]", tag: "Commercial", summary: "Delete a vehicle, or switch it off when it has fills on record", spec: migClientsVehiclesOne.DELETE.spec },
+  { method: "GET", path: "/tenant/clients/[id]/vehicles", tag: "Commercial", summary: "Every vehicle on a client account, newest first", spec: migClientsVehicles.GET.spec },
+  { method: "POST", path: "/tenant/clients/[id]/vehicles", tag: "Commercial", summary: "Register a vehicle on a client account (plates are unique per client)", spec: migClientsVehicles.POST.spec },
+  { method: "GET", path: "/tenant/clients/dispense/lookup", tag: "Commercial", summary: "COM-002: client vehicles allowed at a station, by plate (?stationId=&query=), with the account's headroom and drivers", spec: migClientsDispenseLookup.GET.spec },
+  { method: "GET", path: "/tenant/clients/dispense", tag: "Commercial", summary: "The latest 50 client fills (?stationId= for one station)", spec: migClientsDispense.GET.spec },
+  { method: "POST", path: "/tenant/clients/dispense", tag: "Commercial", summary: "SEC-007: dispensing on a client account is allowed for web users with clients:write and for field staff who record sales on the mobile app (shifts/reports write)", spec: migClientsDispense.POST.spec },
+  { method: "GET", path: "/tenant/clients/invoices/[id]", tag: "Commercial", summary: "FIN-001: one client invoice with its lines", spec: migClientsInvoicesOne.GET.spec },
+  { method: "POST", path: "/tenant/clients/invoices/[id]", tag: "Commercial", summary: "FIN-001: issue a draft (assigns the number and due date), cancel, or write off an overdue invoice", spec: migClientsInvoicesOne.POST.spec },
+  { method: "GET", path: "/tenant/clients/invoices", tag: "Commercial", summary: "FIN-001: client invoices", spec: migClientsInvoices.GET.spec },
+  { method: "POST", path: "/tenant/clients/invoices/run", tag: "Commercial", summary: "FIN-001: draft due invoices now instead of waiting for the nightly job (this workspace only)", spec: migClientsInvoicesRun.POST.spec },
+  { method: "GET", path: "/tenant/clients", tag: "Commercial", summary: "Client accounts, newest first", spec: migClients.GET.spec },
+  { method: "POST", path: "/tenant/clients", tag: "Commercial", summary: "Open a client account (and the stations it may fuel at)", spec: migClients.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/activity-logs", tag: "Station", summary: "One station's activity log (?action=&date=&from=&to=&userId=&status=, ?page= or ?cursor=)", spec: migStationOneActivityLogs.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/cash/[movementId]", tag: "Station", summary: "STN-008: confirm or dispute a lodgement against the bank, or void a wrong entry", spec: migStationsCashOne.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/cash", tag: "Station", summary: "STN-008: cash position and the latest safe drops and lodgements", spec: migStationsCash.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/cash", tag: "Station", summary: "STN-008: record a safe drop or a bank lodgement", spec: migStationsCash.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/days/[dayId]/actions", tag: "Station", summary: "STN-001: move a day through its lifecycle", spec: migStationsDaysActions.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/days/[dayId]/payments", tag: "Station", summary: "STN-006: POS and transfer payments recorded against the day's sales", spec: migStationsDaysPayments.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/days/[dayId]/payments", tag: "Station", summary: "Bulk verify or reject", spec: migStationsDaysPayments.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/days/[dayId]", tag: "Station", summary: "One day: frozen totals once submitted, live totals before; plus its history", spec: migStationsDaysOne.GET.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]/days/[dayId]/tenders/[tenderId]", tag: "Station", summary: "STN-004: remove a tender entered by mistake (only while the day is with the station)", spec: migStationsDaysTendersOne.DELETE.spec },
+  { method: "GET", path: "/tenant/stations/[id]/days/[dayId]/tenders", tag: "Station", summary: "STN-004: the day's tenders", spec: migStationsDaysTenders.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/days/[dayId]/tenders", tag: "Station", summary: "STN-004: record a tender (cash, POS, transfer…) against the day", spec: migStationsDaysTenders.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/days", tag: "Station", summary: "STN-001: recent station days, newest first", spec: migStationsDays.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/days", tag: "Station", summary: "Open today's day (or a past date not yet opened)", spec: migStationsDays.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/dippings", tag: "Station", summary: "Record a tank dip", spec: migStationsDippings.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/dippings", tag: "Station", summary: "The station's dip history (?page= for one merged, paged list)", spec: migStationsDippings.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/dipping-sessions/[sessionId]/closings/[closingId]/correct", tag: "Station", summary: "Correct a closing dip on a session", spec: migStationsDippingSessionsClosingsCorrect.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/dipping-sessions/[sessionId]/closings", tag: "Station", summary: "Record a closing dip on a session (and the sale it generates)", spec: migStationsDippingSessionsClosings.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/dipping-sessions/[sessionId]/correct", tag: "Station", summary: "Correct a session's opening dip", spec: migStationsDippingSessionsCorrect.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/dipping-sessions/[sessionId]", tag: "Station", summary: "PRC-002: the session's running price and whether a price-change reading is due", spec: migStationsDippingSessionsOne.GET.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/dipping-sessions/[sessionId]", tag: "Station", summary: "Complete a dipping session", spec: migStationsDippingSessionsOne.PATCH.spec },
+  { method: "POST", path: "/tenant/stations/[id]/dipping-sessions", tag: "Station", summary: "Open a dipping session on a tank (opening dip in litres or cm)", spec: migStationsDippingSessions.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/dipping-sessions", tag: "Station", summary: "The station's dipping sessions with their closings", spec: migStationsDippingSessions.GET.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/expenses/[expenseId]", tag: "Station", summary: "FIN-004: approve or reject a station expense (legal transitions only, separation of duties, owner above the policy threshold)", spec: migStationsExpensesOne.PATCH.spec },
+  { method: "GET", path: "/tenant/stations/[id]/expenses", tag: "Station", summary: "The station's expenses, newest first (?status=, ?page= for offset paging with who recorded and approved)", spec: migStationsExpenses.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/expenses", tag: "Station", summary: "Record a station expense for approval", spec: migStationsExpenses.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/location-photo", tag: "Station", summary: "Save the station's photo and position captured on site (station-info staff lose the right once used)", spec: migStationsLocationPhoto.PATCH.spec },
+  { method: "GET", path: "/tenant/stations/[id]/prices", tag: "Station", summary: "The station's price history, newest first", spec: migStationsPrices.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/prices", tag: "Station", summary: "PRC-001: set a price through the price service; a big jump (or a proposer without price rights) waits for approval", spec: migStationsPrices.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/pumps", tag: "Station", summary: "The station's pumps with their tank and nozzles", spec: migStationsPumps.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/pumps", tag: "Station", summary: "Add a pump and its nozzles on one of the station's tanks", spec: migStationsPumps.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]", tag: "Station", summary: "A station with staff, tanks, pumps, latest prices and its ledger", spec: migStationsOne.GET.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]", tag: "Station", summary: "Edit a station's details or managers", spec: migStationsOne.PATCH.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]", tag: "Station", summary: "Delete a station", spec: migStationsOne.DELETE.spec },
+  { method: "POST", path: "/tenant/stations/[id]/sales-logs/[salesLogId]/correct-price", tag: "Station", summary: "Correct the price a sale was recorded at", spec: migStationsSalesLogsCorrectPrice.POST.spec },
+  { method: "PUT", path: "/tenant/stations/[id]/sales-logs/[salesLogId]/edit", tag: "Station", summary: "Edit a sales log and its payments", spec: migStationsSalesLogsEdit.PUT.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/sales-logs/[salesLogId]/payments/[paymentId]", tag: "Station", summary: "Approve or reject one POS or transfer payment on a sale", spec: migStationsSalesLogsPaymentsOne.PATCH.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]/sales-logs/[salesLogId]/payments/[paymentId]", tag: "Station", summary: "Remove one payment from a sale", spec: migStationsSalesLogsPaymentsOne.DELETE.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/sales-logs/[salesLogId]", tag: "Station", summary: "Reviews must target a single POS or transfer payment, not the whole sale", spec: migStationsSalesLogsOne.PATCH.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]/sales-logs/[salesLogId]", tag: "Station", summary: "Delete a pending, draft or rejected sales log and its payments", spec: migStationsSalesLogsOne.DELETE.spec },
+  { method: "GET", path: "/tenant/stations/[id]/sales-logs", tag: "Station", summary: "The station's sales logs (?page= for offset paging)", spec: migStationsSalesLogs.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/sales-logs", tag: "Station", summary: "Record a sale; the price comes from the station's price control at the log date, never from the request", spec: migStationsSalesLogs.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/shifts/[shiftId]/close", tag: "Station", summary: "Close a shift: closing meter and the cash, POS and transfer declared", spec: migStationsShiftsClose.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/shifts/[shiftId]/edit", tag: "Station", summary: "Edit a shift's meters and declared takings", spec: migStationsShiftsEdit.PATCH.spec },
+  { method: "POST", path: "/tenant/stations/[id]/shifts/[shiftId]/reconcile", tag: "Station", summary: "Reconcile a closed shift", spec: migStationsShiftsReconcile.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/shifts", tag: "Station", summary: "The station's shift logs, newest first (?page= for offset paging, else ?cursor=)", spec: migStationsShifts.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/shifts", tag: "Station", summary: "Open a shift on a nozzle", spec: migStationsShifts.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/staff", tag: "Station", summary: "Staff assigned to the station", spec: migStationsStaff.GET.spec },
+  { method: "GET", path: "/tenant/stations/[id]/stock-reports", tag: "Station", summary: "Daily stock reports with their tank dippings, newest first (?cursor=&take=)", spec: migStationsStockReports.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/stock-reports", tag: "Station", summary: "Record a daily stock report and its dippings (one per station per day)", spec: migStationsStockReports.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/tanks/[tankId]", tag: "Station", summary: "Edit a tank", spec: migStationsTanksOne.PATCH.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tanks/[tankId]/stock-movements", tag: "Station", summary: "A tank's stock movements, newest first (?page=&take=, ?search= on the notes)", spec: migStationsTanksStockMovements.GET.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tanks", tag: "Station", summary: "The station's tanks, with pump and dipping counts", spec: migStationsTanks.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/tanks", tag: "Station", summary: "Add a tank; any opening stock is booked as an opening balance movement", spec: migStationsTanks.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tickets/[ticketId]", tag: "Station", summary: "One of the station's tickets, with how it came about", spec: migStationsTicketsOne.GET.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tickets", tag: "Station", summary: "The station's tickets, newest first", spec: migStationsTickets.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/tickets", tag: "Station", summary: "Raise a ticket at the station (from the mobile app)", spec: migStationsTickets.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/waybills", tag: "Station", summary: "Waybill allocations to the station with the transport behind each (?page= for offset paging, else all)", spec: migStationsWaybills.GET.spec },
+  { method: "GET", path: "/tenant/stations/activity-logs", tag: "Station", summary: "Returns activity logs scoped to the caller's allowed stations", spec: migStationsActivityLogs.GET.spec },
+  { method: "GET", path: "/tenant/stations", tag: "Station", summary: "The workspace's stations in the active organisation, with today's sales and stock (?page=, ?salesMin/Max, ?stockMin/Max, ?stationId=)", spec: migStations.GET.spec },
+  { method: "POST", path: "/tenant/stations", tag: "Station", summary: "Create a station (code allocated per state) with its managers", spec: migStations.POST.spec },
+  { method: "GET", path: "/tenant/stations/stats", tag: "Station", summary: "Stations dashboard: stock, sales against the previous period, waybill remaining and sold (?stationId=&productType=&from=&to=)", spec: migStationsStats.GET.spec },
+  { method: "GET", path: "/tenant/stations/stock", tag: "Station", summary: "Stock across the workspace's stations (station or fleet readers)", spec: migStationsStock.GET.spec },
 ];

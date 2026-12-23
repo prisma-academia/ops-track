@@ -1,32 +1,11 @@
-import { prisma } from "@/lib/db/client";
-import { requireClientActor } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientPortalRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id } = await params;
-    const actor = await requireClientActor("fleet");
-
-    const vehicle = await prisma.clientVehicle.findFirst({
-      where: { id, clientId: actor.clientId, tenantId: actor.tenantId },
-    });
-    if (!vehicle) {
-      throw new DomainError(404, "not_found", "Vehicle not found.");
-    }
-
-    await prisma.clientVehicle.update({
-      where: { id },
-      data: { isActive: false },
-    });
-
-    return ok({ success: true });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** Remove a vehicle from the account (kept for history, marked inactive). */
+export const DELETE = defineRoute({
+  auth: { kind: "client", can: "fleet" },
+  handler: async ({ actor, params }) => {
+    await clientPortalRepo(tenantScope(), actor.clientId).deactivateVehicle(params.id);
+    return { success: true };
+  },
+});

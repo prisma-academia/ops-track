@@ -1,10 +1,7 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireClientActor } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientPortalRepo, tenantScope } from "@/lib/db/repositories";
 
 const PatchBody = z.object({
   firstName: z.string().max(100).optional(),
@@ -13,32 +10,12 @@ const PatchBody = z.object({
   displayName: z.string().min(1).max(200),
 });
 
-export async function PATCH(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireClientActor("account");
-    const body = PatchBody.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const client = await prisma.client.findUnique({ where: { id: actor.clientId } });
-    if (!client) throw new DomainError(404, "not_found", "Client not found.");
-
-    const prev = client.profileJson as Record<string, unknown>;
-    const profileJson = {
-      ...prev,
-      name: body.displayName.trim(),
-    };
-
-    const updated = await prisma.client.update({
-      where: { id: actor.clientId },
-      data: {
-        firstName: body.firstName?.trim() || null,
-        lastName: body.lastName?.trim() || null,
-        phone: body.phone?.trim() || null,
-        profileJson,
-      },
-    });
-
+/** The account's contact details and display name. */
+export const PATCH = defineRoute({
+  auth: { kind: "client", can: "account" },
+  body: PatchBody,
+  handler: async ({ actor, body, meta }) => {
+    const updated = await clientPortalRepo(tenantScope(), actor.clientId).updateProfile(body);
     await audit({
       actorType: "CLIENT",
       actorId: actor.clientId,
@@ -49,9 +26,6 @@ export async function PATCH(request: Request) {
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ client: { id: updated.id, profileJson: updated.profileJson } });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { client: { id: updated.id, profileJson: updated.profileJson } };
+  },
+});

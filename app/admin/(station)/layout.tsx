@@ -1,5 +1,6 @@
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
 import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
+import { LegalAcceptanceBanner } from "@/components/tenant/legal-acceptance-banner";
 import { WhatsNew } from "@/components/tenant/whats-new";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
@@ -249,6 +250,7 @@ export default async function StationDashboardLayout({ children }: { children: R
       <UnauthorizedToast />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       <AnnouncementBanners />
+      <LegalAcceptanceBanner />
       {children}
     </DashboardLayoutShell>
   );

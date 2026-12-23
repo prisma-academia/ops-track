@@ -119,6 +119,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "PartyAgeing",
   "AiFactsDaily",
   "CutoverSignOff",
+  // CON-014: legal document acceptances (counted across workspaces in the console, platform context)
+  "LegalAcceptance",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

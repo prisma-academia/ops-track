@@ -9,12 +9,13 @@ import { ABSOLUTE_TTL_MS, IDLE_LIMIT_MS } from "@/lib/auth/session-token";
 import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, staffRoleLabel } from "@/lib/auth/staff-roles";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { allowlistActive, getConsoleSecurity, getLegalDocuments, integrationStatus, LEGAL_DOC_LABELS, LEGAL_DOCS, mfaRequiredFor } from "@/lib/platform/console-settings";
+import { legalAcceptanceCounts, versionInForce } from "@/lib/legal/acceptance";
 import { SecurityForm, LegalVersionForm } from "./forms";
 
 /** CON-014: console settings. Integration rows say only whether a value is set, never the value. */
 export default async function PlatformSettingsPage() {
   const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
-  const [security, legal, staff] = await Promise.all([
+  const [security, legal, staff, acceptances] = await Promise.all([
     getConsoleSecurity(0),
     getLegalDocuments(),
     prisma.platformUser.findMany({
@@ -22,7 +23,9 @@ export default async function PlatformSettingsPage() {
       take: 200,
       select: { id: true, email: true, firstName: true, lastName: true, status: true, isSuperAdmin: true, staffRole: true, mfaEnabledAt: true },
     }),
+    legalAcceptanceCounts(),
   ]);
+  const accepted = (d: string, v: string) => acceptances.byVersion[`${d}:${v}`] ?? 0;
   const ip = clientIpFrom(await headers());
   const integrations = integrationStatus();
   const breakGlass = security.ipAllowlist.length > 0 && !allowlistActive(security);
@@ -92,14 +95,24 @@ export default async function PlatformSettingsPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {LEGAL_DOCS.map((d) => {
             const [current, ...older] = legal[d];
+            const inForce = versionInForce(legal[d]);
             return (
               <div key={d} className="rounded-md border border-border p-3 text-sm">
                 <h3 className="font-medium">{LEGAL_DOC_LABELS[d]}</h3>
                 {current ? (
                   <>
                     <p className="mt-1">Version <span className="font-medium">{current.version}</span>, in effect from {current.effectiveFrom}</p>
+                    {inForce && inForce.version !== current.version ? <p className="text-xs text-muted-foreground">Not in effect yet. In force now: {inForce.version}</p> : null}
+                    <p className="mt-1 text-xs">
+                      Accepted by <span className="font-medium">{accepted(d, current.version)}</span> of {acceptances.activeWorkspaces} active workspaces
+                    </p>
+                    {inForce && inForce.version !== current.version ? (
+                      <p className="text-xs">
+                        Version {inForce.version}: accepted by <span className="font-medium">{accepted(d, inForce.version)}</span>
+                      </p>
+                    ) : null}
                     {current.url ? <a href={current.url} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">Open document</a> : null}
-                    {older.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">Earlier: {older.map((v) => v.version).join(", ")}</p> : null}
+                    {older.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">Earlier: {older.map((v) => `${v.version} (${accepted(d, v.version)} accepted)`).join(", ")}</p> : null}
                   </>
                 ) : (
                   <p className="mt-1 text-muted-foreground">No version published yet.</p>
@@ -109,7 +122,7 @@ export default async function PlatformSettingsPage() {
           })}
         </div>
         <LegalVersionForm />
-        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Tracking which customers accepted which version comes later.</p>
+        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Once a version is in force, each workspace owner is asked to accept it in the app; who accepted, when and from which address is kept.</p>
       </Card>
 
       <Card className="p-6 space-y-4">

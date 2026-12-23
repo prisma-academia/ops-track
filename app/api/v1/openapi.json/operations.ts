@@ -84,6 +84,8 @@ import * as ownerDrawingVoid from "@/app/api/tenant/ledger/owner-drawings/[id]/v
 import * as expenseVoid from "@/app/api/tenant/expenses/[id]/void/route";
 import * as fleetExpenseVoid from "@/app/api/tenant/fleet/expenses/[expenseId]/void/route";
 import * as arrivalPhotos from "@/app/api/tenant/waybills/[id]/arrival-photos/route";
+import * as legalStatus from "@/app/api/tenant/legal/route";
+import * as legalAccept from "@/app/api/tenant/legal/accept/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -198,4 +200,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/fleet/expenses/[expenseId]/void", tag: "Finance", summary: "Void an approved fleet expense (reverses its payment and journal)", spec: fleetExpenseVoid.POST.spec },
   { method: "POST", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Add an arrival photo to a receipt (private storage, multipart file)", spec: arrivalPhotos.POST.spec },
   { method: "GET", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Open an arrival photo (redirect to a short-lived private link)", spec: arrivalPhotos.GET.spec },
+  { method: "GET", path: "/tenant/legal", tag: "Workspace", summary: "Legal documents in force (terms, privacy, DPA) and whether the workspace accepted them", spec: legalStatus.GET.spec },
+  { method: "POST", path: "/tenant/legal/accept", tag: "Workspace", summary: "Accept a legal document version for the workspace (owner)", spec: legalAccept.POST.spec },
 ];

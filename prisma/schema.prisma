@@ -304,6 +304,7 @@ model Tenant {
   partyAgeing            PartyAgeing[]
   aiFactsDaily           AiFactsDaily[]
   cutoverSignOffs        CutoverSignOff[]
+  legalAcceptances       LegalAcceptance[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -4500,4 +4501,25 @@ model CutoverSignOff {
 
   @@index([tenantId, kind, signedAt])
   @@map("ledger_cutover_signoffs")
+}
+
+/// CON-014: a workspace's acceptance of a published legal document version
+/// (terms, privacy notice, DPA; versions live in PlatformSetting legal.documents).
+/// Append-only: a new version needs a new acceptance.
+model LegalAcceptance {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// terms | privacy | dpa
+  document     String
+  version      String
+  /// TenantUser who accepted for the workspace (plain id: kept if the user is removed).
+  acceptedById String
+  acceptedAt   DateTime @default(now())
+  ip           String?
+  userAgent    String?
+
+  @@unique([tenantId, document, version])
+  @@index([document, version])
+  @@map("legal_acceptances")
 }

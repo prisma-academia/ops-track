@@ -58,7 +58,8 @@ function plain(raw: unknown): unknown {
 export function defineAction<A extends RouteAuth, S extends z.ZodType, T>(opts: ActionOptions<A, S, T>) {
   return async (raw: z.input<S> | FormData): Promise<ActionResult<T>> => {
     try {
-      const actor = await authenticate(opts.auth);
+      // ID-008: a server action is always a mutation, and it carries no x-opstrack-method header.
+      const actor = await authenticate(opts.auth, { mutation: true });
       const h = await headers();
       const meta = { ip: clientIpFrom(h), userAgent: h.get("user-agent") };
       if (opts.rateLimit) {

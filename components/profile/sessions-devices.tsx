@@ -27,7 +27,7 @@ type SessionRow = {
   handle: string;
   current: boolean;
   label: string;
-  kind: "browser" | "app" | "kiosk";
+  kind: "browser" | "app" | "kiosk" | "support";
   platform: string | null;
   appVersion: string | null;
   network: string | null;
@@ -36,7 +36,7 @@ type SessionRow = {
   expiresAt: string;
 };
 
-const KIND_LABEL: Record<SessionRow["kind"], string> = { browser: "Browser", app: "Mobile app", kiosk: "Station kiosk" };
+const KIND_LABEL: Record<SessionRow["kind"], string> = { browser: "Browser", app: "Mobile app", kiosk: "Station kiosk", support: "OpsTrack support" };
 
 function when(iso: string): string {
   const d = new Date(iso);

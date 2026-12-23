@@ -8,7 +8,7 @@ import { enrolKiosk, listKiosks } from "@/lib/auth/kiosk";
 /** ID-004: the business's kiosks, with who is on each now. */
 export const GET = defineRoute({
   auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATION_USERS_READ.key, module: "STATION" },
-  handler: async ({ actor }) => ({ kiosks: await listKiosks(actor.tenantId) }),
+  handler: async ({ actor }) => ({ kiosks: await listKiosks(actor.tenantId, actor.organizationId) }),
 });
 
 /** ID-004: enrol a shared phone as a station kiosk. The kiosk key is returned once: the app keeps it. */
@@ -17,7 +17,7 @@ export const POST = defineRoute({
   body: z.object({ stationId: z.string(), device: DeviceInput }),
   status: 201,
   handler: async ({ actor, body, meta }) => {
-    const { device, kioskKey } = await enrolKiosk({ tenantId: actor.tenantId, stationId: body.stationId, managerId: actor.userId, device: body.device, ip: meta.ip });
+    const { device, kioskKey } = await enrolKiosk({ tenantId: actor.tenantId, stationId: body.stationId, managerId: actor.userId, device: body.device, ip: meta.ip, organizationId: actor.organizationId });
     await audit({ actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId, action: "kiosk.enrol", targetType: "Device", targetId: device.id, after: { stationId: body.stationId, name: device.name }, ip: meta.ip, userAgent: meta.userAgent });
     return { kioskId: device.id, kioskKey };
   },

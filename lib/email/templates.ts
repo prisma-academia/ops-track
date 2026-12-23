@@ -5,14 +5,14 @@ import {
   type EmailBrand,
 } from "@/lib/email/branding";
 import { DEFAULT_PRIMARY_COLOR } from "@/lib/tenant/settings";
-import { escapeText, html, join, safeColor, safeHref, textToParagraphs, type SafeHtml } from "@/lib/email/html";
+import { emailDocument, escapeText, html, join, safeColor, safeHref, textToParagraphs, type EmailDocument, type SafeHtml } from "@/lib/email/html";
 
 export type { EmailBrand };
 
 /**
  * SEC-017: every template is built with `html\`\`` (lib/email/html.ts), which
  * escapes each value it is given; links pass `safeHref`, colours `safeColor`.
- * Templates return the finished document as a string for `sendEmail`.
+ * Templates return the finished document (`EmailDocument`, a string) for `sendEmail`.
  */
 
 /** Escape a user-controlled value for e-mail HTML. Prefer `html\`\`` from lib/email/html. */
@@ -64,7 +64,7 @@ function heading(eyebrow: string, title: string, primary: string): SafeHtml {
     <h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;color:#0f172a;">${title}</h1>`;
 }
 
-function shell(input: { title: string; preview: string; brand: Brand; body: SafeHtml }): string {
+function shell(input: { title: string; preview: string; brand: Brand; body: SafeHtml }): EmailDocument {
   const brand = input.brand;
   const primary = brand.primaryColor;
   const logoUrl = brand.logoUrl ? safeHref(brand.logoUrl) : "#";
@@ -73,7 +73,7 @@ function shell(input: { title: string; preview: string; brand: Brand; body: Safe
       ? html`<img src="${logoUrl}" alt="${brand.companyName}" height="40" style="height:40px;max-height:40px;max-width:200px;width:auto;display:block;margin:0 auto;border:0;outline:none;text-decoration:none;" />`
       : html`<div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:${primary};">${brand.companyName}</div>`;
 
-  return html`<!doctype html>
+  return emailDocument(html`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -112,7 +112,7 @@ function shell(input: { title: string; preview: string; brand: Brand; body: Safe
     </tr>
   </table>
 </body>
-</html>`.value;
+</html>`);
 }
 
 function greeting(name?: string | null): SafeHtml {
@@ -125,7 +125,7 @@ export function inviteEmail(input: {
   tempPassword: string;
   subjectLabel: string;
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor(input.brand);
   const isOtpCode = /^\d{8,10}$/.test(input.tempPassword);
   const intro = isOtpCode
@@ -153,7 +153,7 @@ export function tempPasswordEmail(input: {
   loginUrl: string;
   tempPassword: string;
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor(input.brand);
   const isOtpCode = /^\d{8,10}$/.test(input.tempPassword);
   const intro = isOtpCode
@@ -183,7 +183,7 @@ export function otpEmail(input: {
   tenantName: string;
   variant?: "signin" | "registration";
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor({ companyName: input.tenantName, ...input.brand });
   const isReg = input.variant === "registration";
   const body = html`
@@ -210,7 +210,7 @@ export function passwordResetCodeEmail(input: {
   code: string;
   tenantName: string;
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor({ companyName: input.tenantName, ...input.brand });
   const body = html`
     ${heading("Password reset", "Your password reset code", brand.primaryColor)}
@@ -239,7 +239,7 @@ export function passwordResetEmail(input: {
   name?: string | null;
   resetUrl: string;
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor(input.brand);
   const body = html`
     ${heading("Password reset", "Reset your password", brand.primaryColor)}
@@ -263,7 +263,7 @@ export function activationEmail(input: {
   activateUrl: string;
   expiresInHours: number;
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = resolveEmailBrand(input.brand);
   const body = html`
     ${heading("Your workspace is ready", `Activate ${input.workspaceName}`, brand.primaryColor)}
@@ -288,7 +288,7 @@ export function notificationEmail(input: {
   brand?: Partial<EmailBrand> | null;
   /** Optional button under the text. */
   action?: { label: string; url: string } | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor(input.brand);
   const body = html`
     ${heading(`${input.moduleLabel} notice`, input.title, brand.primaryColor)}
@@ -310,7 +310,7 @@ export function demoRequestStaffEmail(input: {
   fields: ReadonlyArray<readonly [label: string, value: string | null | undefined]>;
   message?: string | null;
   consoleUrl: string;
-}): string {
+}): EmailDocument {
   const brand = brandFor(null);
   const rows = join(
     input.fields
@@ -333,7 +333,7 @@ export function platformNoticeEmail(input: {
   paragraphs: readonly string[];
   list?: readonly string[];
   brand?: Partial<EmailBrand> | null;
-}): string {
+}): EmailDocument {
   const brand = brandFor(input.brand);
   const body = html`
     ${heading("Notice", input.title, brand.primaryColor)}

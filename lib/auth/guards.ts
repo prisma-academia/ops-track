@@ -76,7 +76,13 @@ export async function requirePlatformActor(permission?: PermissionKey, opts: { a
 
 export async function requireTenantActor(
   permission?: PermissionKey,
-  module?: "FLEET" | "STATION"
+  module?: "FLEET" | "STATION",
+  /**
+   * ID-008: the caller is a mutation whatever the method header says (server
+   * actions, and routes outside the proxy such as the direct upload, where
+   * `x-opstrack-method` is missing or could come from the caller).
+   */
+  opts?: { mutation?: boolean }
 ): Promise<TenantActor> {
   const token = await readSessionToken("TENANT");
   const session = await getSession(token);
@@ -93,7 +99,7 @@ export async function requireTenantActor(
   const supportPolicy = impersonation?.readOnly ? IMPERSONATION_READ_ONLY : undefined;
   // ID-008: view only means no mutation at all, not just no tenant-table writes (sessions, devices, uploads).
   const method = (await headers()).get("x-opstrack-method");
-  if (supportPolicy && method && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) {
+  if (supportPolicy && (opts?.mutation || (method && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())))) {
     throw new DomainError(403, "impersonation_read_only", supportPolicy.message ?? "This is a view-only support session.");
   }
   // Bind tenant context for the remainder of this request handler.

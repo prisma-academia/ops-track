@@ -40,7 +40,7 @@ export type SessionRow = {
   handle: string;
   current: boolean;
   label: string;
-  kind: "browser" | "app" | "kiosk";
+  kind: "browser" | "app" | "kiosk" | "support";
   deviceId: string | null;
   platform: string | null;
   appVersion: string | null;
@@ -57,7 +57,7 @@ async function liveSessions(who: Who) {
     where: { userType: who.userType, userId: who.userId, ...(who.tenantId ? { tenantId: who.tenantId } : {}), revokedAt: null, expiresAt: { gt: new Date() } },
     orderBy: [{ lastSeenAt: "desc" }, { issuedAt: "desc" }],
     take: 100,
-    select: { id: true, issuedAt: true, lastSeenAt: true, expiresAt: true, ip: true, userAgent: true, device: { select: { id: true, name: true, platform: true, appVersion: true, kioskStationId: true, revokedAt: true } } },
+    select: { id: true, issuedAt: true, lastSeenAt: true, expiresAt: true, ip: true, userAgent: true, impersonationId: true, impersonationReadOnly: true, device: { select: { id: true, name: true, platform: true, appVersion: true, kioskStationId: true, revokedAt: true } } },
   });
 }
 
@@ -70,8 +70,9 @@ export async function listSessions(who: Who, currentToken: string | null): Promi
     .map((s) => ({
       handle: sessionHandle(s.id),
       current: s.id === currentId,
-      label: s.device?.name || describeUserAgent(s.userAgent),
-      kind: s.device?.kioskStationId ? "kiosk" : s.device ? "app" : "browser",
+      // ID-008: a support ("view as") session opened by OpsTrack staff is labelled as such, so the person can see it and end it.
+      label: s.impersonationId ? `OpsTrack support${s.impersonationReadOnly === false ? "" : " (view only)"}` : s.device?.name || describeUserAgent(s.userAgent),
+      kind: s.impersonationId ? "support" : s.device?.kioskStationId ? "kiosk" : s.device ? "app" : "browser",
       deviceId: s.device?.id ?? null,
       platform: s.device?.platform ?? null,
       appVersion: s.device?.appVersion ?? null,

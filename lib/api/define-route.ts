@@ -66,10 +66,11 @@ export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Shared with `defineAction`: the actor for an auth kind (binds the tenant context for tenant and client callers). */
-export async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | TransporterActor | null> {
+/** `mutation`: ID-008, refuse a view-only support session whatever the method header says (server actions). */
+export async function authenticate(auth: RouteAuth, opts?: { mutation?: boolean }): Promise<TenantActor | PlatformActor | ClientActor | TransporterActor | null> {
   switch (auth.kind) {
     case "tenant": {
-      const actor = await requireTenantActor(auth.permission, auth.module);
+      const actor = await requireTenantActor(auth.permission, auth.module, opts);
       if (auth.ownerOnly) assertTenantOwner(actor, auth.forbiddenMessage);
       if (auth.anyOf && !auth.anyOf.some((k) => hasPermission(actor, k))) throw new DomainError(403, "forbidden", auth.forbiddenMessage ?? "You don't have permission to do this.");
       return actor;

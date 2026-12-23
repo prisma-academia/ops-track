@@ -12,7 +12,7 @@ export const PUT = defineRoute({
   body: z.object({ userId: z.string(), pin: z.string() }),
   handler: async ({ actor, params, body, meta }) => {
     if (body.userId !== actor.userId && !hasPermission(actor, PERMISSIONS.TENANT_STATION_USERS_WRITE.key)) throw new DomainError(403, "forbidden", "Only a manager can set someone else's PIN.");
-    await setKioskPin({ tenantId: actor.tenantId, deviceId: params.id, userId: body.userId, pin: body.pin, setById: actor.userId });
+    await setKioskPin({ tenantId: actor.tenantId, deviceId: params.id, userId: body.userId, pin: body.pin, setById: actor.userId, organizationId: body.userId === actor.userId ? null : actor.organizationId });
     await audit({ actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId, action: "kiosk.pin_set", targetType: "Device", targetId: params.id, after: { userId: body.userId }, ip: meta.ip, userAgent: meta.userAgent });
     return { set: true };
   },
@@ -24,7 +24,7 @@ export const DELETE = defineRoute({
   idempotent: false,
   query: z.object({ userId: z.string().min(1).max(100) }),
   handler: async ({ actor, params, query, meta }) => {
-    const result = await removeKioskPin({ tenantId: actor.tenantId, deviceId: params.id, userId: query.userId });
+    const result = await removeKioskPin({ tenantId: actor.tenantId, deviceId: params.id, userId: query.userId, organizationId: actor.organizationId });
     await audit({ actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId, action: "kiosk.pin_removed", targetType: "Device", targetId: params.id, after: { userId: query.userId }, ip: meta.ip, userAgent: meta.userAgent });
     return result;
   },

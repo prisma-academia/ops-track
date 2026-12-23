@@ -136,3 +136,32 @@ export async function reapplyRole(input: {
   const r = await applyTenantRole({ actor: input.actor, targetId: u.id, roleTemplateId: templateId, meta: input.meta, action: "tenant_user.reapply_role" });
   return { ...r, removed: now.added, restored: now.missing };
 }
+
+export const BULK_REAPPLY_MAX = 100;
+
+/**
+ * ID-007: re-apply recorded roles to several users at once (the drift page's
+ * "Re-apply all"). Each item carries the diff the admin was shown and goes
+ * through `reapplyRole` on its own, so each is checked, applied and audited
+ * separately; one refused item does not stop the others.
+ */
+export async function reapplyRoles(input: {
+  actor: TenantActor;
+  items: Array<{ userId: string; module: MembershipMode; expect: DriftDiff }>;
+  meta: { ip: string | null; userAgent: string | null };
+}) {
+  if (input.items.length > BULK_REAPPLY_MAX) throw new DomainError(400, "validation_error", `Re-apply at most ${BULK_REAPPLY_MAX} people at a time.`);
+  const results: Array<{ userId: string; module: MembershipMode; ok: true } | { userId: string; module: MembershipMode; ok: false; code: string; message: string }> = [];
+  for (const item of input.items) {
+    try {
+      await reapplyRole({ actor: input.actor, userId: item.userId, module: item.module, expect: item.expect, meta: input.meta });
+      results.push({ userId: item.userId, module: item.module, ok: true });
+    } catch (err) {
+      // Expected refusals (DomainError, AuthError) are reported per item; anything else is a real failure.
+      if (!(err instanceof Error) || !("status" in err)) throw err;
+      const e = err as Error & { code?: string };
+      results.push({ userId: item.userId, module: item.module, ok: false, code: e.code ?? "forbidden", message: e.message });
+    }
+  }
+  return { applied: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
+}

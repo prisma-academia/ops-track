@@ -77,9 +77,46 @@ export function RoleDriftView({ rows, counts, modes, module }: {
     router.refresh();
   }
 
+  // ID-007: re-apply every row this admin may change, each against the diff shown.
+  const bulk = rows.filter((r) => r.state === "drift" && r.canReapply && r.role).slice(0, 100);
+  async function reapplyAll() {
+    const ok = await confirm({
+      title: `Re-apply roles to ${bulk.length} ${bulk.length === 1 ? "person" : "people"}?`,
+      description: (
+        <div className="space-y-2">
+          <p>Each person&apos;s permissions become exactly what their role grants today. Extra permissions listed on this page are taken away and missing ones given back.</p>
+          <p>Anyone whose permissions or role changed since this page loaded is skipped.</p>
+        </div>
+      ),
+      confirmLabel: "Re-apply all",
+      destructive: bulk.some((r) => r.added.length > 0),
+    });
+    if (!ok) return;
+    setBusy("all");
+    const res = await apiPost<{ applied: number; failed: number; results: Array<{ ok: boolean; message?: string }> }>("/api/tenant/users/role-drift/reapply", {
+      items: bulk.map((r) => ({ userId: r.userId, module: r.module, expect: { added: r.added.map((p) => p.key), missing: r.missing.map((p) => p.key) } })),
+    });
+    setBusy(null);
+    if (res.error) {
+      toast.error(res.error.message);
+      return;
+    }
+    const d = res.data;
+    if (d && d.failed > 0) toast.warning(`${d.applied} re-applied, ${d.failed} skipped. ${d.results.find((x) => !x.ok)?.message ?? ""}`.trim());
+    else toast.success(`Roles re-applied to ${d?.applied ?? bulk.length} ${d?.applied === 1 ? "person" : "people"}.`);
+    router.refresh();
+  }
+
   return (
     <div className="space-y-4">
       {dialog}
+      {bulk.length > 1 ? (
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" disabled={busy !== null} onClick={reapplyAll}>
+            {busy === "all" ? "Re-applying…" : `Re-apply all (${bulk.length})`}
+          </Button>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {modes.length > 1 || module ? (
           <div role="tablist" aria-label="Module" className="flex gap-2">

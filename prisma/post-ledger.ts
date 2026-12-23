@@ -12,7 +12,7 @@ import { prisma } from "../lib/db/client";
 import { runWithContext } from "../lib/db/tenant-context";
 import { syncStationDay } from "../lib/ledger/station-day";
 import { syncExpense } from "../lib/ledger/expense";
-import { syncClientPayment } from "../lib/ledger/client-payments";
+import { syncClientCredit, syncClientPayment } from "../lib/ledger/client-payments";
 import { syncSettlement } from "../lib/ledger/settlement";
 
 const arg = (name: string) => {
@@ -80,6 +80,23 @@ async function main() {
     }
     console.log(`Checked ${payments.length} client payment(s), ${payFailed} failed.`);
     failed += payFailed;
+
+    // FIN-002: wallet credit applied to invoices.
+    const credits = await prisma.clientWalletLedger.findMany({
+      where: { type: "CREDIT_APPLIED", reference: { not: null }, ...(tenantId ? { tenantId } : {}), ...range },
+      select: { tenantId: true, reference: true },
+    });
+    let creditFailed = 0;
+    for (const c of credits) {
+      try {
+        await syncClientCredit(c.tenantId, c.reference!);
+      } catch (err) {
+        creditFailed++;
+        console.error(`Credit ${c.reference}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${credits.length} wallet credit application(s), ${creditFailed} failed.`);
+    failed += creditFailed;
 
     const settlements = await prisma.tripSettlement.findMany({ where: { status: "APPROVED", ...(tenantId ? { tenantId } : {}), ...(from || to ? { approvedAt: range.createdAt } : {}) }, select: { id: true } });
     let setFailed = 0;

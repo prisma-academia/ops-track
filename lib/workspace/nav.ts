@@ -161,6 +161,7 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "fleetBankAccounts", title: "Fleet bank accounts", soloTitle: "Bank Accounts", pair: "bankAccounts", href: "/admin/finance/bank-accounts", icon: "BankIcon", module: "FLEET", permission: P.TENANT_FLEET_BANK_ACCOUNTS_READ.key },
       { key: "stationBankAccounts", title: "Station bank accounts", soloTitle: "Bank Accounts", pair: "bankAccounts", href: "/admin/station/bank-accounts", icon: "BankIcon", module: "STATION", feature: "operations", permission: P.TENANT_BANK_ACCOUNTS_READ.key },
       { key: "clientInvoices", title: "Invoices", href: "/admin/finance/invoices", icon: "Invoice01Icon", module: "STATION", feature: "operations", permission: P.TENANT_CLIENTS_READ.key },
+      { key: "collections", title: "Collections", href: "/admin/finance/collections", icon: "Invoice02Icon", module: "STATION", feature: "operations", permission: P.TENANT_CLIENTS_READ.key },
       { key: "expenses", title: "Expenses", href: "/admin/finance/expenses", icon: "ReceiptDollarIcon", module: "STATION", feature: "operations", permission: P.TENANT_EXPENSES_READ.key },
       { key: "profitAndLoss", title: "Profit & Loss", href: "/admin/finance/profit-and-loss", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_PROFIT_REPORTS_READ.key },
       { key: "monthEnd", title: "Periods & Close", href: "/admin/finance/close", icon: "Calculator01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },

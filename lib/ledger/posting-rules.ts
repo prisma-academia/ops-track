@@ -193,6 +193,10 @@ export const prepaidTopUp = (i: { amount: DecimalInput; clientId: string }): Rul
 export const invoicePayment = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
   out("InvoicePayment", "Invoice payment", [dr("1100", amt(i.amount, "Amount")), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
 
+/** FIN-002: wallet credit applied to a client's invoices: Dr customer deposits 2100 / Cr receivables 1200. No cash moves. */
+export const clientCreditApplied = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
+  out("ClientCreditApplied", "Wallet credit applied to invoices", [dr("2100", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId }), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
+
 // ── Cut-over (DM-009) ───────────────────────────────────────────────────────
 
 export type OpeningLine = LineDimensions & { code: string; side: "debit" | "credit"; amount: DecimalInput };

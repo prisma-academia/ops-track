@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { roundMoney, sumMoney, toDecimal } from "@/lib/shared/money";
+import { applyWalletCredit } from "./client-credit";
 
 /**
  * FIN-001 (L15): postpaid client invoices. A cycle job drafts one invoice per
@@ -14,8 +15,14 @@ import { roundMoney, sumMoney, toDecimal } from "@/lib/shared/money";
  * Worker-safe: no next/* imports.
  */
 const DAY = 86_400_000;
-/** Days from issue to due date (D-63). */
+/** Default days from issue to due date (D-63); each client can have its own (`Client.paymentTermsDays`). */
 export const PAYMENT_TERMS_DAYS = 14;
+
+/** Due date for an invoice issued now under the client's terms. Pure. */
+export function dueDateFor(issuedAt: Date, paymentTermsDays: number | null | undefined) {
+  const days = Number.isInteger(paymentTermsDays) && paymentTermsDays! >= 0 ? paymentTermsDays! : PAYMENT_TERMS_DAYS;
+  return new Date(issuedAt.getTime() + days * DAY);
+}
 /** VAT on fuel sales (D-63: petroleum products are VAT-exempt today). */
 export const FUEL_VAT_RATE = 0;
 
@@ -107,7 +114,7 @@ function startOfDay(d: Date) {
 
 export async function actOnInvoice(input: { tenantId: string; invoiceId: string; action: Exclude<InvoiceAction, "mark_overdue">; actorId: string; reason?: string; now?: Date }) {
   const now = input.now ?? new Date();
-  const inv = await prisma.clientInvoice.findFirst({ where: { id: input.invoiceId, tenantId: input.tenantId }, select: { id: true, status: true, amountPaid: true } });
+  const inv = await prisma.clientInvoice.findFirst({ where: { id: input.invoiceId, tenantId: input.tenantId }, select: { id: true, status: true, amountPaid: true, clientId: true, client: { select: { paymentTermsDays: true } } } });
   if (!inv) throw new DomainError(404, "not_found", "Invoice not found.");
   const to = invoiceMachine.next(inv.status, input.action);
   const reason = input.reason?.trim() || null;
@@ -115,7 +122,7 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
   if (input.action === "cancel" && toDecimal(inv.amountPaid.toString()).gt(0)) {
     throw new DomainError(409, "invalid_transition", "This invoice has payments against it; issue a credit note instead.");
   }
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     let data: Record<string, unknown> = { status: to };
     if (input.action === "issue") {
       const counter = await tx.clientInvoiceCounter.upsert({
@@ -123,7 +130,7 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
         create: { tenantId: input.tenantId, last: 1 },
         update: { last: { increment: 1 } },
       });
-      data = { ...data, invoiceNumber: `INV-${String(counter.last).padStart(6, "0")}`, issuedAt: now, issuedById: input.actorId, dueAt: new Date(now.getTime() + PAYMENT_TERMS_DAYS * DAY) };
+      data = { ...data, invoiceNumber: `INV-${String(counter.last).padStart(6, "0")}`, issuedAt: now, issuedById: input.actorId, dueAt: dueDateFor(now, inv.client.paymentTermsDays) };
     }
     if (input.action === "cancel" && inv.status === "DRAFT") {
       // Free the dispenses so the next cycle can invoice them.
@@ -133,6 +140,11 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
     await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientInvoice", aggregateId: inv.id, action: input.action, fromState: inv.status, toState: to, actorId: input.actorId, reason });
     return updated;
   });
+  if (input.action !== "issue") return updated;
+  // FIN-002: wallet credit the client already holds pays the new invoice straight away.
+  const credit = await applyWalletCredit({ tenantId: input.tenantId, clientId: inv.clientId, now });
+  if (!credit.applied) return updated;
+  return prisma.clientInvoice.findUniqueOrThrow({ where: { id: inv.id } });
 }
 
 /** Daily job: issued invoices past their due date become overdue. */

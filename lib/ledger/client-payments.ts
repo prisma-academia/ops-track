@@ -4,7 +4,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
 import { moneyString, sumMoney } from "@/lib/shared/money";
 import { postEvent } from "./events";
-import { invoicePayment, prepaidTopUp } from "./posting-rules";
+import { clientCreditApplied, invoicePayment, prepaidTopUp } from "./posting-rules";
 
 /**
  * DM-003 wiring: a recorded client payment, from the wallet ledger rows it
@@ -31,6 +31,27 @@ export async function syncClientPayment(tenantId: string, reference: string) {
     posted.push(await postEvent(prepaidTopUp({ amount: moneyString(deposit), clientId }), { tenantId, businessDate, idempotencyKey: `client-payment:${reference}:wallet`, sourceId: reference }));
   }
   return posted;
+}
+
+/** FIN-002: wallet credit moved onto invoices (one CREDIT_APPLIED row per reference). Idempotent. */
+export async function syncClientCredit(tenantId: string, reference: string) {
+  const row = await prisma.clientWalletLedger.findFirst({
+    where: { tenantId, reference, type: "CREDIT_APPLIED" },
+    select: { clientId: true, amount: true, createdAt: true },
+  });
+  if (!row) return null;
+  const policy = await getTenantPolicy(tenantId);
+  return postEvent(clientCreditApplied({ amount: String(row.amount), clientId: row.clientId }), {
+    tenantId, businessDate: businessDateOf(row.createdAt, policy.timezone), idempotencyKey: `client-credit:${reference}`, sourceId: reference,
+  });
+}
+
+export async function postClientCreditQuietly(tenantId: string, reference: string) {
+  try {
+    await syncClientCredit(tenantId, reference);
+  } catch (err) {
+    logger.error({ err, reference }, "ledger_client_credit_post_failed");
+  }
 }
 
 /** After the payment commits: post, but never fail the webhook over it (\`npm run ledger:sync\` catches up). */

@@ -74,6 +74,8 @@ enum ClientWalletLedgerType {
   DEBT_SETTLEMENT
   REFUND
   MANUAL_ADJUSTMENT
+  /// FIN-002: wallet credit moved onto open invoices (deposit down, debt down).
+  CREDIT_APPLIED
 }
 
 enum ClientInvoiceStatus {
@@ -499,6 +501,10 @@ model Client {
   creditHoldAt     DateTime?
   creditHoldReason String?
   creditHoldSource String?
+  /// FIN-001 (D-63): days from issue to due date on this client's invoices.
+  paymentTermsDays Int                @default(14)
+  /// FIN-003 (D-64): days past due before the automatic credit hold.
+  holdAfterDays    Int                @default(7)
 
   // Authorization Policy
   approvalRequirement     ClientApprovalRequirement @default(MANAGER_ONLY)

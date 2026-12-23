@@ -4,6 +4,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { CreditHold } from "./credit-hold";
 import { RecordPayment } from "./record-payment";
+import { BillingTerms } from "./billing-terms";
 import { AccountReview } from "./account-review";
 import { PageHeader } from "@/components/shell";
 import { ClientResetPasswordAction } from "./reset-action";
@@ -123,6 +124,13 @@ export default async function ClientDetailPage({
       />
       <AccountReview clientId={client.id} stage={client.accountStage} reason={client.stageReason} docs={kycDocs.map((d) => ({ id: d.id, type: d.type, number: d.number, url: `/api/tenant/clients/${client.id}/kyc/${d.id}`, uploadedAt: d.uploadedAt.toISOString() }))} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       {hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <RecordPayment clientId={client.id} billingModel={client.billingModel} /> : null}
+      {client.billingModel === "POSTPAID" ? (
+        <BillingTerms
+          clientId={client.id}
+          terms={{ creditLimit: Number(client.creditLimit), billingCycleDays: client.billingCycleDays, paymentTermsDays: client.paymentTermsDays, holdAfterDays: client.holdAfterDays }}
+          canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)}
+        />
+      ) : null}
       {client.billingModel === "POSTPAID" ? (
         <CreditHold clientId={client.id} holdAt={client.creditHoldAt?.toISOString() ?? null} reason={client.creditHoldReason} source={client.creditHoldSource} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       ) : null}

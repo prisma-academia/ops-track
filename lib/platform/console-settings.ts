@@ -148,5 +148,6 @@ export function integrationStatus(env: Record<string, string | undefined> = proc
     { key: "secrets_key", label: "Secret encryption key", purpose: "Encrypts stored secrets such as authenticator seeds", configured: set("SECRETS_ENCRYPTION_KEY") },
     { key: "cron", label: "Scheduled jobs secret", purpose: "Protects the cron endpoints", configured: set("CRON_SECRET") },
     { key: "ntfy", label: "Ops alerts (ntfy)", purpose: "Push alerts to the on-call phone", configured: set("NTFY_URL", "NTFY_TOPIC") },
+    { key: "backups", label: "Database backup check", purpose: "Alerts when the newest database backup is missing or old", configured: set("BACKUP_S3_BUCKET") },
   ];
 }

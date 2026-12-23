@@ -3989,3 +3989,32 @@ model FeatureFlag {
   @@index([tenantId])
   @@map("feature_flags")
 }
+
+/// OPS-008: a restore drill (`15` §12): the latest backup restored into a
+/// scratch database and checked. `rtoMinutes` is the measured recovery time.
+model RestoreDrill {
+  id              String    @id @default(uuid())
+  /// "production" or "staging": whose backup was restored.
+  environment     String
+  /// Object key of the backup file that was restored.
+  backupKey       String
+  /// When that backup was taken (from the object's timestamp).
+  backupTakenAt   DateTime?
+  /// From starting the download to a checked, working database.
+  startedAt       DateTime
+  finishedAt      DateTime
+  rtoMinutes      Int
+  /// `prisma migrate status` reported no pending or failed migrations.
+  migrateStatusOk Boolean
+  /// The smoke checks passed against the restored database.
+  smokeOk         Boolean
+  /// Row counts of the key tables matched production within tolerance.
+  rowCountsOk     Boolean
+  passed          Boolean
+  notes           String?
+  recordedById    String
+  createdAt       DateTime  @default(now())
+
+  @@index([startedAt])
+  @@map("restore_drills")
+}

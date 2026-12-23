@@ -83,6 +83,37 @@ export function tankVariance(i: { stationId: string; productCode: string; litres
     : out("TankVariance", "Tank stock gain", [dr("1300", v, dims), cr("4900", v, dims)]);
 }
 
+/**
+ * EXC-001: a dip-vs-meter variance resolved as a real loss or gain. Station
+ * sales (and so cost of fuel sold) follow the dips, and the stock book is set
+ * by the dips, so inventory already matches the tank. What the resolution
+ * changes is the label on the cost: a loss moves the cost of the missing
+ * litres from cost of fuel sold to product losses (Dr 5200 / Cr 5000); a gain
+ * books the litres the meters pumped beyond the dips at cost against stock
+ * gains (Dr 5000 / Cr 4900). Net profit is unchanged either way; margin and
+ * the losses line become true.
+ */
+export function varianceReclass(i: { stationId: string; productCode: string; litres: DecimalInput; value: DecimalInput; direction: "loss" | "gain" }): RuleOutput {
+  const v = amt(i.value, "Variance value");
+  const dims = { stationId: i.stationId, productCode: i.productCode, litres: i.litres };
+  return i.direction === "loss"
+    ? out("Exception", "Tank variance written off as a loss", [dr("5200", v, { ...dims, memo: "Dip-vs-meter loss" }), cr("5000", v, dims)])
+    : out("Exception", "Tank variance booked as a gain", [dr("5000", v, dims), cr("4900", v, { ...dims, memo: "Dip-vs-meter gain" })]);
+}
+
+/**
+ * EXC-001 / D-61: a station day's cash shortage sits in staff receivables
+ * (1210) from the day's journal. Written off: Dr operating expenses 6000 /
+ * Cr 1210. Found (the cash turned up): Dr cash on hand 1000 / Cr 1210.
+ */
+export function cashShortageSettled(i: { stationId: string; amount: DecimalInput; how: "write_off" | "found" }): RuleOutput {
+  const v = amt(i.amount, "Shortage");
+  const s = { stationId: i.stationId };
+  return i.how === "write_off"
+    ? out("Exception", "Cash shortage written off", [dr("6000", v, { ...s, memo: "Cash shortage written off" }), cr("1210", v, s)])
+    : out("Exception", "Cash shortage found", [dr("1000", v, { ...s, memo: "Cash shortage found" }), cr("1210", v, s)]);
+}
+
 // ── Cash custody ────────────────────────────────────────────────────────────
 
 /** Lodgement made: Dr cash in transit 1010 / Cr cash on hand 1000. */

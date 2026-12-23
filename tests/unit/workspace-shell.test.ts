@@ -32,9 +32,14 @@ describe("UX-003 route map", () => {
   it("serves new URLs from today's pages, and every redirect target resolves without looping", () => {
     expect(workspaceRewrite("/admin/fleet")).toBe("/admin");
     expect(workspaceRewrite("/admin/fleet/orders/42")).toBe("/admin/orders/42");
-    expect(workspaceRewrite("/admin/command/center")).toBe("/admin/station/command");
+    expect(workspaceRewrite("/admin/command/approvals")).toBe("/admin/station/day-review");
     expect(workspaceRewrite("/admin/workspace/settings")).toBeNull(); // a real page
-    for (const old of ["/admin/orders", "/admin/station/today", "/admin/station/month-end", "/admin/billing"]) {
+    // UX-004: the Command pages are real routes under (workspace), for every tenant.
+    for (const real of ["/admin/command/today", "/admin/command/center", "/admin/command/exceptions"]) {
+      expect(workspaceRewrite(real)).toBeNull();
+      expect(workspaceRedirect(real)).toBeNull();
+    }
+    for (const old of ["/admin/orders", "/admin/station/month-end", "/admin/billing"]) {
       const target = workspaceRedirect(old)!.location;
       expect(workspaceRedirect(target)).toBeNull();
       expect(workspaceRewrite(target)).toBe(old);
@@ -113,8 +118,10 @@ describe("UX-003 lenses", () => {
       fleetPermissions: new Set([PERMISSIONS.TENANT_FLEET_ORDERS_READ.key]),
     };
     const lenses = buildLenses(access);
-    expect(lenses.map((l) => l.id)).toEqual(["fleet"]);
-    expect(lenses[0]!.home).toBe("/admin/fleet/orders");
+    // UX-004: everyone has a Today page, fleet-only people included.
+    expect(lenses.map((l) => l.id)).toEqual(["command", "fleet"]);
+    expect(lenses[0]!.home).toBe("/admin/command/today");
+    expect(lenses[1]!.home).toBe("/admin/fleet/orders");
   });
 
   it("finds the lens of a page by its longest nav href", () => {

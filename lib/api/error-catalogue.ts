@@ -322,6 +322,8 @@ export const ERROR_CATALOGUE = {
   export_limit_reached: 429,
   export_not_ready: 409,
   export_expired: 410,
+  // EXC-001: a verified resolution that can't post to the books yet
+  exception_posting_blocked: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

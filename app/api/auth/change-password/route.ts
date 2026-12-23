@@ -20,6 +20,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { enterContext } from "@/lib/db/tenant-context";
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
+import { TENANT_HOME } from "@/lib/workspace/routes";
 
 const Body = z.object({
   currentPassword: z.string().min(1),
@@ -132,12 +133,8 @@ export async function POST(request: Request) {
         select: { activeModules: true },
       });
       const modules = user.activeModules.filter((m) => tenant?.activeModules.includes(m));
-      const redirect =
-        modules.includes("FLEET")
-          ? "/admin"
-          : modules.includes("STATION")
-            ? "/admin/station"
-            : "/admin/auth/login?error=no_access";
+      // UX-004: land on the role home ("Today") whichever modules the person has.
+      const redirect = modules.includes("FLEET") || modules.includes("STATION") ? TENANT_HOME : "/admin/auth/login?error=no_access";
       return ok({ redirect, token });
     }
 

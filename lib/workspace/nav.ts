@@ -50,9 +50,11 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
     id: "command",
     title: "Command",
     items: [
-      { key: "today", title: "Today", href: "/admin/command/today", icon: "InboxIcon", module: "STATION" },
-      { key: "commandCenter", title: "Command Center", href: "/admin/command/center", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
-      { key: "exceptions", title: "Exceptions", href: "/admin/command/exceptions", icon: "Ticket01Icon", module: "STATION", feature: "operations", permission: P.TENANT_TICKETS_READ.key },
+      // UX-004: Today, Command Center and Exceptions live under (workspace), so
+      // fleet-only tenants have them too; each page shows what the tenant runs.
+      { key: "today", title: "Today", href: "/admin/command/today", icon: "InboxIcon", module: "ANY" },
+      { key: "commandCenter", title: "Command Center", href: "/admin/command/center", icon: "Activity01Icon", module: "ANY", permission: P.TENANT_STATION_DAY_APPROVE.key },
+      { key: "exceptions", title: "Exceptions", href: "/admin/command/exceptions", icon: "Ticket01Icon", module: "ANY", permission: P.TENANT_TICKETS_READ.key },
       { key: "approvals", title: "Approvals", href: "/admin/command/approvals", icon: "InboxIcon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
     ],
   },

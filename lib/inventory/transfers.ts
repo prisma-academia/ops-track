@@ -1,7 +1,7 @@
 import { Prisma, type ProductType, type StockTransferStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
-import type { TenantActor } from "@/lib/auth/permissions";
+import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { EXCEPTION_RULES, dueAtFor } from "@/lib/exceptions/rules";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { StockMovementService } from "./stock-movement-service";
@@ -66,7 +66,13 @@ function checkDestinationTank(tank: { productType: ProductType; stationId: strin
   }
 }
 
+/** Sending and receiving are station-day work (checked here too: the sync path has no per-command route guard). */
+function assertOperate(actor: TenantActor) {
+  if (!hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)) throw new DomainError(403, "forbidden", "You don't have permission to do that.");
+}
+
 export async function sendTransfer(actor: TenantActor, input: SendTransferInput) {
+  assertOperate(actor);
   if (!(input.litres > 0)) throw new DomainError(400, "validation_error", "Enter the litres sent.");
   const from = await tankAt(actor.tenantId, input.fromTankId);
   if (from.stationId === input.toStationId) throw new DomainError(400, "validation_error", "Choose a different station to send to. Moving product between tanks of one station is a stock adjustment.");
@@ -106,6 +112,7 @@ export async function sendTransfer(actor: TenantActor, input: SendTransferInput)
 }
 
 export async function receiveTransfer(actor: TenantActor, id: string, input: ReceiveTransferInput) {
+  assertOperate(actor);
   const t = await prisma.stockTransfer.findFirst({ where: { id, tenantId: actor.tenantId } });
   if (!t) throw new DomainError(404, "not_found", "Transfer not found.");
   if (t.status !== "IN_TRANSIT") throw new DomainError(409, "invalid_transition", "This transfer is no longer in transit.");

@@ -4,6 +4,7 @@ import { RecordDipInput } from "./dips";
 import { CloseShiftInput, OpenShiftInput } from "./shifts";
 import { TenderInput } from "./tenders";
 import { GeneratorLogInput, StopRunInput } from "./generators";
+import { ReceiveTransferBody, SendTransferBody } from "./transfers";
 
 /**
  * ARCH-009 / ARCH-011 (`todov1/08` §8): the offline sync protocol.
@@ -56,6 +57,10 @@ export const SYNC_COMMANDS = {
   "generator.log": z.intersection(GeneratorLogInput, z.object({ stationId: zId })),
   /** STN-013: stop a generator run that is going. */
   "generator.stop": StopRunInput.extend({ stationId: zId, logId: zId }),
+  /** INV-003: send product to another station. With no time given, it was sent when the device captured it. */
+  "transfer.send": SendTransferBody,
+  /** INV-003: receive a transfer at this station. With no time given, it arrived when the device captured it. */
+  "transfer.receive": ReceiveTransferBody.extend({ transferId: zId }),
 } as const;
 export type SyncCommandType = keyof typeof SYNC_COMMANDS;
 export type SyncCommandPayload<T extends SyncCommandType> = z.input<(typeof SYNC_COMMANDS)[T]>;

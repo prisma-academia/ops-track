@@ -18,6 +18,7 @@ import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { addTender } from "@/lib/station/tenders";
 import { recordOfflineFill } from "@/lib/commercial/offline-allowance";
 import { recordGeneratorLog, stopGeneratorRun } from "@/lib/station/generators";
+import { receiveTransfer, sendTransfer } from "@/lib/inventory/transfers";
 
 /**
  * ARCH-009 (`08` §8): offline devices queue commands and send them in order.
@@ -262,6 +263,20 @@ async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType
       const l = await stopGeneratorRun(actor, stationId, logId, { ...input, endedAt: input.endedAt ?? captured });
       await log("generator.run_stopped", "GeneratorLog", l.id, { hours: Number(l.hours), fromMeter: l.hoursFromMeter });
       return { log: { id: l.id, hours: l.hours === null ? null : Number(l.hours), hoursFromMeter: l.hoursFromMeter } };
+    }
+    case "transfer.send": {
+      const input = SYNC_COMMANDS["transfer.send"].parse(raw);
+      const captured = trustClock && row.occurredAt ? row.occurredAt : null;
+      const t = await sendTransfer(actor, { ...input, sentAt: input.sentAt ?? captured });
+      await log("stock_transfer.sent", "StockTransfer", t.id, { fromTankId: t.fromTankId, toStationId: t.toStationId, litres: input.litres, reference: t.reference });
+      return { transfer: { id: t.id, status: t.status } };
+    }
+    case "transfer.receive": {
+      const { transferId, ...input } = SYNC_COMMANDS["transfer.receive"].parse(raw);
+      const captured = trustClock && row.occurredAt ? row.occurredAt : null;
+      const r = await receiveTransfer(actor, transferId, { ...input, receivedAt: input.receivedAt ?? captured });
+      await log("stock_transfer.received", "StockTransfer", transferId, { litresReceived: input.litresReceived, ...r });
+      return { transfer: r };
     }
   }
 }

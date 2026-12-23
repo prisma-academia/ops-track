@@ -3,15 +3,10 @@ import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { cancelTransfer, receiveTransfer } from "@/lib/inventory/transfers";
+import { ReceiveTransferBody } from "@opstrack/contracts/transfers";
 
 const Body = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("receive"),
-    toTankId: z.string().optional().nullable(),
-    litresReceived: z.coerce.number().min(0).max(1_000_000),
-    receivedAt: z.coerce.date().optional().nullable(),
-    note: z.string().trim().max(500).optional().nullable(),
-  }),
+  ReceiveTransferBody.extend({ action: z.literal("receive") }),
   z.object({ action: z.literal("cancel"), reason: z.string().trim().min(1).max(500) }),
 ]);
 

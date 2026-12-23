@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { listTransfers, sendTransfer, transferOptions } from "@/lib/inventory/transfers";
+import { SendTransferBody } from "@opstrack/contracts/transfers";
 
 /** INV-003: transfers between the tenant's stations (optionally one station's), with the stations and tanks for the forms. */
 export const GET = defineRoute({
@@ -17,15 +18,7 @@ export const GET = defineRoute({
 /** INV-003: send product from a tank to another station (in transit; the source book goes down now). */
 export const POST = defineRoute({
   auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATION_DAY_OPERATE.key, module: "STATION" },
-  body: z.object({
-    fromTankId: z.string().min(1),
-    toStationId: z.string().min(1),
-    toTankId: z.string().optional().nullable(),
-    litres: z.coerce.number().positive().max(1_000_000),
-    sentAt: z.coerce.date().optional().nullable(),
-    reference: z.string().trim().max(80).optional().nullable(),
-    note: z.string().trim().max(500).optional().nullable(),
-  }),
+  body: SendTransferBody,
   status: 201,
   handler: async ({ actor, body, meta }) => {
     const t = await sendTransfer(actor, body);

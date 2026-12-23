@@ -84,6 +84,11 @@ import * as ownerDrawingVoid from "@/app/api/tenant/ledger/owner-drawings/[id]/v
 import * as expenseVoid from "@/app/api/tenant/expenses/[id]/void/route";
 import * as fleetExpenseVoid from "@/app/api/tenant/fleet/expenses/[expenseId]/void/route";
 import * as arrivalPhotos from "@/app/api/tenant/waybills/[id]/arrival-photos/route";
+import * as tenantSessions from "@/app/api/tenant/sessions/route";
+import * as tenantSession from "@/app/api/tenant/sessions/[id]/route";
+import * as clientSessions from "@/app/api/client/sessions/route";
+import * as clientSession from "@/app/api/client/sessions/[id]/route";
+import * as kioskDevice from "@/app/api/auth/kiosk/device/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -198,4 +203,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/fleet/expenses/[expenseId]/void", tag: "Finance", summary: "Void an approved fleet expense (reverses its payment and journal)", spec: fleetExpenseVoid.POST.spec },
   { method: "POST", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Add an arrival photo to a receipt (private storage, multipart file)", spec: arrivalPhotos.POST.spec },
   { method: "GET", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Open an arrival photo (redirect to a short-lived private link)", spec: arrivalPhotos.GET.spec },
+  { method: "GET", path: "/tenant/sessions", tag: "Auth", summary: "Where you are signed in (browsers and app installs)", spec: tenantSessions.GET.spec },
+  { method: "DELETE", path: "/tenant/sessions", tag: "Auth", summary: "Sign out everywhere else", spec: tenantSessions.DELETE.spec },
+  { method: "DELETE", path: "/tenant/sessions/[id]", tag: "Auth", summary: "Sign one session out (an app install ends the whole device)", spec: tenantSession.DELETE.spec },
+  { method: "GET", path: "/client/sessions", tag: "Client portal", summary: "Where this account is signed in", spec: clientSessions.GET.spec },
+  { method: "DELETE", path: "/client/sessions", tag: "Client portal", summary: "Sign out everywhere else", spec: clientSessions.DELETE.spec },
+  { method: "DELETE", path: "/client/sessions/[id]", tag: "Client portal", summary: "Sign one session out", spec: clientSession.DELETE.spec },
+  { method: "GET", path: "/tenant/kiosks/[id]", tag: "Kiosk", summary: "A kiosk: who has a PIN, who is locked out, who could get one", spec: kiosk.GET.spec },
+  { method: "DELETE", path: "/tenant/kiosks/[id]/pins", tag: "Kiosk", summary: "Take a staff member's PIN off a kiosk", spec: kioskPins.DELETE.spec },
+  { method: "POST", path: "/auth/kiosk/device", tag: "Kiosk", summary: "The kiosk reports its push token and app version (x-kiosk-key)", spec: kioskDevice.POST.spec },
 ];

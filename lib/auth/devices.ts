@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hashSessionToken } from "@/lib/auth/session-token";
 import type { SessionUserType } from "@/lib/generated/prisma/enums";
+import { unregisterPushToken } from "@/lib/notifications/push-tokens";
 
 /**
  * ID-003: devices and rotating refresh tokens for the mobile apps.
@@ -49,14 +50,25 @@ export async function issueRefreshToken(deviceId: string): Promise<{ refreshToke
   return { refreshToken, refreshExpiresAt };
 }
 
-/** End a device: its sessions and refresh tokens stop working at once. */
+/**
+ * End a device: its sessions and refresh tokens stop working at once, and its
+ * push token is dropped (`10` §2.1), so a lost phone stops receiving
+ * notifications too.
+ */
 export async function revokeDevice(deviceId: string) {
   const now = new Date();
-  await prisma.$transaction([
-    prisma.device.update({ where: { id: deviceId }, data: { revokedAt: now } }),
+  const [device] = await prisma.$transaction([
+    prisma.device.findUnique({ where: { id: deviceId }, select: { userType: true, userId: true, currentUserId: true, pushToken: true } }),
+    prisma.device.update({ where: { id: deviceId }, data: { revokedAt: now, pushToken: null } }),
     prisma.session.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: now } }),
     prisma.refreshToken.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: now } }),
   ]);
+  if (device?.pushToken && device.userType === "TENANT") {
+    for (const userId of new Set([device.userId, device.currentUserId].filter((x): x is string => !!x))) {
+      // Best effort: the staff list is tenant-scoped and a background caller may have no tenant bound.
+      await unregisterPushToken(userId, device.pushToken).catch(() => undefined);
+    }
+  }
 }
 
 /** Is the account behind a device still allowed in? Same rule as the guards: status ACTIVE (and, for staff, the same tenant). */

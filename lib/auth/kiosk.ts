@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword, burnPasswordCheck } from "@/lib/auth/pass
 import { hashSessionToken } from "@/lib/auth/session-token";
 import { insertSession } from "@/lib/auth/session";
 import { revokeDevice, type DeviceInfo } from "@/lib/auth/devices";
+import { registerPushToken, unregisterPushToken } from "@/lib/notifications/push-tokens";
 
 /**
  * ID-004 (US-2.3): station kiosk mode.
@@ -13,12 +14,18 @@ import { revokeDevice, type DeviceInfo } from "@/lib/auth/devices";
  *   manager sets a PIN per staff member on that kiosk
  *   staff picks their name + PIN ──► previous user's session ends, a short one starts
  *   lock (or idle in the app) ──► nobody signed in
+ *   no request for KIOSK_IDLE_MS ──► the server ends the session too
+ *
+ * The kiosk's push token follows whoever is signed in on it (US-2.3): it is
+ * moved to that person on a switch and taken away again on lock or retire.
  *
  * A PIN only means something together with the kiosk key: it is checked per
  * device, five wrong tries lock that person out on that kiosk for 15 minutes,
  * and only staff of the kiosk's station (or the owner) can have one.
  */
 export const KIOSK_SESSION_MS = 2 * 3600_000;
+/** Server-side idle limit for a kiosk session (the app also locks itself sooner). */
+export const KIOSK_IDLE_MS = 15 * 60_000;
 export const PIN_MAX_FAILURES = 5;
 export const PIN_LOCK_MS = 15 * 60_000;
 const PIN = /^\d{4,6}$/;
@@ -36,9 +43,11 @@ export async function enrolKiosk(input: { tenantId: string; stationId: string; m
   const kioskKey = randomBytes(32).toString("base64url");
   const device = await prisma.device.upsert({
     where: { userType_userId_installId: { userType: "TENANT", userId: input.managerId, installId: input.device.installId } },
-    update: { kioskStationId: station.id, kioskKeyHash: hashSessionToken(kioskKey), currentUserId: null, revokedAt: null, name: input.device.name ?? `${station.name} kiosk`, lastIp: input.ip ?? null, lastSeenAt: new Date() },
-    create: { userType: "TENANT", userId: input.managerId, tenantId: input.tenantId, installId: input.device.installId, name: input.device.name ?? `${station.name} kiosk`, platform: input.device.platform, appVersion: input.device.appVersion ?? null, kioskStationId: station.id, kioskKeyHash: hashSessionToken(kioskKey), lastIp: input.ip ?? null },
+    update: { kioskStationId: station.id, kioskKeyHash: hashSessionToken(kioskKey), currentUserId: null, revokedAt: null, name: input.device.name ?? `${station.name} kiosk`, lastIp: input.ip ?? null, lastSeenAt: new Date(), ...(input.device.pushToken !== undefined ? { pushToken: input.device.pushToken } : {}), ...(input.device.platform ? { platform: input.device.platform } : {}) },
+    create: { userType: "TENANT", userId: input.managerId, tenantId: input.tenantId, installId: input.device.installId, name: input.device.name ?? `${station.name} kiosk`, platform: input.device.platform, appVersion: input.device.appVersion ?? null, kioskStationId: station.id, kioskKeyHash: hashSessionToken(kioskKey), lastIp: input.ip ?? null, pushToken: input.device.pushToken ?? null },
   });
+  // The manager who enrolled it is not "on" the kiosk: the phone's push token must not reach them.
+  if (device.pushToken) await unregisterPushToken(input.managerId, device.pushToken).catch(() => undefined);
   return { device, kioskKey };
 }
 
@@ -70,20 +79,51 @@ export async function setKioskPin(input: { tenantId: string; deviceId: string; u
 
 /** Names for the kiosk's "who are you?" picker: people with a PIN on it. */
 export async function kioskRoster(key: string) {
-  const device = await kioskByKey(key);
+  let device = await kioskByKey(key);
+  // Whoever was on it timed out on the server: nobody is on the kiosk any more.
+  if (device.currentUserId && !(await liveKioskSession(device.id))) {
+    await lockKiosk(device.id);
+    device = { ...device, currentUserId: null };
+  }
   const pins = await prisma.kioskPin.findMany({ where: { deviceId: device.id }, select: { userId: true, lockedUntil: true } });
   const users = await prisma.tenantUser.findMany({ where: { id: { in: pins.map((p) => p.userId) }, tenantId: device.tenantId, status: "ACTIVE" }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } });
   const locked = new Map(pins.map((p) => [p.userId, p.lockedUntil && p.lockedUntil > new Date() ? p.lockedUntil : null]));
   return { stationId: device.kioskStationId, currentUserId: device.currentUserId, people: users.map((u) => ({ id: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(" ") || "Staff", lockedUntil: locked.get(u.id) ?? null })) };
 }
 
-/** End whoever is signed in on the kiosk. */
+async function liveKioskSession(deviceId: string) {
+  return prisma.session.findFirst({ where: { deviceId, revokedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, lastSeenAt: true, issuedAt: true, idleLimitSec: true } }).then((s) => {
+    if (!s) return null;
+    const idle = (s.idleLimitSec ?? KIOSK_IDLE_MS / 1000) * 1000;
+    return Date.now() - (s.lastSeenAt ?? s.issuedAt).getTime() > idle ? null : s;
+  });
+}
+
+/** End whoever is signed in on the kiosk, and take the kiosk's push token away from them. */
 export async function lockKiosk(deviceId: string) {
   const now = new Date();
-  await prisma.$transaction([
+  const [device] = await prisma.$transaction([
+    prisma.device.findUnique({ where: { id: deviceId }, select: { currentUserId: true, pushToken: true } }),
     prisma.session.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: now } }),
     prisma.device.update({ where: { id: deviceId }, data: { currentUserId: null } }),
   ]);
+  if (device?.currentUserId && device.pushToken) await unregisterPushToken(device.currentUserId, device.pushToken).catch(() => undefined);
+}
+
+/**
+ * Kiosks whose person went idle on the server (or whose session ran out) but
+ * still show them as signed in: unbind them, so pushes stop going to someone
+ * who has walked away. Run from the retention cron.
+ */
+export async function sweepIdleKiosks(): Promise<number> {
+  const busy = await prisma.device.findMany({ where: { kioskStationId: { not: null }, currentUserId: { not: null }, revokedAt: null }, select: { id: true }, take: 500 });
+  let swept = 0;
+  for (const d of busy) {
+    if (await liveKioskSession(d.id)) continue;
+    await lockKiosk(d.id);
+    swept++;
+  }
+  return swept;
 }
 
 /** Switch the kiosk to a staff member by PIN. The previous user's session always ends first. */
@@ -105,16 +145,90 @@ export async function switchKioskUser(input: { key: string; userId: string; pin:
   const user = await prisma.tenantUser.findFirst({ where: { id: input.userId, tenantId: device.tenantId, status: "ACTIVE" }, select: { id: true, mustChangePassword: true } });
   if (!user) throw new DomainError(401, "invalid_pin", "Wrong PIN.");
   await lockKiosk(device.id);
-  const session = await insertSession({ userId: user.id, userType: "TENANT", tenantId: device.tenantId, scope: "FULL", ip: input.ip, userAgent: input.userAgent, deviceId: device.id, ttlMs: KIOSK_SESSION_MS });
+  const session = await insertSession({ userId: user.id, userType: "TENANT", tenantId: device.tenantId, scope: "FULL", ip: input.ip, userAgent: input.userAgent, deviceId: device.id, ttlMs: KIOSK_SESSION_MS, idleLimitMs: KIOSK_IDLE_MS });
   await prisma.$transaction([
     prisma.kioskPin.update({ where: { id: row.id }, data: { failedAttempts: 0, lockedUntil: null, lastUsedAt: new Date() } }),
     prisma.device.update({ where: { id: device.id }, data: { currentUserId: user.id, lastSeenAt: new Date(), lastIp: input.ip ?? null } }),
   ]);
+  // Push follows the person on the kiosk (and is taken from anyone else who had this token).
+  if (device.pushToken) await registerPushToken(user.id, device.pushToken).catch(() => undefined);
   return { ...session, userId: user.id, tenantId: device.tenantId, stationId: device.kioskStationId };
 }
 
 /** Retire a kiosk: its key stops working and everyone on it is signed out. */
 export async function retireKiosk(deviceId: string) {
+  await lockKiosk(deviceId);
   await revokeDevice(deviceId);
   await prisma.device.update({ where: { id: deviceId }, data: { currentUserId: null, kioskKeyHash: null } });
+}
+
+/** The kiosk app reports its push token and version (key in `x-kiosk-key`). A new token is moved to whoever is on the kiosk. */
+export async function updateKioskDevice(key: string, input: { pushToken?: string | null; appVersion?: string; platform?: DeviceInfo["platform"] }) {
+  const device = await kioskByKey(key);
+  const old = device.pushToken;
+  await prisma.device.update({
+    where: { id: device.id },
+    data: { lastSeenAt: new Date(), ...(input.pushToken !== undefined ? { pushToken: input.pushToken } : {}), ...(input.appVersion !== undefined ? { appVersion: input.appVersion } : {}), ...(input.platform ? { platform: input.platform } : {}) },
+  });
+  if (input.pushToken !== undefined && input.pushToken !== old && device.currentUserId) {
+    if (old) await unregisterPushToken(device.currentUserId, old).catch(() => undefined);
+    if (input.pushToken) await registerPushToken(device.currentUserId, input.pushToken).catch(() => undefined);
+  }
+  return { updated: true };
+}
+
+const fullName = (u: { firstName: string | null; lastName: string | null }) => [u.firstName, u.lastName].filter(Boolean).join(" ") || "Staff";
+
+/** The business's kiosks for the management screen: station, who is on it now, how many PINs. */
+export async function listKiosks(tenantId: string) {
+  const kiosks = await prisma.device.findMany({
+    where: { tenantId, kioskStationId: { not: null }, revokedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, platform: true, appVersion: true, kioskStationId: true, currentUserId: true, lastSeenAt: true, createdAt: true, pushToken: true, _count: { select: { kioskPins: true } } },
+  });
+  const stationIds = [...new Set(kiosks.map((k) => k.kioskStationId!))];
+  const userIds = [...new Set(kiosks.map((k) => k.currentUserId).filter((x): x is string => !!x))];
+  const [stations, users] = await Promise.all([
+    prisma.station.findMany({ where: { tenantId, id: { in: stationIds } }, select: { id: true, name: true } }),
+    userIds.length ? prisma.tenantUser.findMany({ where: { tenantId, id: { in: userIds } }, select: { id: true, firstName: true, lastName: true } }) : Promise.resolve([]),
+  ]);
+  const stationName = new Map(stations.map((s) => [s.id, s.name]));
+  const userName = new Map(users.map((u) => [u.id, fullName(u)]));
+  return kiosks.map(({ pushToken, ...k }) => ({
+    ...k,
+    stationName: stationName.get(k.kioskStationId!) ?? null,
+    currentUserName: k.currentUserId ? (userName.get(k.currentUserId) ?? null) : null,
+    hasPush: !!pushToken,
+  }));
+}
+
+/** One kiosk: who has a PIN on it (and whether they are locked out), and who could be given one. */
+export async function kioskDetail(tenantId: string, deviceId: string) {
+  const device = await prisma.device.findFirst({ where: { id: deviceId, tenantId, kioskStationId: { not: null }, revokedAt: null }, select: { id: true, name: true, kioskStationId: true, currentUserId: true } });
+  if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
+  const [pins, staff] = await Promise.all([
+    prisma.kioskPin.findMany({ where: { deviceId: device.id }, select: { userId: true, lockedUntil: true, lastUsedAt: true, updatedAt: true } }),
+    prisma.tenantUser.findMany({ where: { tenantId, status: "ACTIVE", OR: [{ isOwner: true }, { stations: { some: { id: device.kioskStationId! } } }] }, select: { id: true, firstName: true, lastName: true, isOwner: true }, orderBy: { firstName: "asc" } }),
+  ]);
+  const pinOf = new Map(pins.map((p) => [p.userId, p]));
+  const now = new Date();
+  return {
+    id: device.id,
+    name: device.name,
+    stationId: device.kioskStationId,
+    currentUserId: device.currentUserId,
+    people: staff.map((u) => {
+      const p = pinOf.get(u.id);
+      return { userId: u.id, name: fullName(u), isOwner: u.isOwner, hasPin: !!p, lockedUntil: p?.lockedUntil && p.lockedUntil > now ? p.lockedUntil : null, lastUsedAt: p?.lastUsedAt ?? null, pinSetAt: p?.updatedAt ?? null };
+    }),
+  };
+}
+
+/** Take someone's PIN off a kiosk (they left the station, or the PIN leaked). Signs them out of it if they are on it. */
+export async function removeKioskPin(input: { tenantId: string; deviceId: string; userId: string }) {
+  const device = await prisma.device.findFirst({ where: { id: input.deviceId, tenantId: input.tenantId, kioskStationId: { not: null } }, select: { id: true, currentUserId: true } });
+  if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
+  const removed = await prisma.kioskPin.deleteMany({ where: { deviceId: device.id, userId: input.userId } });
+  if (device.currentUserId === input.userId) await lockKiosk(device.id);
+  return { removed: removed.count > 0 };
 }

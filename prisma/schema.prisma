@@ -799,23 +799,25 @@ model OtpRequest {
 
 model Session {
   /// SEC-012: "h:" + sha256(token). Never the token itself (pre-hash rows are re-keyed on first use).
-  id         String          @id
-  userId     String
-  userType   SessionUserType
-  tenantId   String?
-  scope      SessionScope    @default(FULL)
-  issuedAt   DateTime        @default(now())
-  expiresAt  DateTime
-  revokedAt  DateTime?
+  id           String          @id
+  userId       String
+  userType     SessionUserType
+  tenantId     String?
+  scope        SessionScope    @default(FULL)
+  issuedAt     DateTime        @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
   /// ID-005: last authenticator check on this session (sign-in or step-up).
-  mfaAt      DateTime?
+  mfaAt        DateTime?
   /// SEC-012: last request seen (throttled); drives the idle timeout.
-  lastSeenAt DateTime?
-  ip         String?
-  userAgent  String?
+  lastSeenAt   DateTime?
+  ip           String?
+  userAgent    String?
+  /// ID-004: idle limit for this session in seconds (kiosk sessions); null = the default for its user type.
+  idleLimitSec Int?
   /// ID-003: the enrolled device this session belongs to (mobile apps); null for browsers.
-  deviceId   String?
-  device     Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  deviceId     String?
+  device       Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
   @@index([userId, userType])
   @@index([tenantId])

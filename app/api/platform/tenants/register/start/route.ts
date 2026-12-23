@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
-import { validatePolicy } from "@/lib/auth/password";
+import { assertOwnerPassword } from "@/lib/tenant/provision-defaults";
 import { issueOtp } from "@/lib/auth/otp";
 import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
 import { ok } from "@/lib/api/respond";
@@ -16,7 +16,10 @@ export const PlatformRegisterBody = z.object({
   otherName: z.string().max(100).optional().or(z.literal("")),
   phone: z.string().max(40).optional().or(z.literal("")),
   email: z.email("Invalid email address"),
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  // PLAT-002 (US-1.1): with sendActivationLink the owner chooses their own
+  // password from a one-time link and staff never set one.
+  sendActivationLink: z.boolean().default(false),
+  password: z.string().max(200).optional().or(z.literal("")),
 
   // Company details
   name: z.string().min(1, "Company name is required").max(200),
@@ -46,8 +49,7 @@ export async function POST(request: Request) {
 
     const body = PlatformRegisterBody.parse(await request.json());
 
-    const policy = validatePolicy(body.password);
-    if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
+    assertOwnerPassword(body);
 
     if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
       throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");

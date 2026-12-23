@@ -11,6 +11,7 @@ export default function Footer() {
     { label: "Home", href: "/" },
     { label: "Pricing", href: "/#pricing" },
     { label: "FAQs", href: "/#faq" },
+    { label: "Book a demo", href: "/demo" },
     { label: "Register", href: "/auth/register" },
     { label: "Platform sign in", href: "/auth/login" },
     { label: "Fleet", href: "/auth/login" },
@@ -67,7 +68,7 @@ export default function Footer() {
                 <Button asChild className="py-3.5 px-6 rounded-full bg-teal-400 hover:bg-teal-400/80 h-auto">
                   <a href="/auth/register">Get started</a>
                 </Button>
-                {/* <StoreButtons href="#" /> */}
+                {/* <StoreButtons /> */}
               </div>
             </div>
             <div className="md:col-span-1" />

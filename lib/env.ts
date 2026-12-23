@@ -96,6 +96,9 @@ const schema = z.object({
   /** Deployment id (git sha) for skew protection and log correlation. */
   DEPLOYMENT_ID: z.string().optional(),
   NEXT_PUBLIC_S3_DOMAIN: z.string().optional(),
+  /** PLAT-004: store listings for the mobile app (landing page buttons show "Coming soon" until set). */
+  NEXT_PUBLIC_APP_STORE_URL: z.url().optional().or(z.literal("")),
+  NEXT_PUBLIC_PLAY_STORE_URL: z.url().optional().or(z.literal("")),
   // i18n
   DEFAULT_LOCALE: z.string().min(2).default("en"),
   SUPPORTED_LOCALES: z

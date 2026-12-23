@@ -12,6 +12,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { provisionSubscription } from "@/lib/billing/provision";
+import { createWorkspaceDefaults } from "@/lib/tenant/provision-defaults";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import { isDisposableEmail, signupDailyCap } from "@/lib/auth/signup-guard";
 import { RegisterBody } from "../start/route";
@@ -115,7 +116,7 @@ export async function POST(request: Request) {
             name: r.name,
             permissions: [...r.permissions],
             isSystem: true,
-            module: r.module as any,
+            module: r.module,
           },
         });
       }
@@ -124,6 +125,8 @@ export async function POST(request: Request) {
       if (provisioned?.trialEndsAt) {
         await tx.tenant.update({ where: { id: tenant.id }, data: { trialStartedAt: new Date(), trialEndsAt: provisioned.trialEndsAt } });
       }
+      // PLAT-002: the INTERNAL organisation, so stations can be added (or imported) straight away.
+      await createWorkspaceDefaults(tx, tenant);
       const owner = await tx.tenantUser.create({
         data: {
           tenantId: tenant.id,

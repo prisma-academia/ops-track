@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { ImportEntity } from "@/lib/onboarding/imports";
 
 /**
  * PLAT-003 (US-17.1): the go-live checklist. Each step is worked out from
@@ -7,16 +8,16 @@ import { prisma } from "@/lib/db/client";
  */
 export const STEPS = [
   { key: "organisation", title: "Organisation", href: "/admin/workspace/settings", module: null },
-  { key: "stations", title: "Stations", href: "/admin/station/stations", module: "STATION" },
-  { key: "tanks", title: "Tanks", href: "/admin/station/stations", module: "STATION" },
-  { key: "pumps", title: "Pumps and nozzles", href: "/admin/station/stations", module: "STATION" },
-  { key: "staff", title: "Staff and roles", href: "/admin/users", module: null },
+  { key: "stations", title: "Stations", href: "/admin/station/stations", module: "STATION", imports: ["stations"] },
+  { key: "tanks", title: "Tanks", href: "/admin/station/stations", module: "STATION", imports: ["tanks"] },
+  { key: "pumps", title: "Pumps and nozzles", href: "/admin/station/stations", module: "STATION", imports: ["pumps"] },
+  { key: "staff", title: "Staff and roles", href: "/admin/fleet/users", module: null },
   { key: "prices", title: "Selling prices", href: "/admin/station/prices", module: "STATION" },
   { key: "bank_accounts", title: "Bank accounts", href: "/admin/station/bank-accounts", module: "STATION" },
-  { key: "fleet", title: "Transporters, trucks and drivers", href: "/admin/transporters", module: "FLEET" },
-  { key: "opening_balances", title: "Opening balances", href: "/admin/station/opening-balances", module: null },
+  { key: "fleet", title: "Transporters, trucks and drivers", href: "/admin/fleet/transporters", module: "FLEET", imports: ["transporters", "trucks", "drivers"] },
+  { key: "opening_balances", title: "Opening balances", href: "/admin/station/opening-balances", module: "STATION" },
   { key: "first_day", title: "First station day submitted", href: "/admin/station", module: "STATION" },
-] as const;
+] as const satisfies readonly { key: string; title: string; href: string; module: "STATION" | "FLEET" | null; imports?: readonly ImportEntity[] }[];
 export type StepKey = (typeof STEPS)[number]["key"];
 
 type Settings = { onboarding?: { skipped?: string[] } };
@@ -52,12 +53,14 @@ export async function onboardingChecklist(tenantId: string) {
   const steps = STEPS.filter((s) => !s.module || modules.has(s.module)).map((s) => ({
     key: s.key,
     title: s.title,
-    href: s.href,
+    // Staff live in the station area when the tenant runs stations, else in fleet.
+    href: s.key === "staff" && modules.has("STATION") ? "/admin/station/users" : s.href,
+    imports: ("imports" in s ? [...s.imports] : []) as ImportEntity[],
     status: done[s.key] ? ("done" as const) : skipped.has(s.key) ? ("skipped" as const) : ("todo" as const),
     count: counts[s.key] ?? null,
   }));
   const finished = steps.filter((s) => s.status !== "todo").length;
-  return { steps, progress: { finished, total: steps.length, percent: Math.round((finished / steps.length) * 100) }, next: steps.find((s) => s.status === "todo") ?? null };
+  return { steps, modules: [...modules], progress: { finished, total: steps.length, percent: Math.round((finished / steps.length) * 100) }, next: steps.find((s) => s.status === "todo") ?? null };
 }
 
 /** Skip a step for now, or bring it back. */

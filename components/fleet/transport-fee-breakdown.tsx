@@ -5,12 +5,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { cn } from "@/lib/utils";
 import {
   getFeeLegBreakdown,
-  getFeeLegLabel,
   type TransportFeeDelivery,
   type TransportFeeTransaction,
   type TransportFeeTransport,
 } from "@/lib/fleet/transport-fees";
-import type { TransportFeeLeg } from "@/lib/generated/prisma/client";
 import { DataTable } from "@/components/tables";
 import { DataTableColumnHeader } from "@/components/tables/data-table-column-header";
 import { type ColumnDef } from "@tanstack/react-table";
@@ -325,27 +323,4 @@ export function TransportFeeBreakdown({
       </CardContent>
     </Card>
   );
-}
-
-export function getTransactionFeeLegLabel(
-  txn: {
-    feeLeg?: TransportFeeLeg | null;
-    deliveryId?: string | null;
-    description?: string | null;
-    delivery?: { station?: { name: string } | null; customer?: { name: string } | null } | null;
-  },
-  transport?: {
-    destination?: string | null;
-    order?: { sourceDepot?: string | null; supplier?: string | null } | null;
-  } | null
-) {
-  if (txn.feeLeg) {
-    return getFeeLegLabel(txn.feeLeg, txn.delivery ?? null, {
-      destination: transport?.destination,
-      sourceDepot: transport?.order?.sourceDepot,
-      supplier: transport?.order?.supplier,
-    });
-  }
-  const match = txn.description?.match(/\[Leg: ([^\]]+)\]/);
-  return match?.[1] || "—";
 }

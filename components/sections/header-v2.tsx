@@ -21,7 +21,7 @@ import {
 /** UX-001: dark → light → field (high-contrast light for sunlight) → dark. */
 const THEME_CYCLE: Record<string, string> = { dark: "light", light: "field", field: "dark" }
 function nextTheme(current: string | undefined) {
-  return THEME_CYCLE[current ?? "dark"] ?? "dark"
+  return THEME_CYCLE[current ?? "light"] ?? "light"
 }
 
 type InboxItem = {

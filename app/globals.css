@@ -27,14 +27,14 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.012 240);
   /* UX-001: darkened from L 0.62 so white text on primary passes 4.5:1 */
-  --primary: oklch(0.5 0.12 175);
-  --primary-foreground: oklch(0.985 0.005 175);
+  --primary: oklch(0.664 0.169 41);
+  --primary-foreground: oklch(0.17 0.06 265);
   --secondary: oklch(0.96 0.004 240);
   --secondary-foreground: oklch(0.18 0.012 240);
   --muted: oklch(0.96 0.004 240);
   --muted-foreground: oklch(0.5 0.02 240);
-  --accent: oklch(0.94 0.02 175);
-  --accent-foreground: oklch(0.18 0.012 240);
+  --accent: oklch(0.95 0.03 41);
+  --accent-foreground: oklch(0.17 0.06 265);
   --destructive: oklch(0.58 0.22 25);
   --destructive-foreground: oklch(1 0 0);
   --warning: oklch(0.75 0.15 70);
@@ -63,8 +63,8 @@
   --destructive-border: oklch(0.82 0.08 25);
   --border: oklch(0.9 0.006 240);
   --input: oklch(0.9 0.006 240);
-  --ring: oklch(0.5 0.12 175 / 45%);
-  --chart-1: oklch(0.78 0.15 175);
+  --ring: oklch(0.664 0.169 41 / 45%);
+  --chart-1: oklch(0.664 0.169 41);
   --chart-2: oklch(0.68 0.15 200);
   --chart-3: oklch(0.6 0.14 225);
   --chart-4: oklch(0.75 0.15 70);
@@ -72,8 +72,8 @@
   /* Sidenav stays on the dark theme in both light and dark mode */
   --sidebar: oklch(0.185 0.014 240);
   --sidebar-foreground: oklch(0.94 0.004 240);
-  --sidebar-primary: oklch(0.78 0.15 175);
-  --sidebar-primary-foreground: oklch(0.14 0.02 175);
+  --sidebar-primary: oklch(0.664 0.169 41);
+  --sidebar-primary-foreground: oklch(0.17 0.06 265);
   --sidebar-accent: oklch(0.26 0.012 240);
   --sidebar-accent-foreground: oklch(0.94 0.004 240);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -110,13 +110,13 @@
   --card-foreground: oklch(0.94 0.004 240);
   --popover: oklch(0.205 0.014 240);
   --popover-foreground: oklch(0.94 0.004 240);
-  --primary: oklch(0.78 0.15 175);
-  --primary-foreground: oklch(0.14 0.02 175);
+  --primary: oklch(0.72 0.16 41);
+  --primary-foreground: oklch(0.17 0.06 265);
   --secondary: oklch(0.26 0.012 240);
   --secondary-foreground: oklch(0.94 0.004 240);
   --muted: oklch(0.24 0.012 240);
   --muted-foreground: oklch(0.65 0.018 240);
-  --accent: oklch(0.27 0.03 175);
+  --accent: oklch(0.3 0.05 41);
   --accent-foreground: oklch(0.94 0.004 240);
   /* UX-001: darkened from L 0.66 so text on red passes 4.5:1 */
   --destructive: oklch(0.55 0.2 25);
@@ -146,16 +146,16 @@
   --destructive-border: oklch(0.46 0.12 25);
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.78 0.15 175 / 50%);
-  --chart-1: oklch(0.78 0.15 175);
+  --ring: oklch(0.72 0.16 41 / 50%);
+  --chart-1: oklch(0.72 0.16 41);
   --chart-2: oklch(0.68 0.15 200);
   --chart-3: oklch(0.58 0.14 225);
   --chart-4: oklch(0.78 0.15 70);
   --chart-5: oklch(0.66 0.21 25);
   --sidebar: oklch(0.185 0.014 240);
   --sidebar-foreground: oklch(0.94 0.004 240);
-  --sidebar-primary: oklch(0.78 0.15 175);
-  --sidebar-primary-foreground: oklch(0.14 0.02 175);
+  --sidebar-primary: oklch(0.72 0.16 41);
+  --sidebar-primary-foreground: oklch(0.17 0.06 265);
   --sidebar-accent: oklch(0.26 0.012 240);
   --sidebar-accent-foreground: oklch(0.94 0.004 240);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -184,13 +184,13 @@
   --card-foreground: oklch(0.1 0.01 240);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.1 0.01 240);
-  --primary: oklch(0.42 0.11 175);
+  --primary: oklch(0.17 0.06 265);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.94 0.004 240);
   --secondary-foreground: oklch(0.1 0.01 240);
   --muted: oklch(0.95 0.004 240);
   --muted-foreground: oklch(0.3 0.02 240);
-  --accent: oklch(0.93 0.03 175);
+  --accent: oklch(0.94 0.03 41);
   --accent-foreground: oklch(0.1 0.01 240);
   --destructive: oklch(0.47 0.19 25);
   --destructive-foreground: oklch(1 0 0);
@@ -206,7 +206,7 @@
   --destructive-soft-foreground: oklch(0.4 0.16 25);
   --border: oklch(0.55 0.01 240);
   --input: oklch(0.45 0.01 240);
-  --ring: oklch(0.42 0.11 175);
+  --ring: oklch(0.17 0.06 265);
 }
 
 .field :focus-visible {

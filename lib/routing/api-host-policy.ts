@@ -26,12 +26,12 @@ const FAMILIES: Record<Mode, readonly string[]> = {
   unknown: [],
 };
 
-const V1_FAMILIES = ["auth", "tenant", "client", "openapi.json"];
+const V1_FAMILIES = ["auth", "tenant", "client", "openapi.json", "sdk.ts"];
 
 export function apiAllowedOnHost(mode: Mode, path: string): boolean {
   if (ANY_HOST.some((p) => (p.endsWith("/") ? path.startsWith(p) : path === p || path.startsWith(`${p}/`)))) return true;
   const [, , family = "", sub = ""] = path.split("/");
-  // ARCH-008: /api/v1 carries only the app-facing families, plus its own spec.
+  // ARCH-008: /api/v1 carries only the app-facing families, plus its own spec and generated client.
   if (family === "v1" && !V1_FAMILIES.includes(sub)) return false;
   return FAMILIES[mode]?.includes(family) ?? false;
 }

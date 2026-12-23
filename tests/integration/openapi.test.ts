@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { V1_OPERATIONS } from "@/app/api/v1/openapi.json/operations";
 import { GET as openapi } from "@/app/api/v1/openapi.json/route";
+import { GET as sdk } from "@/app/api/v1/sdk.ts/route";
 
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
@@ -38,5 +39,18 @@ describe("ARCH-008 /api/v1 and its OpenAPI document", () => {
     const mode = doc.paths["/tenant/policy/measurement-mode"].post;
     expect(mode.description).toContain("owner only");
     expect(doc.components.schemas.ErrorEnvelope.properties.error.properties.code.enum).toContain("mode_not_ready");
+    // Console routes answer 404 under /api/v1, so the document leaves them out.
+    expect(Object.keys(doc.paths).some((p) => p.startsWith("/platform/"))).toBe(false);
+  });
+
+  it("serves a generated TypeScript client", async () => {
+    const res = sdk(new Request("https://api.opstrack.test/api/v1/sdk.ts"));
+    expect(res.status).toBe(200);
+    const src = await res.text();
+    expect(src).toContain("export function createOpsTrackClient");
+    expect(src).toContain("postAuthRefresh: (args: { body: PostAuthRefreshBody }");
+    expect(src).toMatch(/export type PostAuthRefreshData = \{[\s\S]*refreshToken: string;/);
+    expect(src).toContain('"idempotency-key"');
+    expect(src).not.toContain("/platform/");
   });
 });

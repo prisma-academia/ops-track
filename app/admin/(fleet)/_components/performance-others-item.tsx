@@ -1,4 +1,5 @@
 import { formatShortCurrency } from "@/lib/utils"
+import { formatLitres } from "@/lib/format"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -40,7 +41,7 @@ export function PerformanceOthersItem({
             {item.amount !== undefined && (
               <span className="text-sm font-semibold text-muted-foreground">{formatShortCurrency(item.amount)}</span>
             )}
-            <Badge className="shadow-none rounded-sm bg-muted text-muted-foreground hover:bg-muted">{item.value.toLocaleString()} L</Badge>
+            <Badge className="shadow-none rounded-sm bg-muted text-muted-foreground hover:bg-muted">{formatLitres(item.value)}</Badge>
           </div>
         </CardContent>
       </Card>

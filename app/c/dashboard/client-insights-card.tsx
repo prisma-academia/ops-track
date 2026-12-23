@@ -1,8 +1,9 @@
 // Server component: the "Fuel Consumption Insights" card.
-import { ArrowUpRight, Fuel, Receipt, Truck, type LucideIcon } from "lucide-react";
+import { Fuel, Receipt, Truck, type LucideIcon } from "lucide-react";
 
 import { AppIcon } from "@/components/ui/app-icon";
-import { grouped, nairaWhole, orderTotals, type FuelOrderLike } from "./client-dashboard-model";
+import { grouped, nairaWhole, orderTotals, type FuelOrderLike, type WeeklyActivity } from "./client-dashboard-model";
+import { TrendPill } from "./trend-pill";
 import { WeeklyVolumeChart } from "./weekly-volume-chart";
 
 function BreakdownTile({ icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
@@ -21,10 +22,12 @@ function BreakdownTile({ icon, label, value }: { icon: LucideIcon; label: string
 
 export function ClientInsightsCard({
   orders,
+  weekly,
   stationCount,
   dailyMaxLiters,
 }: {
   orders: FuelOrderLike[];
+  weekly: WeeklyActivity;
   stationCount: number;
   dailyMaxLiters: number | null;
 }) {
@@ -34,7 +37,7 @@ export function ClientInsightsCard({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-3">
         <div>
           <h2 className="text-base font-bold text-foreground">Fuel Consumption Insights</h2>
-          <p className="text-xs text-muted-foreground">Weekly volume & fleet dispense trends</p>
+          <p className="text-xs text-muted-foreground">Last 7 days against the 7 days before</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono font-medium text-muted-foreground bg-muted/50 px-2.5 py-1 rounded-md border border-border/40">
@@ -45,18 +48,15 @@ export function ClientInsightsCard({
 
       <div className="space-y-1">
         <div className="flex items-center gap-3">
-          <span className="text-3xl sm:text-4xl font-extrabold font-mono text-foreground tracking-tight">{nairaWhole(totals.spend)}</span>
-          <span className="flex items-center gap-0.5 text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25">
-            <span>+10%</span>
-            <AppIcon icon={ArrowUpRight} size={12} strokeWidth={2} />
-          </span>
+          <span className="text-3xl sm:text-4xl font-extrabold font-mono text-foreground tracking-tight">{nairaWhole(weekly.thisWeek.spend)}</span>
+          <TrendPill change={weekly.spendChange} what="Fuel spend" />
         </div>
         <p className="text-xs text-muted-foreground max-w-lg">
-          Total volume consumed across your registered fleet vehicles. Active real-time telemetry from assigned station dispensers.
+          Spent on fuel dispensed to your fleet in the last 7 days. The 7 days before: {nairaWhole(weekly.lastWeek.spend)}.
         </p>
       </div>
 
-      <WeeklyVolumeChart orders={orders.map((o) => ({ liters: o.liters, createdAt: o.createdAt }))} />
+      <WeeklyVolumeChart days={weekly.days} />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-border/50">
         <BreakdownTile icon={Fuel} label="PMS Petrol" value={`${grouped(totals.pms)} Liters`} />

@@ -1,39 +1,25 @@
-import { subDays } from "date-fns";
+import { DEFAULT_TIME_ZONE } from "@/lib/format";
+import { zonedDashboardRange } from "@/lib/reports/date-range";
 
 /** Aligns fleet overview with Sales Deliveries stats (Volume Sold / Total Expected). */
 
-/** Default reporting window when no date filter is set (matches fleet overview date picker). */
-export function getDefaultFleetSalesDateRange(): { from: Date; to: Date } {
-  const from = subDays(new Date(), 30);
-  from.setHours(0, 0, 0, 0);
-  const to = new Date();
-  to.setHours(23, 59, 59, 999);
+/**
+ * Default reporting window when no date filter is set (matches fleet overview
+ * date picker): the last 31 calendar days, today included, in the tenant time
+ * zone (UX-007; before, the server zone set the day bounds).
+ */
+export function getDefaultFleetSalesDateRange(timeZone: string = DEFAULT_TIME_ZONE): { from: Date; to: Date } {
+  const { from, to } = zonedDashboardRange({}, timeZone);
   return { from, to };
 }
 
+/** `?from&to` (YYYY-MM-DD) as createdAt bounds in the tenant time zone. */
 export function resolveDeliveryCreatedAtFilter(
   fromParam?: string,
-  toParam?: string
+  toParam?: string,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): { gte: Date; lte: Date } {
-  if (fromParam || toParam) {
-    const range: { gte?: Date; lte?: Date } = {};
-    if (fromParam) {
-      const from = new Date(fromParam);
-      from.setHours(0, 0, 0, 0);
-      range.gte = from;
-    }
-    if (toParam) {
-      const to = new Date(toParam);
-      to.setHours(23, 59, 59, 999);
-      range.lte = to;
-    }
-    const fallback = getDefaultFleetSalesDateRange();
-    return {
-      gte: range.gte ?? fallback.from,
-      lte: range.lte ?? fallback.to,
-    };
-  }
-  const { from, to } = getDefaultFleetSalesDateRange();
+  const { from, to } = zonedDashboardRange({ from: fromParam, to: toParam }, timeZone);
   return { gte: from, lte: to };
 }
 

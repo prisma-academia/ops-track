@@ -47,15 +47,27 @@ export function formatHumanReadableDate(dateInput: string | Date | null | undefi
   return `${month} ${day}${getOrdinalSuffix(day)} ${year} ${hours}:${minutesStr}${ampm}`;
 }
 
-export function formatHumanReadableDateOnly(dateInput: string | Date | null | undefined): string {
+/**
+ * UX-007 (`11` §5.3): the calendar day of a value. A `YYYY-MM-DD` string or a
+ * UTC-midnight instant (how Prisma reads `@db.Date` columns) is a calendar day
+ * and is shown as is; any other instant is shown on the day it falls in the
+ * tenant's time zone. Before, every instant was sliced in UTC, so a sale at
+ * 00:30 Lagos time showed the previous day.
+ */
+export function formatHumanReadableDateOnly(dateInput: string | Date | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!dateInput) return "—";
   let isoStr = "";
-  if (typeof dateInput === "string") {
+  if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
     isoStr = dateInput;
-  } else if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
-    isoStr = dateInput.toISOString();
   } else {
-    return "—";
+    const at = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+    if (!(at instanceof Date) || isNaN(at.getTime())) return "—";
+    if (at.getUTCHours() === 0 && at.getUTCMinutes() === 0 && at.getUTCSeconds() === 0 && at.getUTCMilliseconds() === 0) {
+      isoStr = at.toISOString();
+    } else {
+      const z = zonedParts(at, timeZone);
+      isoStr = `${z.year}-${String(z.month).padStart(2, "0")}-${String(z.day).padStart(2, "0")}`;
+    }
   }
 
   const parts = isoStr.slice(0, 10).split("-");

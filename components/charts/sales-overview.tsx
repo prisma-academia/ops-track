@@ -9,18 +9,11 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn, formatShortCurrency } from "@/lib/utils";
+import { useFormat } from "@/components/format-provider";
+import { cn } from "@/lib/utils";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { FleetOverviewData } from "@/app/admin/(fleet)/types";
 
-const formatYAxisNumber = (value: number) => formatShortCurrency(value);
-
-const formatFullCurrency = (value: number) => {
-  return `₦${value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
 
 const chartConfig = {
   expense: {
@@ -87,6 +80,11 @@ export function SalesOverviewChartCard({
   expenseTone = "default",
   showLoss = true,
 }: SalesOverviewChartCardProps) {
+  // UX-007: tenant currency, fixed locale (server and browser print the same text).
+  const fmt = useFormat();
+  const formatShortCurrency = (value: number) => fmt.money(value, { compact: true });
+  const formatFullCurrency = (value: number) => fmt.money(value);
+  const formatYAxisNumber = formatShortCurrency;
   const expenseStyles = {
     dotColor: "bg-yellow-500",
     activeBorder: "border-yellow-500 ring-yellow-500/30",

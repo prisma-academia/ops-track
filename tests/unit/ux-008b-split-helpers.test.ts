@@ -37,7 +37,7 @@ import {
   orderTotals,
   prependUnique,
   vehiclePayload,
-  weeklyVolume,
+  weeklyActivity,
 } from "@/app/c/dashboard/client-dashboard-model";
 
 const user = { id: "u1", email: "clerk@example.com", firstName: "Ada", lastName: null };
@@ -176,14 +176,28 @@ describe("UX-008b client dashboard model", () => {
     expect(orderTotals(null)).toEqual({ volume: 0, spend: 0, pms: 0, ago: 0 });
   });
 
-  it("buckets the last 7 days by weekday and marks the peak", () => {
-    const week = weeklyVolume(orders, new Date("2026-12-23T12:00:00"));
-    expect(week.map((d) => d.liters)).toEqual([40, 0, 60, 0, 0, 0, 0]);
-    expect(week[2]).toMatchObject({ day: "We", isPeak: true, heightPercent: 60 });
-    expect(week[0].heightPercent).toBe(40);
-    const empty = weeklyVolume([], new Date("2026-12-23T12:00:00"));
-    expect(empty.map((d) => d.heightPercent)).toEqual([25, 45, 38, 92, 48, 55, 62]);
-    expect(empty.findIndex((d) => d.isPeak)).toBe(3);
+  it("buckets the last 7 Lagos days, compares with the week before, and has no made-up bars", () => {
+    const now = new Date("2026-12-23T12:00:00Z"); // Wednesday
+    const week = weeklyActivity(
+      [
+        { liters: "40", totalAmount: "36000", at: "2026-12-21T08:00:00Z" },
+        // 23:30 UTC on the 22nd is 00:30 on the 23rd in Lagos.
+        { liters: 60, totalAmount: 54_000, at: "2026-12-22T23:30:00Z" },
+        { liters: 50, totalAmount: 45_000, at: "2026-12-14T08:00:00Z" },
+        { liters: 999, totalAmount: 1, at: "2026-12-01T08:00:00Z" },
+      ],
+      now,
+      "Africa/Lagos",
+    );
+    expect(week.days.map((d) => d.date)).toEqual(["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"]);
+    expect(week.days.map((d) => d.liters)).toEqual([0, 0, 0, 0, 40, 0, 60]);
+    expect(week.days[6]).toMatchObject({ day: "We", isPeak: true, heightPercent: 100 });
+    expect(week.thisWeek).toEqual({ fills: 2, liters: 100, spend: 90_000 });
+    expect(week.lastWeek).toEqual({ fills: 1, liters: 50, spend: 45_000 });
+    expect(week.fillsChange).toEqual({ kind: "pct", pct: 100 });
+    const empty = weeklyActivity([], now, "Africa/Lagos");
+    expect(empty.days.every((d) => d.heightPercent === 4 && !d.isPeak)).toBe(true);
+    expect(empty.spendChange).toEqual({ kind: "none" });
   });
 
   it("builds payloads and validates the deposit", () => {

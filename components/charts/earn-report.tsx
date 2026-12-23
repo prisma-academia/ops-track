@@ -11,6 +11,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
+import { useFormat } from "@/components/format-provider";
 import type { FleetOverviewData } from "@/app/admin/(fleet)/types";
 
 const SEGMENT_COLORS = [
@@ -41,6 +42,9 @@ export function SegmentBreakdownChartCard({
   segments,
   unitSuffix = "",
 }: SegmentBreakdownChartCardProps) {
+  // UX-007: fixed locale (was the runtime's, so server and browser differed).
+  const { decimal } = useFormat();
+  const count = (value: number) => decimal(value, Number.isInteger(value) ? 0 : 2);
   const chartData = segments.map((item, index) => ({
     browser: item.label,
     visitors: item.value,
@@ -114,7 +118,7 @@ export function SegmentBreakdownChartCard({
                           y={(viewBox.cy || 0) + 15}
                           className="fill-foreground text-lg font-medium"
                         >
-                          {total.toLocaleString()}
+                          {count(total)}
                         </tspan>
                       </text>
                     );
@@ -137,7 +141,7 @@ export function SegmentBreakdownChartCard({
               </div>
               <div className="flex items-center gap-1">
                 <h6 className="text-sm font-medium">
-                  {item.value.toLocaleString()}{unitSuffix ? ` ${unitSuffix}` : ""}
+                  {count(item.value)}{unitSuffix ? ` ${unitSuffix}` : ""}
                 </h6>
                 <Badge
                   className={cn(

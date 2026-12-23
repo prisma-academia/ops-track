@@ -1,11 +1,13 @@
 // Server components: breadcrumb, account banner and the four metric cards.
 // Vehicle and driver counts are FleetCount islands so they follow adds and removals.
 import type { ReactNode } from "react";
-import { ArrowUpRight, Car, Fuel, House, ReceiptText, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Car, Fuel, House, ReceiptText, Users, Wallet, type LucideIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { AppIcon } from "@/components/ui/app-icon";
-import { grouped, nairaAmount, nairaWhole } from "./client-dashboard-model";
+import { formatLitres } from "@/lib/format";
+import { grouped, nairaAmount, nairaWhole, type WeeklyActivity } from "./client-dashboard-model";
+import { TrendPill } from "./trend-pill";
 import { FleetCount } from "./fleet-context";
 
 export type HeroClient = {
@@ -126,13 +128,11 @@ const PRIMARY_PILL = "text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-
 export function ClientMetricCards({
   client,
   balance,
-  orderCount,
-  totalVolume,
+  weekly,
 }: {
   client: HeroClient;
   balance: number;
-  orderCount: number;
-  totalVolume: number;
+  weekly: WeeklyActivity;
 }) {
   const prepaid = client.billingModel === "PREPAID";
   return (
@@ -148,15 +148,10 @@ export function ClientMetricCards({
       <MetricCard
         icon={ReceiptText}
         iconClass="text-foreground"
-        pill={
-          <div className="flex items-center gap-1 text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-            <span>+18%</span>
-            <AppIcon icon={ArrowUpRight} size={11} strokeWidth={2} />
-          </div>
-        }
-        value={orderCount}
-        caption="Total Fuel Collections"
-        footer={`${grouped(totalVolume)} Liters Dispensed`}
+        pill={<TrendPill change={weekly.fillsChange} what="Fuel collections" />}
+        value={weekly.thisWeek.fills}
+        caption="Fuel Collections, Last 7 Days"
+        footer={`${formatLitres(weekly.thisWeek.liters)} dispensed`}
       />
       <MetricCard
         icon={Car}

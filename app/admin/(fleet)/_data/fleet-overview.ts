@@ -1,8 +1,7 @@
 import { prisma } from "@/lib/db/client"
 
 import type { FleetOverviewData, StationPerformanceData } from "../types"
-import { formatShortCurrency } from "@/lib/utils"
-import { format } from "date-fns"
+import { DEFAULT_FORMAT_PREFS, formatDate, formatDecimal, formatterFor, type FormatPrefs } from "@/lib/format"
 import {
   getDateRangeForOverviewPeriod,
   getOverviewChartBuckets,
@@ -12,12 +11,8 @@ import {
   parseOverviewPeriod,
 } from "@/lib/overview-period"
 
-function formatCurrency(val: number): string {
-  return `₦${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 function formatLitersFull(val: number): string {
-  return `${val.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`
+  return `${formatDecimal(val, 2)} L`
 }
 
 function calcChange(curr: number, prev: number): number {
@@ -162,8 +157,14 @@ import { parseTenantSettings } from "@/lib/tenant/settings"
 export async function getFleetOverviewData(
   tenantId: string,
   periodInput?: string,
-  customRange?: { from: Date; to: Date }
+  customRange?: { from: Date; to: Date },
+  prefs: FormatPrefs = DEFAULT_FORMAT_PREFS
 ): Promise<FleetOverviewData> {
+  // UX-007: tenant currency and time zone, fixed locale (same text everywhere).
+  const fmt = formatterFor(prefs)
+  const formatCurrency = (val: number) => fmt.money(val)
+  const formatShortCurrency = (val: number) => fmt.money(val, { compact: true })
+  const litres = (val: number) => fmt.litres(val, 3)
   const period = parseOverviewPeriod(periodInput)
   let periodFrom: Date
   let periodTo: Date
@@ -181,7 +182,7 @@ export async function getFleetOverviewData(
     prevFrom = new Date(prevTo.getTime() - durationMs)
     buckets = getOverviewChartBucketsForRange({ from: periodFrom, to: periodTo })
     prevBuckets = getOverviewChartBucketsForRange({ from: prevFrom, to: prevTo })
-    periodLabelText = `${format(periodFrom, "MMM d")} - ${format(periodTo, "MMM d, yyyy")}`
+    periodLabelText = `${formatDate(periodFrom, prefs.timeZone)} - ${formatDate(periodTo, prefs.timeZone)}`
   } else {
     const range = getDateRangeForOverviewPeriod(period)
     periodFrom = range.from
@@ -774,13 +775,13 @@ export async function getFleetOverviewData(
         {
           label: "Ordered",
           icon: "ordered" as const,
-          value: `${currentLitresOrdered.toLocaleString()} L`,
+          value: litres(currentLitresOrdered),
           tooltip: formatLitersFull(currentLitresOrdered),
         },
         {
           label: "Sold",
           icon: "sold" as const,
-          value: `${currentLitresSold.toLocaleString()} L`,
+          value: litres(currentLitresSold),
           tooltip: formatLitersFull(currentLitresSold),
         },
       ],
@@ -854,7 +855,7 @@ export async function getFleetOverviewData(
     statGroups,
     kpi: {
       litersOrdered: {
-        formattedValue: `${currentLitresOrdered.toLocaleString()} L`,
+        formattedValue: litres(currentLitresOrdered),
         percentageChange: calcChange(currentLitresOrdered, prevLitresOrdered),
         weeklyTrend: periodTrends.map((w) => ({
           label: w.label,
@@ -862,7 +863,7 @@ export async function getFleetOverviewData(
         })),
       },
       litresSold: {
-        formattedValue: `${currentLitresSold.toLocaleString()} L`,
+        formattedValue: litres(currentLitresSold),
         percentageChange: calcChange(currentLitresSold, prevLitresSold),
         subtitle: `${formatShortCurrency(currentSalesRevenue)} expected`,
         weeklyTrend: periodTrends.map((w) => ({
@@ -888,7 +889,7 @@ export async function getFleetOverviewData(
       },
       // Aliases for compatibility
       totalLitresOrdered: {
-        formattedValue: `${currentLitresOrdered.toLocaleString()} L`,
+        formattedValue: litres(currentLitresOrdered),
         percentageChange: calcChange(currentLitresOrdered, prevLitresOrdered),
         weeklyTrend: periodTrends.map((w) => ({
           label: w.label,
@@ -896,7 +897,7 @@ export async function getFleetOverviewData(
         })),
       },
       deliveredVolume: {
-        formattedValue: `${currentLitresSold.toLocaleString()} L`,
+        formattedValue: litres(currentLitresSold),
         percentageChange: calcChange(currentLitresSold, prevLitresSold),
         weeklyTrend: periodTrends.map((w) => ({
           label: w.label,
@@ -911,7 +912,7 @@ export async function getFleetOverviewData(
           label: w.label,
           value: w.shortage,
         })),
-        subtitle: `${currentLogLossLiters.toLocaleString()} L logged loss`,
+        subtitle: `${litres(currentLogLossLiters)} logged loss`,
         subtitleClassName: "text-rose-600",
       },
       transportFees: {

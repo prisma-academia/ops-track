@@ -141,3 +141,47 @@ export function formatDateTime(value: DateInput, timeZone: string = DEFAULT_TIME
   if (!at) return "—";
   return `${formatDate(at, timeZone)}, ${formatTime(at, timeZone)}`;
 }
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Wednesday, 23 December 2026" in the time zone (greetings, page headers). */
+export function formatLongDate(value: DateInput, timeZone: string = DEFAULT_TIME_ZONE): string {
+  let y: number, m: number, d: number;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    [y, m, d] = value.split("-").map((x) => parseInt(x, 10));
+  } else {
+    const at = toDate(value);
+    if (!at) return "—";
+    ({ year: y, month: m, day: d } = zonedParts(at, timeZone));
+  }
+  if (!(m >= 1 && m <= 12)) return "—";
+  return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${LONG_MONTHS[m - 1]} ${y}`;
+}
+
+/** The tenant's display preferences (from TenantPolicy; see lib/format/tenant.ts). */
+export type FormatPrefs = { currency: string; timeZone: string };
+export const DEFAULT_FORMAT_PREFS: FormatPrefs = { currency: DEFAULT_CURRENCY, timeZone: DEFAULT_TIME_ZONE };
+
+/**
+ * The formatters bound to one tenant's currency and time zone, so a screen
+ * passes the prefs once instead of on every call. Same text on the server
+ * and in the browser (`useFormat()` in components/format-provider.tsx).
+ */
+export function formatterFor(prefs: FormatPrefs = DEFAULT_FORMAT_PREFS) {
+  const { currency, timeZone } = prefs;
+  return {
+    currency,
+    timeZone,
+    symbol: currencySymbol(currency),
+    money: (value: DecimalInput | null | undefined, opts: { compact?: boolean; decimals?: number } = {}) => formatMoney(value, { ...opts, currency }),
+    litres: formatLitres,
+    decimal: formatDecimal,
+    percent: formatPercent,
+    date: (value: DateInput) => formatDate(value, timeZone),
+    time: (value: DateInput) => formatTime(value, timeZone),
+    dateTime: (value: DateInput) => formatDateTime(value, timeZone),
+    longDate: (value: DateInput) => formatLongDate(value, timeZone),
+  };
+}
+export type Formatter = ReturnType<typeof formatterFor>;

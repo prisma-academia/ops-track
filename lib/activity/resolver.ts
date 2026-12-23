@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { getActivityStatus } from "@/lib/activity/status";
+import { formatLitres, formatMoney } from "@/lib/format";
 
 export async function resolveActivityLogRows(rows: any[]) {
   if (!rows || rows.length === 0) return [];
@@ -193,16 +194,16 @@ export async function resolveActivityLogRows(rows: any[]) {
         if (u) targetDisplay = `User: ${u.firstName || ""} ${u.lastName || ""}`.trim() || u.email;
       } else if (r.targetType === "Order") {
         const o = orderMap.get(r.targetId);
-        if (o) targetDisplay = `Order: ${o.reference || o.productType} (${Number(o.litersOrdered).toLocaleString()} L)`;
+        if (o) targetDisplay = `Order: ${o.reference || o.productType} (${formatLitres(o.litersOrdered)})`;
       } else if (r.targetType === "Transport") {
         const tr = transportMap.get(r.targetId);
         if (tr) targetDisplay = `Transport: ${tr.destination} (${tr.productType || ""})`;
       } else if (r.targetType === "Delivery") {
         const delivery = saleMap.get(r.targetId);
-        if (delivery) targetDisplay = `Delivery: ₦${Number(delivery.totalExpectedAmount).toLocaleString()}`;
+        if (delivery) targetDisplay = `Delivery: ${formatMoney(delivery.totalExpectedAmount)}`;
       } else if (r.targetType === "Transaction") {
         const tx = transactionMap.get(r.targetId);
-        if (tx) targetDisplay = `Transaction (${tx.type}): ₦${Number(tx.amount).toLocaleString()}`;
+        if (tx) targetDisplay = `Transaction (${tx.type}): ${formatMoney(tx.amount)}`;
       } else if (r.targetType === "Driver") {
         const d = driverMap.get(r.targetId);
         if (d) targetDisplay = `Driver: ${d.firstName} ${d.lastName}`;
@@ -214,10 +215,10 @@ export async function resolveActivityLogRows(rows: any[]) {
         if (tk) targetDisplay = `Truck: ${tk.name || tk.plateNumber || r.targetId}`;
       } else if (r.targetType === "SalesLog") {
         const sl = salesLogMap.get(r.targetId);
-        if (sl) targetDisplay = `Sales Log: ${sl.productType} (${Number(sl.litersSold).toLocaleString()} L)`;
+        if (sl) targetDisplay = `Sales Log: ${sl.productType} (${formatLitres(sl.litersSold)})`;
       } else if (r.targetType === "Expense") {
         const ex = expenseMap.get(r.targetId);
-        if (ex) targetDisplay = `Expense: ${ex.description || ex.category} (₦${Number(ex.amount).toLocaleString()})`;
+        if (ex) targetDisplay = `Expense: ${ex.description || ex.category} (${formatMoney(ex.amount)})`;
       } else if (r.targetType === "ShiftLog") {
         const sh = shiftMap.get(r.targetId);
         if (sh) {
@@ -236,13 +237,13 @@ export async function resolveActivityLogRows(rows: any[]) {
         if (ds) targetDisplay = `Dipping: ${ds.tank?.name || "Tank"} (${ds.tank?.productType || ""})`;
       } else if (r.targetType === "PriceControl") {
         const pc = priceControlMap.get(r.targetId);
-        if (pc) targetDisplay = `Price: ${pc.productType} @ ₦${Number(pc.pricePerLiter).toLocaleString()}/L`;
+        if (pc) targetDisplay = `Price: ${pc.productType} @ ${formatMoney(pc.pricePerLiter)}/L`;
       } else if (r.targetType === "Ticket") {
         const tk = ticketMap.get(r.targetId);
         if (tk) targetDisplay = `Ticket: ${tk.title}`;
       } else if (r.targetType === "Waybill") {
         const wb = waybillMap.get(r.targetId);
-        if (wb) targetDisplay = `Waybill: ${wb.number || wb.productType} (${Number(wb.litersLoaded).toLocaleString()} L)`;
+        if (wb) targetDisplay = `Waybill: ${wb.number || wb.productType} (${formatLitres(wb.litersLoaded)})`;
       } else if (r.targetType === "PlatformUser") {
         const pu = platformUserMap.get(r.targetId);
         if (pu) targetDisplay = `Admin: ${pu.firstName || ""} ${pu.lastName || ""}`.trim() || pu.email;

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
+import { formatDecimal } from "@/lib/format";
 
 /**
  * STN-003 (US-3.2): pump totaliser readings. A nozzle's opening reading must
@@ -23,7 +24,7 @@ export async function checkOpeningReading(nozzleId: string, opening: number, res
     throw new DomainError(
       409,
       "meter_below_previous",
-      `Opening reading ${opening.toLocaleString()} is below this nozzle's last closing reading ${previous.toLocaleString()}. If the meter was replaced or reset, give the reason.`,
+      `Opening reading ${formatDecimal(opening)} is below this nozzle's last closing reading ${formatDecimal(previous)}. If the meter was replaced or reset, give the reason.`,
     );
   }
   return { previous, unmeteredLitres: opening > previous ? Math.round((opening - previous) * 100) / 100 : 0 };

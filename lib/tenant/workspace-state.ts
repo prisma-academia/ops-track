@@ -1,4 +1,5 @@
 import { parseTenantSettings, type TenantSettings } from "@/lib/tenant/settings";
+import { formatDate } from "@/lib/format";
 
 export type WorkspaceNotice = {
   tone: "warning" | "danger" | "info";
@@ -19,7 +20,7 @@ export function trialWorkspaceNotice(input: {
   if (Number.isNaN(ends.getTime())) return null;
 
   const daysLeft = Math.ceil((ends.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  const endsLabel = ends.toLocaleDateString();
+  const endsLabel = formatDate(ends);
 
   if (daysLeft < 0) {
     return {

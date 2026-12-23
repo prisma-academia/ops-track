@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { sendPushNotification } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
 import { formatHumanReadableDate } from "@/lib/utils";
+import { formatMoney } from "@/lib/format";
 
 const FUEL_LABELS: Record<string, string> = {
   PMS: "PMS (Petrol)",
@@ -55,10 +56,7 @@ export async function notifyStationManagersPriceChange(input: {
       .filter(([, price]) => typeof price === "number" && price > 0)
       .map(([fuelType, price]) => {
         const label = FUEL_LABELS[fuelType] || fuelType;
-        return `• ${label}: ₦${price.toLocaleString(undefined, {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}/L`;
+        return `• ${label}: ${formatMoney(price)}/L`;
       });
 
     if (priceLines.length === 0) return;

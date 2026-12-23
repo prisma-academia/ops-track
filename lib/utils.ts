@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { DEFAULT_TIME_ZONE, formatMoney, zonedParts } from "@/lib/format"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -16,22 +17,28 @@ export function getOrdinalSuffix(day: number): string {
   }
 }
 
-export function formatHumanReadableDate(dateInput: string | Date | null | undefined): string {
+/**
+ * UX-007: times are shown in the tenant's time zone (default Africa/Lagos),
+ * not the runtime's: a UTC server and a browser in Lagos now render the same
+ * text, so server-rendered times are right and hydration matches.
+ */
+export function formatHumanReadableDate(dateInput: string | Date | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!dateInput) return "—";
   const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
   if (isNaN(date.getTime())) return "—";
+  const z = zonedParts(date, timeZone);
 
   const months = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
   ];
   
-  const month = months[date.getMonth()];
-  const day = date.getDate();
-  const year = date.getFullYear();
-  
-  let hours = date.getHours();
-  const minutes = date.getMinutes();
+  const month = months[z.month - 1];
+  const day = z.day;
+  const year = z.year;
+
+  let hours = z.hour;
+  const minutes = z.minute;
   const ampm = hours >= 12 ? "pm" : "am";
   hours = hours % 12;
   hours = hours ? hours : 12;
@@ -69,15 +76,16 @@ export function formatHumanReadableDateOnly(dateInput: string | Date | null | un
   return `${months[monthIndex]} ${day}${getOrdinalSuffix(day)} ${year}`;
 }
 
-export function formatTimeOnly(dateInput: string | Date | null | undefined): string | null {
+export function formatTimeOnly(dateInput: string | Date | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string | null {
   if (!dateInput) return null;
   const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
   if (isNaN(date.getTime())) return null;
   if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0) {
     return null;
   }
-  let hours = date.getHours();
-  const minutes = date.getMinutes();
+  const z = zonedParts(date, timeZone);
+  let hours = z.hour;
+  const minutes = z.minute;
   const ampm = hours >= 12 ? "pm" : "am";
   hours = hours % 12;
   hours = hours ? hours : 12;
@@ -86,8 +94,8 @@ export function formatTimeOnly(dateInput: string | Date | null | undefined): str
 }
 
 export function formatShortCurrency(num: number): string {
-  if (num === null || num === undefined) return "₦0";
-  return `₦${Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(num)}`;
+  if (num === null || num === undefined || Number.isNaN(num)) return "₦0";
+  return formatMoney(num, { compact: true });
 }
 
 export function formatNumberInput(value: string | number): string {

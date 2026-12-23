@@ -7,7 +7,7 @@ import { endOtherSessions, listSessions } from "@/lib/auth/session-list";
 export const GET = defineRoute({
   auth: { kind: "client" },
   handler: async ({ actor }) => ({
-    sessions: await listSessions({ userType: "CLIENT", userId: actor.clientId, tenantId: actor.tenantId }, await readSessionToken("CLIENT")),
+    sessions: await listSessions({ userType: "CLIENT", userId: actor.loginId, tenantId: actor.tenantId }, await readSessionToken("CLIENT")),
   }),
 });
 
@@ -16,8 +16,8 @@ export const DELETE = defineRoute({
   auth: { kind: "client" },
   idempotent: false,
   handler: async ({ actor, meta }) => {
-    const result = await endOtherSessions({ userType: "CLIENT", userId: actor.clientId, tenantId: actor.tenantId }, await readSessionToken("CLIENT"));
-    await audit({ actorType: "CLIENT", actorId: actor.clientId, tenantId: actor.tenantId, action: "auth.signed_out_elsewhere", targetType: "Client", targetId: actor.clientId, after: result, ip: meta.ip, userAgent: meta.userAgent });
+    const result = await endOtherSessions({ userType: "CLIENT", userId: actor.loginId, tenantId: actor.tenantId }, await readSessionToken("CLIENT"));
+    await audit({ actorType: "CLIENT", actorId: actor.loginId, tenantId: actor.tenantId, action: "auth.signed_out_elsewhere", targetType: "Client", targetId: actor.clientId, after: result, ip: meta.ip, userAgent: meta.userAgent });
     return result;
   },
 });

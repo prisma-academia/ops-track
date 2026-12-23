@@ -100,6 +100,13 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as clientMembers from "@/app/api/client/members/route";
+import * as clientMember from "@/app/api/client/members/[id]/route";
+import * as clientMemberLink from "@/app/api/client/members/[id]/link/route";
+import * as clientInvite from "@/app/api/auth/client-invite/route";
+import * as clientStatementExport from "@/app/api/client/statement/export/route";
+import * as offlineAllowances from "@/app/api/tenant/clients/offline-allowances/route";
+import * as priceMarginImpact from "@/app/api/tenant/stations/[id]/prices/margin-impact/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +242,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "GET", path: "/client/members", tag: "Client portal", summary: "The people on this client account and their roles", spec: clientMembers.GET.spec },
+  { method: "POST", path: "/client/members", tag: "Client portal", summary: "Invite someone to the client account (admin, finance or viewer)", spec: clientMembers.POST.spec },
+  { method: "PATCH", path: "/client/members/[id]", tag: "Client portal", summary: "Change a member's role or switch their login off or on", spec: clientMember.PATCH.spec },
+  { method: "POST", path: "/client/members/[id]/link", tag: "Client portal", summary: "E-mail a member a fresh set-password link", spec: clientMemberLink.POST.spec },
+  { method: "GET", path: "/auth/client-invite", tag: "Auth", summary: "Who a client set-password link is for", spec: clientInvite.GET.spec },
+  { method: "POST", path: "/auth/client-invite", tag: "Auth", summary: "Set a client member's password from an invite or reset link", spec: clientInvite.POST.spec },
+  { method: "GET", path: "/client/statement/export", tag: "Client portal", summary: "The account statement as CSV (finance, admin, owner)", spec: clientStatementExport.GET.spec },
+  { method: "GET", path: "/tenant/clients/offline-allowances", tag: "Commercial", summary: "Signed per-vehicle offline allowances for a station device to cache (prepaid clients)", spec: offlineAllowances.GET.spec },
+  { method: "GET", path: "/tenant/stations/[id]/prices/margin-impact", tag: "Station", summary: "Price periods with litres, margin per litre and change against the previous price, plus simulator inputs", spec: priceMarginImpact.GET.spec },
 ];

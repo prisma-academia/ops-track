@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db/client";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +42,7 @@ export async function ClientInvoices({ tenantId, clientId, tenantName }: { tenan
               const left = Math.max(0, Number(i.totalAmount) - Number(i.amountPaid));
               return (
                 <tr key={i.id}>
-                  <td className="px-4 py-2 font-medium">{i.invoiceNumber}</td>
+                  <td className="px-4 py-2 font-medium"><Link className="underline-offset-2 hover:underline" href={`/invoices/${i.id}`}>{i.invoiceNumber}</Link></td>
                   <td className="px-4 py-2 whitespace-nowrap">{formatDate(i.periodStart)} – {formatDate(new Date(i.periodEnd.getTime() - 1))}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{i.dueAt ? formatDate(i.dueAt) : "—"}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.totalAmount.toString())}</td>

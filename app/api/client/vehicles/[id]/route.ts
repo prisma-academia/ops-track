@@ -11,7 +11,7 @@ export async function DELETE(
   try {
     await requireCsrf(request);
     const { id } = await params;
-    const actor = await requireClientActor();
+    const actor = await requireClientActor("fleet");
 
     const vehicle = await prisma.clientVehicle.findFirst({
       where: { id, clientId: actor.clientId, tenantId: actor.tenantId },

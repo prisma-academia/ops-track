@@ -20,6 +20,8 @@ const UpdateClientSchema = z.object({
   paymentTermsDays: z.number().int().min(0).max(180).optional(),
   /** FIN-003 (D-64): days past due before the automatic credit hold. */
   holdAfterDays: z.number().int().min(1).max(90).optional(),
+  /** COM-005: prepaid only; lets station devices cache a signed allowance and fuel offline. */
+  offlineAllowance: z.boolean().optional(),
   approvalRequirement: z.enum(["MANAGER_ONLY", "CLIENT_ADMIN_ALWAYS", "OVER_THRESHOLD_ONLY"]).optional(),
   approvalThresholdLiters: z.number().min(0).optional().nullable(),
   dailyMaxLiters: z.number().min(0).optional().nullable(),
@@ -118,6 +120,8 @@ export async function PATCH(
           billingCycleDays: body.billingCycleDays ?? existing.billingCycleDays,
           paymentTermsDays: body.paymentTermsDays ?? existing.paymentTermsDays,
           holdAfterDays: body.holdAfterDays ?? existing.holdAfterDays,
+          // COM-005: only prepaid accounts can fuel offline; moving to postpaid switches it off.
+          offlineAllowance: (body.billingModel ?? existing.billingModel) === "PREPAID" ? (body.offlineAllowance ?? existing.offlineAllowance) : false,
           approvalRequirement: body.approvalRequirement ?? existing.approvalRequirement,
           approvalThresholdLiters:
             body.approvalThresholdLiters !== undefined ? body.approvalThresholdLiters : existing.approvalThresholdLiters,

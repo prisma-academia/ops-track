@@ -7,7 +7,7 @@ import { setDriverPin } from "@/lib/commercial/fuel-authorisation";
 
 /** COM-002: set or change a driver's pump PIN. Once set, the driver must give it to fuel. */
 export const POST = defineRoute({
-  auth: { kind: "client" },
+  auth: { kind: "client", can: "fleet" },
   body: z.object({ pin: z.string() }),
   idempotent: false, // a PIN must never sit in the replay store
   handler: async ({ actor, body, params, meta }) => {

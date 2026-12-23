@@ -12,8 +12,11 @@ import { DomainError } from "@/lib/api/domain-error";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { consoleGate } from "@/lib/auth/console-access";
 import { globalMaintenance } from "@/lib/ops/flags";
+import { resolveClientLogin } from "@/lib/auth/client-actor";
 import {
   PERMISSIONS,
+  clientCan,
+  type ClientCapability,
   hasPermission,
   type PermissionKey,
   type PlatformActor,
@@ -130,7 +133,11 @@ export async function requireTenantActor(
   return actor;
 }
 
-export async function requireClientActor(): Promise<ClientActor> {
+/**
+ * COM-003: `can` limits the route to the client roles allowed that
+ * capability (lib/auth/permissions.ts CLIENT_CAPABILITIES); reads pass none.
+ */
+export async function requireClientActor(can?: ClientCapability): Promise<ClientActor> {
   const token = await readSessionToken("CLIENT");
   const session = await getSession(token);
   if (!session || session.userType !== "CLIENT" || !session.tenantId) {
@@ -141,9 +148,8 @@ export async function requireClientActor(): Promise<ClientActor> {
   }
   // Bind tenant-client context for the remainder of this request handler.
   enterContext({ mode: "tenant-client", tenantId: session.tenantId });
-  const client = await prisma.client.findUnique({
-    where: { id: session.userId },
-  });
+  // COM-003: the account's own login or one of its team members.
+  const login = await resolveClientLogin(session.userId, session.tenantId);
   // TEN-001: the tenant's status, maintenance and the portal switch.
   const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true, readOnlyAt: true } });
   if (!tenant) throw new AuthError(401, "Authentication required.");
@@ -152,12 +158,15 @@ export async function requireClientActor(): Promise<ClientActor> {
   if (!(await planFeature(session.tenantId, "clientPortal"))) {
     throw new DomainError(403, "portal_disabled", "The customer portal isn't available for this workspace.");
   }
-  if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
+  if (!login) {
     throw new AuthError(401, "Client not found or inactive.");
+  }
+  if (can && !clientCan(login.actor, can)) {
+    throw new DomainError(403, "client_role_forbidden", "Your role on this account can't do this. Ask your account admin.");
   }
   const writePolicy = writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
   if (writePolicy) enterContext({ mode: "tenant-client", tenantId: session.tenantId, writePolicy });
-  return { kind: "client", clientId: client.id, tenantId: client.tenantId };
+  return login.actor;
 }
 
 /**

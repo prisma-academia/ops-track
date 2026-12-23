@@ -243,7 +243,9 @@ async function loginClient(
     where: { tenantId_email: { tenantId: tenant.id, email: normalized } },
     omit: { passwordHash: false },
   });
-  if (!user || user.status !== "ACTIVE") {
+  // COM-003: not the account's own login, so maybe one of its team members.
+  if (!user) return loginClientMember(tenant.id, identifier, normalized, password, meta, device);
+  if (user.status !== "ACTIVE") {
     await burnPasswordCheck(password);
     await recordLoginAttempt(identifier, "tenant-client", false, meta.ip);
     throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
@@ -319,5 +321,71 @@ async function loginClient(
       email: user.email,
       role: "Client"
     }
+  };
+}
+
+/** COM-003 (US-11.6): a client team member signs in with their own e-mail and password. */
+async function loginClientMember(
+  tenantId: string,
+  identifier: string,
+  email: string,
+  password: string,
+  meta: { ip: string | null; userAgent: string | null },
+  device?: DeviceInfo,
+) {
+  const member = await prisma.clientMember.findUnique({
+    where: { tenantId_email: { tenantId, email } },
+    omit: { passwordHash: false },
+    include: { client: { select: { id: true, status: true, firstName: true, lastName: true, companyName: true, accountStage: true } } },
+  });
+  if (!member || member.status !== "ACTIVE" || !member.passwordHash || member.client.status !== "ACTIVE") {
+    await burnPasswordCheck(password);
+    await recordLoginAttempt(identifier, "tenant-client", false, meta.ip);
+    throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
+  }
+  if (isLocked(member.lockedUntil)) {
+    throw new DomainError(429, "locked", "Account is temporarily locked.");
+  }
+  const okPw = await verifyPassword(member.passwordHash, password);
+  await recordLoginAttempt(identifier, "tenant-client", okPw, meta.ip);
+  if (!okPw) {
+    const lock = await shouldLockAccount(identifier, "tenant-client");
+    await prisma.clientMember.update({
+      where: { id: member.id },
+      data: { failedLoginAttempts: { increment: 1 }, lockedUntil: lock ? computeLockoutUntil() : member.lockedUntil },
+    });
+    throw new DomainError(401, "invalid_credentials", "Invalid credentials.");
+  }
+  await prisma.clientMember.update({ where: { id: member.id }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
+
+  // The session belongs to the member; the guards resolve it to the account (lib/auth/client-actor.ts).
+  const enrolled = await deviceFor(device, { userId: member.id, userType: "CLIENT", tenantId }, meta.ip);
+  const { token } = await createSession({
+    userId: member.id,
+    userType: "CLIENT",
+    tenantId,
+    scope: "FULL",
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+    deviceId: enrolled?.id ?? null,
+  });
+  const refresh = enrolled ? { deviceId: enrolled.id, ...(await issueRefreshToken(enrolled.id)) } : {};
+  await audit({
+    actorType: "CLIENT",
+    actorId: member.id,
+    action: "auth.client_member_login",
+    tenantId,
+    targetType: "ClientMember",
+    targetId: member.id,
+    after: { clientId: member.client.id, role: member.role },
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+  });
+  return {
+    mustChangePassword: false,
+    redirect: "/dashboard",
+    token,
+    ...refresh,
+    user: { id: member.id, name: member.fullName, email: member.email, role: member.role, clientId: member.client.id },
   };
 }

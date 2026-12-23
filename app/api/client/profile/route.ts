@@ -16,7 +16,7 @@ const PatchBody = z.object({
 export async function PATCH(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requireClientActor();
+    const actor = await requireClientActor("account");
     const body = PatchBody.parse(await request.json());
     const meta = requestMeta(request);
 

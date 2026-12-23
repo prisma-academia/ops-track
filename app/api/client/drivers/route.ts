@@ -27,7 +27,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requireClientActor();
+    const actor = await requireClientActor("fleet");
     const body = CreateDriverSchema.parse(await request.json());
 
     const driver = await prisma.clientDriver.create({

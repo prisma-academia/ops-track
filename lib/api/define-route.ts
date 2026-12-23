@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { requireClientActor, requirePlatformActor, requireTenantActor, assertTenantOwner } from "@/lib/auth/guards";
-import { hasPermission, type ClientActor, type PermissionKey, type PlatformActor, type TenantActor } from "@/lib/auth/permissions";
+import { hasPermission, type ClientActor, type ClientCapability, type PermissionKey, type PlatformActor, type TenantActor } from "@/lib/auth/permissions";
 import { enforceRateLimit, type RateLimitPreset } from "@/lib/auth/rate-limit";
 import { requestMeta } from "@/lib/auth/audit";
 import { requireCsrf } from "./csrf-guard";
@@ -27,7 +27,7 @@ import { ok } from "./respond";
 export type RouteAuth =
   | { kind: "tenant"; permission?: PermissionKey; /** Any one of these (owners always pass). */ anyOf?: readonly PermissionKey[]; module?: "FLEET" | "STATION"; ownerOnly?: boolean; forbiddenMessage?: string }
   | { kind: "platform"; permission?: PermissionKey }
-  | { kind: "client" }
+  | { kind: "client"; /** COM-003: only client roles with this capability. */ can?: ClientCapability }
   | { kind: "public" };
 
 export type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : null;
@@ -73,7 +73,7 @@ export async function authenticate(auth: RouteAuth): Promise<TenantActor | Platf
     case "platform":
       return requirePlatformActor(auth.permission);
     case "client":
-      return requireClientActor();
+      return requireClientActor(auth.can);
     case "public":
       return null;
   }

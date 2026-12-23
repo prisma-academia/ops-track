@@ -18,6 +18,7 @@ import { enterContext } from "@/lib/db/tenant-context";
  */
 const sessionFor = cache((token: string | null | undefined) => getSession(token));
 const tenantUserById = cache((id: string) => prisma.tenantUser.findUnique({ where: { id } }));
+import { resolveClientLogin } from "@/lib/auth/client-actor";
 import {
   hasPermission,
   type PermissionKey,
@@ -144,17 +145,10 @@ export async function requireClientPage(): Promise<ClientActor> {
     redirect("/auth/change-password");
   }
   enterContext({ mode: "tenant-client", tenantId: session.tenantId });
-  const client = await prisma.client.findUnique({
-    where: { id: session.userId },
-  });
-  if (
-    !client ||
-    client.status !== "ACTIVE" ||
-    client.tenantId !== session.tenantId
-  ) {
-    redirect("/auth/login");
-  }
-  return { kind: "client", clientId: client.id, tenantId: client.tenantId };
+  // COM-003: the account's own login or one of its team members.
+  const login = await resolveClientLogin(session.userId, session.tenantId);
+  if (!login) redirect("/auth/login");
+  return login.actor;
 }
 
 const DASHBOARD_BY_AREA = {

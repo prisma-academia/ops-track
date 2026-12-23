@@ -17,7 +17,7 @@ export const GET = defineRoute({
 
 /** Add a document uploaded through /api/client/kyc/upload. */
 export const POST = defineRoute({
-  auth: { kind: "client" },
+  auth: { kind: "client", can: "account" },
   body: z.object({
     type: z.enum(["CAC_CERTIFICATE", "TIN", "DIRECTOR_ID", "OTHER"]),
     key: z.string().max(300),

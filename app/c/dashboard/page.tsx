@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requireClientPage } from "@/lib/auth/page-guards";
-import { PageHeader } from "@/components/shell";
-import { LogoutButton } from "@/components/logout-button";
+import { clientCan } from "@/lib/auth/permissions";
+import { PortalShell } from "../_components/portal-shell";
 import { ClientPortalDashboard } from "./client-portal-dashboard";
 import { AccountApplication } from "./account-application";
 import { FillApprovals } from "./fill-approvals";
@@ -96,26 +96,17 @@ export default async function ClientDashboardPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      <PageHeader
-        title={tenant.name}
-        action={
-          <LogoutButton
-            endpoint="/api/auth/logout"
-            postLogoutPath="/auth/login"
-            logoutContext="client"
-          />
-        }
-      />
+    <PortalShell actor={actor} title={tenant.name} postpaid={client.billingModel === "POSTPAID"}>
       <AccountApplication tenantName={tenant.name} />
       {client.accountStage === "ACTIVE" ? (
         <>
-          <FillApprovals />
-          <DriverPumpAccess drivers={client.drivers.map((d) => ({ id: d.id, fullName: d.fullName }))} />
+          {/* COM-003: only roles that may approve fills or show pump codes see these. */}
+          {clientCan(actor, "approve") ? <FillApprovals /> : null}
+          {clientCan(actor, "fleet") ? <DriverPumpAccess drivers={client.drivers.map((d) => ({ id: d.id, fullName: d.fullName }))} /> : null}
         </>
       ) : null}
       {client.billingModel === "POSTPAID" ? <ClientInvoices tenantId={actor.tenantId} clientId={client.id} tenantName={tenant.name} /> : null}
       <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} weekly={weekly} />
-    </div>
+    </PortalShell>
   );
 }

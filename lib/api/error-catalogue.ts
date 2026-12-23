@@ -345,6 +345,13 @@ export const ERROR_CATALOGUE = {
   plan_not_found: 404,
   // CON-012 (part 2): staff sessions
   session_is_current: 409,
+  // COM-003: client team members and their roles
+  client_role_forbidden: 403,
+  member_email_taken: 409,
+  member_limit_reached: 409,
+  invite_invalid: 400,
+  // COM-005: a forged, foreign or unreadable offline allowance
+  offline_allowance_invalid: 422,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

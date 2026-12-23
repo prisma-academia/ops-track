@@ -15,6 +15,7 @@ import { businessDateOf } from "@/lib/shared/time";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { addTender, TenderInput } from "@/lib/station/tenders";
+import { OfflineFillInput, recordOfflineFill } from "@/lib/commercial/offline-allowance";
 
 /**
  * ARCH-009 (`08` §8): offline devices queue commands and send them in order.
@@ -43,6 +44,8 @@ export const SYNC_COMMANDS = {
   "shift.open": OpenShiftInput.extend({ stationId: id }),
   /** A tank dip (`RecordDip` in 08 §8). */
   "dip.record": z.intersection(RecordDipInput, z.object({ stationId: id })),
+  /** COM-005: a prepaid client fill pumped offline under a cached, signed allowance (07 W5). */
+  "client_fill.offline": OfflineFillInput,
 } as const;
 export type SyncCommandType = keyof typeof SYNC_COMMANDS;
 const TYPES = Object.keys(SYNC_COMMANDS) as SyncCommandType[];
@@ -182,8 +185,8 @@ async function execute(actor: TenantActor, row: SyncCommand, cmd: Command, meta:
       });
       if (exceptionId) stored.exceptionId = exceptionId;
     }
-    // tender.add stores its result inside its own transaction (exactly once); add the warning after.
-    if (type !== "tender.add" || skew) await finish(row, "APPLIED", stored);
+    // tender.add and client_fill.offline store their result inside their own transaction (exactly once); add the warning after.
+    if ((type !== "tender.add" && type !== "client_fill.offline") || skew) await finish(row, "APPLIED", stored);
     return { ...head, status: "applied", ...stored };
   } catch (err) {
     const known = asKnown(err);
@@ -275,6 +278,14 @@ async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType
       await log("tank_dipping.record", "TankDipping", r.dipping.id, r.auditAfter);
       const d = r.dipping;
       return { dipping: { id: d.id, tankId: d.tankId, dippingType: d.dippingType, dippingLiters: Number(d.dippingLiters), reason: d.reason, recordedAt: d.recordedAt }, priceUpdated: r.priceUpdated };
+    }
+    case "client_fill.offline": {
+      const input = SYNC_COMMANDS["client_fill.offline"].parse(raw);
+      // The device's capture time when its clock is in range, else the server's.
+      const capturedAt = trustClock && row.occurredAt ? row.occurredAt : row.receivedAt;
+      const r = await recordOfflineFill(actor, input, { capturedAt, commandId: row.clientCommandId, inTx: (tx, data) => finish(row, "APPLIED", { data }, tx) });
+      await log("client.fuel_order.offline_dispense", "ClientFuelOrder", r.order.id, { liters: input.liters, totalAmount: r.order.totalAmount, issues: r.issues.length, exceptionId: r.exceptionId });
+      return r;
     }
   }
 }

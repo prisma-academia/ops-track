@@ -192,11 +192,41 @@ export type TenantActor = {
   permissions: ReadonlySet<string>;
 };
 
+/**
+ * COM-003 (US-11.6): who is signed in to a client account. The account's own
+ * login is the OWNER; team members carry the role they were given.
+ */
+export type ClientRole = "OWNER" | "ADMIN" | "FINANCE" | "VIEWER";
+
+/** What a client login may change. Every role can read the account. */
+export const CLIENT_CAPABILITIES = {
+  /** Vehicles, drivers, driver PINs and pump codes. */
+  fleet: ["OWNER", "ADMIN"],
+  /** Approve or decline a fill waiting at the pump. */
+  approve: ["OWNER", "ADMIN"],
+  /** Company profile and KYC documents. */
+  account: ["OWNER", "ADMIN"],
+  /** Statements, invoices and payment records (exports). */
+  billing: ["OWNER", "ADMIN", "FINANCE"],
+  /** Invite people, change roles, switch logins off. */
+  users: ["OWNER", "ADMIN"],
+} as const satisfies Record<string, readonly ClientRole[]>;
+export type ClientCapability = keyof typeof CLIENT_CAPABILITIES;
+
 export type ClientActor = {
   kind: "client";
   clientId: string;
   tenantId: string;
+  /** COM-003: the member signed in, or null for the account's own login. */
+  memberId: string | null;
+  role: ClientRole;
+  /** The session's user id: the client id for the owner, else the member id. */
+  loginId: string;
 };
+
+export function clientCan(actor: Pick<ClientActor, "role">, capability: ClientCapability): boolean {
+  return (CLIENT_CAPABILITIES[capability] as readonly ClientRole[]).includes(actor.role);
+}
 
 export type AnyActor = PlatformActor | TenantActor | ClientActor;
 

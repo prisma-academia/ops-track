@@ -3,7 +3,13 @@ import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { DomainError } from "@/lib/api/domain-error";
-import { retireKiosk } from "@/lib/auth/kiosk";
+import { kioskDetail, retireKiosk } from "@/lib/auth/kiosk";
+
+/** ID-004: one kiosk for the management screen: who has a PIN on it, who is locked out, who could get one. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATION_USERS_READ.key, module: "STATION" },
+  handler: async ({ actor, params }) => kioskDetail(actor.tenantId, params.id),
+});
 
 /** ID-004: retire a kiosk (lost or replaced phone). Its key stops working and everyone on it is signed out. */
 export const DELETE = defineRoute({

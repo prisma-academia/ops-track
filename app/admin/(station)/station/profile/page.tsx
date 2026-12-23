@@ -4,6 +4,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PageHeader } from "@/components/shell";
 import { TenantProfileView } from "@/components/profile/tenant-profile-view";
 import { NotificationPreferences } from "@/components/profile/notification-preferences";
+import { SessionsDevices } from "@/components/profile/sessions-devices";
 
 export default async function StationProfilePage() {
   const actor = await requireTenantPage(undefined, "STATION");
@@ -70,6 +71,7 @@ export default async function StationProfilePage() {
       <PageHeader title="My Profile" backHref="/admin/station" />
       <TenantProfileView initialUser={initialUser} />
       <NotificationPreferences />
+      <SessionsDevices />
     </div>
   );
 }

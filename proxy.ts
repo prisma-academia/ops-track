@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveHost } from "@/lib/auth/context";
 import { classifyHost, hostConfigFromEnv, originFor } from "@/lib/hosts";
 import { sessionCookieNames, type SessionKind } from "@/lib/auth/session-token";
+import { cspHeaderName, cspMode, isNonceMode, noncePolicy } from "@/lib/security/headers";
 
 /** A session cookie of this kind is present (any current or legacy name). Presence only: the guards validate it. */
 function hasSessionCookie(request: NextRequest, kind: SessionKind): boolean {
@@ -47,7 +48,51 @@ function inList(path: string, list: string[]): boolean {
   return list.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
+/**
+ * SEC-014 / D-29 (c): with `CSP_MODE=nonce` or `nonce-report-only`, every page
+ * request gets a fresh nonce. The policy rides on the forwarded request (Next
+ * reads the nonce from it and puts it on its own scripts) and on the response.
+ */
+const PAGE_CSP = new WeakMap<NextRequest, { name: string; value: string }>();
+
+function newNonce(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** Request headers to forward: `base` (or a copy of the request's) with the page policy added, or undefined when nothing changes. */
+function forwardHeaders(request: NextRequest, base?: Headers): Headers | undefined {
+  const csp = PAGE_CSP.get(request);
+  if (!csp) return base;
+  const h = base ?? new Headers(request.headers);
+  h.set(csp.name, csp.value);
+  return h;
+}
+
+function pass(request: NextRequest) {
+  const headers = forwardHeaders(request);
+  return headers ? NextResponse.next({ request: { headers } }) : NextResponse.next();
+}
+
+function rewriteWith(request: NextRequest, to: URL, init?: { status?: number }) {
+  const headers = forwardHeaders(request);
+  return NextResponse.rewrite(to, headers ? { ...init, request: { headers } } : init);
+}
+
 export function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const mode = cspMode();
+  if (!isNonceMode(mode) || path.startsWith("/api/") || path.startsWith("/_next/")) return routeRequest(request);
+  const csp = { name: cspHeaderName(mode), value: noncePolicy(newNonce()) };
+  PAGE_CSP.set(request, csp);
+  const res = routeRequest(request);
+  // Redirects carry no page; everything else gets the same policy the render used.
+  if (!res.headers.get("location")) res.headers.set(csp.name, csp.value);
+  return res;
+}
+
+function routeRequest(request: NextRequest) {
   const host = request.headers.get("host");
   const url = request.nextUrl;
   const path = url.pathname;
@@ -77,7 +122,7 @@ export function proxy(request: NextRequest) {
   }
   // Maintenance screen must serve on any host without auth/rewrite so the
   // lifecycle redirect (PRD §13) does not loop back to a login redirect.
-  if (path === "/maintenance") return NextResponse.next();
+  if (path === "/maintenance") return pass(request);
 
   switch (ctx.mode) {
     case "platform":
@@ -127,7 +172,7 @@ function redirectSameHost(request: NextRequest, pathname: string) {
 function notFound(request: NextRequest) {
   const u = request.nextUrl.clone();
   u.pathname = "/unknown-tenant";
-  return NextResponse.rewrite(u, { status: 404 });
+  return rewriteWith(request, u, { status: 404 });
 }
 
 /** Public marketing pages served on the apex / www host. */
@@ -136,7 +181,7 @@ const MARKETING_PATHS = ["/", "/demo", "/unknown-tenant", "/privacy", "/terms"];
 function handleMarketing(request: NextRequest) {
   const url = request.nextUrl;
   const path = url.pathname;
-  if (MARKETING_PATHS.includes(path)) return NextResponse.next();
+  if (MARKETING_PATHS.includes(path)) return pass(request);
   const cfg = hostConfigFromEnv();
   // Self-serve signup lives on the account host (todov1/22-23).
   if (path === "/auth/register" || path.startsWith("/auth/register/")) {
@@ -156,7 +201,7 @@ function handleAccount(request: NextRequest) {
   if (path === "/") {
     return redirectSameHost(request, "/auth/register");
   }
-  if (inList(path, ACCOUNT_PATHS)) return NextResponse.next();
+  if (inList(path, ACCOUNT_PATHS)) return pass(request);
   return notFound(request);
 }
 
@@ -172,19 +217,19 @@ function handlePlatform(request: NextRequest) {
   }
   if (path === "/") {
     // Legacy layout (PLATFORM_HOST === apex) keeps the landing page on "/".
-    if (cfg.platformHost === cfg.apex) return NextResponse.next();
+    if (cfg.platformHost === cfg.apex) return pass(request);
     return redirectSameHost(request, hasSession ? "/dashboard" : "/auth/login");
   }
   if (path === "/demo" && cfg.platformHost !== cfg.apex) {
     return NextResponse.redirect(new URL(path, originFor.marketing(cfg)));
   }
   if (inList(path, PUBLIC_PLATFORM)) {
-    return NextResponse.next();
+    return pass(request);
   }
   if (!hasSession) {
     return redirectSameHost(request, "/auth/login");
   }
-  return NextResponse.next();
+  return pass(request);
 }
 
 function handleTenant(request: NextRequest) {
@@ -202,7 +247,7 @@ function handleAdmin(request: NextRequest) {
   const hasSession = hasSessionCookie(request, "TENANT");
 
   if (inList(path, PUBLIC_ADMIN)) {
-    return NextResponse.next();
+    return pass(request);
   }
   // UX-003: old workspace URLs move to their lens (301; 307 for the landing page).
   const moved = workspaceRedirect(path);
@@ -228,7 +273,7 @@ function withWorkspaceScope(request: NextRequest, rewriteTo: string | null) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(SCOPE_HEADER); // never trust a client-sent copy
   if (scope) requestHeaders.set(SCOPE_HEADER, formatScope(scope));
-  const init = { request: { headers: requestHeaders } };
+  const init = { request: { headers: forwardHeaders(request, requestHeaders) ?? requestHeaders } };
   const res = rewriteTo
     ? NextResponse.rewrite(new URL(`${rewriteTo}${url.search}`, url), init)
     : NextResponse.next(init);
@@ -255,15 +300,15 @@ function handleClient(request: NextRequest) {
     if (hasSession) {
       return redirectSameHost(request, "/dashboard");
     }
-    return NextResponse.rewrite(new URL(`/c${url.search}`, url));
+    return rewriteWith(request, new URL(`/c${url.search}`, url));
   }
   if (inList(path, PUBLIC_CLIENT)) {
-    return NextResponse.rewrite(new URL(`/c${path}${url.search}`, url));
+    return rewriteWith(request, new URL(`/c${path}${url.search}`, url));
   }
   if (!hasSession) {
     return redirectSameHost(request, "/auth/login");
   }
-  return NextResponse.rewrite(new URL(`/c${path}${url.search}`, url));
+  return rewriteWith(request, new URL(`/c${path}${url.search}`, url));
 }
 
 export const config = {

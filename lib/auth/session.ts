@@ -31,6 +31,8 @@ export type CreateSessionInput = {
   deviceId?: string | null;
   /** ID-004: a shorter life than the default (kiosk sessions). */
   ttlMs?: number;
+  /** ID-004: end the session after this long without a request (kiosk sessions). */
+  idleLimitMs?: number;
 };
 
 /** Store a new session and return its token, without setting a cookie (mobile refresh). */
@@ -50,6 +52,7 @@ export async function insertSession(input: CreateSessionInput): Promise<{ token:
       ip: input.ip ?? null,
       userAgent: input.userAgent ?? null,
       deviceId: input.deviceId ?? null,
+      idleLimitSec: input.idleLimitMs ? Math.max(60, Math.round(input.idleLimitMs / 1000)) : null,
     },
   });
   return { token, expiresAt };

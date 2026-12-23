@@ -86,6 +86,8 @@ export type StoredSession = {
   expiresAt: Date;
   revokedAt: Date | null;
   lastSeenAt: Date | null;
+  /** ID-004: a per-session idle limit (kiosk sessions); overrides the user type default. */
+  idleLimitSec?: number | null;
 };
 
 export type SessionVerdict = { ok: true; touch: boolean } | { ok: false; reason: "revoked" | "expired" | "idle" };
@@ -95,9 +97,11 @@ export function judgeSession(s: StoredSession, now: number = Date.now()): Sessio
   if (s.revokedAt) return { ok: false, reason: "revoked" };
   if (s.expiresAt.getTime() <= now) return { ok: false, reason: "expired" };
   const lastSeen = (s.lastSeenAt ?? s.issuedAt).getTime();
-  const idle = IDLE_LIMIT_MS[s.userType];
+  const idle = s.idleLimitSec != null && s.idleLimitSec > 0 ? s.idleLimitSec * 1000 : IDLE_LIMIT_MS[s.userType];
   if (idle !== null && now - lastSeen > idle) return { ok: false, reason: "idle" };
-  return { ok: true, touch: now - lastSeen > TOUCH_AFTER_MS[s.userType] };
+  // Touch often enough that the idle limit is measured to about a fifth of itself.
+  const touchAfter = idle !== null ? Math.min(TOUCH_AFTER_MS[s.userType], Math.floor(idle / 5)) : TOUCH_AFTER_MS[s.userType];
+  return { ok: true, touch: now - lastSeen > touchAfter };
 }
 
 type SessionDb = {

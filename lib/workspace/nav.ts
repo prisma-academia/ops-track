@@ -186,6 +186,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "stationUsers", title: "Station users", soloTitle: "Users", pair: "users", href: "/admin/station/users", icon: "UserAccountIcon", module: "STATION", feature: "users", permission: P.TENANT_STATION_USERS_READ.key },
           { key: "fleetRoles", title: "Fleet roles", soloTitle: "Roles & Permissions", pair: "roles", href: "/admin/fleet/role-templates", icon: "Shield01Icon", module: "FLEET", permission: P.TENANT_ROLES_READ.key },
           { key: "stationRoles", title: "Station roles", soloTitle: "Roles & Permissions", pair: "roles", href: "/admin/station/role-templates", icon: "Shield01Icon", module: "STATION", feature: "roles", permission: P.TENANT_STATION_ROLES_READ.key },
+          // ID-004: shared station phones and the PINs on them.
+          { key: "stationKiosks", title: "Station kiosks", href: "/admin/station/kiosks", icon: "ShieldCheckIcon", module: "STATION", feature: "users", permission: P.TENANT_STATION_USERS_READ.key },
         ],
       },
       { key: "organizations", title: "Organisations", href: "/admin/workspace/organizations", icon: "FuelStationIcon", module: "FLEET", permission: P.TENANT_FLEET_ORGANIZATIONS_READ.key },

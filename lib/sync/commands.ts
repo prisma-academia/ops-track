@@ -9,7 +9,11 @@ import type { TenantActor } from "@/lib/auth/permissions";
 import { logger } from "@/lib/logger";
 import { actOnDay, openDay } from "@/lib/station/day";
 import { serialiseDay } from "@/lib/station/day-api";
-import { CloseShiftInput, closeShift } from "@/lib/station/shifts";
+import { CloseShiftInput, closeShift, OpenShiftInput, openShift } from "@/lib/station/shifts";
+import { RecordDipInput, recordDip } from "@/lib/station/dips";
+import { businessDateOf } from "@/lib/shared/time";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { addTender, TenderInput } from "@/lib/station/tenders";
 
 /**
@@ -35,6 +39,10 @@ export const SYNC_COMMANDS = {
   }),
   "tender.add": TenderInput.extend({ stationId: id, dayId: id, expectedVersion: z.number().int().positive().optional() }),
   "shift.close": CloseShiftInput.extend({ stationId: id, shiftId: id }),
+  /** Opening meter reading for a nozzle (`RecordMeter` in 08 §8). */
+  "shift.open": OpenShiftInput.extend({ stationId: id }),
+  /** A tank dip (`RecordDip` in 08 §8). */
+  "dip.record": z.intersection(RecordDipInput, z.object({ stationId: id })),
 } as const;
 export type SyncCommandType = keyof typeof SYNC_COMMANDS;
 const TYPES = Object.keys(SYNC_COMMANDS) as SyncCommandType[];
@@ -59,13 +67,30 @@ export type SyncBatch = z.infer<typeof SyncBatchInput>;
 type Command = SyncBatch["commands"][number];
 
 export type SyncOutcome = "applied" | "duplicate" | "conflict" | "rejected" | "in_progress" | "failed";
-type Stored = { data?: unknown; error?: { code: string; message: string }; current?: unknown };
+type Warning = { code: string; message: string };
+type Stored = { data?: unknown; error?: { code: string; message: string }; current?: unknown; exceptionId?: string; warnings?: Warning[] };
 export type SyncResult = { clientCommandId: string; type: string; status: SyncOutcome; originalStatus?: "applied" | "conflict" | "rejected" } & Stored;
 
 /** A device's write lost to a newer server state: report it with what the server has now. */
 const CONFLICT_CODES = new Set(["stale_version", "day_frozen", "already_closed"]);
 /** A command still marked as running after this long was interrupted (crash, deploy) and may run again. */
 const STALE_MS = 2 * 60 * 1000;
+/**
+ * Device clock window (08 §8): occurredAt may be up to 10 minutes ahead of the
+ * server or 7 days behind it (a device offline for a long weekend). Outside
+ * it the command still runs on the server's clock, and an exception asks a
+ * person to check the device.
+ */
+export const SKEW_AHEAD_MS = 10 * 60 * 1000;
+export const SKEW_BEHIND_MS = 7 * 86_400_000;
+
+export function clockSkew(occurredAt: Date | null, receivedAt: Date): "ahead" | "behind" | null {
+  if (!occurredAt) return null;
+  const d = occurredAt.getTime() - receivedAt.getTime();
+  if (d > SKEW_AHEAD_MS) return "ahead";
+  if (-d > SKEW_BEHIND_MS) return "behind";
+  return null;
+}
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** Key order must not matter: a resend may serialise the payload differently. */
@@ -144,10 +169,22 @@ async function execute(actor: TenantActor, row: SyncCommand, cmd: Command, meta:
       throw new DomainError(400, "unknown_command", `"${cmd.type}" isn't a command this server understands. Update the app.`);
     }
     const type = cmd.type as SyncCommandType;
-    const data = await apply(actor, row, type, cmd.payload, meta);
-    // tender.add stores its result inside its own transaction (exactly once).
-    if (type !== "tender.add") await finish(row, "APPLIED", { data });
-    return { ...head, status: "applied", data };
+    const skew = clockSkew(row.occurredAt, row.receivedAt);
+    const data = await apply(actor, row, type, cmd.payload, meta, skew === null);
+    const stored: Stored = { data };
+    if (skew) {
+      const message = skew === "ahead" ? "The device clock is ahead of the server. The server's time was used." : "This was captured more than 7 days ago by the device clock. The server's time was used.";
+      stored.warnings = [{ code: "clock_skew", message }];
+      const exceptionId = await raiseSyncException(actor, row, cmd, "clock", {
+        severity: "LOW",
+        title: `Device clock out of range on a synced ${cmd.type}`,
+        description: `The device said this ${cmd.type} happened at ${row.occurredAt?.toISOString()}, but the server received it at ${row.receivedAt.toISOString()}. ${message} Check the device's date and time, and that the record landed on the right day.`,
+      });
+      if (exceptionId) stored.exceptionId = exceptionId;
+    }
+    // tender.add stores its result inside its own transaction (exactly once); add the warning after.
+    if (type !== "tender.add" || skew) await finish(row, "APPLIED", stored);
+    return { ...head, status: "applied", ...stored };
   } catch (err) {
     const known = asKnown(err);
     if (!known) {
@@ -157,7 +194,16 @@ async function execute(actor: TenantActor, row: SyncCommand, cmd: Command, meta:
       return { ...head, status: "failed", error: { code: "server_error", message: "Something went wrong on our side. The app will send this again." } };
     }
     if (CONFLICT_CODES.has(known.code)) {
-      const stored: Stored = { error: known, current: await currentState(cmd) };
+      const current = await currentState(cmd);
+      const stored: Stored = { error: known, current };
+      // 08 §8: a conflict becomes an exception for a person, never a silent overwrite.
+      const exceptionId = await raiseSyncException(actor, row, cmd, "conflict", {
+        severity: "MEDIUM",
+        title: `Offline ${cmd.type} not applied: ${known.code.replace(/_/g, " ")}`,
+        description: `A device sent ${cmd.type} (command ${cmd.clientCommandId}) captured ${row.occurredAt?.toISOString() ?? "at an unknown time"}, but the server had moved on: ${known.message} Nothing was overwritten. Compare what the device recorded with the record now and redo the change by hand if it still applies.`,
+        stationDayId: current && typeof current === "object" && (current as { entity?: string }).entity === "station_day" ? ((current as { id?: string }).id ?? null) : null,
+      });
+      if (exceptionId) stored.exceptionId = exceptionId;
       await finish(row, "CONFLICT", stored);
       return { ...head, status: "conflict", ...stored };
     }
@@ -176,14 +222,17 @@ function asKnown(err: unknown): { code: string; message: string } | null {
   return null;
 }
 
-async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType, raw: unknown, meta: Meta): Promise<unknown> {
+async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType, raw: unknown, meta: Meta, trustClock: boolean): Promise<unknown> {
   const log = (action: string, targetType: string, targetId: string, after: object) =>
     audit({ actorType: "TENANT_USER", actorId: actor.userId, action, tenantId: actor.tenantId, targetType, targetId, after: { ...after, via: "sync", clientCommandId: row.clientCommandId }, ip: meta.ip, userAgent: meta.userAgent });
 
   switch (type) {
     case "day.open": {
       const p = SYNC_COMMANDS["day.open"].parse(raw);
-      const day = await openDay(actor, p.stationId, p.businessDate);
+      // 08 §8: with no date given, the business date is the one the device captured it on (station time zone).
+      let businessDate = p.businessDate;
+      if (!businessDate && trustClock && row.occurredAt) businessDate = businessDateOf(row.occurredAt, (await getTenantPolicy(actor.tenantId)).timezone);
+      const day = await openDay(actor, p.stationId, businessDate);
       await log("station.day.open", "StationDay", day.id, { stationId: p.stationId, businessDate: day.businessDate.toISOString().slice(0, 10) });
       return { day: dayView(day, actor) };
     }
@@ -214,7 +263,76 @@ async function apply(actor: TenantActor, row: SyncCommand, type: SyncCommandType
       await log("shift.close", "ShiftLog", shiftId, { closingMeter: input.closingMeter, litersSold, declaredCash: input.declaredCash, declaredPos: input.declaredPos, declaredTransfer: input.declaredTransfer });
       return { shift: shiftView(shift) };
     }
+    case "shift.open": {
+      const { stationId, ...input } = SYNC_COMMANDS["shift.open"].parse(raw);
+      const r = await openShift(actor, stationId, input);
+      await log("shift.open", "ShiftLog", r.shiftLog.id, { attendantId: input.attendantId, nozzleId: input.nozzleId });
+      return { shift: shiftView(r.shiftLog), previousClosingMeter: r.previousClosingMeter, unmeteredLitres: r.unmeteredLitres };
+    }
+    case "dip.record": {
+      const { stationId, ...input } = SYNC_COMMANDS["dip.record"].parse(raw);
+      const r = await recordDip(actor, stationId, input);
+      await log("tank_dipping.record", "TankDipping", r.dipping.id, r.auditAfter);
+      const d = r.dipping;
+      return { dipping: { id: d.id, tankId: d.tankId, dippingType: d.dippingType, dippingLiters: Number(d.dippingLiters), reason: d.reason, recordedAt: d.recordedAt }, priceUpdated: r.priceUpdated };
+    }
   }
+}
+
+/**
+ * Open an exception ticket for a synced command (once per command and kind).
+ * Never fails the command: if the ticket can't be written, it is logged.
+ */
+async function raiseSyncException(
+  actor: TenantActor,
+  row: SyncCommand,
+  cmd: Command,
+  kind: "conflict" | "clock",
+  t: { severity: "LOW" | "MEDIUM"; title: string; description: string; stationDayId?: string | null },
+): Promise<string | null> {
+  try {
+    const stationId = await stationOf(cmd);
+    if (!stationId) return null;
+    const sourceKey = `sync-${kind}:${row.id}`;
+    const existing = await prisma.ticket.findUnique({ where: { sourceKey }, select: { id: true } });
+    if (existing) return existing.id;
+    const ticket = await prisma.ticket.create({
+      data: {
+        tenantId: actor.tenantId,
+        stationId,
+        raisedById: actor.userId,
+        category: "OTHER",
+        severity: t.severity ?? EXCEPTION_RULES.OTHER.severity,
+        origin: "MOBILE",
+        title: t.title.slice(0, 200),
+        description: t.description,
+        status: "OPEN",
+        stationDayId: t.stationDayId ?? null,
+        sourceKey,
+      },
+      select: { id: true },
+    });
+    return ticket.id;
+  } catch (err) {
+    logger.warn({ err, clientCommandId: cmd.clientCommandId, kind }, "sync exception not raised");
+    return null;
+  }
+}
+
+/** The station a command is about (its payload, else the day, shift or tank it names), within the tenant. */
+async function stationOf(cmd: Command): Promise<string | null> {
+  const p = cmd.payload as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  const stationId = str(p.stationId);
+  if (stationId) {
+    const s = await prisma.station.findFirst({ where: { id: stationId }, select: { id: true } });
+    if (s) return s.id;
+  }
+  if (str(p.dayId)) return (await prisma.stationDay.findFirst({ where: { id: str(p.dayId)! }, select: { stationId: true } }))?.stationId ?? null;
+  if (str(p.shiftId)) {
+    return (await prisma.shiftLog.findFirst({ where: { id: str(p.shiftId)! }, select: { nozzle: { select: { pump: { select: { stationId: true } } } } } }))?.nozzle.pump.stationId ?? null;
+  }
+  return null;
 }
 
 function dayView(day: Parameters<typeof serialiseDay>[0], actor: TenantActor) {
@@ -238,6 +356,10 @@ async function currentState(cmd: Command): Promise<unknown> {
   if (typeof p.shiftId === "string") {
     const shift = await prisma.shiftLog.findFirst({ where: { id: p.shiftId } });
     return shift ? { entity: "shift", ...shiftView(shift) } : null;
+  }
+  if (typeof p.tankId === "string") {
+    const tank = await prisma.tank.findFirst({ where: { id: p.tankId }, select: { id: true, currentLiters: true } });
+    return tank ? { entity: "tank", id: tank.id, currentLiters: Number(tank.currentLiters) } : null;
   }
   if (typeof p.stationId === "string" && typeof p.businessDate === "string") {
     const day = await prisma.stationDay.findFirst({ where: { stationId: p.stationId, businessDate: new Date(`${p.businessDate}T00:00:00Z`) }, select: { id: true, status: true, version: true } });

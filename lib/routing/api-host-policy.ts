@@ -26,7 +26,8 @@ const FAMILIES: Record<Mode, readonly string[]> = {
   unknown: [],
 };
 
-const V1_FAMILIES = ["auth", "tenant", "client", "openapi.json", "sdk.ts"];
+// ARCH-009: `sync` is an alias of /api/tenant/sync (next.config rewrites).
+const V1_FAMILIES = ["auth", "tenant", "client", "sync", "openapi.json", "sdk.ts"];
 
 export function apiAllowedOnHost(mode: Mode, path: string): boolean {
   if (ANY_HOST.some((p) => (p.endsWith("/") ? path.startsWith(p) : path === p || path.startsWith(`${p}/`)))) return true;

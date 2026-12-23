@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { logger } from "@/lib/logger";
+import { purgeSyncRows } from "@/lib/sync/retention";
 
 /**
  * DM-013 / `10` §4: daily purge of short-lived auth and signup data.
@@ -46,10 +47,14 @@ export async function purgeExpired(now = new Date(), cfg: RetentionConfig = DEFA
   const handoffCodes = (await prisma.handoffCode.deleteMany({ where: { expiresAt: { lt: before(now, 1) } } })).count;
   // DM-011: resolved integrity findings are kept 180 days.
   const integrityFindings = (await prisma.integrityFinding.deleteMany({ where: { resolvedAt: { lt: before(now, 180) } } })).count;
+  // ARCH-009: finished offline commands 30 days, the change log 14 days.
+  const sync = await purgeSyncRows(now);
   const report = {
     idempotencyRecords: idempotency,
     handoffCodes,
     integrityFindings,
+    syncCommands: sync.syncCommands,
+    syncChanges: sync.syncChanges,
     sessions: sessions.count,
     otpRequests: otps.count,
     passwordResetTokens: resets.count,

@@ -141,6 +141,11 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "TankForecast",
   // NOT-005: approval links sent in notifications
   "ActionLink",
+  // FIN-011: tax profile, VAT/WHT rules, tax entries (tax report), NRS e-invoice submissions (the retry job runs in platform context)
+  "TenantTaxProfile",
+  "TaxRule",
+  "TaxEntry",
+  "EInvoiceSubmission",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

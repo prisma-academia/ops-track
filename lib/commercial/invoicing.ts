@@ -5,6 +5,10 @@ import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { roundMoney, sumMoney, toDecimal } from "@/lib/shared/money";
 import { applyWalletCredit } from "./client-credit";
+import { businessDateOf } from "@/lib/shared/time";
+import { loadRules, pickRule, taxOn } from "@/lib/tax/rules";
+import { postTaxEntryQuietly, recordTaxEntry, reverseTaxJournalsQuietly, voidTaxEntries } from "@/lib/tax/entries";
+import { submitEInvoiceQuietly } from "@/lib/tax/einvoice/service";
 
 /**
  * FIN-001 (L15): postpaid client invoices. A cycle job drafts one invoice per
@@ -23,7 +27,7 @@ export function dueDateFor(issuedAt: Date, paymentTermsDays: number | null | und
   const days = Number.isInteger(paymentTermsDays) && paymentTermsDays! >= 0 ? paymentTermsDays! : PAYMENT_TERMS_DAYS;
   return new Date(issuedAt.getTime() + days * DAY);
 }
-/** VAT on fuel sales (D-63: petroleum products are VAT-exempt today). */
+/** VAT on fuel sales when the workspace has no VAT rule (D-63: petroleum products are VAT-exempt today). FIN-011: rules set it per product. */
 export const FUEL_VAT_RATE = 0;
 
 export const OPEN_INVOICE_STATUSES: ClientInvoiceStatus[] = ["UNPAID", "ISSUED", "PART_PAID", "OVERDUE"];
@@ -52,6 +56,8 @@ export async function draftCycleInvoices(now = new Date(), scope: { tenantId?: s
     take: 5_000,
   });
   let drafted = 0;
+  // FIN-011: VAT rules per workspace, loaded once per workspace.
+  const vatRules = new Map<string, Awaited<ReturnType<typeof loadRules>>>();
   for (const c of clients) {
     const last = await prisma.clientInvoice.findFirst({
       where: { tenantId: c.tenantId, clientId: c.id, status: { not: "CANCELLED" } },
@@ -66,9 +72,13 @@ export async function draftCycleInvoices(now = new Date(), scope: { tenantId?: s
       orderBy: { createdAt: "asc" },
     });
     if (!orders.length) continue;
+    if (!vatRules.has(c.tenantId)) vatRules.set(c.tenantId, await loadRules(c.tenantId, "VAT", "SALES"));
+    const rules = vatRules.get(c.tenantId)!;
     const lines = orders.map((o) => {
       const amount = roundMoney(o.totalAmount.toString());
-      const vat = roundMoney(amount.mul(FUEL_VAT_RATE).div(100));
+      const rule = pickRule(rules, { kind: "VAT", appliesTo: "SALES", itemCode: o.productType, day: businessDateOf(o.createdAt) });
+      const rate = rule ? Number(rule.ratePercent.toString()) : FUEL_VAT_RATE;
+      const vat = taxOn(amount, rate);
       return {
         tenantId: c.tenantId,
         fuelOrderId: o.id,
@@ -78,7 +88,7 @@ export async function draftCycleInvoices(now = new Date(), scope: { tenantId?: s
         liters: o.liters.toString(),
         pricePerLiter: o.pricePerLiter.toString(),
         amount: amount.toFixed(2),
-        vatRate: FUEL_VAT_RATE,
+        vatRate: rate,
         vatAmount: vat.toFixed(2),
       };
     });
@@ -108,13 +118,16 @@ export async function draftCycleInvoices(now = new Date(), scope: { tenantId?: s
   return { drafted };
 }
 
+const clientDisplayName = (c: { companyName: string | null; firstName: string | null; lastName: string | null }) =>
+  c.companyName || [c.firstName, c.lastName].filter(Boolean).join(" ") || "Client";
+
 function startOfDay(d: Date) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
 export async function actOnInvoice(input: { tenantId: string; invoiceId: string; action: Exclude<InvoiceAction, "mark_overdue">; actorId: string; reason?: string; now?: Date }) {
   const now = input.now ?? new Date();
-  const inv = await prisma.clientInvoice.findFirst({ where: { id: input.invoiceId, tenantId: input.tenantId }, select: { id: true, status: true, amountPaid: true, clientId: true, client: { select: { paymentTermsDays: true } } } });
+  const inv = await prisma.clientInvoice.findFirst({ where: { id: input.invoiceId, tenantId: input.tenantId }, select: { id: true, status: true, amountPaid: true, clientId: true, subtotal: true, vatAmount: true, lines: { select: { amount: true, vatAmount: true, vatRate: true } }, client: { select: { paymentTermsDays: true, companyName: true, firstName: true, lastName: true } } } });
   if (!inv) throw new DomainError(404, "not_found", "Invoice not found.");
   const to = invoiceMachine.next(inv.status, input.action);
   const reason = input.reason?.trim() || null;
@@ -122,6 +135,8 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
   if (input.action === "cancel" && toDecimal(inv.amountPaid.toString()).gt(0)) {
     throw new DomainError(409, "invalid_transition", "This invoice has payments against it; issue a credit note instead.");
   }
+  let taxEntryId: string | null = null;
+  let voidedTax: { id: string; journalId: string | null }[] = [];
   const updated = await prisma.$transaction(async (tx) => {
     let data: Record<string, unknown> = { status: to };
     if (input.action === "issue") {
@@ -130,7 +145,29 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
         create: { tenantId: input.tenantId, last: 1 },
         update: { last: { increment: 1 } },
       });
-      data = { ...data, invoiceNumber: `INV-${String(counter.last).padStart(6, "0")}`, issuedAt: now, issuedById: input.actorId, dueAt: dueDateFor(now, inv.client.paymentTermsDays) };
+      const invoiceNumber = `INV-${String(counter.last).padStart(6, "0")}`;
+      data = { ...data, invoiceNumber, issuedAt: now, issuedById: input.actorId, dueAt: dueDateFor(now, inv.client.paymentTermsDays) };
+      // FIN-011: VAT on the invoice is new debt (dispenses added only their own value) and VAT output owed to NRS.
+      const vat = toDecimal(inv.vatAmount.toString());
+      if (vat.gt(0)) {
+        const rates = new Set(inv.lines.filter((l) => toDecimal(l.vatAmount.toString()).gt(0)).map((l) => l.vatRate.toString()));
+        const taxable = sumMoney(inv.lines.filter((l) => toDecimal(l.vatAmount.toString()).gt(0)).map((l) => l.amount.toString()));
+        const entry = await recordTaxEntry(tx, {
+          tenantId: input.tenantId, kind: "VAT", direction: "OUTPUT", sourceType: "ClientInvoice", sourceId: inv.id, sourceLabel: invoiceNumber,
+          partyType: "Client", partyId: inv.clientId, partyName: clientDisplayName(inv.client),
+          baseAmount: taxable.toFixed(2), ratePercent: rates.size === 1 ? [...rates][0] : null, taxAmount: vat.toFixed(2),
+          businessDate: businessDateOf(now), createdById: input.actorId,
+        });
+        taxEntryId = entry.id;
+        await tx.client.update({ where: { id: inv.clientId }, data: { outstandingDebt: { increment: vat.toFixed(2) } } });
+      }
+    }
+    if (input.action === "cancel" && inv.status !== "DRAFT") {
+      // FIN-011: the VAT this invoice added comes off the debt and the VAT output journal is reversed.
+      const voided = await voidTaxEntries(tx, { tenantId: input.tenantId, sourceType: "ClientInvoice", sourceId: inv.id });
+      const vatBack = sumMoney(voided.map((v) => v.taxAmount));
+      if (vatBack.gt(0)) await tx.client.update({ where: { id: inv.clientId }, data: { outstandingDebt: { decrement: vatBack.toFixed(2) } } });
+      voidedTax = voided;
     }
     if (input.action === "cancel" && inv.status === "DRAFT") {
       // Free the dispenses so the next cycle can invoice them.
@@ -140,7 +177,11 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
     await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientInvoice", aggregateId: inv.id, action: input.action, fromState: inv.status, toState: to, actorId: input.actorId, reason });
     return updated;
   });
+  if (voidedTax.length) await reverseTaxJournalsQuietly(input.tenantId, voidedTax, `Invoice cancelled: ${reason ?? "no reason recorded"}`, input.actorId);
   if (input.action !== "issue") return updated;
+  await postTaxEntryQuietly(taxEntryId);
+  // FIN-011: NRS e-invoice (IRN and QR) when the workspace has it on; a failure waits in the retry queue.
+  await submitEInvoiceQuietly(input.tenantId, inv.id);
   // FIN-002: wallet credit the client already holds pays the new invoice straight away.
   const credit = await applyWalletCredit({ tenantId: input.tenantId, clientId: inv.clientId, now });
   if (!credit.applied) return updated;

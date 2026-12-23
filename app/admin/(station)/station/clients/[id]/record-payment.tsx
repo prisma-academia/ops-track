@@ -21,7 +21,7 @@ const METHODS = [
  * online payments). FIN-002: from an invoice's page it pays that invoice
  * first (`invoice`), then the oldest others; the receipt opens afterwards.
  */
-export function RecordPayment({ clientId, billingModel, invoice }: { clientId: string; billingModel: string; invoice?: { id: string; number: string; balance: number } }) {
+export function RecordPayment({ clientId, billingModel, invoice, whtSuggestion }: { clientId: string; billingModel: string; invoice?: { id: string; number: string; balance: number }; /** FIN-011: WHT the client is expected to withhold on this invoice (from the workspace's WHT rule). */ whtSuggestion?: { ratePercent: number; amount: number } | null }) {
   const router = useRouter();
   const prepaid = billingModel === "PREPAID" && !invoice;
   const [open, setOpen] = useState(false);
@@ -29,12 +29,15 @@ export function RecordPayment({ clientId, billingModel, invoice }: { clientId: s
   const [method, setMethod] = useState<(typeof METHODS)[number]["value"]>("TRANSFER");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [wht, setWht] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const naira = Number(amount.replace(/,/g, ""));
     if (!Number.isFinite(naira) || naira <= 0) return toast.error("Enter the amount the client paid.");
+    const withheld = wht.trim() ? Number(wht.replace(/,/g, "")) : 0;
+    if (!Number.isFinite(withheld) || withheld < 0) return toast.error("Enter the WHT withheld as an amount, or leave it empty.");
     setBusy(true);
     const res = await apiPost<{ payment: { reference: string } }>(`/api/tenant/clients/${clientId}/payments`, {
       amount: naira,
@@ -43,13 +46,14 @@ export function RecordPayment({ clientId, billingModel, invoice }: { clientId: s
       method,
       reference: reference.trim() || undefined,
       note: note.trim() || undefined,
+      whtWithheld: !prepaid && withheld > 0 ? withheld : undefined,
     });
     setBusy(false);
     if (res.error) return toast.error(res.error.message);
     const ref = res.data?.payment.reference;
     toast.success("Payment recorded.", ref ? { action: { label: "Receipt", onClick: () => router.push(`/admin/station/clients/invoices/receipts/${encodeURIComponent(ref)}`) } } : undefined);
     setOpen(false);
-    setAmount(""); setReference(""); setNote("");
+    setAmount(""); setReference(""); setNote(""); setWht("");
     router.refresh();
   }
 
@@ -77,6 +81,30 @@ export function RecordPayment({ clientId, billingModel, invoice }: { clientId: s
               <Label htmlFor="pay-amount">Amount (₦)</Label>
               <Input id="pay-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="50,000" />
             </div>
+            {!prepaid ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="pay-wht">WHT withheld by the client (₦, optional)</Label>
+                <Input id="pay-wht" inputMode="decimal" value={wht} onChange={(e) => setWht(e.target.value)} placeholder="0" />
+                <p className="text-xs text-muted-foreground">
+                  Enter the cash received as the amount. WHT the client kept back (with a credit note) is added to it to settle what they owe.
+                  {whtSuggestion && invoice ? (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="underline underline-offset-2"
+                        onClick={() => {
+                          setWht(String(whtSuggestion.amount));
+                          setAmount(String(Math.max(0, Math.round((invoice.balance - whtSuggestion.amount) * 100) / 100)));
+                        }}
+                      >
+                        Use {whtSuggestion.ratePercent}% WHT ({whtSuggestion.amount.toLocaleString("en-NG", { style: "currency", currency: "NGN" })})
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="pay-method">How it was paid</Label>
               <select

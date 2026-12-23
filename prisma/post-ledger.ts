@@ -5,7 +5,8 @@
  * Safe to run any time: an approved day ends with exactly one live journal
  * (none otherwise), an approved expense with exactly one, and an online
  * client payment with one journal per part (receivables, wallet credit),
- * and an approved trip settlement with one.
+ * and an approved trip settlement with one. FIN-011: every live tax entry
+ * with its journal, and cancelled ones with theirs reversed.
  */
 import "dotenv/config";
 import { prisma } from "../lib/db/client";
@@ -14,6 +15,7 @@ import { syncStationDay } from "../lib/ledger/station-day";
 import { syncExpense } from "../lib/ledger/expense";
 import { syncClientCredit, syncClientPayment } from "../lib/ledger/client-payments";
 import { syncSettlement } from "../lib/ledger/settlement";
+import { reverseTaxJournalsQuietly, syncTaxEntry } from "../lib/tax/entries";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -110,6 +112,25 @@ async function main() {
     }
     console.log(`Checked ${settlements.length} approved trip settlement(s), ${setFailed} failed.`);
     failed += setFailed;
+
+    // FIN-011: tax entries (invoice VAT, WHT withheld by clients and from suppliers).
+    const taxRange = from || to ? { businessDate: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lte: new Date(`${to}T00:00:00Z`) } : {}) } } : {};
+    const unposted = await prisma.taxEntry.findMany({ where: { journalId: null, voidedAt: null, ...(tenantId ? { tenantId } : {}), ...taxRange }, select: { id: true } });
+    let taxFailed = 0;
+    for (const t of unposted) {
+      try {
+        await syncTaxEntry(t.id);
+      } catch (err) {
+        taxFailed++;
+        console.error(`Tax entry ${t.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    const voided = await prisma.taxEntry.findMany({ where: { voidedAt: { not: null }, journalId: { not: null }, ...(tenantId ? { tenantId } : {}), ...taxRange }, select: { id: true, tenantId: true, journalId: true } });
+    const live = voided.length ? await prisma.journal.findMany({ where: { id: { in: voided.map((v) => v.journalId!) }, status: "POSTED" }, select: { id: true } }) : [];
+    const stillPosted = new Set(live.map((j) => j.id));
+    for (const v of voided.filter((x) => stillPosted.has(x.journalId!))) await reverseTaxJournalsQuietly(v.tenantId, [v], "Tax source cancelled (ledger sync)");
+    console.log(`Checked ${unposted.length} unposted tax entr${unposted.length === 1 ? "y" : "ies"} and ${stillPosted.size} cancelled one(s) to reverse, ${taxFailed} failed.`);
+    failed += taxFailed;
     if (failed) process.exitCode = 1;
   });
 }

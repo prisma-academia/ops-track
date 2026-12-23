@@ -6,6 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { PortalShell } from "../../_components/portal-shell";
 import { PrintButton } from "../../_components/print-button";
 import { INVOICE_LABEL } from "../../_components/invoice-labels";
+import QRCode from "qrcode";
+import { getTaxProfile } from "@/lib/tax/rules";
+import { eInvoiceFor } from "@/lib/tax/einvoice/service";
 
 export const metadata = { title: "Invoice" };
 
@@ -15,6 +18,10 @@ export default async function ClientInvoicePage({ params }: { params: Promise<{ 
   const { actor, client, tenant, timeZone, postpaid } = await loadPortalPage();
   const inv = await clientInvoiceDetail(actor.tenantId, actor.clientId, id);
   if (!inv) notFound();
+  // FIN-011 (US-16.2): the seller's TIN and the NRS IRN and QR when the invoice has them.
+  const [taxProfile, eInvoice] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, id)]);
+  const irn = eInvoice?.status === "SUBMITTED" ? eInvoice.irn : null;
+  const qrSvg = irn && eInvoice?.qrData ? await QRCode.toString(eInvoice.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 112 }) : null;
   return (
     <PortalShell actor={actor} title={tenant.name} postpaid={postpaid}>
       <article className="rounded-xl border border-border bg-card p-6 print:border-0 print:p-0">
@@ -23,6 +30,7 @@ export default async function ClientInvoicePage({ params }: { params: Promise<{ 
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Invoice</p>
             <h2 className="text-xl font-semibold">{inv.invoiceNumber}</h2>
             <p className="mt-1 text-sm text-muted-foreground">From {tenant.name} to {client.companyName ?? "your company"}</p>
+            {taxProfile.tin ? <p className="text-sm text-muted-foreground">Seller TIN {taxProfile.tin}{taxProfile.vatNumber ? ` · VAT ${taxProfile.vatNumber}` : ""}</p> : null}
           </div>
           <div className="flex flex-col items-end gap-2 text-sm">
             <Badge variant="outline" className={inv.status === "OVERDUE" ? "border-destructive/40 text-destructive" : ""}>{INVOICE_LABEL[inv.status] ?? inv.status}</Badge>
@@ -56,6 +64,12 @@ export default async function ClientInvoicePage({ params }: { params: Promise<{ 
           <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid)}</dd>
           <dt className="font-semibold">Still owed</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(inv.owed)}</dd>
         </dl>
+        {irn ? (
+          <section className="mt-6 flex flex-wrap items-start justify-between gap-4 text-sm">
+            <p>NRS IRN <span className="font-mono">{irn}</span></p>
+            {qrSvg ? <div className="size-28 shrink-0" aria-label="E-invoice QR code" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : null}
+          </section>
+        ) : null}
         {inv.payments.length ? (
           <section className="mt-6">
             <h3 className="text-sm font-semibold">Payments on this invoice</h3>

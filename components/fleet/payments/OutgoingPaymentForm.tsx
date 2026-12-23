@@ -17,6 +17,7 @@ import { PAYMENT_TYPE_OPTIONS } from "@/components/fleet/payments/payment-method
 import { PaymentConfirmDialog } from "@/components/fleet/payments/payment-dialogs";
 import { CategoryPicker } from "./outgoing/category-picker";
 import { SupplierPaymentFields } from "./outgoing/supplier-payment-fields";
+import { SupplierWhtField, whtOn, type WhtRuleOption } from "./outgoing/supplier-wht-field";
 import { FeeLegField, TransportTripField } from "./outgoing/trip-fields";
 import { TripPartyFields } from "./outgoing/trip-party-fields";
 import { PaymentMethodFields } from "./outgoing/payment-method-fields";
@@ -65,6 +66,9 @@ export default function OutgoingPaymentForm({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [feeLeg, setFeeLeg] = useState<TransportFeeLeg | "">("");
   const [deliveryId, setDeliveryId] = useState("");
+  // FIN-011: WHT withheld from a supplier payment.
+  const [whtRuleId, setWhtRuleId] = useState("");
+  const [whtRule, setWhtRule] = useState<WhtRuleOption | null>(null);
   const [formData, setFormData] = useState<OutgoingFormData>({
     amount: "",
     description: "",
@@ -181,7 +185,7 @@ export default function OutgoingPaymentForm({
     setSubmitting(true);
     try {
       const { endpoint, payload } = buildOutgoingRequest(formData, category, { feeLeg, deliveryId, transport: selectedTransport });
-      const res = await apiPost(endpoint, payload);
+      const res = await apiPost(endpoint, category === "SUPPLIER_PAYMENT" && whtRuleId && formData.paymentMethod !== "DEPOSIT" ? { ...payload, whtRuleId } : payload);
       setConfirmOpen(false);
       if (!res.error) {
         toast.success("Payment recorded", { description: `₦${Number(formData.amount).toLocaleString()} has been logged successfully.` });
@@ -211,6 +215,13 @@ export default function OutgoingPaymentForm({
     paymentTypeLabel: PAYMENT_TYPE_OPTIONS.find((p) => p.value === formData.paymentType)?.label || formData.paymentType,
     feeLegLabel: availableFeeLegs.find((l) => feeLegKey(l.feeLeg, l.deliveryId) === selectionKey)?.label,
   });
+  if (category === "SUPPLIER_PAYMENT" && whtRule && formData.paymentMethod !== "DEPOSIT") {
+    const wht = whtOn(Number(formData.amount) || 0, whtRule.ratePercent);
+    confirmRows.push(
+      { label: `WHT withheld (${Number(whtRule.ratePercent)}%)`, value: `₦${wht.toLocaleString()}` },
+      { label: "Cash paid", value: `₦${Math.max(0, (Number(formData.amount) || 0) - wht).toLocaleString()}`, emphasis: true },
+    );
+  }
   const legRemaining =
     isTripFee && feeLeg
       ? getRemainingForLeg(selectedTransport!, selectedTransport!.transactions || [], feeLeg, {
@@ -278,6 +289,17 @@ export default function OutgoingPaymentForm({
                           supplierOrders={supplierOrders}
                           selectedSupplier={selectedSupplier}
                           selectedSupplierOrder={selectedSupplierOrder}
+                        />
+                      )}
+
+                      {category === "SUPPLIER_PAYMENT" && formData.paymentMethod !== "DEPOSIT" && (
+                        <SupplierWhtField
+                          amount={Number(formData.amount) || 0}
+                          value={whtRuleId}
+                          onChange={(id, rule) => {
+                            setWhtRuleId(id);
+                            setWhtRule(rule);
+                          }}
                         />
                       )}
 

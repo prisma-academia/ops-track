@@ -9,6 +9,11 @@ import { RecordPayment } from "../../[id]/record-payment";
 import { PAYABLE_INVOICE_STATUSES } from "@/lib/commercial/client-payments";
 import { INVOICE_STATUS_LABEL, clientName } from "../labels";
 import { DocumentActions } from "@/components/documents/document-actions";
+import QRCode from "qrcode";
+import { getTaxProfile, loadRules, pickRule, taxOn } from "@/lib/tax/rules";
+import { eInvoiceFor } from "@/lib/tax/einvoice/service";
+import { businessDateOf } from "@/lib/shared/time";
+import { EInvoiceRetry } from "./e-invoice-retry";
 
 export const metadata = { title: "Invoice" };
 
@@ -24,6 +29,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, companyEmail: true } }),
   ]);
   if (!inv) notFound();
+  // FIN-011: the business TIN, the NRS e-invoice (IRN and QR), and the WHT the client may withhold.
+  const [taxProfile, eInvoice, whtRules] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES")]);
+  const whtRule = pickRule(whtRules, { kind: "WHT", appliesTo: "SALES", day: businessDateOf(new Date()) });
+  const qrSvg = eInvoice?.qrData ? await QRCode.toString(eInvoice.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 112 }) : null;
   const balance = Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
   const canWrite = hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key);
   const payable = PAYABLE_INVOICE_STATUSES.includes(inv.status) && balance > 0;
@@ -35,7 +44,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       {canWrite ? (
         <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
           <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} />
-          {payable ? <RecordPayment clientId={inv.client.id} billingModel={inv.client.billingModel} invoice={{ id: inv.id, number: inv.invoiceNumber, balance }} /> : null}
+          {payable ? (
+            <RecordPayment
+              clientId={inv.client.id}
+              billingModel={inv.client.billingModel}
+              invoice={{ id: inv.id, number: inv.invoiceNumber, balance }}
+              whtSuggestion={whtRule ? { ratePercent: Number(whtRule.ratePercent.toString()), amount: Math.min(balance, Number(taxOn(inv.subtotal.toString(), whtRule.ratePercent.toString()).toFixed(2))) } : null}
+            />
+          ) : null}
         </div>
       ) : null}
       <article className="rounded-xl border border-border bg-card p-6 print:border-0 print:p-0">
@@ -43,6 +59,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <div>
             <p className="text-lg font-semibold">{tenant?.name}</p>
             {tenant?.companyEmail ? <p className="text-sm text-muted-foreground">{tenant.companyEmail}</p> : null}
+            {taxProfile.tin ? <p className="text-sm text-muted-foreground">TIN {taxProfile.tin}{taxProfile.vatNumber ? ` · VAT ${taxProfile.vatNumber}` : ""}</p> : null}
           </div>
           <div className="text-right">
             <p className="text-lg font-semibold">{inv.status === "DRAFT" ? "Draft invoice" : `Invoice ${inv.invoiceNumber}`}</p>
@@ -84,6 +101,26 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid.toString())}</dd>
           <dt className="font-semibold">Balance due</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(balance)}</dd>
         </dl>
+        {eInvoice || (taxProfile.eInvoiceEnabled && inv.status !== "DRAFT" && inv.status !== "CANCELLED") ? (
+          <section className="mt-6 flex flex-wrap items-start justify-between gap-4 border-t border-border pt-4 text-sm">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-xs font-medium text-muted-foreground">NRS e-invoice</h2>
+              {eInvoice?.status === "SUBMITTED" && eInvoice.irn ? (
+                <>
+                  <p>IRN <span className="font-mono">{eInvoice.irn}</span></p>
+                  {eInvoice.provider === "stub" ? <p className="text-xs text-amber-700 dark:text-amber-400 print:hidden">Test IRN from the stub transport: not sent to NRS.</p> : null}
+                </>
+              ) : (
+                <p className="text-muted-foreground print:hidden">
+                  {eInvoice?.status === "FAILED" ? `Not sent yet: ${eInvoice.lastError ?? "the provider failed"}.` : "Not sent yet."}
+                  {eInvoice?.nextAttemptAt ? ` Next try ${formatDate(eInvoice.nextAttemptAt)}.` : ""}
+                </p>
+              )}
+              {canWrite && eInvoice?.status !== "SUBMITTED" ? <EInvoiceRetry invoiceId={inv.id} /> : null}
+            </div>
+            {qrSvg ? <div className="size-28 shrink-0" aria-label="E-invoice QR code" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : null}
+          </section>
+        ) : null}
         {inv.allocations.length ? (
           <section className="mt-6 border-t border-border pt-4 text-sm">
             <h2 className="mb-2 text-xs font-medium text-muted-foreground">Payments</h2>

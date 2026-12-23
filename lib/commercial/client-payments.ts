@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/errors";
 import { applyToInvoices } from "@/lib/payments/allocation";
 import { postClientPaymentQuietly } from "@/lib/ledger/client-payments";
+import { postTaxEntryQuietly, recordTaxEntry } from "@/lib/tax/entries";
+import { businessDateOf } from "@/lib/shared/time";
 
 /**
  * D-06: client money is received outside the app (cash, transfer, POS,
@@ -86,13 +88,21 @@ export type RecordPaymentInput = {
   reference?: string | null;
   invoiceId?: string | null;
   note?: string | null;
+  /** FIN-011: WHT the client withheld (they hand over a credit note instead of this cash). Settles debt with `amount`; never wallet credit. */
+  whtWithheld?: number | null;
 };
 
 /** Record a payment received from a client. Call inside the tenant's request context. */
 export async function recordClientPayment(input: RecordPaymentInput) {
   const { tenantId, clientId } = input;
-  const amount = r2(input.amount);
-  if (!(amount > 0)) throw new DomainError(400, "invalid_input", "The amount must be more than zero.");
+  const cash = r2(input.amount);
+  if (!(cash > 0)) throw new DomainError(400, "invalid_input", "The amount must be more than zero.");
+  const wht = r2(input.whtWithheld ?? 0);
+  if (wht < 0) throw new DomainError(400, "invalid_input", "WHT withheld can't be negative.");
+  if (wht > 0 && input.purpose === "DEPOSIT") throw new DomainError(400, "wht_not_allowed", "WHT is withheld from invoice or debt payments, not wallet deposits.");
+  // The client settled cash + WHT of their debt.
+  const amount = r2(cash + wht);
+  let taxEntryId: string | null = null;
   const reference = input.reference?.trim() || `PAY-${randomUUID()}`;
 
   const result = await prisma.$transaction(async (tx) => {
@@ -103,7 +113,8 @@ export async function recordClientPayment(input: RecordPaymentInput) {
     const seen = await tx.clientWalletLedger.findFirst({ where: { tenantId, reference }, select: { id: true } });
     if (seen) throw new DomainError(409, "payment_already_recorded", `A payment with reference ${reference} is already recorded.`);
 
-    const client = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { depositBalance: true, outstandingDebt: true } });
+    const client = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { depositBalance: true, outstandingDebt: true, companyName: true, firstName: true, lastName: true } });
+    if (wht > 0 && wht > r2(Number(client.outstandingDebt)) + 0.005) throw new DomainError(400, "wht_exceeds_debt", "WHT withheld can't be more than what the client owes.");
     let invoice: { id: string; status: string; totalAmount: unknown } | null = null;
     if (input.purpose === "INVOICE_PAYMENT" && input.invoiceId) {
       invoice = await tx.clientInvoice.findFirst({ where: { id: input.invoiceId, tenantId, clientId }, select: { id: true, status: true, totalAmount: true } });
@@ -118,12 +129,24 @@ export async function recordClientPayment(input: RecordPaymentInput) {
     });
     await tx.client.update({ where: { id: clientId }, data: { depositBalance: plan.depositBalance, outstandingDebt: plan.outstandingDebt } });
     const note = input.note?.trim();
+    const describe = (line: LedgerLine) => {
+      const d = wht > 0 && line.type !== "DEPOSIT" ? `${line.description}, including ${naira(wht)} WHT withheld by the client` : line.description;
+      return note ? `${d} (${note})` : d;
+    };
     for (const line of plan.lines) {
       await tx.clientWalletLedger.create({
-        data: { tenantId, clientId, type: line.type, amount: line.amount, balanceBefore: line.balanceBefore, balanceAfter: line.balanceAfter, reference, description: note ? `${line.description} (${note})` : line.description },
+        data: { tenantId, clientId, type: line.type, amount: line.amount, balanceBefore: line.balanceBefore, balanceAfter: line.balanceAfter, reference, description: describe(line) },
       });
     }
     const toDebt = plan.lines.filter((l) => l.type !== "DEPOSIT").reduce((sum, l) => sum + l.amount, 0);
+    if (wht > 0) {
+      const entry = await recordTaxEntry(tx, {
+        tenantId, kind: "WHT", direction: "WHT_CREDIT", sourceType: "ClientPayment", sourceId: reference, sourceLabel: reference,
+        partyType: "Client", partyId: clientId, partyName: client.companyName || [client.firstName, client.lastName].filter(Boolean).join(" ") || "Client",
+        baseAmount: r2(toDebt), ratePercent: toDebt > 0 ? r2((wht / toDebt) * 100) : null, taxAmount: wht, businessDate: businessDateOf(new Date()),
+      });
+      taxEntryId = entry.id;
+    }
     await applyToInvoices(tx, { tenantId, clientId, reference, amount: toDebt, chosenInvoiceId: invoice?.id ?? null });
     return { reference, depositBalance: plan.depositBalance, outstandingDebt: plan.outstandingDebt, lines: plan.lines };
   }).catch((e) => {
@@ -133,5 +156,7 @@ export async function recordClientPayment(input: RecordPaymentInput) {
 
   // DM-003: the double-entry ledger, after the money is safely recorded.
   await postClientPaymentQuietly(tenantId, reference);
-  return result;
+  // FIN-011: the withheld part never reached the bank (Dr WHT credits / Cr bank).
+  await postTaxEntryQuietly(taxEntryId);
+  return { ...result, cashReceived: cash, whtWithheld: wht };
 }

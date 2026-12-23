@@ -164,6 +164,11 @@ import * as entitySearch from "@/app/api/tenant/search/route";
 import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
 import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
 import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
+import * as taxSettings from "@/app/api/tenant/finance/tax/settings/route";
+import * as taxRules from "@/app/api/tenant/finance/tax/rules/route";
+import * as taxRule from "@/app/api/tenant/finance/tax/rules/[id]/route";
+import * as taxReport from "@/app/api/tenant/finance/tax/report/route";
+import * as invoiceEInvoice from "@/app/api/tenant/clients/invoices/[id]/e-invoice/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -379,4 +384,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
   { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
   { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
+  { method: "GET", path: "/tenant/finance/tax/settings", tag: "Finance", summary: "The workspace's TIN, VAT number and NRS e-invoice switch", spec: taxSettings.GET.spec },
+  { method: "PATCH", path: "/tenant/finance/tax/settings", tag: "Finance", summary: "Change the TIN, VAT number or e-invoice switch (owner)", spec: taxSettings.PATCH.spec },
+  { method: "GET", path: "/tenant/finance/tax/rules", tag: "Finance", summary: "VAT and WHT rules per product or service (filter by kind, side, in force today)", spec: taxRules.GET.spec },
+  { method: "POST", path: "/tenant/finance/tax/rules", tag: "Finance", summary: "Add a VAT or WHT rate from a date (ends the open rate for the same item; owner)", spec: taxRules.POST.spec },
+  { method: "PATCH", path: "/tenant/finance/tax/rules/[id]", tag: "Finance", summary: "Switch a tax rule off or on (owner)", spec: taxRule.PATCH.spec },
+  { method: "GET", path: "/tenant/finance/tax/report", tag: "Finance", summary: "Tax report for a month: VAT charged, WHT withheld by clients and from suppliers (csv or xlsx)", spec: taxReport.GET.spec },
+  { method: "POST", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "Send an issued invoice to NRS for its IRN and QR, or retry a failed submission", spec: invoiceEInvoice.POST.spec },
 ];

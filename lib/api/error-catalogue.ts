@@ -403,6 +403,15 @@ export const ERROR_CATALOGUE = {
   // UX-010: server documents (PDF, share links)
   document_not_issued: 409,
   document_recipient_invalid: 400,
+  // FIN-011: tax rules, WHT on payments, NRS e-invoicing
+  tax_rule_unsupported: 400,
+  tax_rule_overlap: 409,
+  tax_rule_not_found: 400,
+  tax_tin_required: 400,
+  wht_not_allowed: 400,
+  wht_exceeds_debt: 400,
+  einvoice_not_issued: 409,
+  einvoice_disabled: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

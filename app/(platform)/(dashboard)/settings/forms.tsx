@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LEGAL_DOC_LABELS, LEGAL_DOCS, MFA_POLICIES, MFA_POLICY_LABELS, type ConsoleSecurity, type LegalDoc, type MfaPolicy } from "@/lib/platform/console-settings-shared";
+import type { StaffSessionRow } from "@/lib/platform/staff-sessions-shared";
 
 function useSubmit() {
   const router = useRouter();
@@ -117,5 +118,64 @@ export function LegalVersionForm() {
       {error ? <p role="alert" className="basis-full text-sm text-destructive">{error}</p> : null}
       {info ? <p role="status" className="basis-full text-sm text-emerald-700">{info}</p> : null}
     </form>
+  );
+}
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "—");
+
+/** CON-001: live console sessions; staff with users:write can sign one out (fresh two-step check). */
+export function StaffSessionsTable({ sessions, canRevoke }: { sessions: StaffSessionRow[]; canRevoke: boolean }) {
+  const { pending, error, info, run } = useSubmit();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  function revoke(s: StaffSessionRow) {
+    if (!window.confirm(`Sign ${s.name} out of this session (${s.device})?`)) return;
+    setBusy(s.handle);
+    void run(() => apiPost("/api/platform/sessions/revoke", { handle: s.handle }), "Session signed out.").finally(() => setBusy(null));
+  }
+
+  if (sessions.length === 0) return <p className="text-sm text-muted-foreground">No live sessions.</p>;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="py-2 pr-4 font-medium">Staff</th>
+              <th className="py-2 pr-4 font-medium">Device</th>
+              <th className="py-2 pr-4 font-medium">Address</th>
+              <th className="py-2 pr-4 font-medium">Signed in</th>
+              <th className="py-2 pr-4 font-medium">Last seen</th>
+              <th className="py-2 font-medium"><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {sessions.map((s) => (
+              <tr key={s.handle} className="border-t border-border">
+                <td className="py-2 pr-4">
+                  <div>{s.name}{s.isOwner ? <span className="ml-1 text-xs text-muted-foreground">(owner)</span> : null}</div>
+                  {s.email ? <div className="text-xs text-muted-foreground">{s.email}</div> : null}
+                </td>
+                <td className="py-2 pr-4">{s.device}{s.twoStep ? <div className="text-xs text-muted-foreground">Two-step checked</div> : null}</td>
+                <td className="py-2 pr-4 font-mono text-xs">{s.ip ?? "—"}</td>
+                <td className="py-2 pr-4 text-xs">{when(s.issuedAt)}</td>
+                <td className="py-2 pr-4 text-xs">{when(s.lastSeenAt)}</td>
+                <td className="py-2 text-right">
+                  {s.current ? (
+                    <span className="text-xs text-muted-foreground">This session</span>
+                  ) : canRevoke ? (
+                    <Button type="button" size="sm" variant="outline" disabled={pending && busy === s.handle} onClick={() => revoke(s)}>
+                      {pending && busy === s.handle ? "Signing out…" : "Sign out"}
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {info ? <p role="status" className="text-sm text-emerald-700">{info}</p> : null}
+    </div>
   );
 }

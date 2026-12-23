@@ -86,6 +86,8 @@ import * as fleetExpenseVoid from "@/app/api/tenant/fleet/expenses/[expenseId]/v
 import * as arrivalPhotos from "@/app/api/tenant/waybills/[id]/arrival-photos/route";
 import * as legalStatus from "@/app/api/tenant/legal/route";
 import * as legalAccept from "@/app/api/tenant/legal/accept/route";
+import * as staffSessions from "@/app/api/platform/sessions/route";
+import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -202,4 +204,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Open an arrival photo (redirect to a short-lived private link)", spec: arrivalPhotos.GET.spec },
   { method: "GET", path: "/tenant/legal", tag: "Workspace", summary: "Legal documents in force (terms, privacy, DPA) and whether the workspace accepted them", spec: legalStatus.GET.spec },
   { method: "POST", path: "/tenant/legal/accept", tag: "Workspace", summary: "Accept a legal document version for the workspace (owner)", spec: legalAccept.POST.spec },
+  { method: "GET", path: "/platform/sessions", tag: "Console", summary: "Live console staff sessions (who, where from, last seen)", spec: staffSessions.GET.spec },
+  { method: "POST", path: "/platform/sessions/revoke", tag: "Console", summary: "Sign a staff session out (fresh two-step check)", spec: staffSessionRevoke.POST.spec },
 ];

@@ -4,18 +4,19 @@ import { CheckCircle2, CircleDashed } from "lucide-react";
 import { PageHeader, Card } from "@/components/shell";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { ABSOLUTE_TTL_MS, IDLE_LIMIT_MS } from "@/lib/auth/session-token";
 import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, staffRoleLabel } from "@/lib/auth/staff-roles";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { allowlistActive, getConsoleSecurity, getLegalDocuments, integrationStatus, LEGAL_DOC_LABELS, LEGAL_DOCS, mfaRequiredFor } from "@/lib/platform/console-settings";
 import { legalAcceptanceCounts, versionInForce } from "@/lib/legal/acceptance";
-import { SecurityForm, LegalVersionForm } from "./forms";
+import { currentPlatformSessionId, listStaffSessions } from "@/lib/platform/staff-sessions";
+import { SecurityForm, LegalVersionForm, StaffSessionsTable } from "./forms";
 
 /** CON-014: console settings. Integration rows say only whether a value is set, never the value. */
 export default async function PlatformSettingsPage() {
   const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
-  const [security, legal, staff, acceptances] = await Promise.all([
+  const [security, legal, staff, acceptances, sessions] = await Promise.all([
     getConsoleSecurity(0),
     getLegalDocuments(),
     prisma.platformUser.findMany({
@@ -24,6 +25,7 @@ export default async function PlatformSettingsPage() {
       select: { id: true, email: true, firstName: true, lastName: true, status: true, isSuperAdmin: true, staffRole: true, mfaEnabledAt: true },
     }),
     legalAcceptanceCounts(),
+    currentPlatformSessionId().then((current) => listStaffSessions(current)),
   ]);
   const accepted = (d: string, v: string) => acceptances.byVersion[`${d}:${v}`] ?? 0;
   const ip = clientIpFrom(await headers());
@@ -88,6 +90,12 @@ export default async function PlatformSettingsPage() {
           </p>
         ) : null}
         <SecurityForm initial={security} canEdit={actor.isSuperAdmin} currentIp={ip} />
+      </Card>
+
+      <Card className="p-6 space-y-4">
+        <h2 className="text-sm font-semibold">Staff sessions</h2>
+        <p className="text-sm text-muted-foreground">Console sessions that are still signed in. Signing one out ends it at once; the person has to sign in again.</p>
+        <StaffSessionsTable sessions={sessions} canRevoke={hasPermission(actor, PERMISSIONS.PLATFORM_USERS_WRITE.key)} />
       </Card>
 
       <Card className="p-6 space-y-4">

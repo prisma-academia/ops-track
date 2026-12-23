@@ -171,6 +171,7 @@ export function TrucksTable({ rows, total, state, status }: { rows: TruckRow[]; 
       state={state}
       searchPlaceholder="Search by name, plate, number or transporter…"
       exportHref="/api/tenant/fleet/trucks/export"
+      savedViewsKey="fleet.trucks"
       toolbar={<StatusFilter value={status} />}
       empty={
         state.q ? undefined : status ? (

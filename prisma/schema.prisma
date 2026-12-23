@@ -295,6 +295,10 @@ model Tenant {
   parties                Party[]
   partyRoles             PartyRole[]
   partyDismissals        PartyDuplicateDismissal[]
+  orderPnlSnapshots      OrderPnlSnapshot[]
+  partyAgeing            PartyAgeing[]
+  aiFactsDaily           AiFactsDaily[]
+  cutoverSignOffs        CutoverSignOff[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -2090,6 +2094,7 @@ model Order {
   transports           Transport[]
   transactions         Transaction[]
   transportInvitations TransportInvitation[]
+  pnlSnapshot          OrderPnlSnapshot?
 
   @@index([tenantId])
   // PERF-001 (H-3): P&L and order lists are bounded by tenant + creation time.
@@ -4340,4 +4345,101 @@ model CommsMessage {
   @@index([tenantId])
   @@index([providerMessageId])
   @@map("comms_messages")
+}
+
+/// DM-008: read model, one row per fleet order: its P&L as
+/// `calculateOrderPnlSummary` computes it, so reports don't load every trip,
+/// delivery and payment. Rebuildable: never the source of truth.
+model OrderPnlSnapshot {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId        String   @unique
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderCreatedAt DateTime
+  productType    String
+  litresOrdered  Decimal  @db.Decimal(18, 3)
+  litresSold     Decimal  @db.Decimal(18, 3)
+  totalCost      Decimal  @db.Decimal(18, 2)
+  revenue        Decimal  @db.Decimal(18, 2)
+  pnl            Decimal  @db.Decimal(18, 2)
+  debtRemaining  Decimal  @db.Decimal(18, 2)
+  /// The P&L options the summary was computed under; a settings change makes the row stale.
+  optionsKey     String
+  /// The full `OrderPnlSummary`.
+  summary        Json
+  computedAt     DateTime @default(now())
+
+  @@index([tenantId, orderCreatedAt])
+  @@map("order_pnl_snapshot")
+}
+
+enum AgeingSide {
+  RECEIVABLE
+  PAYABLE
+}
+
+/// DM-008: read model for collections and payables (`ar_ageing` / `ap_ageing`
+/// in `09` §6, one table with a side): party × age bucket at the last projection.
+model PartyAgeing {
+  id         String     @id @default(uuid())
+  tenantId   String
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  side       AgeingSide
+  /// Client, Supplier or Transporter.
+  partyType  String
+  partyId    String
+  partyName  String
+  /// Not yet due (or no due date).
+  current    Decimal    @db.Decimal(18, 2)
+  days1to30  Decimal    @db.Decimal(18, 2)
+  days31to60 Decimal    @db.Decimal(18, 2)
+  days61to90 Decimal    @db.Decimal(18, 2)
+  over90     Decimal    @db.Decimal(18, 2)
+  total      Decimal    @db.Decimal(18, 2)
+  /// Days past due of the oldest open item (0 when nothing is overdue).
+  oldestDays Int        @default(0)
+  asOf       DateTime   @db.Date
+  computedAt DateTime   @default(now())
+
+  @@unique([tenantId, side, partyType, partyId])
+  @@index([tenantId, side, total])
+  @@map("party_ageing")
+}
+
+/// DM-008: read model, tenant × business date: the Morning Brief fact sheet
+/// (pre-computed facts only, `12`), so the brief and any later reader use the same figures.
+model AiFactsDaily {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessDate DateTime @db.Date
+  facts        Json
+  hasActivity  Boolean
+  computedAt   DateTime @default(now())
+
+  @@unique([tenantId, businessDate])
+  @@map("ai_facts_daily")
+}
+
+enum CutoverSignOffKind {
+  TRANSPORTER_FEE_VARIANCE
+}
+
+/// DM-009: finance sign-off of a cut-over report: who signed, when, the
+/// figures they saw and a fingerprint of the rows, so a later change to the
+/// underlying trips shows the sign-off is out of date.
+model CutoverSignOff {
+  id          String             @id @default(uuid())
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind        CutoverSignOffKind
+  fingerprint String
+  summary     Json
+  note        String?
+  signedById  String
+  signedAt    DateTime           @default(now())
+
+  @@index([tenantId, kind, signedAt])
+  @@map("ledger_cutover_signoffs")
 }

@@ -484,6 +484,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "suppliers"
   },
   {
+    model: "OrderPnlSnapshot",
+    table: "order_pnl_snapshot",
+    column: "orderId",
+    relation: "order",
+    parentModel: "Order",
+    parentTable: "fleet_orders"
+  },
+  {
     model: "Organization",
     table: "organizations",
     column: "ownerId",

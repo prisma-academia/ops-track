@@ -112,6 +112,11 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "BillingCouponRedemption",
   // CON-006: broadcast recipients (the console and the sender job run in platform context).
   "CommsMessage",
+  // DM-008: read models; DM-009: cut-over sign-offs
+  "OrderPnlSnapshot",
+  "PartyAgeing",
+  "AiFactsDaily",
+  "CutoverSignOff",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

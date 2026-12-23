@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { enqueue, toJsonPayload } from "@/lib/outbox";
 import { runStructured, tenantAiStatus, type AiClient } from "@/lib/ai/gateway";
-import { buildBriefFacts } from "./facts";
+import { projectAiFacts } from "@/lib/read-models/ai-facts";
 import { ungroundedNumbers } from "./grounding";
 import { BriefNarrativeSchema, MORNING_BRIEF_PROMPT, type BriefNarrative } from "./prompt";
 import { templateBrief } from "./template";
@@ -21,7 +21,8 @@ export async function generateMorningBrief(tenantId: string, forDate: string, op
     const existing = await prisma.aiInsight.findUnique({ where: { tenantId_kind_forDate_audience: { tenantId, kind: BRIEF_KIND, forDate, audience: "owner" } }, select: { id: true } });
     if (existing) return { tenantId, status: "exists" };
   }
-  const facts = await buildBriefFacts(tenantId, forDate);
+  // DM-008: the facts are projected into ai_facts_daily first; the brief narrates exactly what is stored.
+  const facts = await projectAiFacts(tenantId, forDate);
   if (!facts || !facts.hasActivity) return { tenantId, status: "skipped_no_activity" };
 
   let narrative: BriefNarrative = templateBrief(facts);

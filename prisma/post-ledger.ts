@@ -4,7 +4,8 @@
  *   npm run ledger:sync -- [--tenant <id>] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
  * Safe to run any time: an approved day ends with exactly one live journal
  * (none otherwise), an approved expense with exactly one, and an online
- * client payment with one journal per part (receivables, wallet credit).
+ * client payment with one journal per part (receivables, wallet credit),
+ * and an approved trip settlement with one.
  */
 import "dotenv/config";
 import { prisma } from "../lib/db/client";
@@ -12,6 +13,7 @@ import { runWithContext } from "../lib/db/tenant-context";
 import { syncStationDay } from "../lib/ledger/station-day";
 import { syncExpense } from "../lib/ledger/expense";
 import { syncClientPayment } from "../lib/ledger/client-payments";
+import { syncSettlement } from "../lib/ledger/settlement";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -78,6 +80,19 @@ async function main() {
     }
     console.log(`Checked ${payments.length} client payment(s), ${payFailed} failed.`);
     failed += payFailed;
+
+    const settlements = await prisma.tripSettlement.findMany({ where: { status: "APPROVED", ...(tenantId ? { tenantId } : {}), ...(from || to ? { approvedAt: range.createdAt } : {}) }, select: { id: true } });
+    let setFailed = 0;
+    for (const s of settlements) {
+      try {
+        await syncSettlement(s.id);
+      } catch (err) {
+        setFailed++;
+        console.error(`Settlement ${s.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${settlements.length} approved trip settlement(s), ${setFailed} failed.`);
+    failed += setFailed;
     if (failed) process.exitCode = 1;
   });
 }

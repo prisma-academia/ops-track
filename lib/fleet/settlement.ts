@@ -1,4 +1,5 @@
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { postSettlementQuietly } from "@/lib/ledger/settlement";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
@@ -86,14 +87,17 @@ export async function actOnSettlement(actor: Actor, settlementId: string, input:
   if (input.action === "approve") {
     await assertApproval({ ...actor }, "settlement.approve", { permission: PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, recordedById: s.computedById, amount: Math.abs(Number(s.feeNet)) });
   }
-  return prisma.$transaction(async (tx) => {
-    const row = await tx.tripSettlement.update({
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.tripSettlement.update({
       where: { id: s.id },
       data: input.action === "approve" ? { status: "APPROVED", approvedAt: now, approvedById: actor.userId } : { status: "DISPUTED", disputeReason: input.reason },
     });
     await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "TripSettlement", aggregateId: s.id, action: input.action, fromState: s.status, toState: to, actorId: actor.userId, reason: input.action === "dispute" ? input.reason : null });
-    return row;
+    return updated;
   });
+  // DM-003: an approved settlement is final, so it posts once (never blocks the approval).
+  if (input.action === "approve") await postSettlementQuietly(row.id);
+  return row;
 }
 
 /** Reopening a trip: an approved settlement blocks it; a draft one is discarded. */

@@ -13,6 +13,7 @@ import { PATCH as patchTransport } from "@/app/api/tenant/fleet/transports/[id]/
 import { transporterBalance, transporterStatement } from "@/lib/fleet/settlement";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { runWithContext } from "@/lib/db/tenant-context";
+import { trialBalance } from "@/lib/ledger/post";
 import { makeTenant, prisma, uniq } from "./helpers";
 
 type Json = { data?: { settlement?: { id: string; feeNet: string; feeGross: string } }; error?: { code: string } };
@@ -46,6 +47,9 @@ describe("FLT-005 trip settlement", () => {
       as(manager);
       expect((await call(act(req("PATCH", { action: "approve" }), sctx))).status).toBe(200);
       expect((await call(prepare(req("POST", {}), ctx))).json.error?.code).toBe("invalid_transition");
+      // DM-003: the approved fee is a transport cost owed to the transporter.
+      const tb = Object.fromEntries((await trialBalance(t.id)).rows.map((r) => [r.code, Number(r.balance)]));
+      expect(tb).toMatchObject({ "5100": 396_000, "2010": 396_000 });
 
       // An approved settlement freezes the trip.
       actor = { ...actor!, isOwner: true };

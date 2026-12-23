@@ -142,6 +142,32 @@ export async function buildWorkspaceArchive(tenantId: string, now = new Date()):
         manifest.entities.push({ name: model, file: `data/${file}`, rows: 0, truncated: false, error: "could_not_read" });
       }
     }
+    // CON-009: the workspace's support requests and the replies it saw. Staff-only
+    // internal notes and the staff members' ids stay with OpsTrack.
+    try {
+      const tickets = await prisma.supportTicket.findMany({
+        where: { tenantId },
+        orderBy: { number: "asc" },
+        take: MAX_ROWS_PER_ENTITY,
+        select: { id: true, number: true, channel: true, status: true, priority: true, subject: true, requesterName: true, requesterEmail: true, requesterPhone: true, firstRespondedAt: true, resolvedAt: true, closedAt: true, csatScore: true, csatComment: true, createdAt: true },
+      });
+      const messages = tickets.length
+        ? await prisma.supportTicketMessage.findMany({
+            where: { tenantId, internal: false, ticketId: { in: tickets.map((t) => t.id) } },
+            orderBy: [{ ticketId: "asc" }, { createdAt: "asc" }],
+            take: MAX_ROWS_PER_ENTITY,
+            select: { ticketId: true, authorType: true, authorName: true, body: true, channel: true, createdAt: true },
+          })
+        : [];
+      const numberOf = new Map(tickets.map((t) => [t.id, t.number]));
+      if (tickets.length) entries.push({ name: "data/support_tickets.csv", data: toCsv(tickets.map((t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== "id")))) });
+      if (messages.length) entries.push({ name: "data/support_ticket_messages.csv", data: toCsv(messages.map(({ ticketId, ...m }) => ({ ticketNumber: numberOf.get(ticketId) ?? "", ...m }))) });
+      manifest.entities.push({ name: "SupportTicket", file: "data/support_tickets.csv", rows: tickets.length, truncated: tickets.length >= MAX_ROWS_PER_ENTITY });
+      manifest.entities.push({ name: "SupportTicketMessage", file: "data/support_ticket_messages.csv", rows: messages.length, truncated: messages.length >= MAX_ROWS_PER_ENTITY });
+    } catch (err) {
+      logger.warn({ err, tenantId }, "workspace_export_support_failed");
+      manifest.entities.push({ name: "SupportTicket", file: "data/support_tickets.csv", rows: 0, truncated: false, error: "could_not_read" });
+    }
     manifest.attachments = attachments.length;
     if (attachments.length) entries.push({ name: "attachments.csv", data: toCsv(attachments) });
     if (manifest.entities.some((e) => e.truncated)) manifest.notes.push(`Tables over ${MAX_ROWS_PER_ENTITY} rows are cut at that size; ask support for the full copy.`);

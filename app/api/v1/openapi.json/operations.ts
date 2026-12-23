@@ -100,6 +100,13 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as stockTransfers from "@/app/api/tenant/stock-transfers/route";
+import * as stockTransfer from "@/app/api/tenant/stock-transfers/[id]/route";
+import * as stationHandovers from "@/app/api/tenant/stations/[id]/handovers/route";
+import * as stationHandover from "@/app/api/tenant/stations/[id]/handovers/[handoverId]/route";
+import * as litreTests from "@/app/api/tenant/stations/[id]/litre-tests/route";
+import * as compliancePack from "@/app/api/tenant/stations/[id]/compliance-pack/route";
+import * as tankForecasts from "@/app/api/tenant/forecasts/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +242,15 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "GET", path: "/tenant/stock-transfers", tag: "Receipts", summary: "Inter-station transfers (optionally one station's) and the stations and tanks for the forms", spec: stockTransfers.GET.spec },
+  { method: "POST", path: "/tenant/stock-transfers", tag: "Receipts", summary: "Send product from a tank to another station (in transit; the source book goes down)", spec: stockTransfers.POST.spec },
+  { method: "POST", path: "/tenant/stock-transfers/[id]", tag: "Receipts", summary: "Receive a transfer (variance vs sent; beyond tolerance raises an exception) or cancel it in transit", spec: stockTransfer.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/handovers", tag: "Station", summary: "Shift handovers: expected cash in the tills, who can take over, open exceptions, history", spec: stationHandovers.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/handovers", tag: "Station", summary: "Hand the station over to the next supervisor (cash counted and open issues)", spec: stationHandovers.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/handovers/[handoverId]", tag: "Station", summary: "Accept, dispute or cancel a pending shift handover", spec: stationHandover.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/litre-tests", tag: "Station", summary: "Litre tests per nozzle: latest result, next due, and the test log", spec: litreTests.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/litre-tests", tag: "Station", summary: "Record a litre test or calibration on a nozzle (a failure raises an equipment fault)", spec: litreTests.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/compliance-pack", tag: "Station", summary: "Compliance pack for a period: litre tests, strapping charts, approved prices (format=csv for the test log)", spec: compliancePack.GET.spec },
+  { method: "GET", path: "/tenant/forecasts", tag: "Station", summary: "Days of cover and reorder suggestion per tank, with the basis of each figure", spec: tankForecasts.GET.spec },
+  { method: "POST", path: "/tenant/forecasts", tag: "Station", summary: "Work the tank forecasts out again now", spec: tankForecasts.POST.spec },
 ];

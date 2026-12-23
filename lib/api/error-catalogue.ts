@@ -345,6 +345,9 @@ export const ERROR_CATALOGUE = {
   plan_not_found: 404,
   // CON-012 (part 2): staff sessions
   session_is_current: 409,
+  // INV-003: sending more than the tank's book level; STN-009: one pending handover per station
+  insufficient_stock: 409,
+  handover_pending: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

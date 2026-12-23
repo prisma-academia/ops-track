@@ -131,6 +131,15 @@ export const StockMovementService = {
     }, "Loss");
   },
 
+  /**
+   * INV-003: stock leaving for (negative) or arriving from (positive) another
+   * station. Signed; `referenceType` says which leg ("StockTransferOut",
+   * "StockTransferIn", "StockTransferReturn").
+   */
+  async recordTransfer(tx: Prisma.TransactionClient, params: CreateStockMovementParams, referenceType: string) {
+    return executeStockMovement(tx, StockMovementType.TRANSFER, params, referenceType);
+  },
+
   async recordOpeningBalance(tx: Prisma.TransactionClient, params: CreateStockMovementParams) {
     return executeStockMovement(tx, StockMovementType.OPENING_BALANCE, params, "OpeningBalance");
   },

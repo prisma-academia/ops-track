@@ -1,5 +1,7 @@
 import { StationDays } from "@/components/station/day/station-days";
 import { CashCustody } from "@/components/station/cash/cash-custody";
+import { ShiftHandover } from "@/components/station/handover/shift-handover";
+import { LitreTests } from "@/components/station/litre-tests/litre-tests";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
@@ -143,6 +145,8 @@ export default async function StationDetailPage({
       />
       {canSeeDays ? <StationDays stationId={id} canOperate={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} canReview={hasPermission(actor, PERMISSIONS.TENANT_SHIFTS_WRITE.key)} isOwner={actor.isOwner} /> : null}
       {canSeeDays ? <CashCustody stationId={id} canRecord={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} canConfirm={hasPermission(actor, PERMISSIONS.TENANT_BANK_ACCOUNTS_WRITE.key)} isOwner={actor.isOwner} /> : null}
+      {canSeeDays ? <ShiftHandover stationId={id} canHandOver={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} /> : null}
+      <LitreTests stationId={id} canRecord={hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)} />
     </div>
   );
 }

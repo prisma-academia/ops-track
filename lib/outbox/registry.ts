@@ -41,9 +41,6 @@ export function outboxRegistry(): Registry {
     ],
     // NOT-005: approval links to the people who can approve a new expense.
     [EXPENSE_SUBMITTED_EVENT]: [{ name: "expense-approval-links", handle: sendExpenseApprovalLinks }],
-    // COM-002: client receipts and void notices.
-    [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
-    [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],
     // STN-009: shift handover notices to the incoming and outgoing supervisors.
     [HANDOVER_REQUESTED_EVENT]: [{ name: "shift-handover-notify", handle: notifyHandover }],
     [HANDOVER_DECIDED_EVENT]: [{ name: "shift-handover-notify", handle: notifyHandover }],

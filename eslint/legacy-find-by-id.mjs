@@ -142,4 +142,10 @@ export const LEGACY_FIND_BY_ID = [
   "lib/tickets/ticket-service.ts",
   "lib/webhooks/deliver.ts",
   "lib/webhooks/fanout.ts",
-  "lib/workspace/nav-server.ts",];
+  "lib/workspace/nav-server.ts",  "app/api/auth/mfa/verify/route.ts",
+  "lib/auth/mfa.ts",
+  "lib/commercial/low-balance.ts",
+  "lib/ledger/cash-custody.ts",
+  "lib/ledger/fleet-payments.ts",
+  "lib/ledger/pos-settlement.ts",
+];

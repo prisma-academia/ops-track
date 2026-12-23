@@ -33,6 +33,13 @@ import * as importTemplate from "@/app/api/tenant/imports/[entity]/template/rout
 import * as importPreview from "@/app/api/tenant/imports/[entity]/preview/route";
 import * as importApply from "@/app/api/tenant/imports/[entity]/route";
 import * as onboarding from "@/app/api/tenant/onboarding/route";
+import * as commsTemplates from "@/app/api/platform/comms-templates/route";
+import * as commsTemplate from "@/app/api/platform/comms-templates/[id]/route";
+import * as commsDraft from "@/app/api/platform/comms-templates/[id]/draft/route";
+import * as commsPreview from "@/app/api/platform/comms-templates/[id]/preview/route";
+import * as commsPublish from "@/app/api/platform/comms-templates/[id]/versions/[versionId]/publish/route";
+import * as commsRollback from "@/app/api/platform/comms-templates/[id]/rollback/route";
+import * as commsUnpublish from "@/app/api/platform/comms-templates/[id]/unpublish/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -84,4 +91,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/imports/[entity]", tag: "Onboarding", summary: "Apply an import (all rows or none; idempotent)", spec: importApply.POST.spec },
   { method: "GET", path: "/tenant/onboarding", tag: "Onboarding", summary: "Go-live checklist", spec: onboarding.GET.spec },
   { method: "POST", path: "/tenant/onboarding", tag: "Onboarding", summary: "Skip or resume a checklist step", spec: onboarding.POST.spec },
+  { method: "GET", path: "/platform/comms-templates", tag: "Console", summary: "List message templates and what is live per language", spec: commsTemplates.GET.spec },
+  { method: "POST", path: "/platform/comms-templates", tag: "Console", summary: "Add a message template", spec: commsTemplates.POST.spec },
+  { method: "GET", path: "/platform/comms-templates/[id]", tag: "Console", summary: "A message template with its versions", spec: commsTemplate.GET.spec },
+  { method: "PATCH", path: "/platform/comms-templates/[id]", tag: "Console", summary: "Rename a template or change its variables", spec: commsTemplate.PATCH.spec },
+  { method: "PUT", path: "/platform/comms-templates/[id]/draft", tag: "Console", summary: "Save the draft for a language (returns the lint)", spec: commsDraft.PUT.spec },
+  { method: "POST", path: "/platform/comms-templates/[id]/preview", tag: "Console", summary: "Lint and preview unsaved words with sample values", spec: commsPreview.POST.spec },
+  { method: "POST", path: "/platform/comms-templates/[id]/versions/[versionId]/publish", tag: "Console", summary: "Publish a version", spec: commsPublish.POST.spec },
+  { method: "POST", path: "/platform/comms-templates/[id]/rollback", tag: "Console", summary: "Go back to the previously live version", spec: commsRollback.POST.spec },
+  { method: "POST", path: "/platform/comms-templates/[id]/unpublish", tag: "Console", summary: "Stop using the template in a language", spec: commsUnpublish.POST.spec },
 ];

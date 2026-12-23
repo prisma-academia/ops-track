@@ -3757,3 +3757,62 @@ model KioskPin {
   @@unique([deviceId, userId])
   @@map("kiosk_pins")
 }
+
+enum CommsChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  IN_APP
+}
+
+enum CommsTemplateVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+/// CON-007: a message template for one channel. Variables are declared here; the words live in versions, per locale.
+model CommsTemplate {
+  id          String                 @id @default(uuid())
+  /// Stable key code looks up, e.g. "billing.trial_reminder".
+  key         String
+  channel     CommsChannel
+  name        String
+  description String?
+  /// [{ name, description?, required, sample }]; `required` = every version must use it.
+  variables   Json                   @default("[]")
+  /// Built in: used by a code path (billing notices); key, channel and variables come from lib/comms/catalogue.ts.
+  isSystem    Boolean                @default(false)
+  createdById String?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  versions    CommsTemplateVersion[]
+
+  @@unique([key, channel])
+  @@map("comms_templates")
+}
+
+/// CON-007: one version of a template's words in one locale. At most one PUBLISHED per template + locale (kept by lib/comms/templates.ts).
+model CommsTemplateVersion {
+  id            String                     @id @default(uuid())
+  templateId    String
+  template      CommsTemplate              @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  /// en, ha, yo or ig.
+  locale        String
+  version       Int
+  subject       String?
+  title         String?
+  body          String                     @db.Text
+  status        CommsTemplateVersionStatus @default(DRAFT)
+  note          String?
+  createdById   String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  /// Last time this version went live (kept after it is retired, so rollback can find it).
+  publishedAt   DateTime?
+  publishedById String?
+
+  @@unique([templateId, locale, version])
+  @@index([templateId, locale, status])
+  @@map("comms_template_versions")
+}

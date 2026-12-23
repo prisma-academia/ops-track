@@ -1,4 +1,5 @@
 import { FROM, getTransport } from "./transport";
+import { htmlToText } from "./html";
 import { logger } from "@/lib/logger";
 
 export type SendInput = {
@@ -9,20 +10,18 @@ export type SendInput = {
 };
 
 export async function sendEmail(input: SendInput): Promise<void> {
+  // SEC-017: a subject is one line (a value with a newline could add headers in some transports).
+  const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   try {
     await getTransport().sendMail({
       from: FROM,
       to: input.to,
-      subject: input.subject,
+      subject,
       html: input.html,
-      text: input.text ?? stripHtml(input.html),
+      text: input.text ?? htmlToText(input.html),
     });
   } catch (err) {
-    logger.error({ err, to: input.to, subject: input.subject }, "email_send_failed");
+    logger.error({ err, to: input.to, subject }, "email_send_failed");
     throw err;
   }
-}
-
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 }

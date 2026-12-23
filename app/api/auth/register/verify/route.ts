@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { hashPassword, recordPassword, validatePolicy } from "@/lib/auth/password";
 import { verifyOtp } from "@/lib/auth/otp";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
@@ -20,8 +20,6 @@ import { mintHandoff } from "@/lib/auth/handoff";
 import { requestMeta } from "@/lib/auth/audit";
 import { saleablePlans, suggestPlan } from "@/lib/billing/suggest-plan";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
-
-const QUARANTINE_DAYS = 90;
 
 const VerifyBody = RegisterBody.extend({
   code: z.string().regex(/^\d{6}$/),
@@ -45,20 +43,8 @@ export async function POST(request: Request) {
     const policy = validatePolicy(body.password);
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-    const existingTenant = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existingTenant) {
-      if (existingTenant.status === "ARCHIVED" && existingTenant.archivedAt) {
-        const cutoff = new Date(existingTenant.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined and brand-like addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: true });
 
     const otp = await verifyOtp({
       identifier: body.email.toLowerCase(),

@@ -523,6 +523,8 @@ const SLUG_REASON: Record<string, string> = {
   reserved: "This address is reserved. Pick another one.",
   invalid: "Use 3–32 lowercase letters, digits or hyphens (not starting or ending with a hyphen).",
   quarantined: "This address belonged to a closed workspace and can't be reused yet.",
+  blocked: "This address is reserved. Pick another one.",
+  review: "This address looks like a brand or an official name, so our team sets it up by hand. Pick another, or contact us for it.",
 };
 
 /** Same rule as the server's slugFromName (lib/tenant/slug-availability.ts). */

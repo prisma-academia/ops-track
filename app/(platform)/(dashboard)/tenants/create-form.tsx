@@ -13,9 +13,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Copy,
-  ShieldCheck,
-  Sparkles,
+  MailCheck,
   Building2,
   UserCheck,
   Sliders,
@@ -173,7 +171,6 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
   const [step, setStep] = useState<Step>("account");
   const [account, setAccount] = useState<AccountValues | null>(null);
   const [company, setCompany] = useState<CompanyValues | null>(null);
-  const [adminOtpCode, setAdminOtpCode] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -229,7 +226,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
             onSubmit={async (v) => {
               if (!account) return;
               setPending(true);
-              const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
+              const res = await apiPost<{ otpSent: boolean }>(
                 "/api/platform/tenants/register/start",
                 {
                   ...account,
@@ -242,10 +239,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                 return;
               }
               setCompany(v);
-              if (res.data?.otpCode) {
-                setAdminOtpCode(res.data.otpCode);
-              }
-              toast.success("Verification code issued! Check code below or owner email.");
+              toast.success("Verification code sent to the owner's email.");
               setResendTimer(30);
               setStep("otp");
             }}
@@ -255,67 +249,15 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
 
         {step === "otp" ? (
           <div className="flex flex-col gap-6">
-            {/* Admin Visible OTP Callout Banner */}
-            {adminOtpCode ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/10 p-5 flex flex-col gap-3.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold text-sm">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <span>Platform Admin Verification Code</span>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="text-xs font-mono border-emerald-500/40 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
-                  >
-                    Active Code
-                  </Badge>
-                </div>
-
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  An email with this 6-digit OTP was dispatched to{" "}
-                  <strong className="text-foreground font-medium">{account?.email}</strong>.
-                  As a platform administrator, you can view and use the code below to immediately activate this tenant workspace.
-                </p>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-emerald-500/20">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-medium text-muted-foreground">Code:</span>
-                    <span className="text-xl font-mono font-bold tracking-widest text-foreground px-3 py-1 rounded-md bg-background border border-border select-all">
-                      {adminOtpCode}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 text-xs gap-1.5 cursor-pointer"
-                      onClick={() => {
-                        setCode(adminOtpCode);
-                        toast.success("OTP code auto-filled!");
-                      }}
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Auto-fill OTP
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1.5 cursor-pointer"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(adminOtpCode);
-                        toast.success("Copied code to clipboard!");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
+            {/* SEC-016: staff never see the code; the owner reads it out from their inbox. */}
+            <div className="flex gap-3 rounded-xl border border-border bg-muted/40 p-4">
+              <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                We sent a 6-digit code to{" "}
+                <strong className="text-foreground font-medium">{account?.email}</strong>. Ask the owner to read it
+                to you: entering it proves the address is theirs. The code expires in 5 minutes.
+              </p>
+            </div>
 
             <p className="text-sm text-muted-foreground">
               Enter the 6-digit verification code to activate this tenant.
@@ -349,7 +291,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                 onClick={async () => {
                   if (!account || !company) return;
                   setIsResending(true);
-                  const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
+                  const res = await apiPost<{ otpSent: boolean }>(
                     "/api/platform/tenants/register/start",
                     {
                       ...account,
@@ -360,10 +302,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                   if (res.error) {
                     toast.error(res.error.message);
                   } else {
-                    if (res.data?.otpCode) {
-                      setAdminOtpCode(res.data.otpCode);
-                    }
-                    toast.success("A new 6-digit verification code has been generated.");
+                    toast.success("A new code was sent to the owner's email.");
                     setResendTimer(30);
                   }
                 }}
@@ -678,13 +617,14 @@ function CompanyForm({
       return;
     }
     setIsCheckingSlug(true);
-    const res = await apiGet<{ available: boolean; reason?: string }>(
+    const res = await apiGet<{ available: boolean; reason?: string; review?: boolean }>(
       `/api/platform/slugs/check?slug=${encodeURIComponent(slug)}`
     );
     setIsCheckingSlug(false);
     if (!res.data) return;
     if (res.data.available) {
-      setSlugStatus("Available.");
+      // SEC-016: brand-like addresses are refused on self-serve; staff check the customer owns the name.
+      setSlugStatus(res.data.review ? "Available, but it looks like a brand or an official name. Check the customer owns it." : "Available.");
       clearErrors("slug");
     } else {
       const msg = `Unavailable (${res.data.reason ?? "taken"}).`;

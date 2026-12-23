@@ -334,6 +334,8 @@ export const ERROR_CATALOGUE = {
   arrival_checks_incomplete: 400,
   arrival_notes_required: 400,
   too_many_photos: 409,
+  slug_needs_review: 409,
+  slug_already_reserved: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

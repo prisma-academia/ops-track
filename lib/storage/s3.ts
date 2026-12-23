@@ -95,7 +95,7 @@ function getClient(): S3Client {
   return client;
 }
 
-/** Presigned PUT URLs must use an endpoint reachable from the uploader (browser / mobile). */
+/** Signed read links must use an endpoint the browser or mobile app can reach. */
 function getPresignClient(): S3Client {
   if (!s3Configured()) {
     throw new Error("S3 is not configured (S3_REGION/S3_BUCKET/credentials).");
@@ -162,21 +162,8 @@ export async function uploadObject(input: {
   return { key, publicUrl: publicUrlForKey(key) };
 }
 
-export async function createPresignedUpload(input: {
-  tenantId: string;
-  contentType: string;
-  kind: PresignKind;
-}): Promise<{ url: string; key: string; publicUrl: string }> {
-  const key = await buildObjectKey(input.tenantId, input.kind, input.contentType);
-
-  const command = new PutObjectCommand({
-    Bucket: env.S3_BUCKET!,
-    Key: key,
-    ContentType: input.contentType,
-  });
-  const url = await getSignedUrl(getPresignClient(), command, { expiresIn: 300 });
-  return { url, key, publicUrl: publicUrlForKey(key) };
-}
+// SEC-015: no presigned PUT is issued any more (it carried no size limit);
+// every upload goes through /api/tenant/upload/direct, which checks size and bytes.
 
 export async function checkS3Health(): Promise<boolean> {
   if (!s3Configured()) return false;

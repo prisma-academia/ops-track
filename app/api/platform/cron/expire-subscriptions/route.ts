@@ -1,4 +1,4 @@
-import { escapeHtml } from "@/lib/email/templates";
+import { platformNoticeEmail } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
 import { requireCron } from "@/lib/api/cron-auth";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
@@ -27,12 +27,12 @@ export async function GET(request: Request) {
   }
 
   if (expiredSubs.length > 0) {
-    const list = expiredSubs.map((s) => `- ${s.tenant.name} (ends ${s.endDate.toDateString()})`).join("\n");
+    const list = expiredSubs.map((s) => `${s.tenant.name} (ended ${s.endDate.toDateString()})`);
     try {
       await sendEmail({
         to: env.PLATFORM_ADMIN_EMAIL ?? "admin@opstrack.app",
         subject: `${expiredSubs.length} subscription(s) expired — action required`,
-        html: `<p>The following subscriptions have expired and may need renewal or suspension:</p><pre>${escapeHtml(list)}</pre>`,
+        html: platformNoticeEmail({ title: "Subscriptions expired", paragraphs: ["The following subscriptions have expired and may need renewal or suspension:"], list }),
       });
     } catch { /* ignore */ }
   }

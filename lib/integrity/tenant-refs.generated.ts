@@ -364,6 +364,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "journals"
   },
   {
+    model: "KpiStationDay",
+    table: "kpi_station_day",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "LedgerAccount",
     table: "ledger_accounts",
     column: "parentId",

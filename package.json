@@ -22,6 +22,7 @@
     "db:check-drift": "node prisma/check-drift.mjs",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "billing:backfill": "tsx prisma/billing-backfill.ts",
+    "rebuild:read-models": "tsx prisma/rebuild-read-models.ts",
     "build:worker": "esbuild worker/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/worker.cjs --log-level=warning --external:pino --external:next --external:react --external:react-dom --external:@aws-sdk/client-s3 --external:argon2 --external:ioredis --external:pg-native \"--define:import.meta.url=__worker_import_meta_url\" \"--banner:js=const __worker_import_meta_url = require('node:url').pathToFileURL(__filename).href;\"",
     "worker:dev": "tsx worker/index.ts"
   },

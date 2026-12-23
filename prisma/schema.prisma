@@ -248,6 +248,8 @@ model Tenant {
   journals               Journal[]
   journalLines           JournalLine[]
   journalCounter         JournalCounter?
+  kpiStationDays         KpiStationDay[]
+  kpiTenantDays          KpiTenantDay[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -959,6 +961,7 @@ model Station {
   dippingSessions DippingSession[]
   priceChanges    PriceChange[]
   cashMovements   CashMovement[]
+  kpiStationDays  KpiStationDay[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -3377,4 +3380,47 @@ model JournalCounter {
   lastNumber Int    @default(0)
 
   @@map("journal_counters")
+}
+
+/// DM-008: read model, station × business date × product, projected from
+/// submitted / approved / locked station days. Rebuildable: never the source of truth.
+model KpiStationDay {
+  id            String           @id @default(uuid())
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId     String
+  station       Station          @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  businessDate  DateTime         @db.Date
+  productType   String
+  litresSold    Decimal          @db.Decimal(18, 3)
+  salesAmount   Decimal          @db.Decimal(18, 2)
+  /// Sum over the product's tanks of dip minus meter (negative = less in the tank than metered out).
+  dipMinusMeter Decimal          @db.Decimal(18, 3)
+  dayStatus     StationDayStatus
+  computedAt    DateTime         @default(now())
+
+  @@unique([stationId, businessDate, productType])
+  @@index([tenantId, businessDate])
+  @@map("kpi_station_day")
+}
+
+/// DM-008: read model, tenant × business date, for the executive overview.
+model KpiTenantDay {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessDate      DateTime @db.Date
+  litresSold        Decimal  @db.Decimal(18, 3)
+  salesAmount       Decimal  @db.Decimal(18, 2)
+  expectedCash      Decimal  @db.Decimal(18, 2)
+  tendered          Decimal  @db.Decimal(18, 2)
+  /// Tendered minus sales value across reporting stations (negative = short).
+  shortOver         Decimal  @db.Decimal(18, 2)
+  stationsReporting Int
+  stationsApproved  Int
+  exceptionsRaised  Int
+  computedAt        DateTime @default(now())
+
+  @@unique([tenantId, businessDate])
+  @@map("kpi_tenant_day")
 }

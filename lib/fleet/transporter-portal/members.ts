@@ -152,6 +152,25 @@ export async function resendTransporterMemberLink(by: MemberManager, memberId: s
   return view({ ...m, inviteExpiresAt: link.expiresAt });
 }
 
+/**
+ * FLT-012 follow-up: "forgot password" on the portal sign-in page. When the
+ * e-mail belongs to a usable login of this workspace (active or still
+ * invited, its transporter active), a fresh set-password link is e-mailed
+ * (the same one-time 72-hour link staff and portal admins send). The caller
+ * always answers "sent", so the page does not tell who has a login.
+ */
+export async function requestTransporterPasswordReset(tenantId: string, email: string, now = new Date()): Promise<{ memberId: string } | null> {
+  const m = await prisma.transporterMember.findUnique({
+    where: { tenantId_email: { tenantId, email: normalEmail(email) } },
+    select: { ...SELECT, transporter: { select: { name: true, isActive: true, status: true } } },
+  });
+  if (!m || m.status === "DISABLED" || !m.transporter.isActive || m.transporter.status !== "ACTIVE") return null;
+  const link = newLinkToken(now);
+  await prisma.transporterMember.update({ where: { id: m.id }, data: { inviteTokenHash: link.hash, inviteExpiresAt: link.expiresAt } });
+  await sendSetPasswordLink(tenantId, m, link.token, m.status === "INVITED" ? "invite" : "reset", m.transporter.name);
+  return { memberId: m.id };
+}
+
 /** Who a set-password link is for, without using it. */
 export async function peekTransporterInvite(tenantId: string, token: string, now = new Date()) {
   const m = await prisma.transporterMember.findUnique({

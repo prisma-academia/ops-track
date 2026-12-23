@@ -48,7 +48,7 @@ function when(iso: string): string {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function SessionsDevices({ apiBase = "/api/tenant" }: { apiBase?: "/api/tenant" | "/api/client" }) {
+export function SessionsDevices({ apiBase = "/api/tenant" }: { apiBase?: "/api/tenant" | "/api/client" | "/api/partner" }) {
   const [rows, setRows] = useState<SessionRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

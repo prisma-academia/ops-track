@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { todayIn } from "@/lib/reports/date-range";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { emailComplianceAlert } from "./compliance-email";
 
 /**
  * FLT-007 (L20): compliance documents for trucks and drivers. A document is
@@ -112,7 +113,7 @@ export async function runComplianceAlerts(now: Date = new Date()) {
   const horizon = new Date(today.getTime() + 30 * DAY);
   const docs = await prisma.complianceDocument.findMany({
     where: { expiresAt: { lte: horizon }, OR: [{ alertedAt: null }, { alertedAt: { gt: 0 } }] },
-    select: { id: true, tenantId: true, type: true, expiresAt: true, alertedAt: true, truck: { select: { name: true } }, driver: { select: { firstName: true, lastName: true } } },
+    select: { id: true, tenantId: true, type: true, expiresAt: true, alertedAt: true, truck: { select: { name: true, transporterId: true } }, driver: { select: { firstName: true, lastName: true, transporterId: true } } },
   });
   const due = docs
     .map((d) => ({ ...d, stage: alertStage(daysLeft(d.expiresAt, today)) }))
@@ -121,6 +122,7 @@ export async function runComplianceAlerts(now: Date = new Date()) {
   for (const d of due) byTenant.set(d.tenantId, [...(byTenant.get(d.tenantId) ?? []), d]);
 
   let notices = 0;
+  let emails = 0;
   for (const [tenantId, list] of byTenant) {
     const recipients = await prisma.tenantUser.findMany({
       where: {
@@ -128,7 +130,7 @@ export async function runComplianceAlerts(now: Date = new Date()) {
         status: "ACTIVE",
         OR: [{ isOwner: true }, { fleetPermissions: { hasSome: [PERMISSIONS.TENANT_FLEET_TRUCKS_WRITE.key, PERMISSIONS.TENANT_FLEET_DRIVERS_WRITE.key] } }],
       },
-      select: { id: true },
+      select: { id: true, email: true, firstName: true, lastName: true },
     });
     const lines = list.map((d) => {
       const who = d.truck?.name ?? ([d.driver?.firstName, d.driver?.lastName].filter(Boolean).join(" ") || "Driver");
@@ -161,6 +163,14 @@ export async function runComplianceAlerts(now: Date = new Date()) {
       for (const d of list) await tx.complianceDocument.update({ where: { id: d.id }, data: { alertedAt: d.stage } });
     });
     if (recipients.length) notices++;
+    // FLT-007 follow-up: the same list by e-mail to staff, and each transporter's own lines to its portal logins.
+    const title = expired ? "Expired documents are blocking dispatch" : "Documents expiring soon";
+    emails += await emailComplianceAlert({
+      tenantId,
+      title,
+      staff: recipients.map((r) => ({ email: r.email, name: [r.firstName, r.lastName].filter(Boolean).join(" ") || null })),
+      lines: list.map((d, i) => ({ text: lines[i], transporterId: d.truck?.transporterId ?? d.driver?.transporterId ?? null })),
+    });
   }
-  return { documents: due.length, tenantsNotified: notices };
+  return { documents: due.length, tenantsNotified: notices, emails };
 }

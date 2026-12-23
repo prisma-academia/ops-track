@@ -8,6 +8,22 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 const L = (n: number) => `${n.toLocaleString("en-NG")} L`;
 const hoursSince = (iso: string, now: number) => Math.max(0, Math.round((now - new Date(iso).getTime()) / 3_600_000));
+const at = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", hour: "2-digit", minute: "2-digit" });
+const hrs = (n: number) => `${n.toLocaleString("en-NG", { maximumFractionDigits: 1 })} h`;
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
+
+/** FLT-009 follow-up: ETA or lateness on the road; the demurrage clock once arrived. */
+function ClockLine({ clock }: { clock: Awaited<ReturnType<typeof dispatchBoard>>["trips"][number]["clock"] }) {
+  if (clock.waitedH !== null) {
+    if (clock.demurrageH > 0) {
+      return <div className="text-xs font-medium text-destructive">Waiting {hrs(clock.waitedH)} · demurrage {hrs(clock.demurrageH)}{clock.demurrageCost > 0 ? ` (${naira(clock.demurrageCost)} so far)` : ""}</div>;
+    }
+    return <div className="text-xs text-muted-foreground">Waiting {hrs(clock.waitedH)} of {hrs(clock.freeH)} free</div>;
+  }
+  if (!clock.etaAt) return <div className="text-xs text-muted-foreground">No ETA (no lane history)</div>;
+  if (clock.lateH !== null) return <div className="text-xs font-medium text-destructive">Late by {hrs(clock.lateH)} · was due {at(clock.etaAt)}</div>;
+  return <div className="text-xs text-muted-foreground">ETA {at(clock.etaAt)}</div>;
+}
 
 async function load(tenantId: string) {
   const board = await dispatchBoard(tenantId);
@@ -84,6 +100,7 @@ export default async function DispatchBoardPage() {
                       <span className="text-muted-foreground">{hoursSince(t.since, now)} h</span>
                     </div>
                     <div className="text-xs text-muted-foreground">{t.stage} · {L(t.litres)}{t.order ? ` · ${t.order}` : ""}</div>
+                    <ClockLine clock={t.clock} />
                   </Link>
                 </li>
               ))}

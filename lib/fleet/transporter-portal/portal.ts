@@ -6,10 +6,7 @@ import { recordTransition } from "@/lib/state/machine";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { notifyInApp } from "@/lib/notifications/in-app";
 import { logger } from "@/lib/logger";
-import { sendEmail } from "@/lib/email/send";
-import { notificationEmail } from "@/lib/email/templates";
-import { emailBrandFromTenant } from "@/lib/email/branding";
-import { portalLink } from "@/lib/fleet/transporter-portal/members";
+import { notifyOfferMembers } from "@/lib/fleet/transporter-portal/offer-alerts";
 import { assertDispatchable, businessToday, docStatus, daysLeft, DOC_LABEL, BLOCKING, type DocStatus } from "@/lib/fleet/compliance";
 import { assertAssignable } from "@/lib/fleet/dispatch";
 import { assertOrderLinkCapacity, asOrderLookupClient } from "@/lib/fleet/transport-order";
@@ -214,6 +211,104 @@ export async function portalTrips(actor: TransporterActor, input: { status?: Por
 export function parseTripStatus(v: string | undefined | null): PortalTripStatus | undefined {
   return (TRIP_STATUSES as readonly string[]).includes(v ?? "") ? (v as PortalTripStatus) : undefined;
 }
+
+const DROP_KIND: Record<string, string> = { STATION_RECEIPT: "Station", CUSTOMER_DROP: "Customer site", EX_DEPOT_PICKUP: "Depot pickup" };
+
+/**
+ * FLT-012 follow-up: one of the transporter's trips: timeline (milestones and
+ * the driver's check-ins), drops with their litres, proofs of delivery,
+ * incidents and the settlement. Who the drops went to and at what price stay
+ * out: the transporter sees the haulage side only.
+ */
+export async function portalTrip(actor: TransporterActor, tripId: string) {
+  const t = await prisma.transport.findFirst({
+    where: { id: tripId, tenantId: actor.tenantId, transporterId: actor.transporterId },
+    select: {
+      id: true,
+      destination: true,
+      productType: true,
+      status: true,
+      litersCarried: true,
+      litersDelivered: true,
+      litersLost: true,
+      ratePerLiter: true,
+      createdAt: true,
+      loadedAt: true,
+      departedAt: true,
+      arrivedAt: true,
+      completedAt: true,
+      cancelledAt: true,
+      order: { select: { productType: true, sourceDepot: true } },
+      originLocation: { select: { name: true } },
+      destinationLocation: { select: { name: true } },
+      truck: { select: { name: true, plateNumber: true } },
+      driver: { select: { firstName: true, lastName: true, phone: true } },
+      settlement: { select: { id: true, status: true, feeGross: true, deductionsTotal: true, feeNet: true, approvedAt: true } },
+      deliveries: { orderBy: { createdAt: "asc" }, select: { id: true, deliveryType: true, litersDespatched: true, litersReceived: true, litersReturned: true, createdAt: true } },
+      driverCheckIns: { orderBy: { at: "asc" }, select: { id: true, stage: true, at: true, receivedAt: true, latitude: true, longitude: true, source: true, details: true } },
+      proofsOfDelivery: { orderBy: { at: "asc" }, select: { id: true, deliveryId: true, receiverName: true, litresReceived: true, signature: true, note: true, at: true } },
+      incidents: { orderBy: { occurredAt: "asc" }, select: { id: true, type: true, status: true, occurredAt: true, location: true, description: true, litresLost: true, resolvedAt: true } },
+    },
+  });
+  if (!t) throw new DomainError(404, "not_found", "Trip not found.");
+  const dropNo = new Map(t.deliveries.map((d, i) => [d.id, i + 1]));
+  const timeline = [
+    { key: "dispatched", label: "Dispatched", at: iso(t.createdAt) },
+    { key: "loaded", label: "Loaded", at: iso(t.loadedAt) },
+    { key: "departed", label: "Departed", at: iso(t.departedAt) },
+    { key: "arrived", label: "Arrived", at: iso(t.arrivedAt) },
+    t.cancelledAt ? { key: "cancelled", label: "Cancelled", at: iso(t.cancelledAt) } : { key: "completed", label: t.status === "LOSS" ? "Closed as loss" : "Completed", at: iso(t.completedAt) },
+  ];
+  return {
+    id: t.id,
+    status: t.status,
+    product: t.productType ?? t.order?.productType ?? null,
+    origin: t.originLocation?.name ?? t.order?.sourceDepot ?? null,
+    destination: t.destinationLocation?.name ?? t.destination,
+    truck: t.truck ? t.truck.plateNumber || t.truck.name : null,
+    driver: t.driver ? { name: `${t.driver.firstName} ${t.driver.lastName}`.trim(), phone: t.driver.phone } : null,
+    litersCarried: num(t.litersCarried),
+    litersDelivered: t.litersDelivered == null ? null : num(t.litersDelivered),
+    litersLost: num(t.litersLost),
+    ratePerLiter: num(t.ratePerLiter),
+    timeline,
+    checkIns: t.driverCheckIns.map((c) => {
+      const d = (c.details ?? {}) as { loadingTicket?: string; seals?: string[]; note?: string };
+      return {
+        id: c.id,
+        stage: c.stage,
+        at: c.at.toISOString(),
+        sentLater: c.receivedAt.getTime() - c.at.getTime() > 10 * 60_000,
+        source: c.source,
+        location: c.latitude != null && c.longitude != null ? { lat: Number(c.latitude), lng: Number(c.longitude) } : null,
+        loadingTicket: typeof d.loadingTicket === "string" ? d.loadingTicket : null,
+        seals: Array.isArray(d.seals) ? d.seals.filter((s): s is string => typeof s === "string") : [],
+        note: typeof d.note === "string" ? d.note : null,
+      };
+    }),
+    drops: t.deliveries.map((d, i) => ({
+      no: i + 1,
+      kind: DROP_KIND[d.deliveryType] ?? d.deliveryType,
+      litersDespatched: num(d.litersDespatched),
+      litersReceived: d.litersReceived == null ? null : num(d.litersReceived),
+      litersReturned: num(d.litersReturned),
+      at: d.createdAt.toISOString(),
+    })),
+    proofs: t.proofsOfDelivery.map((p) => ({
+      id: p.id,
+      dropNo: p.deliveryId ? dropNo.get(p.deliveryId) ?? null : null,
+      receiverName: p.receiverName,
+      litresReceived: p.litresReceived == null ? null : num(p.litresReceived),
+      // Only an image data URL is passed on (the API caps its size when it is taken).
+      signature: p.signature && p.signature.startsWith("data:image/") ? p.signature : null,
+      note: p.note,
+      at: p.at.toISOString(),
+    })),
+    incidents: t.incidents.map((x) => ({ id: x.id, type: x.type, status: x.status, occurredAt: x.occurredAt.toISOString(), location: x.location, description: x.description, litresLost: num(x.litresLost), resolvedAt: iso(x.resolvedAt) })),
+    settlement: t.settlement ? { id: t.settlement.id, status: t.settlement.status, gross: num(t.settlement.feeGross), deductions: num(t.settlement.deductionsTotal), net: num(t.settlement.feeNet), approvedAt: iso(t.settlement.approvedAt) } : null,
+  };
+}
+export type PortalTrip = Awaited<ReturnType<typeof portalTrip>>;
 
 /* -------------------------------- settlements ------------------------------- */
 
@@ -452,31 +547,10 @@ export async function declineOffer(actor: TransporterActor, offerId: string, rea
 }
 
 /**
- * A new offer: the transporter's active portal logins get an e-mail with a
- * link to the offers page. Best effort: the offer is already saved.
+ * A new offer: the transporter's ADMIN and OPERATIONS logins get an e-mail
+ * (and a WhatsApp message when they have a phone number and WhatsApp is set
+ * up) with a link to the offers page. Best effort: the offer is already saved.
  */
 export async function announceOffer(tenantId: string, offerId: string) {
-  try {
-    const offer = await prisma.transportInvitation.findFirst({ where: { id: offerId, tenantId }, select: { transporterId: true, destination: true, litersRequested: true, ratePerLiter: true, expiresAt: true } });
-    if (!offer) return;
-    const [tenant, members] = await Promise.all([
-      prisma.tenant.findUnique({ where: { id: tenantId } }),
-      prisma.transporterMember.findMany({ where: { tenantId, transporterId: offer.transporterId, status: "ACTIVE", role: { in: ["ADMIN", "OPERATIONS"] } }, select: { email: true, fullName: true } }),
-    ]);
-    if (!tenant || !members.length) return;
-    const title = `New trip offer from ${tenant.name}`;
-    const rate = offer.ratePerLiter == null ? "" : ` at ${num(offer.ratePerLiter).toLocaleString("en-NG")} per litre`;
-    const until = offer.expiresAt ? `\nAnswer before ${offer.expiresAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}.` : "";
-    const body = `${num(offer.litersRequested).toLocaleString("en-NG")} L to ${offer.destination}${rate}.${until}\nOpen the transporter portal to accept it with a truck and driver, or decline it.`;
-    const link = portalLink(tenant.slug, "/partner/offers");
-    await Promise.all(
-      members.map((m) =>
-        sendEmail({ to: m.email, subject: title, html: notificationEmail({ name: m.fullName, title, body, moduleLabel: tenant.name, brand: emailBrandFromTenant(tenant), action: { label: "See the offer", url: link } }) }).catch((err) =>
-          logger.warn({ err, tenantId, offerId }, "transporter_offer_email_failed"),
-        ),
-      ),
-    );
-  } catch (err) {
-    logger.warn({ err, tenantId, offerId }, "transporter_offer_notice_failed");
-  }
+  await notifyOfferMembers(tenantId, offerId, "new");
 }

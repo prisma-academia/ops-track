@@ -185,6 +185,7 @@ export default async function TransportDetailsPage({
           claimAmount: i.claimAmount === null ? null : Number(i.claimAmount),
           recoveredAmount: i.recoveredAmount === null ? null : Number(i.recoveredAmount),
           resolution: i.resolution,
+          evidence: Array.isArray(i.evidence) ? (i.evidence as { label?: unknown; url?: unknown }[]).filter((e): e is { label: string; url: string } => typeof e?.label === "string" && typeof e?.url === "string") : [],
         }))}
       />
     </div>

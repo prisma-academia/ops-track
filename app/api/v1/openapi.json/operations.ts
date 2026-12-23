@@ -342,6 +342,17 @@ import * as consoleTenantNote from "@/app/api/platform/tenants/[id]/notes/[noteI
 import * as partyRoles from "@/app/api/tenant/parties/[id]/roles/route";
 import * as partyRole from "@/app/api/tenant/parties/[id]/roles/[roleId]/route";
 import * as partyUnmerge from "@/app/api/tenant/parties/[id]/unmerge/route";
+import * as fltTransporterStatementExport from "@/app/api/tenant/fleet/transporters/[id]/statement/export/route";
+import * as partnerStatementExport from "@/app/api/partner/statement/export/route";
+import * as partnerTrip from "@/app/api/partner/trips/[id]/route";
+import * as partnerForgotPassword from "@/app/api/partner/forgot-password/route";
+import * as partnerSessions from "@/app/api/partner/sessions/route";
+import * as partnerSession from "@/app/api/partner/sessions/[id]/route";
+import * as fltComplianceRegister from "@/app/api/tenant/fleet/compliance-documents/register/route";
+import * as fltDriverCash from "@/app/api/tenant/fleet/drivers/[id]/cash/route";
+import * as fltExposureExport from "@/app/api/tenant/fleet/exposure/export/route";
+import * as fltTransporterBalances from "@/app/api/tenant/fleet/transporters/balances/route";
+import * as driverTripIncidents from "@/app/api/tenant/driver-trip/[token]/incidents/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -792,4 +803,16 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/parties/[id]/roles", tag: "Counterparties", summary: "Add a role to a counterparty by hand", spec: partyRoles.POST.spec },
   { method: "PATCH", path: "/tenant/parties/[id]/roles/[roleId]", tag: "Counterparties", summary: "Switch a counterparty role off or on", spec: partyRole.PATCH.spec },
   { method: "POST", path: "/tenant/parties/[id]/unmerge", tag: "Counterparties", summary: "Undo a merge (roles move back; no money moves)", spec: partyUnmerge.POST.spec },
+  { method: "GET", path: "/tenant/fleet/transporters/[id]/statement/export", tag: "Fleet", summary: "A transporter's monthly statement as CSV or PDF (?month=YYYY-MM&format=csv|pdf; audited)", spec: fltTransporterStatementExport.GET.spec },
+  { method: "GET", path: "/partner/statement/export", tag: "Transporter portal", summary: "The transporter's monthly statement as CSV or PDF (?month=YYYY-MM&format=csv|pdf)", spec: partnerStatementExport.GET.spec },
+  { method: "GET", path: "/partner/trips/[id]", tag: "Transporter portal", summary: "One trip: timeline, driver check-ins, drops, proofs of delivery, incidents and settlement", spec: partnerTrip.GET.spec },
+  { method: "POST", path: "/partner/forgot-password", tag: "Transporter portal", summary: "E-mail a set-password link to a portal login (always answers sent)", spec: partnerForgotPassword.POST.spec },
+  { method: "GET", path: "/partner/sessions", tag: "Transporter portal", summary: "Where this portal login is signed in", spec: partnerSessions.GET.spec },
+  { method: "DELETE", path: "/partner/sessions", tag: "Transporter portal", summary: "Sign this portal login out everywhere else", spec: partnerSessions.DELETE.spec },
+  { method: "DELETE", path: "/partner/sessions/[id]", tag: "Transporter portal", summary: "Sign one of this portal login's sessions out", spec: partnerSession.DELETE.spec },
+  { method: "GET", path: "/tenant/fleet/compliance-documents/register", tag: "Fleet", summary: "Every active truck's and driver's documents, and what needs attention (expired, expiring, not recorded)", spec: fltComplianceRegister.GET.spec },
+  { method: "GET", path: "/tenant/fleet/drivers/[id]/cash", tag: "Fleet", summary: "A driver's trip cash across trips and the open balance", spec: fltDriverCash.GET.spec },
+  { method: "GET", path: "/tenant/fleet/exposure/export", tag: "Fleet", summary: "The depot stock & exposure report as CSV (audited)", spec: fltExposureExport.GET.spec },
+  { method: "GET", path: "/tenant/fleet/transporters/balances", tag: "Fleet", summary: "Every transporter's balance aged by settlement approval date (owed to and owed by)", spec: fltTransporterBalances.GET.spec },
+  { method: "POST", path: "/tenant/driver-trip/[token]/incidents", tag: "Driver", summary: "Driver reports a problem on the trip (breakdown, accident, robbery…); safe to resend", spec: driverTripIncidents.POST.spec },
 ];

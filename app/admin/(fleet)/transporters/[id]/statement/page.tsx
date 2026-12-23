@@ -32,6 +32,8 @@ export default async function TransporterStatementPage({ params, searchParams }:
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm"><Link href={`?month=${r.prev}`}>Previous month</Link></Button>
           <Button asChild variant="outline" size="sm"><Link href={`?month=${r.next}`}>Next month</Link></Button>
+          <Button asChild variant="outline" size="sm"><a href={`/api/tenant/fleet/transporters/${id}/statement/export?month=${r.month}&format=pdf`} download>PDF</a></Button>
+          <Button asChild variant="outline" size="sm"><a href={`/api/tenant/fleet/transporters/${id}/statement/export?month=${r.month}&format=csv`} download>CSV</a></Button>
           <Button asChild variant="ghost" size="sm"><Link href={`/admin/fleet/transporters/${id}`}>Back</Link></Button>
         </div>
       </div>

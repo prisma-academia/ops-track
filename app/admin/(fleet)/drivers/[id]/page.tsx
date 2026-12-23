@@ -4,6 +4,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { ComplianceDocuments } from "@/components/fleet/compliance/compliance-documents";
 import { redirect } from "next/navigation";
 import { DriverDetailsManager } from "./driver-details-manager";
+import { DriverCash } from "./driver-cash";
 
 export default async function DriverDetailPage({
   params,
@@ -40,6 +41,7 @@ export default async function DriverDetailPage({
     <DriverDetailsManager
       driver={serializedDriver}
       documents={<ComplianceDocuments driverId={id} canWrite={hasPermission(actor, PERMISSIONS.TENANT_FLEET_DRIVERS_WRITE.key)} />}
+      cash={hasPermission(actor, PERMISSIONS.TENANT_FLEET_TRANSPORTS_READ.key) ? <DriverCash tenantId={actor.tenantId} driverId={id} /> : undefined}
     />
   );
 }

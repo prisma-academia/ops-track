@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { DomainError } from "@/lib/api/domain-error";
 import { Prisma } from "@/lib/generated/prisma/client";
-import type { TenantActor } from "@/lib/auth/permissions";
+import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { tenantHttpOrigin } from "@/lib/url/tenant";
 import { toWhatsAppNumber, whatsappAdapter, WhatsAppSendError, type WhatsAppAdapter } from "@/lib/comms/whatsapp";
 import { milestoneUpdate, type Milestone } from "@/lib/fleet/trip";
@@ -12,6 +12,8 @@ import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { assertTenantOpen } from "@/lib/tenant/gate";
 import { globalMaintenance } from "@/lib/ops/flags";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
+import { notifyInApp } from "@/lib/notifications/in-app";
+import { recordTransition } from "@/lib/state/machine";
 
 /**
  * FLT-011 (US-9.1–9.3, `13` D1): the driver's trip without an app or an account.
@@ -369,4 +371,72 @@ export async function recordProofOfDelivery(link: OpenLink, input: PodInput, dep
   }
   await prisma.tripProofOfDelivery.update({ where: { id: pod.id, tenantId: link.tenantId }, data: { receiverCopy: copy, receiverCopyAt: new Date() } });
   return { pod: { id: pod.id, receiverCopy: copy }, replay: false };
+}
+
+// ------------------------------------------------- FLT-011 follow-up: incidents
+
+export const DriverIncidentBody = z.object({
+  clientRef: zClientRef,
+  at: zAt,
+  type: z.enum(["BREAKDOWN", "ACCIDENT", "ROBBERY", "DIVERSION", "SPILL", "OTHER"]),
+  location: z.string().trim().max(200).nullish(),
+  description: z.string().trim().min(5).max(2000),
+  latitude: zLat,
+  longitude: zLng,
+});
+export type DriverIncidentInput = z.infer<typeof DriverIncidentBody>;
+
+const INCIDENT_WORD: Record<DriverIncidentInput["type"], string> = { BREAKDOWN: "Breakdown", ACCIDENT: "Accident", ROBBERY: "Robbery", DIVERSION: "Diversion", SPILL: "Spill", OTHER: "Problem" };
+
+/**
+ * The driver reports a problem from the trip link (breakdown, accident,
+ * robbery…). It is recorded as an OPEN incident on the trip (FLT-006) with
+ * no litres or cost: staff check it and record any loss themselves, so a
+ * report from the phone never books a deduction on its own. Dispatch staff
+ * get an in-app notice. A resend with the same `clientRef` records once.
+ */
+export async function recordDriverIncident(link: OpenLink, input: DriverIncidentInput, deps: { now?: Date; notify?: (tenantId: string, title: string, body: string) => Promise<void> } = {}) {
+  const now = deps.now ?? new Date();
+  const existing = await prisma.tripIncident.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true } });
+  if (existing) return { incident: existing, replay: true };
+
+  const trip = await tripForLink(link.tenantId, link.transportId);
+  if (trip.status !== "IN_TRANSIT") throw new DomainError(409, "invalid_transition", "This trip is closed. Call dispatch to report a problem.");
+  const at = checkedTime(input.at, now);
+  const gps = input.latitude != null && input.longitude != null ? `GPS ${input.latitude.toFixed(5)}, ${input.longitude.toFixed(5)}` : null;
+  const location = [input.location || null, gps].filter(Boolean).join(" · ") || null;
+  const actorId = `driver-link:${link.linkId}`;
+
+  let incident: { id: string };
+  try {
+    incident = await prisma.$transaction(async (tx) => {
+      const row = await tx.tripIncident.create({
+        data: { tenantId: link.tenantId, transportId: link.transportId, type: input.type, occurredAt: at, location, description: input.description, litresLost: 0, cost: 0, reportedById: actorId, clientRef: input.clientRef },
+        select: { id: true },
+      });
+      await recordTransition(tx, { tenantId: link.tenantId, aggregateType: "TripIncident", aggregateId: row.id, action: "report", fromState: null, toState: "OPEN", actorId, reason: "Reported by the driver from the trip link" });
+      return row;
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await prisma.tripIncident.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true } });
+      if (again) return { incident: again, replay: true };
+    }
+    throw e;
+  }
+
+  const truck = trip.truck?.name ?? trip.oneTimeTruckPlate ?? "A truck";
+  const driver = trip.driver ? `${trip.driver.firstName} ${trip.driver.lastName}`.trim() : trip.oneTimeDriverName;
+  const title = `${INCIDENT_WORD[input.type]} reported by the driver: ${truck}`;
+  const body = `${driver ? `${driver} reported` : "The driver reported"} on ${lagos(at)}${location ? ` at ${location}` : ""}:\n${input.description}\n\nOpen the trip to the destination ${trip.destinationLocation?.name ?? trip.destination}, check the incident and record any litres lost or cost.`;
+  try {
+    if (deps.notify) await deps.notify(link.tenantId, title, body);
+    else {
+      const staff = await prisma.tenantUser.findMany({ where: { tenantId: link.tenantId, status: "ACTIVE", OR: [{ isOwner: true }, { fleetPermissions: { has: PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key } }] }, select: { id: true } });
+      await notifyInApp({ tenantId: link.tenantId, module: "FLEET", title, body, userIds: staff.map((s) => s.id), now });
+    }
+  } catch {
+    /* best effort: the incident is saved */
+  }
+  return { incident, replay: false };
 }

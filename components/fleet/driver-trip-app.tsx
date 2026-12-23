@@ -22,7 +22,17 @@ type Card = {
   drops: { id: string; to: string; litres: number }[];
   pods: { receiverName: string; litres: number | null; at: string; deliveryId: string | null }[];
 };
-type Queued = { id: string; kind: "check-ins" | "pod"; label: string; body: Record<string, unknown>; error?: string };
+type Queued = { id: string; kind: "check-ins" | "pod" | "incidents"; label: string; body: Record<string, unknown>; error?: string };
+
+/** FLT-011 follow-up: problems the driver can report from the link. */
+const PROBLEMS = [
+  ["BREAKDOWN", "Breakdown"],
+  ["ACCIDENT", "Accident"],
+  ["ROBBERY", "Robbery or theft"],
+  ["DIVERSION", "Stopped or diverted"],
+  ["SPILL", "Spill or leak"],
+  ["OTHER", "Other problem"],
+] as const;
 
 const STAGE_LABEL: Record<Stage, string> = { AT_DEPOT: "I am at the depot", LOADED: "Loaded", DEPARTED: "Departed", ARRIVED: "Arrived" };
 const DONE_LABEL: Record<Stage, string> = { AT_DEPOT: "At the depot", LOADED: "Loaded", DEPARTED: "Departed", ARRIVED: "Arrived" };
@@ -115,6 +125,7 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
   const [loading, setLoading] = useState<{ ticket: string; seals: string } | null>(null);
   const [pod, setPod] = useState<{ deliveryId: string; receiverName: string; receiverPhone: string; litres: string; note: string; signature: string | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ type: string; location: string; description: string } | null>(null);
   const flushing = useRef(false);
   /** The queue itself; state only mirrors it for the screen. Loaded from the phone on first use. */
   const queueRef = useRef<Queued[] | null>(null);
@@ -233,6 +244,19 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
     setBusy(null);
   };
 
+  const submitProblem = async () => {
+    if (!problem) return;
+    setBusy("PROBLEM");
+    const where = await locate();
+    await enqueue({
+      kind: "incidents",
+      label: PROBLEMS.find(([v]) => v === problem.type)?.[1] ?? "Problem",
+      body: { clientRef: ref(), at: new Date().toISOString(), type: problem.type, location: problem.location || null, description: problem.description, ...(where ? { latitude: where.latitude, longitude: where.longitude } : {}) },
+    });
+    setProblem(null);
+    setBusy(null);
+  };
+
   const closed = card.status !== "IN_TRANSIT";
   const pending = queue.filter((q) => !q.error);
   const failed = queue.filter((q) => q.error);
@@ -341,6 +365,36 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
           <div className="flex gap-2">
             <Button className="flex-1" disabled={busy !== null || pod.receiverName.trim().length < 2} onClick={submitPod}>Send proof of delivery</Button>
             <Button variant="outline" onClick={() => setPod(null)}>Cancel</Button>
+          </div>
+        </section>
+      )}
+
+      {!closed && !problem && (
+        <Button size="lg" variant="outline" className="h-12 text-base" onClick={() => setProblem({ type: "BREAKDOWN", location: "", description: "" })}>
+          Report a problem
+        </Button>
+      )}
+
+      {problem && (
+        <section aria-label="Report a problem" className="grid gap-3 rounded-md border p-3">
+          <div className="grid gap-1">
+            <Label htmlFor="dt-ptype">What happened</Label>
+            <select id="dt-ptype" className="h-10 rounded-md border bg-background px-2" value={problem.type} onChange={(e) => setProblem({ ...problem, type: e.target.value })}>
+              {PROBLEMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="dt-pwhere">Where (road, town)</Label>
+            <Input id="dt-pwhere" value={problem.location} onChange={(e) => setProblem({ ...problem, location: e.target.value })} />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="dt-pdesc">Tell dispatch what happened</Label>
+            <Textarea id="dt-pdesc" value={problem.description} onChange={(e) => setProblem({ ...problem, description: e.target.value })} />
+          </div>
+          <p className="text-xs text-muted-foreground">Your location is sent with it. If anyone is hurt or in danger, call for help first.</p>
+          <div className="flex gap-2">
+            <Button className="flex-1" disabled={busy !== null || problem.description.trim().length < 5} onClick={submitProblem}>Send to dispatch</Button>
+            <Button variant="outline" onClick={() => setProblem(null)}>Cancel</Button>
           </div>
         </section>
       )}

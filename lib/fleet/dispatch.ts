@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { dispatchBlockers, type Blocker } from "@/lib/fleet/compliance";
+import { laneTransitBenchmarks, tripClock } from "@/lib/fleet/trip-clock";
 
 /**
  * FLT-003: server-side dispatch rules (US-8.2). The form can suggest; the
@@ -75,7 +76,7 @@ export function suggestTrucks(remaining: number, trucks: TruckOption[], limit = 
 }
 
 /** Everything the dispatch board shows, in one read. */
-export async function dispatchBoard(tenantId: string, today?: Date) {
+export async function dispatchBoard(tenantId: string, today?: Date, now = new Date()) {
   const [orders, trucks, trips] = await Promise.all([
     prisma.order.findMany({
       where: { tenantId, status: { in: ["CONFIRMED", "ASSIGNED"] } },
@@ -90,11 +91,13 @@ export async function dispatchBoard(tenantId: string, today?: Date) {
     }),
     prisma.transport.findMany({
       where: { tenantId, status: "IN_TRANSIT" },
-      select: { id: true, destination: true, litersCarried: true, truckId: true, oneTimeTruckPlate: true, createdAt: true, loadedAt: true, departedAt: true, arrivedAt: true, truck: { select: { name: true } }, order: { select: { reference: true } } },
+      select: { id: true, destination: true, litersCarried: true, truckId: true, oneTimeTruckPlate: true, createdAt: true, loadedAt: true, departedAt: true, arrivedAt: true, truck: { select: { name: true } }, order: { select: { reference: true } }, lane: { select: { id: true, standardTransitHours: true, demurrageFreeHours: true, demurrageRatePerDay: true } } },
       orderBy: { createdAt: "asc" },
     }),
   ]);
   const busy = new Set(trips.map((t) => t.truckId).filter(Boolean));
+  // FLT-009 follow-up: ETA from the lane's normal transit time, and the demurrage clock once arrived.
+  const benchmarks = await laneTransitBenchmarks(tenantId, trips.flatMap((t) => (t.lane ? [{ id: t.lane.id, standardTransitHours: t.lane.standardTransitHours === null ? null : Number(t.lane.standardTransitHours) }] : [])), now);
   const blockers = await dispatchBlockers(prisma, tenantId, { truckIds: trucks.map((t) => t.id), driverIds: [] }, today);
   const truckOptions: TruckOption[] = trucks.map((t) => ({
     id: t.id,
@@ -122,6 +125,11 @@ export async function dispatchBoard(tenantId: string, today?: Date) {
       order: t.order?.reference ?? null,
       since: (t.departedAt ?? t.createdAt).toISOString(),
       stage: t.arrivedAt ? "Arrived" : t.departedAt ? "On the road" : t.loadedAt ? "Loaded" : "Dispatched",
+      clock: tripClock(
+        { createdAt: t.createdAt, loadedAt: t.loadedAt, departedAt: t.departedAt, arrivedAt: t.arrivedAt, freeHours: t.lane?.demurrageFreeHours == null ? null : Number(t.lane.demurrageFreeHours), ratePerDay: t.lane?.demurrageRatePerDay == null ? null : Number(t.lane.demurrageRatePerDay) },
+        t.lane ? benchmarks.get(t.lane.id) ?? null : null,
+        now,
+      ),
     })),
   };
 }

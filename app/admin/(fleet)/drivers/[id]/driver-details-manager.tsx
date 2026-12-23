@@ -19,10 +19,13 @@ import {
 export function DriverDetailsManager({
   driver,
   documents,
+  cash,
 }: {
   driver: any;
   /** FLT-007: compliance documents section. */
   documents?: React.ReactNode;
+  /** FLT-010 follow-up: the driver's cash across trips. */
+  cash?: React.ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -143,6 +146,7 @@ export function DriverDetailsManager({
             <TabsTrigger value="overview" className="px-6 py-4 text-[15px] font-semibold">Overview</TabsTrigger>
             <TabsTrigger value="transports" className="px-6 py-4 text-[15px] font-semibold">Transport History ({transports.length})</TabsTrigger>
             {documents ? <TabsTrigger value="documents" className="px-6 py-4 text-[15px] font-semibold">Documents</TabsTrigger> : null}
+            {cash ? <TabsTrigger value="cash" className="px-6 py-4 text-[15px] font-semibold">Trip cash</TabsTrigger> : null}
           </TabsList>
         </div>
 
@@ -202,6 +206,11 @@ export function DriverDetailsManager({
         {documents ? (
           <TabsContent value="documents" className="mt-0 animate-in fade-in duration-500">
             {documents}
+          </TabsContent>
+        ) : null}
+        {cash ? (
+          <TabsContent value="cash" className="mt-0 animate-in fade-in duration-500">
+            {cash}
           </TabsContent>
         ) : null}
       </Tabs>

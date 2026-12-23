@@ -30,10 +30,26 @@ async function snapshot(db) {
 // are not drift. Plain triggers are listed too, so dropping one fails the gate.
 const DB_ONLY = {
   constraints: ["journal_lines_one_side", "journals_period_matches_date", "journals_number_positive", "journals_balanced", "journal_lines_balanced",
-    "sync_tanks", "sync_pumps", "sync_nozzles", "sync_price_controls", "sync_station_days", "sync_shift_logs"],
+    "sync_tanks", "sync_pumps", "sync_nozzles", "sync_price_controls", "sync_station_days", "sync_shift_logs",
+    // ARCH-012: composite tenant foreign keys
+    "notification_deliveries_tenant_message_fkey", "client_invoices_tenant_client_fkey", "client_invoice_lines_tenant_invoice_fkey",
+    "client_invoice_lines_tenant_fuel_order_fkey", "client_invoice_payments_tenant_invoice_fkey"],
   triggers: ["journals_balanced", "journal_lines_balanced", "journals_immutable", "journal_lines_immutable", "journals_period_open",
     // ARCH-009: sync change log
     "sync_tanks", "sync_pumps", "sync_nozzles", "sync_price_controls", "sync_station_days", "sync_shift_logs"],
+  // ARCH-012: row level security pilot, [table, policy]; RLS must be enabled on the table.
+  policies: [
+    ["notification_channel_settings", "notification_channel_settings_tenant_wall"],
+    ["notification_messages", "notification_messages_tenant_wall"],
+    ["notification_deliveries", "notification_deliveries_tenant_wall"],
+    ["client_invoices", "client_invoices_tenant_wall"],
+    ["client_invoice_lines", "client_invoice_lines_tenant_wall"],
+    ["client_invoice_payments", "client_invoice_payments_tenant_wall"],
+    ["client_invoice_counters", "client_invoice_counters_tenant_wall"],
+    ["TenantAiSettings", "TenantAiSettings_tenant_wall"],
+    ["AiInteraction", "AiInteraction_tenant_wall"],
+    ["AiInsight", "AiInsight_tenant_wall"],
+  ],
 };
 
 const fromMigrations = new PGlite();
@@ -54,6 +70,12 @@ const constraintNames = new Set((await fromMigrations.query(`SELECT conname FROM
 let missing = 0;
 for (const t of DB_ONLY.triggers) if (!triggers.has(t)) { missing++; console.log(`missing database-only trigger ${t}`); }
 for (const c of DB_ONLY.constraints) if (!constraintNames.has(c)) { missing++; console.log(`missing database-only constraint ${c}`); }
+const policies = new Set((await fromMigrations.query(`SELECT tablename || '.' || policyname AS k FROM pg_policies WHERE schemaname='public'`)).rows.map((r) => r.k));
+const rlsTables = new Set((await fromMigrations.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity`)).rows.map((r) => r.relname));
+for (const [t, p] of DB_ONLY.policies) {
+  if (!policies.has(`${t}.${p}`)) { missing++; console.log(`missing database-only policy ${p} on ${t}`); }
+  if (!rlsTables.has(t)) { missing++; console.log(`row level security not enabled on ${t}`); }
+}
 if (missing) {
   console.error(`✗ ${missing} database-only guarantee(s) missing from the migrations.`);
   process.exit(2);

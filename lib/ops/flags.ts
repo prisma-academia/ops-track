@@ -47,6 +47,29 @@ export const FLAGS = {
     scopes: ["global"],
     default: false,
   },
+  // ARCH-012: database row level security pilot (lib/db/rls.ts). Only takes
+  // effect where the app connects as a database role that is subject to RLS.
+  rls_notifications: {
+    kind: "feature",
+    label: "Database tenant wall: notifications",
+    description: "Pilot. Notification reads that opt in also run under a database rule that only returns this workspace's rows. Off = the app's own tenant filter only.",
+    scopes: ["global", "tenant"],
+    default: false,
+  },
+  rls_client_invoicing: {
+    kind: "feature",
+    label: "Database tenant wall: customer invoices",
+    description: "Pilot. Customer invoice reads that opt in also run under a database rule that only returns this workspace's rows. Off = the app's own tenant filter only.",
+    scopes: ["global", "tenant"],
+    default: false,
+  },
+  rls_ai: {
+    kind: "feature",
+    label: "Database tenant wall: AI",
+    description: "Pilot. AI brief and settings reads that opt in also run under a database rule that only returns this workspace's rows. Off = the app's own tenant filter only.",
+    scopes: ["global", "tenant"],
+    default: false,
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FlagKey = keyof typeof FLAGS;

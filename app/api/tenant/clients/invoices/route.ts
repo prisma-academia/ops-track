@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/client";
+import { withTenantRls } from "@/lib/db/rls";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
@@ -12,7 +12,8 @@ export async function GET(request: Request) {
     const actor = await requireTenantActor(PERMISSIONS.TENANT_CLIENTS_READ.key, "STATION");
     const q = new URL(request.url).searchParams;
     const status = q.get("status");
-    const invoices = await prisma.clientInvoice.findMany({
+    // ARCH-012: RLS pilot context "client_invoicing" (no-op unless switched on).
+    const invoices = await withTenantRls("client_invoicing", (db) => db.clientInvoice.findMany({
       where: {
         tenantId: actor.tenantId,
         ...(status && STATUSES.includes(status) ? { status: status as ClientInvoiceStatus } : {}),
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
       include: { client: { select: { id: true, companyName: true, firstName: true, lastName: true } }, _count: { select: { lines: true } } },
       orderBy: { createdAt: "desc" },
       take: 500,
-    });
+    }));
     return ok({ invoices });
   } catch (e) {
     return handleError(e);

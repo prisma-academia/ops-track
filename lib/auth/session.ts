@@ -9,6 +9,7 @@ import {
   sessionCookieNames,
 } from "@/lib/auth/session-token";
 import { prisma } from "@/lib/db/client";
+import { enterRequestId } from "@/lib/api/request-id";
 import { env, isProd } from "@/lib/env";
 import type { SessionUserType, SessionScope } from "@/lib/generated/prisma/enums";
 
@@ -104,6 +105,8 @@ export async function readSessionToken(userType: SessionUserType): Promise<strin
   }
 
   const h = await headers();
+  // ARCH-002: so error bodies of handlers that don't pass the request id still carry it.
+  enterRequestId(h.get("x-request-id"));
   const bearer = bearerFromAuthorization(h.get("authorization"));
 
   // Mobile stores the session id and sends it as Bearer. Prefer it over cookies so a

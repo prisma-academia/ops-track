@@ -76,6 +76,14 @@ is done. That difference is the RTO.
 
    The ledger must still balance on the copy:
    `SELECT count(*) FROM (SELECT "journalId" FROM journal_lines GROUP BY "journalId" HAVING sum(debit) <> sum(credit)) x;` → `0`.
+   **Automated check (steps 4 and 5).** After `prisma migrate deploy` on the
+   scratch database, set `RESTORE_DRILL_DATABASE_URL` (the scratch URL) on the
+   worker and run the `restore-drill-check` job from Console → Operations →
+   Scheduled jobs → *Run now*. Its result lists any failed or missing
+   migration, the live and restored count of each key table (5% tolerance),
+   and the number of unbalanced journals on the copy; `ok: true` means steps
+   4 and 5 passed. It only reads both databases. Unset the variable when the
+   drill is over.
 6. **Smoke.** Start the app image against the scratch database (staging-style
    env, no SMTP or payments keys) and check: `/api/health/ready` is 200, a
    platform admin can sign in, one tenant dashboard loads.

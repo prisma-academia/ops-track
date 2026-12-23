@@ -24,6 +24,8 @@
  */
 
 import { LEGACY_ROUTE_HANDLERS, ROUTES_WITH_DIRECT_PRISMA } from "./legacy-routes.mjs";
+import { LEGACY_FIND_BY_ID } from "./legacy-find-by-id.mjs";
+import { repositoryPlugin } from "./repository-rules.mjs";
 
 const UNEXTENDED = {
   group: ["@/lib/db/raw-client", "@/lib/db/base-client", "**/lib/db/raw-client", "**/lib/db/base-client"],
@@ -82,6 +84,8 @@ export const PURE_FILES = [
   "lib/state/machine-rules.ts",
   "lib/fleet/settlement-formula.ts",
   "lib/commercial/dunning-rules.ts",
+  // ARCH-003: the domain layer (when it lands) takes no Prisma and no Next.js.
+  "lib/domain/**/*.ts",
 ];
 
 /** UX-001: no text below 12 px (Tailwind's text-xs is the floor). */
@@ -109,4 +113,11 @@ export const boundaryRulesConfig = [
   { files: PURE_FILES, ignores: ["**/*.test.ts"], rules: rule(UI, DB, NEXT) },
   // ARCH-011: the shared mobile contracts take zod and nothing else, so the Expo app can use them as they are.
   { files: ["packages/contracts/**/*.ts"], rules: rule(CONTRACTS_ONLY_ZOD, NEXT) },
+  // ARCH-003: tenant records are read by id through a repository (eslint/repository-rules.mjs).
+  {
+    files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
+    ignores: ["lib/db/repositories/**", "lib/generated/**", "**/*.test.ts", ...LEGACY_FIND_BY_ID.map(literal)],
+    plugins: { "opstrack-repositories": repositoryPlugin },
+    rules: { "opstrack-repositories/no-find-unique-by-id": "error" },
+  },
 ];

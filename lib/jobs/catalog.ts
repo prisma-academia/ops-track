@@ -34,6 +34,7 @@ import { runOfferExpiryReminders } from "@/lib/fleet/transporter-portal/offer-al
 import { runFleetAlerts } from "@/lib/fleet/fleet-alerts";
 import { flagOverduePosSettlements } from "@/lib/finance/pos-terminals";
 import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
+import { restoreDrillCheckConfigured, runRestoreDrillCheck } from "@/lib/ops/restore-drill";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -99,4 +100,6 @@ export const JOBS: Job[] = [
   { name: "client-fill-expiry", schedule: { kind: "every", minutes: 10 }, run: (now) => expireStaleApprovals(now) },
   // CON-009: e-mail staff about new support tickets and tickets past their SLA target (once each).
   { name: "support-alerts", schedule: { kind: "every", minutes: 10 }, run: (now) => runSupportAlerts(now) },
+  // OPS-008: while RESTORE_DRILL_DATABASE_URL is set (during a drill), compare the restored copy with live. Use "Run now" on the console.
+  { name: "restore-drill-check", schedule: { kind: "daily", at: "10:30" }, enabled: restoreDrillCheckConfigured, run: () => runRestoreDrillCheck() },
 ];

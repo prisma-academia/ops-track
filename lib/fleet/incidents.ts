@@ -1,6 +1,6 @@
 import type { IncidentType, InsuranceClaimStatus } from "@/lib/generated/prisma/client";
 import { z } from "zod";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { defineMachine, recordTransition } from "@/lib/state/machine";

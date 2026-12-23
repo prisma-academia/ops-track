@@ -15,6 +15,8 @@ const SECURITY: Record<RouteSpec["auth"]["kind"], Record<string, string[]>[]> = 
   platform: [{ platformSession: [] }],
   public: [],
   transporter: [{ transporterSession: [] }],
+  cron: [{ cronSecret: [] }],
+  webhook: [],
 };
 
 const schemaOf = (s: z.ZodType, io: "input" | "output" = "input") => {
@@ -24,6 +26,7 @@ const schemaOf = (s: z.ZodType, io: "input" | "output" = "input") => {
 };
 
 function authNote(auth: RouteSpec["auth"]): string {
+  if (auth.kind === "webhook") return `Caller: the ${auth.provider} webhook (request signature checked).`;
   if (auth.kind !== "tenant") return `Caller: ${auth.kind}${"permission" in auth && auth.permission ? `, permission \`${auth.permission}\`` : ""}.`;
   const parts = [auth.ownerOnly ? "owner only" : null, auth.permission ? `permission \`${auth.permission}\`` : null, auth.anyOf ? `any of ${auth.anyOf.map((k) => `\`${k}\``).join(", ")}` : null, auth.module ? `${auth.module} module` : null].filter(Boolean);
   return `Caller: tenant user${parts.length ? ` (${parts.join("; ")})` : ""}.`;
@@ -73,6 +76,7 @@ export function buildOpenApi(ops: Operation[], info: { version: string; serverUr
         clientSession: { type: "apiKey", in: "cookie", name: "__Host-mt-client", description: "Browser sessions; set by sign-in." },
         platformSession: { type: "apiKey", in: "cookie", name: "__Host-mt-platform", description: "Console sessions; set by sign-in." },
         transporterSession: { type: "apiKey", in: "cookie", name: "__Host-mt-transporter", description: "Transporter portal sessions (FLT-012); set by the portal sign-in." },
+        cronSecret: { type: "http", scheme: "bearer", description: "Scheduler calls: the deployment's CRON_SECRET." },
       },
       parameters: { IdempotencyKey: { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 200 } } },
       schemas: {

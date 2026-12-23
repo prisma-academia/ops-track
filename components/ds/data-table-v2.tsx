@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ariaSort, nextSort, PAGE_SIZES, tableQuery, type TableState } from "@/lib/ui/table-state";
 import { EmptyState } from "./state-panels";
+import { SavedViews, viewQuery } from "./saved-views";
 
 /**
  * UX-002 DataTable v2 (11 §5.2). The server owns the data: paging, sorting
@@ -51,7 +52,27 @@ export type DataTableV2Props<T> = {
   toolbar?: React.ReactNode;
   empty?: React.ReactNode;
   className?: string;
+  /**
+   * Saved views: a stable key for this list ("fleet.trucks"). Users can name
+   * the current search, sort and filters and come back to them (kept in the
+   * browser).
+   */
+  savedViewsKey?: string;
+  /**
+   * Row virtualisation for long pages: only the rows in view (plus
+   * `overscan`) are in the DOM. `rowHeight` is the fixed height of a row in
+   * pixels. Off by default; worth it from about 100 rows a page.
+   */
+  virtualize?: { rowHeight: number; overscan?: number };
 };
+
+/** UX-002: which rows of a fixed-height list are in view. Pure, so it can be tested. */
+export function visibleWindow(scrollTop: number, viewport: number, rowHeight: number, count: number, overscan = 8) {
+  if (rowHeight <= 0 || count === 0) return { start: 0, end: count };
+  const first = Math.floor(scrollTop / rowHeight);
+  const shown = Math.ceil(viewport / rowHeight);
+  return { start: Math.max(0, first - overscan), end: Math.min(count, first + shown + overscan) };
+}
 
 export function DataTableV2<T>({
   label,
@@ -66,6 +87,8 @@ export function DataTableV2<T>({
   toolbar,
   empty,
   className,
+  savedViewsKey,
+  virtualize,
 }: DataTableV2Props<T>) {
   const router = useRouter();
   const pathname = usePathname();
@@ -73,6 +96,21 @@ export function DataTableV2<T>({
   const [pending, startTransition] = React.useTransition();
   const [q, setQ] = React.useState(state.q);
   const searchId = React.useId();
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = React.useState({ top: 0, height: 0 });
+  const onScroll = React.useCallback(() => {
+    const el = scrollRef.current;
+    if (el) setScroll({ top: el.scrollTop, height: el.clientHeight });
+  }, []);
+  const noRows = rows.length === 0;
+  React.useEffect(() => {
+    if (!virtualize || noRows) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setScroll({ top: el.scrollTop, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [virtualize, noRows]);
 
   // Back/forward or a link changed the search: show it in the box.
   const [shownQ, setShownQ] = React.useState(state.q);
@@ -100,6 +138,8 @@ export function DataTableV2<T>({
   const from = total === 0 ? 0 : (state.page - 1) * state.pageSize + 1;
   const to = Math.min(total, state.page * state.pageSize);
   const hrefFor = (page: number) => `${pathname}${tableQuery(params, { page })}`;
+  // Before the first measure, assume a 70vh-ish viewport so the first screen is filled.
+  const win = virtualize ? visibleWindow(scroll.top, scroll.height || 800, virtualize.rowHeight, rows.length, virtualize.overscan) : { start: 0, end: rows.length };
   const exportUrl = exportHref ? `${exportHref}${tableQuery(params, { page: 1 }).replace(/^\?$/, "")}` : null;
 
   return (
@@ -128,6 +168,14 @@ export function DataTableV2<T>({
           />
         </form>
         <div className="flex flex-wrap items-center gap-2">
+          {savedViewsKey ? (
+            <SavedViews
+              storageKey={savedViewsKey}
+              label={label}
+              current={viewQuery(new URLSearchParams(params.toString()))}
+              onApply={(query) => startTransition(() => router.push(`${pathname}${query ? `?${query}` : ""}`, { scroll: false }))}
+            />
+          ) : null}
           {toolbar}
           {exportUrl ? (
             <Button variant="outline" size="sm" asChild>
@@ -143,8 +191,8 @@ export function DataTableV2<T>({
       {rows.length === 0 ? (
         empty ?? <EmptyState title={state.q ? `No ${label.toLowerCase()} match "${state.q}"` : `No ${label.toLowerCase()} yet`} />
       ) : (
-        <div className="max-h-[70vh] overflow-auto rounded-xl border bg-card" aria-busy={pending}>
-          <table className={cn("w-full caption-bottom text-sm transition-opacity", pending && "opacity-60")}>
+        <div ref={scrollRef} onScroll={virtualize ? onScroll : undefined} className="max-h-[70vh] overflow-auto rounded-xl border bg-card" aria-busy={pending}>
+          <table className={cn("w-full caption-bottom text-sm transition-opacity", pending && "opacity-60")} aria-rowcount={virtualize ? rows.length + 1 : undefined}>
             <caption className="sr-only">
               {label}, {from} to {to} of {total}
               {state.sort ? `, sorted by ${columns.find((c) => c.key === state.sort)?.header ?? state.sort} ${state.dir === "asc" ? "ascending" : "descending"}` : ""}
@@ -186,10 +234,16 @@ export function DataTableV2<T>({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {win.start > 0 ? <tr aria-hidden="true" style={{ height: win.start * (virtualize?.rowHeight ?? 0) }} /> : null}
+              {rows.slice(win.start, win.end).map((row, n) => {
                 const href = rowHref?.(row);
                 return (
-                  <tr key={rowKey(row)} className={cn("relative border-t transition-colors", href && "hover:bg-muted/50 focus-within:bg-muted/50")}>
+                  <tr
+                    key={rowKey(row)}
+                    aria-rowindex={virtualize ? win.start + n + 2 : undefined}
+                    style={virtualize ? { height: virtualize.rowHeight } : undefined}
+                    className={cn("relative border-t transition-colors", href && "hover:bg-muted/50 focus-within:bg-muted/50")}
+                  >
                     {columns.map((c, i) => (
                       <td key={c.key} className={cn("px-3 py-2 align-middle", c.align === "right" && "text-right", c.className)}>
                         {href && i === 0 ? (
@@ -209,6 +263,7 @@ export function DataTableV2<T>({
                   </tr>
                 );
               })}
+              {win.end < rows.length ? <tr aria-hidden="true" style={{ height: (rows.length - win.end) * (virtualize?.rowHeight ?? 0) }} /> : null}
             </tbody>
           </table>
         </div>

@@ -436,6 +436,9 @@ export const ERROR_CATALOGUE = {
   // FIN-003: "Send reminder now" twice in a day; a client with no e-mail address.
   reminder_too_soon: 409,
   no_email: 409,
+  // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
+  webhook_signature_invalid: 400,
+  webhook_not_configured: 503,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

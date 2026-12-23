@@ -142,7 +142,6 @@ export function integrationStatus(env: Record<string, string | undefined> = proc
     { key: "redis", label: "Redis", purpose: "Rate limits, caches and background jobs", configured: set("REDIS_URL") },
     { key: "yusr", label: "Payments (Yusr)", purpose: "Subscription payments and webhooks", configured: set("YUSR_SECRET_KEY", "YUSR_WEBHOOK_SECRET") },
     { key: "yusr_settlement", label: "Yusr settlement account", purpose: "Where collected payments settle", configured: set("YUSR_SETTLEMENT_ACCOUNT") },
-    { key: "paystack", label: "Paystack", purpose: "Older payment integration", configured: set("PAYSTACK_SECRET_KEY") },
     { key: "sentry", label: "Error tracking (GlitchTip / Sentry)", purpose: "Crash and error reports", configured: set("SENTRY_DSN") },
     { key: "turnstile", label: "Bot check (Turnstile)", purpose: "Sign-up and demo form protection", configured: set("TURNSTILE_SECRET_KEY") },
     { key: "ai", label: "AI assistant", purpose: "Morning brief and AI features", configured: set("ANTHROPIC_API_KEY") && env.AI_ENABLED === "true" },

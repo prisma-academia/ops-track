@@ -1,6 +1,7 @@
 import { DomainError } from "@/lib/api/domain-error";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { logger } from "@/lib/logger";
+import { isFeatureEnabled } from "@/lib/ops/flags";
 
 /**
  * SS-001 / SEC-016: abuse controls for public self-serve signup.
@@ -62,6 +63,10 @@ export async function verifyCaptcha(token: string | undefined, ip: string | null
 }
 
 export async function assertSignupAllowed(input: { email: string; ip: string | null; captchaToken?: string }) {
+  // CON-011: console kill switch for self-serve sign-ups.
+  if (!(await isFeatureEnabled(null, "signups"))) {
+    throw new DomainError(503, "signup_paused", "Sign-ups are paused for a moment. Please try again later or contact us.");
+  }
   await enforceRateLimit(SIGNUP_IP_PRESET, [input.ip ?? "anon"]);
   if (isDisposableEmail(input.email)) {
     throw new DomainError(400, "email_not_allowed", "Please use a work or personal e-mail address, not a temporary one.");

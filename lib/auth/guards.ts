@@ -10,6 +10,7 @@ import { assertTenantOpen } from "@/lib/tenant/gate";
 import { DomainError } from "@/lib/api/domain-error";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { consoleGate } from "@/lib/auth/console-access";
+import { globalMaintenance } from "@/lib/ops/flags";
 import {
   PERMISSIONS,
   hasPermission,
@@ -92,7 +93,7 @@ export async function requireTenantActor(
   const tenant = await loadTenantGate(user.tenantId);
   if (!tenant) throw new AuthError(401, "Authentication required.");
   // TEN-001: suspended / archived / maintenance apply to APIs too, not only pages.
-  assertTenantOpen(tenant, "admin");
+  assertTenantOpen(tenant, "admin", { maintenanceMessage: await globalMaintenance() });
 
   if (module && tenant && !tenant.activeModules.includes(module)) {
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);
@@ -143,7 +144,7 @@ export async function requireClientActor(): Promise<ClientActor> {
   // TEN-001: the tenant's status, maintenance and the portal switch.
   const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true } });
   if (!tenant) throw new AuthError(401, "Authentication required.");
-  assertTenantOpen(tenant, "client");
+  assertTenantOpen(tenant, "client", { maintenanceMessage: await globalMaintenance() });
   if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
     throw new AuthError(401, "Client not found or inactive.");
   }

@@ -283,6 +283,17 @@ export const ERROR_CATALOGUE = {
   enrol_mfa_first: 409,
   mfa_required_by_policy: 409,
   legal_version_exists: 409,
+  // CON-011: console operations (queues, jobs, webhooks, switches)
+  flag_scope_not_allowed: 400,
+  flag_not_found: 404,
+  flag_not_set: 404,
+  job_not_found: 404,
+  outbox_not_retryable: 409,
+  outbox_not_discardable: 409,
+  job_disabled: 409,
+  job_already_running: 409,
+  replay_unsupported: 409,
+  replay_failed: 502,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

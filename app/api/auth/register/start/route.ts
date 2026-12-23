@@ -12,6 +12,9 @@ import { clientIpFrom } from "@/lib/net/client-ip";
 
 const QUARANTINE_DAYS = 90;
 
+/** SS-002: what the workspace wizard asks about the business. */
+export const BUSINESS_TYPES = ["station_operator", "haulage", "station_and_haulage", "distributor", "other"] as const;
+
 export const RegisterBody = z.object({
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
@@ -31,6 +34,12 @@ export const RegisterBody = z.object({
   region: z.string().max(100).optional(),
   postalCode: z.string().max(40).optional(),
   country: z.string().max(2).optional(),
+  // SS-002 workspace wizard (all optional so older clients still validate).
+  modules: z.array(z.enum(["STATION", "FLEET"])).min(1).max(2).optional(),
+  businessType: z.enum(BUSINESS_TYPES).optional(),
+  stationCount: z.number().int().min(0).max(10_000).optional(),
+  truckCount: z.number().int().min(0).max(100_000).optional(),
+  planCode: z.string().max(40).regex(/^[a-z0-9-]+$/).optional(),
   // SS-001: Turnstile token (required only when TURNSTILE_SECRET_KEY is set).
   captchaToken: z.string().max(2048).optional(),
 });

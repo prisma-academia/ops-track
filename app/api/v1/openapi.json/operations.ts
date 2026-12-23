@@ -58,6 +58,8 @@ import * as broadcastTest from "@/app/api/platform/broadcasts/[id]/test/route";
 import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/route";
 import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
 import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
+import * as registerPlans from "@/app/api/auth/register/plans/route";
+import * as registerSlug from "@/app/api/auth/register/slug/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -139,4 +141,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/broadcasts/[id]/schedule", tag: "Console", summary: "Schedule a draft broadcast (step-up required)", spec: broadcastSchedule.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
+  { method: "GET", path: "/auth/register/plans", tag: "Auth", summary: "Sign-up wizard: plans on sale and the one suggested for the given modules, stations and trucks", spec: registerPlans.GET.spec },
+  { method: "GET", path: "/auth/register/slug", tag: "Auth", summary: "Sign-up wizard: is a workspace address free (with alternatives when it is not)", spec: registerSlug.GET.spec },
 ];

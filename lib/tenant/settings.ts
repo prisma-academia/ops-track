@@ -77,6 +77,21 @@ export const tenantSettingsSchema = z.object({
     requireSupplierTypeForOrders: false,
     useAttributionPnL: false,
   }),
+  /**
+   * SS-002: what the owner told the sign-up wizard (business type, size, the
+   * plan suggested and the one they picked). Informational: used to pre-select
+   * the plan on the billing page and by the console; never a limit.
+   */
+  signupProfile: z
+    .object({
+      businessType: z.string().max(40).optional(),
+      stations: z.number().int().min(0).optional(),
+      trucks: z.number().int().min(0).optional(),
+      suggestedPlan: z.string().max(40).optional(),
+      chosenPlan: z.string().max(40).optional(),
+    })
+    .optional()
+    .catch(undefined),
 });
 
 

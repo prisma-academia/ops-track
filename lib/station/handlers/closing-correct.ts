@@ -9,7 +9,8 @@ import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { closingWindow, receiptLitres } from "@/lib/dipping/receipts";
 import { assertDippingCorrectionVolumes } from "@/lib/dipping/validate-correction";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
-import { correctReadingLiters } from "@/lib/station/tank-readings";
+import { correctReadingLiters, correctReadingMeasured } from "@/lib/station/tank-readings";
+import { litresFromEntry } from "@/lib/station/strapping-service";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import type { StationRouteCtx } from "@/lib/station/route-ctx";
 
@@ -20,6 +21,14 @@ export const CorrectDippingSchema = z.object({
   closingLiters: z.coerce.number().nonnegative(),
   pricePerLiter: z.coerce.number().positive(),
   reason: z.string().min(3).max(2000),
+  /**
+   * STN-002: the corrected closing dip in cm (with optional water dip and
+   * temperature). When given, the litres come from the tank's strapping chart
+   * and replace closingLiters, and the reading keeps the cm it was worked out from.
+   */
+  closingDipCm: z.coerce.number().nonnegative().max(2000).optional(),
+  closingWaterCm: z.coerce.number().nonnegative().max(2000).optional(),
+  closingTemperatureC: z.coerce.number().min(-10).max(60).optional(),
 });
 
 export async function correctSessionClosing({ actor, params, body, meta }: StationRouteCtx<z.output<typeof CorrectDippingSchema>>) {
@@ -47,6 +56,12 @@ export async function correctSessionClosing({ actor, params, body, meta }: Stati
   }
 
   const closing = session.closings[closingIndex];
+  // STN-002: a closing corrected in cm is worked out through the tank's strapping chart.
+  const closingEntry =
+    body.closingDipCm === undefined
+      ? null
+      : await litresFromEntry({ tenantId: actor.tenantId, tankId: session.tankId, product: session.tank.productType, dipCm: body.closingDipCm, waterCm: body.closingWaterCm, temperatureC: body.closingTemperatureC });
+  if (closingEntry) body = { ...body, closingLiters: closingEntry.liters };
   // STN-001: no changes to a date whose station day is submitted or later.
   await assertDayEditable(actor.tenantId, stationId, closing.recordedAt);
   const oldOpeningInterval =
@@ -114,7 +129,8 @@ export async function correctSessionClosing({ actor, params, body, meta }: Stati
     // STN-002: keep the day's tank sheet in step.
     if (closingIndex === 0) await correctReadingLiters(tx, "DippingSession", session.id, body.openingLiters);
     else await correctReadingLiters(tx, "DippingClosing", session.closings[closingIndex - 1].id, body.openingLiters);
-    await correctReadingLiters(tx, "DippingClosing", closing.id, body.closingLiters);
+    if (closingEntry?.measured) await correctReadingMeasured(tx, "DippingClosing", closing.id, body.closingLiters, closingEntry.measured);
+    else await correctReadingLiters(tx, "DippingClosing", closing.id, body.closingLiters);
 
     const sessionMatchesOldPrice =
       Math.abs(session.pricePerLiter.toNumber() - oldPrice) < 0.000_1;
@@ -206,6 +222,7 @@ export async function correctSessionClosing({ actor, params, body, meta }: Stati
       newPrice: body.pricePerLiter,
       litersSold: result.litersSold,
       reason: body.reason,
+      ...(closingEntry?.measured ? { closingDipCm: closingEntry.measured.dipCm, chartVersion: closingEntry.measured.chartVersion } : {}),
     } as object,
     ip: meta.ip,
     userAgent: meta.userAgent,

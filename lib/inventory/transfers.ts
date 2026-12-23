@@ -98,7 +98,7 @@ export async function sendTransfer(actor: TenantActor, input: SendTransferInput)
     });
     await StockMovementService.recordTransfer(
       tx as never,
-      { tenantId: actor.tenantId, stationId: from.stationId, tankId: from.id, productType: from.productType, quantity: -input.litres, referenceId: transfer.id, notes: `Transfer out${transfer.reference ? ` (${transfer.reference})` : ""}`, recordedById: actor.userId },
+      { tenantId: actor.tenantId, stationId: from.stationId, tankId: from.id, productType: from.productType, quantity: -input.litres, referenceId: transfer.id, notes: `Transfer out${transfer.reference ? ` (${transfer.reference})` : ""}`, recordedById: actor.userId, recordedAt: sentAt },
       "StockTransferOut",
     );
     return transfer;
@@ -144,7 +144,7 @@ export async function receiveTransfer(actor: TenantActor, id: string, input: Rec
     if (input.litresReceived > 0) {
       await StockMovementService.recordTransfer(
         tx as never,
-        { tenantId: actor.tenantId, stationId: t.toStationId, tankId: toTankId, productType: t.productType, quantity: input.litresReceived, referenceId: t.id, notes: `Transfer in${t.reference ? ` (${t.reference})` : ""}`, recordedById: actor.userId },
+        { tenantId: actor.tenantId, stationId: t.toStationId, tankId: toTankId, productType: t.productType, quantity: input.litresReceived, referenceId: t.id, notes: `Transfer in${t.reference ? ` (${t.reference})` : ""}`, recordedById: actor.userId, recordedAt: receivedAt },
         "StockTransferIn",
       );
     }
@@ -250,6 +250,43 @@ export async function transferOptions(tenantId: string) {
     select: { id: true, name: true, tanks: { where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true, productType: true, capacity: true, currentLiters: true } } },
   });
   return stations.map((s) => ({ id: s.id, name: s.name, tanks: s.tanks.map((t) => ({ id: t.id, name: t.name, product: t.productType, capacity: n(t.capacity), bookLitres: n(t.currentLiters) })) }));
+}
+
+type TransferRow = {
+  fromTankId: string;
+  toTankId: string | null;
+  status: StockTransferStatus;
+  litresSent: unknown;
+  litresReceived: unknown;
+  sentAt: Date;
+  receivedAt: Date | null;
+  cancelledAt: Date | null;
+};
+
+/**
+ * INV-003: transfers as receipt-shaped rows (after − before = litres in), for
+ * the admin lists that sum receipts over rows already loaded
+ * (`receiptLitresFromRows`). Out when sent, back when cancelled, in when
+ * received: the same arithmetic as `netTransferLitres`, so a transfer out
+ * isn't shown as litres sold.
+ */
+export function transferReceiptRows(rows: TransferRow[]) {
+  const out: { tankId: string; beforeLiters: number; afterLiters: number; dischargedAt: Date }[] = [];
+  for (const t of rows) {
+    out.push({ tankId: t.fromTankId, beforeLiters: n(t.litresSent), afterLiters: 0, dischargedAt: t.sentAt });
+    if (t.status === "CANCELLED" && t.cancelledAt) out.push({ tankId: t.fromTankId, beforeLiters: 0, afterLiters: n(t.litresSent), dischargedAt: t.cancelledAt });
+    if (t.status === "RECEIVED" && t.toTankId && t.receivedAt) out.push({ tankId: t.toTankId, beforeLiters: 0, afterLiters: n(t.litresReceived), dischargedAt: t.receivedAt });
+  }
+  return out;
+}
+
+/** The tenant's transfers as `transferReceiptRows` (admin dipping lists). */
+export async function loadTransferReceiptRows(tenantId: string) {
+  const rows = await prisma.stockTransfer.findMany({
+    where: { tenantId },
+    select: { fromTankId: true, toTankId: true, status: true, litresSent: true, litresReceived: true, sentAt: true, receivedAt: true, cancelledAt: true },
+  });
+  return transferReceiptRows(rows);
 }
 
 /**

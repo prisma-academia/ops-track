@@ -7,6 +7,7 @@ import { defineRoute } from "@/lib/api/define-route";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { inTenantTransaction, stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
+import { recordStockReportReadings } from "@/lib/station/tank-readings";
 
 const CreateStockReportSchema = z.object({
   reportDate: z.string().transform((v) => new Date(v)),
@@ -50,7 +51,20 @@ export const POST = defineRoute({
     // Every dipped tank must be one of this station's.
     await repo.assertTanksAtStation(stationId, body.dippings.map((d) => d.tankId));
     try {
-      const result = await inTenantTransaction((scope) => stationAssetsRepo(scope).createStockReport(stationId, body));
+      const result = await inTenantTransaction(async (scope) => {
+        const report = await stationAssetsRepo(scope).createStockReport(stationId, body);
+        // STN-002: the report's dips are readings on that day's tank sheet too.
+        if (report) {
+          await recordStockReportReadings(scope.db, {
+            tenantId: actor.tenantId,
+            stationId,
+            reportDate: report.reportDate,
+            dippings: report.tankDippings,
+            recordedById: actor.userId,
+          });
+        }
+        return report;
+      });
       await audit({
         actorType: "TENANT_USER",
         actorId: actor.userId,

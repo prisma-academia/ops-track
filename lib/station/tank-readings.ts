@@ -2,7 +2,7 @@ import type { TankReadingKind } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { getTenantPolicy, modeFor, type TenantPolicyDoc } from "@/lib/tenant/policy";
-import { businessDateOf, toDbDate, type BusinessDate } from "@/lib/shared/time";
+import { businessDateOf, DEFAULT_TIME_ZONE, fromDbDate, toDbDate, type BusinessDate } from "@/lib/shared/time";
 import { dayWindow } from "./day";
 import { meterSummary } from "./meters";
 
@@ -47,6 +47,8 @@ export async function recordReading(
     recordedById?: string | null;
     recordedAt?: Date;
     timeZone: string;
+    /** The business date the reading belongs to, when it isn't the day it was recorded (a back-filled report). */
+    businessDate?: BusinessDate;
   },
 ) {
   const at = input.recordedAt ?? new Date();
@@ -67,7 +69,7 @@ export async function recordReading(
       tenantId: input.tenantId,
       stationId: input.stationId,
       tankId: input.tankId,
-      businessDate: toDbDate(businessDateOf(at, input.timeZone)),
+      businessDate: toDbDate(input.businessDate ?? businessDateOf(at, input.timeZone)),
       sourceType: input.sourceType,
       sourceId: input.sourceId,
       recordedById: input.recordedById ?? null,
@@ -78,11 +80,53 @@ export async function recordReading(
   });
 }
 
+/**
+ * STN-002: the legacy daily stock report (`POST /stations/[id]/stock-reports`)
+ * records its tank dippings as TankDipping rows for the report date. A MORNING
+ * dip is that day's opening reading and an EVENING dip its closing, so the
+ * report shows on the day's tank sheet like any other reading. Litres only:
+ * the legacy form has no cm entry.
+ */
+export async function recordStockReportReadings(
+  db: Db,
+  input: {
+    tenantId: string;
+    stationId: string;
+    reportDate: Date;
+    dippings: { id: string; tankId: string; shift: string | null; dippingLiters: unknown }[];
+    recordedById: string;
+  },
+) {
+  const businessDate = fromDbDate(input.reportDate);
+  for (const d of input.dippings) {
+    await recordReading(db, {
+      tenantId: input.tenantId,
+      stationId: input.stationId,
+      tankId: d.tankId,
+      kind: d.shift === "EVENING" ? "CLOSING" : "OPENING",
+      sourceType: "TankDipping",
+      sourceId: d.id,
+      liters: Number(d.dippingLiters),
+      recordedById: input.recordedById,
+      timeZone: DEFAULT_TIME_ZONE,
+      businessDate,
+    });
+  }
+}
+
 /** A correction in litres replaces the reading's litres; the cm it came from no longer applies. */
 export async function correctReadingLiters(db: Db, sourceType: ReadingSource, sourceId: string, liters: number) {
   await db.tankReading.updateMany({
     where: { sourceType, sourceId, NOT: { liters } },
     data: { liters, dipCm: null, waterCm: null, waterLiters: null, temperatureC: null, liters15: null, strappingChartId: null },
+  });
+}
+
+/** STN-002: a correction entered in cm: the reading takes the new litres and the cm, water and temperature behind them. */
+export async function correctReadingMeasured(db: Db, sourceType: ReadingSource, sourceId: string, liters: number, m: MeasuredDip) {
+  await db.tankReading.updateMany({
+    where: { sourceType, sourceId },
+    data: { liters, dipCm: m.dipCm, waterCm: m.waterCm ?? null, waterLiters: m.waterLiters, temperatureC: m.temperatureC ?? null, liters15: m.liters15, strappingChartId: m.chartId },
   });
 }
 

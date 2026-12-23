@@ -36,6 +36,10 @@ import { apiGet, apiPost } from "@/lib/client/api";
 import { cn, formatNumberInput } from "@/lib/utils";
 import type { DippingCorrectContext } from "./dippings-manager";
 
+/** STN-002: what a closing dip in cm works out to through the tank's strapping chart. */
+type CmVolumes = { chartVersion: number; grossLiters: number; waterLiters: number; netLiters: number; liters15: number };
+type CmEntry = { dipCm: number; waterCm: number | null; temperatureC: number | null; volumes: CmVolumes };
+
 type PriceRow = {
   productType: string;
   pricePerLiter: number | string;
@@ -104,6 +108,12 @@ export function DippingCorrectDialog({
   const [submitting, setSubmitting] = React.useState(false);
   const [fetchingPrice, setFetchingPrice] = React.useState(false);
   const [latestPriceHint, setLatestPriceHint] = React.useState<string | null>(null);
+  const [cmOpen, setCmOpen] = React.useState(false);
+  const [dipCm, setDipCm] = React.useState("");
+  const [waterCm, setWaterCm] = React.useState("");
+  const [temperatureC, setTemperatureC] = React.useState("");
+  const [cmEntry, setCmEntry] = React.useState<CmEntry | null>(null);
+  const [computing, setComputing] = React.useState(false);
 
   React.useEffect(() => {
     if (!context || !open) return;
@@ -112,7 +122,52 @@ export function DippingCorrectDialog({
     setFetchedPrice(null);
     setReason("");
     setLatestPriceHint(null);
+    setCmOpen(false);
+    setDipCm("");
+    setWaterCm("");
+    setTemperatureC("");
+    setCmEntry(null);
   }, [context, open]);
+
+  /** Typing litres by hand replaces a cm entry. */
+  const setClosingLitres = (value: string) => {
+    setClosing(value);
+    setCmEntry(null);
+  };
+
+  const handleWorkOutLitres = async () => {
+    if (!context?.tankId) return;
+    const cm = parseDecimalInput(dipCm);
+    if (cm == null) {
+      toast.error("Enter the product dip in cm.");
+      return;
+    }
+    const water = parseDecimalInput(waterCm);
+    const temp = temperatureC.trim() ? Number(temperatureC) : null;
+    if (temp != null && !Number.isFinite(temp)) {
+      toast.error("Enter the temperature as a number.");
+      return;
+    }
+    const qs = new URLSearchParams({ dipCm: String(cm) });
+    if (water != null) qs.set("waterCm", String(water));
+    if (temp != null) qs.set("temperatureC", String(temp));
+    setComputing(true);
+    try {
+      const res = await apiGet<CmVolumes>(
+        `/api/tenant/stations/${context.stationId}/tanks/${context.tankId}/strapping/compute?${qs}`,
+      );
+      if (res.error || !res.data) {
+        toast.error(res.error?.message ?? "Could not work out the litres.");
+        return;
+      }
+      setClosing(String(res.data.netLiters));
+      setCmEntry({ dipCm: cm, waterCm: water, temperatureC: temp, volumes: res.data });
+    } catch {
+      toast.error("Could not work out the litres.");
+    } finally {
+      setComputing(false);
+    }
+  };
 
   const openL = parseDecimalInput(opening);
   const closeL = parseDecimalInput(closing);
@@ -208,6 +263,13 @@ export function DippingCorrectDialog({
           closingLiters: preview.closeL,
           pricePerLiter: preview.priceL,
           reason: reason.trim(),
+          ...(cmEntry
+            ? {
+                closingDipCm: cmEntry.dipCm,
+                ...(cmEntry.waterCm != null ? { closingWaterCm: cmEntry.waterCm } : {}),
+                ...(cmEntry.temperatureC != null ? { closingTemperatureC: cmEntry.temperatureC } : {}),
+              }
+            : {}),
         },
       );
       if (res.error) {
@@ -256,7 +318,7 @@ export function DippingCorrectDialog({
                 id="dip-correct-closing"
                 className="mt-1"
                 value={closing}
-                onChange={(e) => setClosing(e.target.value)}
+                onChange={(e) => setClosingLitres(e.target.value)}
                 prefixIcon={<Droplets className="size-4 text-muted-foreground" />}
               />
             </div>
@@ -266,7 +328,7 @@ export function DippingCorrectDialog({
                 id="dip-correct-remaining"
                 className="mt-1"
                 value={closing}
-                onChange={(e) => setClosing(e.target.value)}
+                onChange={(e) => setClosingLitres(e.target.value)}
                 prefixIcon={<Fuel className="size-4 text-muted-foreground" />}
                 suffixIcon={
                   <LevelStatusIcon
@@ -283,6 +345,49 @@ export function DippingCorrectDialog({
               ) : null}
             </div>
           </div>
+
+          {context.tankId ? (
+            <div className="rounded-md border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium">Closing dip in cm</p>
+                  <p className="text-xs text-muted-foreground">
+                    Enter the dip stick reading and we work out the litres from the tank&apos;s strapping chart.
+                  </p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => setCmOpen((v) => !v)}>
+                  {cmOpen ? "Hide" : "Enter in cm"}
+                </Button>
+              </div>
+              {cmOpen ? (
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end">
+                  <div>
+                    <Label htmlFor="dip-correct-cm">Product dip (cm)</Label>
+                    <FormattedNumberInput id="dip-correct-cm" className="mt-1" value={dipCm} onChange={(e) => setDipCm(e.target.value)} />
+                  </div>
+                  <div>
+                    <Label htmlFor="dip-correct-water">Water dip (cm)</Label>
+                    <FormattedNumberInput id="dip-correct-water" className="mt-1" value={waterCm} onChange={(e) => setWaterCm(e.target.value)} placeholder="Optional" />
+                  </div>
+                  <div>
+                    <Label htmlFor="dip-correct-temp">Temperature (°C)</Label>
+                    <FormattedNumberInput id="dip-correct-temp" className="mt-1" value={temperatureC} onChange={(e) => setTemperatureC(e.target.value)} placeholder="Optional" />
+                  </div>
+                  <Button type="button" disabled={computing} onClick={handleWorkOutLitres}>
+                    {computing ? <Loader2 className="size-4 animate-spin" /> : null}
+                    Work out litres
+                  </Button>
+                </div>
+              ) : null}
+              {cmEntry ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {`${cmEntry.dipCm} cm = ${cmEntry.volumes.grossLiters.toLocaleString()} L gross`}
+                  {cmEntry.volumes.waterLiters > 0 ? ` − ${cmEntry.volumes.waterLiters.toLocaleString()} L water` : ""}
+                  {` = ${cmEntry.volumes.netLiters.toLocaleString()} L net (${cmEntry.volumes.liters15.toLocaleString()} L at 15 °C, chart v${cmEntry.volumes.chartVersion}). Saved with the reading.`}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>

@@ -39,6 +39,8 @@ export type DippingCorrectContext = {
   stationId: string;
   stationName: string;
   tankName: string;
+  /** STN-002: lets the correction take the closing dip in cm through the tank's strapping chart. */
+  tankId?: string;
   productType: string;
   sessionId: string;
   closingId: string;

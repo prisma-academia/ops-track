@@ -12,6 +12,12 @@ export interface CreateStockMovementParams {
   referenceId?: string;
   notes?: string;
   recordedById?: string;
+  /**
+   * INV-003: when the movement happened, if not now (a transfer sent or
+   * received at a backdated time), so it lands on the same tank-sheet day as
+   * the dip-interval arithmetic. Defaults to the time it is recorded.
+   */
+  recordedAt?: Date;
 }
 
 export interface ExecuteStockMovementOptions {
@@ -70,6 +76,7 @@ async function executeStockMovement(
       referenceType: referenceType,
       notes: [params.notes, clampedNote].filter(Boolean).join(" ") || null,
       recordedById: params.recordedById,
+      ...(params.recordedAt ? { recordedAt: params.recordedAt } : {}),
     },
   });
 

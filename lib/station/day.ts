@@ -12,6 +12,7 @@ import { enqueue } from "@/lib/outbox";
 import { meterSummary, type MeterSummary } from "./meters";
 import { tenderTotals, type TenderTotals } from "./tenders";
 import { syncDayExceptions } from "./variance";
+import { tankSheet, type TankSheetLine } from "./tank-readings";
 
 /**
  * STN-001 (L3): the station day. One row per station per business date in the
@@ -94,8 +95,22 @@ export type DaySummary = {
   meters: MeterSummary;
   /** STN-004: tenders entered for the day; shortOver = tenders − sales value (negative = short). */
   tenders: TenderTotals & { shortOver: number };
+  /**
+   * STN-002/STN-005: the day's tank sheet (opening + receipts ± transfers − meter
+   * sales = book; closing − book = variance) as it stood when the day was
+   * submitted or approved. Absent on days frozen before it was added.
+   */
+  tankSheet?: FrozenTankSheetLine[];
   computedAt: string;
 };
+
+export type FrozenTankSheetLine = Omit<TankSheetLine, "readings"> & { readingCount: number };
+
+/** Freeze the tank sheet into the day summary (readings are kept as a count; the rows stay in tank_readings). */
+export async function frozenTankSheet(tenantId: string, stationId: string, day: string): Promise<FrozenTankSheetLine[]> {
+  const sheet = await tankSheet(tenantId, stationId, day);
+  return sheet.tanks.map(({ readings, ...line }) => ({ ...line, readingCount: readings.length }));
+}
 
 /** Totals for a station's business date from the dips, sales and payments recorded on it. */
 export async function computeDaySummary(tenantId: string, stationId: string, day: string, timeZone: string): Promise<DaySummary> {
@@ -255,6 +270,7 @@ export async function actOnDay(
   let summary: DaySummary | undefined;
   if (action === "submit" || action === "approve") {
     summary = await computeDaySummary(actor.tenantId, day.stationId, date, policy.timezone);
+    summary.tankSheet = await frozenTankSheet(actor.tenantId, day.stationId, date);
   }
   if (action === "submit") {
     const missing = summary!.tanks.filter((t) => t.needsClosing).map((t) => t.name);

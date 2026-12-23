@@ -15,7 +15,7 @@ import { s3Configured, uploadPrivateObject } from "@/lib/storage/s3";
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requireClientActor();
+    const actor = await requireClientActor("account");
     const rules = UPLOAD_RULES.kyc;
     // D-65: personal documents only go to private S3 storage, never to a public CDN.
     if (!s3Configured()) throw new DomainError(503, "storage_unconfigured", "Private document storage is not configured.");

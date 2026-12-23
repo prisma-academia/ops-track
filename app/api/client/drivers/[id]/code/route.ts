@@ -9,7 +9,7 @@ import { currentDriverCode } from "@/lib/commercial/fuel-authorisation";
  * client's phone). It changes every 30 seconds and works once.
  */
 export const GET = defineRoute({
-  auth: { kind: "client" },
+  auth: { kind: "client", can: "fleet" },
   handler: async ({ actor, params }) => {
     const driver = await prisma.clientDriver.findFirst({ where: { id: params.id, clientId: actor.clientId, tenantId: actor.tenantId, isActive: true }, select: { id: true } });
     if (!driver) throw new DomainError(404, "not_found", "Driver not found.");

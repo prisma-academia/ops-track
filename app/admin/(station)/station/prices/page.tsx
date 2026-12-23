@@ -1,3 +1,4 @@
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
@@ -11,12 +12,12 @@ export default async function PricesPage() {
 
   const activeOrgId = await resolveActiveOrgId(actor);
 
-  const stationWhere: any = {
+  const stationWhere: Prisma.StationWhereInput = {
     tenantId: actor.tenantId,
     ...(activeOrgId ? { organizationId: activeOrgId } : {}),
   };
 
-  const priceWhere: any = { tenantId: actor.tenantId };
+  const priceWhere: Prisma.PriceControlWhereInput = { tenantId: actor.tenantId };
   if (activeOrgId) {
     priceWhere.station = { organizationId: activeOrgId };
   }
@@ -61,7 +62,7 @@ export default async function PricesPage() {
     <div className="space-y-6">
       <DataTableToolbar
         title="Price Control"
-        description="Monitor fuel prices across all stations. Open a station to see its price history."
+        description="Monitor fuel prices across all stations. Open a station to see its price history and margin impact."
         createHref="/admin/station/prices/update"
         createLabel="Update Prices"
       />

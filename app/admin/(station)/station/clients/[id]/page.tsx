@@ -9,6 +9,9 @@ import { AccountReview } from "./account-review";
 import { PageHeader } from "@/components/shell";
 import { ClientResetPasswordAction } from "./reset-action";
 import { ClientDetailManager } from "./client-detail-manager";
+import { OfflineAllowanceSwitch } from "./offline-allowance";
+import { ClientMembers } from "./client-members";
+import { listMembers } from "@/lib/client-portal/members";
 
 export default async function ClientDetailPage({
   params,
@@ -72,6 +75,8 @@ export default async function ClientDetailPage({
 
   if (!client || client.tenantId !== actor.tenantId) notFound();
   const kycDocs = client.accountStage === "ACTIVE" ? [] : await prisma.clientKycDocument.findMany({ where: { tenantId: actor.tenantId, clientId: client.id }, orderBy: { uploadedAt: "asc" } });
+  // COM-003: the client's own portal users, read-only here.
+  const members = await listMembers(actor.tenantId, client.id);
 
   // Serialize BigDecimals / Dates for client component
   const serializedClient = {
@@ -134,6 +139,10 @@ export default async function ClientDetailPage({
       {client.billingModel === "POSTPAID" ? (
         <CreditHold clientId={client.id} holdAt={client.creditHoldAt?.toISOString() ?? null} reason={client.creditHoldReason} source={client.creditHoldSource} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
       ) : null}
+      {client.billingModel === "PREPAID" && client.accountStage === "ACTIVE" ? (
+        <OfflineAllowanceSwitch clientId={client.id} enabled={client.offlineAllowance} canEdit={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
+      ) : null}
+      <ClientMembers members={members} />
       <ClientDetailManager client={serializedClient} allStations={allStations} />
     </div>
   );

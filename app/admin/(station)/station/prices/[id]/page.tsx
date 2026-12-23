@@ -4,6 +4,8 @@ import { requireTenantPage } from "@/lib/auth/page-guards"
 import { PERMISSIONS } from "@/lib/auth/permissions"
 import { resolveActiveOrgId } from "@/lib/auth/org-scope"
 import { PriceDetails } from "./price-details"
+import { MarginImpactView } from "./margin-impact"
+import { priceMarginImpact } from "@/lib/pricing/margin-impact"
 
 export const metadata = { title: "Price Control" }
 
@@ -40,10 +42,16 @@ export default async function PriceDetailsPage({
     orderBy: { effectiveFrom: "desc" },
   })
 
+  // PRC-003 (US-6.3): what each price did to margin and volume.
+  const impact = await priceMarginImpact(actor.tenantId, station.id)
+
   return (
-    <PriceDetails
-      station={JSON.parse(JSON.stringify(station))}
-      prices={JSON.parse(JSON.stringify(prices))}
-    />
+    <div className="space-y-6">
+      <PriceDetails
+        station={JSON.parse(JSON.stringify(station))}
+        prices={JSON.parse(JSON.stringify(prices))}
+      />
+      <MarginImpactView data={{ periods: impact.periods, simulator: impact.simulator, windowDays: impact.windowDays }} />
+    </div>
   )
 }

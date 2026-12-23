@@ -138,6 +138,24 @@ export async function POST(request: Request) {
       return ok({ redirect, token });
     }
 
+    // COM-003: a client team member changes their own password.
+    const member = session.userType === "CLIENT" ? await prisma.clientMember.findUnique({ where: { id: session.userId }, omit: { passwordHash: false } }) : null;
+    if (member) {
+      if (!member.passwordHash || member.status !== "ACTIVE") throw new DomainError(401, "unauthorized", "User not found.");
+      if (!(await verifyPassword(member.passwordHash, currentPassword))) {
+        throw new DomainError(401, "invalid_credentials", "Current password incorrect.");
+      }
+      const reuse = await assertNotReused("CLIENT", member.id, newPassword);
+      if (!reuse.ok) throw new DomainError(400, "password_reused", "Cannot reuse a recent password.");
+      const newHash = await hashPassword(newPassword);
+      await prisma.clientMember.update({ where: { id: member.id }, data: { passwordHash: newHash } });
+      await recordPassword("CLIENT", member.id, newHash);
+      await revokeAllSessionsForUser("CLIENT", member.id);
+      const { token } = await createSession({ userId: member.id, userType: "CLIENT", tenantId: member.tenantId, scope: "FULL", ip: meta.ip, userAgent: meta.userAgent });
+      await audit({ actorType: "CLIENT", actorId: member.id, action: "auth.change_password", tenantId: member.tenantId, targetType: "ClientMember", targetId: member.id, ip: meta.ip, userAgent: meta.userAgent });
+      return ok({ redirect: "/dashboard", token });
+    }
+
     if (session.userType === "CLIENT") {
       const user = await prisma.client.findUnique({ where: { id: session.userId }, omit: { passwordHash: false } });
       if (!user || !user.passwordHash) throw new DomainError(401, "unauthorized", "User not found.");

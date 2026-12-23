@@ -39,6 +39,19 @@ enum ClientAccountStage {
   CLOSED
 }
 
+/// COM-003 (US-11.6): what a client team member may do. The account's own login is the owner.
+enum ClientMemberRole {
+  ADMIN
+  FINANCE
+  VIEWER
+}
+
+enum ClientMemberStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
 enum ClientKycType {
   CAC_CERTIFICATE
   TIN
@@ -293,6 +306,7 @@ model Tenant {
   clientInvoiceCounter   ClientInvoiceCounter?
   clientInvoicePayments  ClientInvoicePayment[]
   clientKycDocuments     ClientKycDocument[]
+  clientMembers          ClientMember[]
   tankStrappingCharts    TankStrappingChart[]
   tankReadings           TankReading[]
   locations              Location[]
@@ -509,6 +523,8 @@ model Client {
   paymentTermsDays Int                @default(14)
   /// FIN-003 (D-64): days past due before the automatic credit hold.
   holdAfterDays    Int                @default(7)
+  /// COM-005 (W5): prepaid only. Station devices may cache a signed per-vehicle allowance and fuel offline.
+  offlineAllowance Boolean            @default(false)
 
   // Authorization Policy
   approvalRequirement     ClientApprovalRequirement @default(MANAGER_ONLY)
@@ -523,11 +539,41 @@ model Client {
   walletLedgers   ClientWalletLedger[]
   invoices        ClientInvoice[]
   kycDocuments    ClientKycDocument[]
+  members         ClientMember[]
 
   @@unique([tenantId, email])
   /// ARCH-012: target of composite (tenantId, id) foreign keys.
   @@unique([tenantId, id])
   @@index([tenantId])
+}
+
+/// COM-003 (US-11.6): extra people on a client account, each with their own login and role.
+model ClientMember {
+  id                  String             @id @default(cuid())
+  tenantId            String
+  tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId            String
+  client              Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  email               String
+  fullName            String
+  role                ClientMemberRole   @default(VIEWER)
+  status              ClientMemberStatus @default(INVITED)
+  passwordHash        String?
+  /// sha256 of the set-password link token (invite or reset); cleared once used.
+  inviteTokenHash     String?            @unique
+  inviteExpiresAt     DateTime?
+  /// The login that invited them (the account's id for the owner, else a member id).
+  invitedById         String?
+  failedLoginAttempts Int                @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([clientId])
+  @@map("client_members")
 }
 
 model ClientStationAccess {
@@ -617,21 +663,23 @@ model ClientFuelOrder {
   totalAmount   Decimal     @db.Decimal(18, 2)
   platformFee   Decimal     @default(0.00) @db.Decimal(10, 2)
 
-  managerId       String
-  manager         TenantUser            @relation("FuelOrderManager", fields: [managerId], references: [id], onDelete: Restrict)
-  status          ClientFuelOrderStatus @default(DISPENSED)
-  odometerReading Decimal?              @db.Decimal(10, 2)
-  driverPhotoUrl  String?
-  notes           String?               @db.Text
+  managerId          String
+  manager            TenantUser            @relation("FuelOrderManager", fields: [managerId], references: [id], onDelete: Restrict)
+  status             ClientFuelOrderStatus @default(DISPENSED)
+  odometerReading    Decimal?              @db.Decimal(10, 2)
+  driverPhotoUrl     String?
+  notes              String?               @db.Text
   /// COM-002: how the driver was checked at the pump (PIN, CODE or NONE), and the client admin's decision when approval was needed.
-  authMethod      String?
-  decidedAt       DateTime?
-  decisionNote    String?
-  dispensedAt     DateTime?
+  authMethod         String?
+  decidedAt          DateTime?
+  decisionNote       String?
+  dispensedAt        DateTime?
   /// COM-002: supervisor void of a dispensed fill (reason required, reversal in the wallet ledger).
-  voidedAt        DateTime?
-  voidedById      String?
-  voidReason      String?
+  voidedAt           DateTime?
+  voidedById         String?
+  voidReason         String?
+  /// COM-005: the signed offline allowance this fill was pumped under (offline fills only).
+  offlineAllowanceId String?
 
   createdAt   DateTime           @default(now())
   invoiceLine ClientInvoiceLine?
@@ -644,6 +692,7 @@ model ClientFuelOrder {
   @@index([vehicleId])
   @@index([driverId])
   @@index([managerId])
+  @@index([offlineAllowanceId])
   @@map("client_fuel_orders")
 }
 

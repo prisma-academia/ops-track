@@ -38,6 +38,8 @@ const PUBLIC_ADMIN = [
 ];
 const PUBLIC_CLIENT = [
   "/auth/login",
+  // COM-003: a team member sets their password from an invite link.
+  "/auth/accept-invite",
   "/auth/register",
   "/auth/forgot-password",
   "/auth/reset-password",

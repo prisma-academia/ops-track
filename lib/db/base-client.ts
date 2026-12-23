@@ -23,6 +23,8 @@ function makeBase() {
       platformUser: { passwordHash: true, mfaSecretEnc: true, mfaRecoveryHashes: true },
       tenantUser: { passwordHash: true },
       client: { passwordHash: true },
+      // COM-003: client team members' password and set-password link hashes.
+      clientMember: { passwordHash: true, inviteTokenHash: true },
       // COM-002: driver PIN hashes and rotating-code seeds.
       clientDriver: { pinCodeHash: true, authSecretEnc: true },
     },

@@ -6,32 +6,8 @@ import { Card } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  DashboardSquare01Icon,
-  Wallet01Icon,
-  CreditCardIcon,
-  ReceiptDollarIcon,
-  FuelStationIcon,
-  Fuel01Icon,
-  Car01Icon,
-  TruckIcon,
-  UserGroupIcon,
-  User02Icon,
-  UserIcon,
-  Location01Icon,
-  Building01Icon,
-  Add01Icon,
-  Delete02Icon,
-  ArrowUpRight01Icon,
-  CheckmarkCircle01Icon,
-  AlertCircleIcon,
-  Clock01Icon,
-  Analytics01Icon,
-  Invoice01Icon,
-  Shield01Icon,
-  Home01Icon,
-} from "@hugeicons/core-free-icons";
+import { Plus as Add01Icon, CircleAlert as AlertCircleIcon, ChartColumn as Analytics01Icon, ArrowUpRight as ArrowUpRight01Icon, Building as Building01Icon, Car as Car01Icon, CircleCheck as CheckmarkCircle01Icon, Clock as Clock01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Trash2 as Delete02Icon, Fuel as Fuel01Icon, Fuel as FuelStationIcon, House as Home01Icon, ReceiptText as Invoice01Icon, MapPin as Location01Icon, Receipt as ReceiptDollarIcon, Shield as Shield01Icon, Truck as TruckIcon, User as User02Icon, Users as UserGroupIcon, User as UserIcon, Wallet as Wallet01Icon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface ClientPortalDashboardProps {
   client: any;
@@ -258,7 +234,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
       {/* ── Breadcrumb & Dashboard Banner Header ───────────────────────── */}
       <div className="space-y-3">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-          <HugeiconsIcon icon={Home01Icon} size={14} strokeWidth={2} className="size-3.5" />
+          <AppIcon icon={Home01Icon} size={14} strokeWidth={2} className="size-3.5" />
           <span>/</span>
           <span>Client Portal</span>
           <span>/</span>
@@ -268,7 +244,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 border border-primary/20 text-primary shadow-2xs">
-              <HugeiconsIcon icon={FuelStationIcon} size={24} strokeWidth={2} className="size-6" />
+              <AppIcon icon={FuelStationIcon} size={24} strokeWidth={2} className="size-6" />
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -339,7 +315,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-primary border border-border/70">
-                <HugeiconsIcon icon={Wallet01Icon} size={18} strokeWidth={2} />
+                <AppIcon icon={Wallet01Icon} size={18} strokeWidth={2} />
               </div>
               <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 {client.billingModel}
@@ -366,11 +342,11 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
-                <HugeiconsIcon icon={Invoice01Icon} size={18} strokeWidth={2} />
+                <AppIcon icon={Invoice01Icon} size={18} strokeWidth={2} />
               </div>
               <div className="flex items-center gap-1 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                 <span>+18%</span>
-                <HugeiconsIcon icon={ArrowUpRight01Icon} size={11} strokeWidth={2} />
+                <AppIcon icon={ArrowUpRight01Icon} size={11} strokeWidth={2} />
               </div>
             </div>
             <div>
@@ -392,7 +368,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
-                <HugeiconsIcon icon={Car01Icon} size={18} strokeWidth={2} />
+                <AppIcon icon={Car01Icon} size={18} strokeWidth={2} />
               </div>
               <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60">
                 All Active
@@ -417,7 +393,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent/80 text-foreground border border-border/70">
-                <HugeiconsIcon icon={UserGroupIcon} size={18} strokeWidth={2} />
+                <AppIcon icon={UserGroupIcon} size={18} strokeWidth={2} />
               </div>
               <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 Verified
@@ -461,7 +437,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               </span>
               <span className="flex items-center gap-0.5 text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25">
                 <span>+10%</span>
-                <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} strokeWidth={2} />
+                <AppIcon icon={ArrowUpRight01Icon} size={12} strokeWidth={2} />
               </span>
             </div>
             <p className="text-xs text-muted-foreground max-w-lg">
@@ -498,7 +474,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-border/50">
             <div className="flex items-center gap-3 p-2.5 rounded-xl bg-muted/30 border border-border/40">
               <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <HugeiconsIcon icon={Fuel01Icon} size={16} strokeWidth={2} />
+                <AppIcon icon={Fuel01Icon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">PMS Petrol</span>
@@ -508,7 +484,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
             <div className="flex items-center gap-3 p-2.5 rounded-xl bg-muted/30 border border-border/40">
               <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <HugeiconsIcon icon={TruckIcon} size={16} strokeWidth={2} />
+                <AppIcon icon={TruckIcon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">AGO Diesel</span>
@@ -518,7 +494,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
             <div className="flex items-center gap-3 p-2.5 rounded-xl bg-muted/30 border border-border/40">
               <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <HugeiconsIcon icon={ReceiptDollarIcon} size={16} strokeWidth={2} />
+                <AppIcon icon={ReceiptDollarIcon} size={16} strokeWidth={2} />
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Network Limit</span>
@@ -554,7 +530,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                 }`}
               >
-                <HugeiconsIcon icon={Icon} size={16} strokeWidth={2} className="size-4 shrink-0 text-current" />
+                <AppIcon icon={Icon} size={16} strokeWidth={2} className="size-4 shrink-0 text-current" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -569,7 +545,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               size="sm"
               className="gap-1.5 text-xs font-semibold shadow-xs"
             >
-              <HugeiconsIcon icon={Add01Icon} size={15} strokeWidth={2} />
+              <AppIcon icon={Add01Icon} size={15} strokeWidth={2} />
               Fund Wallet
             </Button>
           ) : (
@@ -579,7 +555,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               size="sm"
               className="gap-1.5 text-xs font-semibold shadow-xs border-border"
             >
-              <HugeiconsIcon icon={CreditCardIcon} size={15} strokeWidth={2} />
+              <AppIcon icon={CreditCardIcon} size={15} strokeWidth={2} />
               Settle Debt
             </Button>
           )}
@@ -590,7 +566,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
             size="sm"
             className="gap-1.5 text-xs font-medium border-border"
           >
-            <HugeiconsIcon icon={Car01Icon} size={15} strokeWidth={2} />
+            <AppIcon icon={Car01Icon} size={15} strokeWidth={2} />
             Add Vehicle
           </Button>
 
@@ -600,7 +576,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
             size="sm"
             className="gap-1.5 text-xs font-medium border-border"
           >
-            <HugeiconsIcon icon={UserIcon} size={15} strokeWidth={2} />
+            <AppIcon icon={UserIcon} size={15} strokeWidth={2} />
             Add Driver
           </Button>
         </div>
@@ -612,7 +588,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <Card className="p-5 sm:p-6 space-y-4 rounded-2xl border-border bg-card">
             <div className="flex items-center gap-2 border-b border-border pb-3">
               <div className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <HugeiconsIcon icon={Building01Icon} size={16} strokeWidth={2} />
+                <AppIcon icon={Building01Icon} size={16} strokeWidth={2} />
               </div>
               <h3 className="text-sm font-bold text-foreground">Corporate Account Details</h3>
             </div>
@@ -647,7 +623,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
           <Card className="p-5 sm:p-6 space-y-4 rounded-2xl border-border bg-card">
             <div className="flex items-center gap-2 border-b border-border pb-3">
               <div className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <HugeiconsIcon icon={Shield01Icon} size={16} strokeWidth={2} />
+                <AppIcon icon={Shield01Icon} size={16} strokeWidth={2} />
               </div>
               <h3 className="text-sm font-bold text-foreground">Fleet Fueling Policy</h3>
             </div>
@@ -696,7 +672,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
           {client.allowedStations?.length === 0 ? (
             <div className="text-center py-12 text-xs text-muted-foreground space-y-2">
-              <HugeiconsIcon icon={Location01Icon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
+              <AppIcon icon={Location01Icon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
               <p>No specific station branches configured. Contact station operations to assign branch access.</p>
             </div>
           ) : (
@@ -715,7 +691,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                       </div>
                       {st.location && (
                         <div className="flex items-center gap-1 text-[11px] text-muted-foreground pt-1">
-                          <HugeiconsIcon icon={Location01Icon} size={13} strokeWidth={2} className="shrink-0" />
+                          <AppIcon icon={Location01Icon} size={13} strokeWidth={2} className="shrink-0" />
                           <span className="truncate">{st.location}</span>
                         </div>
                       )}
@@ -746,17 +722,17 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               onClick={() => setShowVehicleModal(true)}
               className="gap-1.5 text-xs font-semibold shadow-xs"
             >
-              <HugeiconsIcon icon={Add01Icon} size={15} strokeWidth={2} />
+              <AppIcon icon={Add01Icon} size={15} strokeWidth={2} />
               Add Vehicle
             </Button>
           </div>
 
           {vehicles.length === 0 ? (
             <div className="text-center py-12 space-y-3">
-              <HugeiconsIcon icon={Car01Icon} size={32} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
+              <AppIcon icon={Car01Icon} size={32} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
               <p className="text-xs text-muted-foreground">No vehicles registered in your fleet yet.</p>
               <Button size="sm" variant="outline" onClick={() => setShowVehicleModal(true)} className="text-xs gap-1.5">
-                <HugeiconsIcon icon={Add01Icon} size={15} strokeWidth={2} /> Add First Vehicle
+                <AppIcon icon={Add01Icon} size={15} strokeWidth={2} /> Add First Vehicle
               </Button>
             </div>
           ) : (
@@ -794,7 +770,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                           onClick={() => handleDeleteVehicle(v.id)}
                           title="Remove vehicle"
                         >
-                          <HugeiconsIcon icon={Delete02Icon} size={15} strokeWidth={2} />
+                          <AppIcon icon={Delete02Icon} size={15} strokeWidth={2} />
                         </Button>
                       </td>
                     </tr>
@@ -821,17 +797,17 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
               onClick={() => setShowDriverModal(true)}
               className="gap-1.5 text-xs font-semibold shadow-xs"
             >
-              <HugeiconsIcon icon={Add01Icon} size={15} strokeWidth={2} />
+              <AppIcon icon={Add01Icon} size={15} strokeWidth={2} />
               Add Driver
             </Button>
           </div>
 
           {drivers.length === 0 ? (
             <div className="text-center py-12 space-y-3">
-              <HugeiconsIcon icon={UserGroupIcon} size={32} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
+              <AppIcon icon={UserGroupIcon} size={32} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
               <p className="text-xs text-muted-foreground">No drivers registered yet.</p>
               <Button size="sm" variant="outline" onClick={() => setShowDriverModal(true)} className="text-xs gap-1.5">
-                <HugeiconsIcon icon={Add01Icon} size={15} strokeWidth={2} /> Add First Driver
+                <AppIcon icon={Add01Icon} size={15} strokeWidth={2} /> Add First Driver
               </Button>
             </div>
           ) : (
@@ -859,7 +835,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
                           onClick={() => handleDeleteDriver(d.id)}
                           title="Remove driver"
                         >
-                          <HugeiconsIcon icon={Delete02Icon} size={15} strokeWidth={2} />
+                          <AppIcon icon={Delete02Icon} size={15} strokeWidth={2} />
                         </Button>
                       </td>
                     </tr>
@@ -883,7 +859,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
           {client.fuelOrders?.length === 0 ? (
             <div className="text-center py-12 text-xs text-muted-foreground space-y-2">
-              <HugeiconsIcon icon={FuelStationIcon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
+              <AppIcon icon={FuelStationIcon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
               <p>No fuel dispenses recorded yet.</p>
             </div>
           ) : (
@@ -944,7 +920,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
 
           {client.walletLedgers?.length === 0 ? (
             <div className="text-center py-12 text-xs text-muted-foreground space-y-2">
-              <HugeiconsIcon icon={ReceiptDollarIcon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
+              <AppIcon icon={ReceiptDollarIcon} size={28} strokeWidth={2} className="mx-auto text-muted-foreground/40" />
               <p>No ledger transactions recorded yet.</p>
             </div>
           ) : (
@@ -1002,7 +978,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <HugeiconsIcon icon={Wallet01Icon} size={16} strokeWidth={2} />
+                  <AppIcon icon={Wallet01Icon} size={16} strokeWidth={2} />
                 </div>
                 <h3 className="text-sm font-bold text-foreground">
                   {client.billingModel === "PREPAID" ? "Fund Prepaid Deposit" : "Settle Outstanding Debt"}
@@ -1079,7 +1055,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <HugeiconsIcon icon={Car01Icon} size={16} strokeWidth={2} />
+                  <AppIcon icon={Car01Icon} size={16} strokeWidth={2} />
                 </div>
                 <h3 className="text-sm font-bold text-foreground">Register Fleet Vehicle</h3>
               </div>
@@ -1173,7 +1149,7 @@ export function ClientPortalDashboard({ client, tenantName }: ClientPortalDashbo
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <HugeiconsIcon icon={UserGroupIcon} size={16} strokeWidth={2} />
+                  <AppIcon icon={UserGroupIcon} size={16} strokeWidth={2} />
                 </div>
                 <h3 className="text-sm font-bold text-foreground">Register Authorized Driver</h3>
               </div>

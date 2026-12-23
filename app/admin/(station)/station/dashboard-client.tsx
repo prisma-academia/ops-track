@@ -3,17 +3,9 @@
 import {
   DashboardOverviewCardV3,
 } from "@/components/dashboards/dashboard-card"
-import {
-  FuelStationIcon,
-  UserGroupIcon,
-  Invoice01Icon,
-  CreditCardPosIcon,
-  DeliveryTruck01Icon,
-  Analytics01Icon,
-  AlertCircleIcon,
-} from "@hugeicons/core-free-icons"
 import { SalesOverviewChartCard, type SalesOverviewChartPoint } from "@/components/charts/sales-overview"
 import { SegmentBreakdownChartCard, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
+import { CircleAlert as AlertCircleIcon, ChartColumn as Analytics01Icon, Nfc as CreditCardPosIcon, Truck as DeliveryTruck01Icon, Fuel as FuelStationIcon, ReceiptText as Invoice01Icon, Users as UserGroupIcon } from "lucide-react";
 
 export type TopStatMetric = {
   value: number;

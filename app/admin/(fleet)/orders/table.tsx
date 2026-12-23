@@ -3,8 +3,6 @@
 import type { ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { TankerTruckIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { ShoppingCart } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +14,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { Container as TankerTruckIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export type OrderRow = {
   id: string;
@@ -468,7 +468,7 @@ const columns: ColumnDef<OrderRow>[] = [
         <span
           className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-transparent px-2 text-[11px] font-semibold text-foreground"
         >
-          <HugeiconsIcon
+          <AppIcon
             icon={TankerTruckIcon}
             size={14}
             strokeWidth={2}

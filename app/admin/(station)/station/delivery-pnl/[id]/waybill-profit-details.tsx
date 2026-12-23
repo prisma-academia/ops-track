@@ -4,15 +4,6 @@ import Link from "next/link";
 import { differenceInCalendarDays, format } from "date-fns";
 import { ArrowLeft, Check, Clock } from "lucide-react";
 import { Pie, PieChart } from "recharts";
-import {
-  AnalyticsUpIcon,
-  Fuel01Icon,
-  Invoice01Icon,
-  MoneyReceive01Icon,
-  ReceiptDollarIcon,
-  TruckDeliveryIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +15,8 @@ import {
 } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import type { WaybillProfitBreakdown, WaybillProfitRow } from "@/lib/station/waybill-profit";
+import { TrendingUp as AnalyticsUpIcon, Fuel as Fuel01Icon, ReceiptText as Invoice01Icon, HandCoins as MoneyReceive01Icon, Receipt as ReceiptDollarIcon, Truck as TruckDeliveryIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 function fmtMoney(n: number | null) {
   if (n == null || Number.isNaN(n)) return "—";
@@ -58,7 +51,7 @@ function StatCard({
   hint,
   tone,
 }: {
-  icon: IconSvgElement;
+  icon: AppIconType;
   label: string;
   value: string;
   hint?: string;
@@ -73,7 +66,7 @@ function StatCard({
           {hint ? <p className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</p> : null}
         </div>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-          <HugeiconsIcon icon={icon} size={18} />
+          <AppIcon icon={icon} size={18} />
         </span>
       </CardContent>
     </Card>

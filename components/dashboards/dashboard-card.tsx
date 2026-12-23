@@ -14,9 +14,8 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons"
-import type { IconSvgElement } from "@hugeicons/react"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { ChevronDown as ArrowDown01Icon, ChevronUp as ArrowUp01Icon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 export const cardContentVariants = cva(
   "flex flex-col justify-between gap-y-6",
@@ -96,7 +95,7 @@ interface DashboardOverviewCardV3Props extends ComponentProps<"div"> {
     subtitleClassName?: string
   }
   title: string
-  icon?: IconSvgElement | React.ComponentType<{ className?: string }>
+  icon?: AppIconType | React.ComponentType<{ className?: string }>
   period?: string
   action?: ReactNode
   chart?: ReactNode
@@ -130,14 +129,10 @@ export function DashboardOverviewCardV3({
           <div className="flex items-center justify-between gap-3">
             {icon ? (
               <div className="size-11 rounded-xl flex items-center justify-center bg-primary/10 text-primary shrink-0">
-                {Array.isArray(icon) ? (
-                  <HugeiconsIcon icon={icon} size={22} strokeWidth={1.8} />
-                ) : (
-                  (() => {
-                    const IconComp = icon as React.ComponentType<{ className?: string }>
-                    return <IconComp className="size-5" />
-                  })()
-                )}
+                {(() => {
+                  const IconComp = icon as React.ComponentType<{ className?: string; strokeWidth?: number }>
+                  return <IconComp className="size-5" strokeWidth={1.8} />
+                })()}
               </div>
             ) : (
               <CardTitle className="text-muted-foreground font-normal text-md">
@@ -149,7 +144,7 @@ export function DashboardOverviewCardV3({
               {data.percentageChange != null && (
                 <div className="inline-flex items-center gap-1 text-xs font-semibold tracking-tight text-foreground/90">
                   <span>{formatTrendPercent(data.percentageChange)}</span>
-                  <HugeiconsIcon
+                  <AppIcon
                     icon={isPositive ? ArrowUp01Icon : ArrowDown01Icon}
                     size={14}
                     strokeWidth={2.5}

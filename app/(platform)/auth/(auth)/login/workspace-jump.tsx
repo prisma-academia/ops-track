@@ -17,8 +17,8 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ChevronDown as ArrowDown01Icon, Check as Tick02Icon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 type Workspace = { slug: string; name: string };
 
@@ -82,7 +82,7 @@ export function WorkspaceJumpForm() {
                 : empty
                 ? "No workspaces available"
                 : "Select workspace..."}
-              <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} className="opacity-50" />
+              <AppIcon icon={ArrowDown01Icon} strokeWidth={2} className="opacity-50" />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="p-0" style={{ width: 'var(--radix-popover-trigger-width)' }}>
@@ -103,7 +103,7 @@ export function WorkspaceJumpForm() {
                       }}
                     >
                       {w.name}
-                      <HugeiconsIcon
+                      <AppIcon
                         icon={Tick02Icon}
                         strokeWidth={2}
                         className={cn(

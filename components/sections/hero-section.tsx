@@ -7,7 +7,6 @@ import Image from 'next/image'
 import { motion, Variants } from 'motion/react'
 import { HeroHeader } from "@/components/sections/header-hero"
 import { TENANT_HERO_FALLBACK_IMAGE } from "@/lib/branding"
-import { Facebook, FacebookIcon } from '@hugeicons/core-free-icons'
 // import { Spotify } from '@/components/ui/svgs/spotify'
 // import { SupabaseFull } from '@/components/ui/svgs/supabase'
 // import { Hulu } from '@/components/ui/svgs/hulu'

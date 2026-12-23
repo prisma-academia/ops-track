@@ -23,8 +23,6 @@ import {
 } from "lucide-react";
 export type DeliveriesListView = "all" | "stations" | "b2b";
 import { DeliveryCollectionProgressRing } from "@/components/fleet/delivery-collection-progress-ring";
-import { BadgePercentIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { format, formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -62,6 +60,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { toast } from "sonner";
+import { BadgePercent as BadgePercentIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export type SaleRow = {
   id: string;
@@ -550,7 +550,7 @@ const customerColumn: ColumnDef<SaleRow> = {
       return (
         <div className="flex items-center gap-2.5 py-0.5 min-w-0 max-w-[220px] sm:max-w-[280px]">
           <div className="size-9 flex items-center justify-center shrink-0 rounded-lg border border-primary/15 bg-primary/5 text-primary">
-            <HugeiconsIcon icon={BadgePercentIcon} size={18} strokeWidth={2} />
+            <AppIcon icon={BadgePercentIcon} size={18} strokeWidth={2} />
           </div>
           <div className="flex flex-col min-w-0 flex-1 gap-0.5">
             <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>

@@ -31,8 +31,6 @@ import {
   Banknote,
 } from "lucide-react";
 import { FieldIcon, IconSelectItems, PAYMENT_METHOD_OPTIONS, PAYMENT_TYPE_OPTIONS } from "@/components/fleet/payments/payment-method-options";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDownLeft01Icon } from "@hugeicons/core-free-icons";
 import { FilePreviewTrigger } from "@/components/file-viewer-modal";
 import { useFileUpload } from "@/hooks/use-file-upload";
 import { apiPost } from "@/lib/client/api";
@@ -40,6 +38,8 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { PaymentConfirmDialog, type PaymentSummaryRow } from "@/components/fleet/payments/payment-dialogs";
 import { uploadThroughServer } from "@/lib/client-upload";
+import { ArrowDownLeft as ArrowDownLeft01Icon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 function SummaryRow({ label, value, emphasis }: { label: string; value: string; emphasis?: boolean }) {
   return (
@@ -256,7 +256,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
                 className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background/80 text-emerald-600 shadow-sm ring-1 ring-emerald-500/25 dark:text-emerald-400"
                 aria-hidden
               >
-                <HugeiconsIcon icon={ArrowDownLeft01Icon} size={22} strokeWidth={2} />
+                <AppIcon icon={ArrowDownLeft01Icon} size={22} strokeWidth={2} />
               </span>
               <div>
                 <CardTitle className="text-xl text-emerald-950 dark:text-emerald-50">Log Incoming Payment</CardTitle>

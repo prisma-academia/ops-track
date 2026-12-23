@@ -11,9 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { Building02Icon, FuelStationIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Archive, CheckCircle2, PauseCircle, Plus, Minus, RotateCcw } from "lucide-react";
+import { Building2 as Building02Icon, Fuel as FuelStationIcon, Users as UserGroupIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 // ── Lifecycle actions (existing) ────────────────────────────────────────────
 
@@ -303,7 +303,7 @@ export function CapacityControls({
     key: keyof CapacitySettings;
     label: string;
     used: number;
-    icon: IconSvgElement;
+    icon: AppIconType;
     presets: number[];
   }[] = [
     { key: "maxUsers", label: "Users", used: usage.users, icon: UserGroupIcon, presets: [5, 10, 25, 50, 100, 250, 500] },
@@ -330,7 +330,7 @@ export function CapacityControls({
               }}
             >
               <SelectTrigger id={key} className="h-9 w-32 bg-background">
-                <HugeiconsIcon icon={icon} size={16} className="text-muted-foreground" />
+                <AppIcon icon={icon} size={16} className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">

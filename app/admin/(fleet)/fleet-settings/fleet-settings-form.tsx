@@ -3,22 +3,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  AccidentIcon,
-  AlertDiamondIcon,
-  ChartLineData01Icon,
-  DropletIcon,
-  DropletsIcon,
-  HelpCircleIcon,
-  MoreHorizontalIcon,
-  PackageOutOfStockIcon,
-  SecurityCheckIcon,
-  Shield01Icon,
-  Store01Icon,
-  TruckIcon,
-  WarehouseIcon,
-} from "@hugeicons/core-free-icons";
 import { apiPatch } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -46,6 +30,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { CarFront as AccidentIcon, OctagonAlert as AlertDiamondIcon, ChartLine as ChartLineData01Icon, Droplet as DropletIcon, Droplets as DropletsIcon, CircleHelp as HelpCircleIcon, Ellipsis as MoreHorizontalIcon, PackageX as PackageOutOfStockIcon, ShieldCheck as SecurityCheckIcon, Shield as Shield01Icon, Store as Store01Icon, Truck as TruckIcon, Warehouse as WarehouseIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 const SHORTAGE_BASIS_LABELS: Record<FleetSettings["shortageDeductionBasis"], string> = {
   LANDED_COST: "Landed cost",
@@ -100,7 +86,7 @@ function HelpTip({ children }: { children: ReactNode }) {
           className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label="More information"
         >
-          <HugeiconsIcon icon={HelpCircleIcon} size={14} />
+          <AppIcon icon={HelpCircleIcon} size={14} />
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6} className="max-w-xs text-left leading-relaxed">
@@ -125,7 +111,7 @@ function SectionCard({
     <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
       <div className="flex items-center gap-3 border-b bg-muted/30 px-4 py-3">
         <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <HugeiconsIcon icon={icon} size={16} />
+          <AppIcon icon={icon} size={16} />
         </span>
         <div className="min-w-0">
           <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
@@ -154,7 +140,7 @@ function SettingRow({
     <div className={cn("flex items-center gap-3 px-4 py-3", className)}>
       {icon ? (
         <span className="hidden size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground sm:flex">
-          <HugeiconsIcon icon={icon} size={15} />
+          <AppIcon icon={icon} size={15} />
         </span>
       ) : null}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -377,7 +363,7 @@ export function FleetSettingsForm({ initialFleet }: { initialFleet: FleetSetting
           })}
         </div>
         <p className="flex items-center gap-1.5 px-4 py-2.5 text-[11px] text-muted-foreground">
-          <HugeiconsIcon icon={Shield01Icon} size={12} />
+          <AppIcon icon={Shield01Icon} size={12} />
           Unchecked types stay on loss logs but do not hit company P&L under attribution.
         </p>
       </SectionCard>

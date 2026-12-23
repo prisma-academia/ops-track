@@ -42,13 +42,6 @@ import {
   OUTGOING_PAYMENT_METHOD_OPTIONS,
   PAYMENT_TYPE_OPTIONS,
 } from "@/components/fleet/payments/payment-method-options";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowUpRight01Icon,
-  BuildingIcon,
-  TankerTruckIcon,
-  Route03Icon,
-} from "@hugeicons/core-free-icons";
 import { FilePreviewTrigger } from "@/components/file-viewer-modal";
 import { cn } from "@/lib/utils";
 import { apiPost } from "@/lib/client/api";
@@ -62,6 +55,8 @@ import {
 } from "@/lib/fleet/transport-fees";
 import { PaymentConfirmDialog, type PaymentSummaryRow } from "@/components/fleet/payments/payment-dialogs";
 import { uploadThroughServer } from "@/lib/client-upload";
+import { ArrowUpRight as ArrowUpRight01Icon, Building as BuildingIcon, Waypoints as Route03Icon, Container as TankerTruckIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 type ExpenseCategory =
   | "PERSONAL_EXPENSE"
@@ -686,7 +681,7 @@ export default function OutgoingPaymentForm({
                 className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background/80 text-rose-600 shadow-sm ring-1 ring-rose-500/25 dark:text-rose-400"
                 aria-hidden
               >
-                <HugeiconsIcon icon={ArrowUpRight01Icon} size={22} strokeWidth={2} />
+                <AppIcon icon={ArrowUpRight01Icon} size={22} strokeWidth={2} />
               </span>
               <div>
                 <CardTitle className="text-xl text-rose-950 dark:text-rose-50">Log Outgoing Payment</CardTitle>
@@ -712,7 +707,7 @@ export default function OutgoingPaymentForm({
                           {categoryMeta ? (
                             <>
                               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                                <HugeiconsIcon icon={categoryMeta.icon} size={16} strokeWidth={2} />
+                                <AppIcon icon={categoryMeta.icon} size={16} strokeWidth={2} />
                               </div>
                               <div className="flex flex-col text-left">
                                 <span className="text-sm font-medium">{categoryMeta.title}</span>
@@ -751,7 +746,7 @@ export default function OutgoingPaymentForm({
                                         : "border-border/60 bg-muted/40 text-muted-foreground"
                                     )}
                                   >
-                                    <HugeiconsIcon icon={opt.icon} size={18} strokeWidth={2} />
+                                    <AppIcon icon={opt.icon} size={18} strokeWidth={2} />
                                   </div>
                                   <div className="flex flex-col text-left flex-1 min-w-0">
                                     <span className={cn("font-medium text-sm", isSelected && "font-semibold text-primary")}>

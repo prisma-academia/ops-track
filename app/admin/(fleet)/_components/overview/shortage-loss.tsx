@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { TriangleAlert as Alert02Icon } from "lucide-react";
 
 export function ShortageLoss({ data }: { data: FleetOverviewData }) {
   return (

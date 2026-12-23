@@ -2,9 +2,9 @@
 
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Building02Icon, Calculator01Icon, PolicyIcon } from "@hugeicons/core-free-icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Building2 as Building02Icon, Calculator as Calculator01Icon, ScrollText as PolicyIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export function SettingsPageTabs({
   header,
@@ -50,7 +50,7 @@ export function SettingsPageTabs({
               value="general"
               className="h-11 gap-2 rounded-none px-4 text-sm font-medium"
             >
-              <HugeiconsIcon icon={Building02Icon} size={16} />
+              <AppIcon icon={Building02Icon} size={16} />
               General
             </TabsTrigger>
             {showFleetTab ? (
@@ -58,13 +58,13 @@ export function SettingsPageTabs({
                 value="fleet"
                 className="h-11 gap-2 rounded-none px-4 text-sm font-medium"
               >
-                <HugeiconsIcon icon={Calculator01Icon} size={16} />
+                <AppIcon icon={Calculator01Icon} size={16} />
                 Fleet accounting
               </TabsTrigger>
             ) : null}
             {policies ? (
               <TabsTrigger value="policies" className="h-11 gap-2 rounded-none px-4 text-sm font-medium">
-                <HugeiconsIcon icon={PolicyIcon} size={16} />
+                <AppIcon icon={PolicyIcon} size={16} />
                 Policies
               </TabsTrigger>
             ) : null}

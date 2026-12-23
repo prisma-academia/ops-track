@@ -17,49 +17,6 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import {
-  Activity01Icon,
-  Activity02Icon,
-  Analytics01Icon,
-  AnalyticsUpIcon,
-  BankIcon,
-  Building01Icon,
-  Building02Icon,
-  Calculator01Icon,
-  Contact01Icon,
-  CreditCardIcon,
-  DashboardSquare01Icon,
-  DistributionIcon,
-  Factory01Icon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FuelStationIcon,
-  InboxIcon,
-  Invoice01Icon,
-  Invoice02Icon,
-  MapPinIcon,
-  Notification01Icon,
-  ReceiptDollarIcon,
-  Settings01Icon,
-  Shield01Icon,
-  ShieldCheckIcon,
-  ShoppingCart01Icon,
-  SteeringIcon,
-  Store01Icon,
-  TableIcon,
-  TankerTruckIcon,
-  Route01Icon,
-  Ticket01Icon,
-  TruckDeliveryIcon,
-  TruckIcon,
-  UserAccountIcon,
-  UserGroup02Icon,
-  UserGroupIcon,
-  Wallet01Icon,
-  Wallet02Icon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
   Activity,
   AlertCircle,
   BadgeDollarSign,
@@ -96,21 +53,23 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
+import { Activity as Activity01Icon, ChartNoAxesCombined as Activity02Icon, ChartColumn as Analytics01Icon, TrendingUp as AnalyticsUpIcon, Landmark as BankIcon, Building as Building01Icon, Building2 as Building02Icon, Calculator as Calculator01Icon, Contact as Contact01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Network as DistributionIcon, Factory as Factory01Icon, FileSpreadsheet as FileSpreadsheetIcon, FileText as FileTextIcon, Fuel as FuelStationIcon, Inbox as InboxIcon, ReceiptText as Invoice01Icon, Receipt as Invoice02Icon, MapPin as MapPinIcon, Bell as Notification01Icon, Receipt as ReceiptDollarIcon, Route as Route01Icon, Settings as Settings01Icon, Shield as Shield01Icon, ShieldCheck as ShieldCheckIcon, ShoppingCart as ShoppingCart01Icon, Gauge as SteeringIcon, Store as Store01Icon, Table as TableIcon, Container as TankerTruckIcon, Ticket as Ticket01Icon, Truck as TruckDeliveryIcon, Truck as TruckIcon, CircleUser as UserAccountIcon, Users as UserGroup02Icon, Users as UserGroupIcon, Wallet as Wallet01Icon, WalletCards as Wallet02Icon } from "lucide-react";
+import type { AppIconType } from "@/components/ui/app-icon";
 
-export function createHugeIcon(icon: IconSvgElement) {
+export function createHugeIcon(Icon: AppIconType) {
   const Component = React.forwardRef<
     SVGSVGElement,
     { size?: number | string; className?: string; strokeWidth?: number }
   >((props, ref) => (
-    <HugeiconsIcon
+    <Icon
       ref={ref}
-      icon={icon}
       size={props.size ?? 20}
       strokeWidth={props.strokeWidth ?? 2}
       className={cn("shrink-0", props.className)}
+      aria-hidden="true"
     />
   ));
-  Component.displayName = "HugeIcon";
+  Component.displayName = "NavIcon";
   return Component;
 }
 

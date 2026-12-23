@@ -6,15 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  CloudServerIcon,
-  Database01Icon,
-  HardDriveIcon,
-  Mail01Icon,
-  RefreshIcon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 type HealthStatus = {
   database: boolean;
@@ -28,7 +21,7 @@ const CHECKS: {
   key: keyof Pick<HealthStatus, "database" | "s3" | "smtp" | "redis">;
   title: string;
   description: string;
-  icon: IconSvgElement;
+  icon: AppIconType;
 }[] = [
   {
     key: "database",
@@ -93,7 +86,7 @@ export default function HealthPage() {
         title="System Health"
         action={
           <Button type="button" variant="outline" onClick={fetchHealth} disabled={loading}>
-            <HugeiconsIcon
+            <AppIcon
               icon={RefreshIcon}
               size={16}
               className={cn(loading && "animate-spin")}
@@ -162,7 +155,7 @@ export default function HealthPage() {
                   <div className="flex flex-col gap-4 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex size-10 items-center justify-center rounded-xl bg-muted text-foreground">
-                        <HugeiconsIcon icon={check.icon} size={20} />
+                        <AppIcon icon={check.icon} size={20} />
                       </div>
                       {loading ? (
                         <Badge variant="outline" className="text-muted-foreground">

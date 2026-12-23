@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { DeliveryTruck01Icon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { Truck as DeliveryTruck01Icon } from "lucide-react";
 
 export function DeliveredVolume({ data }: { data: FleetOverviewData }) {
   return (

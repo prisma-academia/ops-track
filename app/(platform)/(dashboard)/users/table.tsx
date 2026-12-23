@@ -2,10 +2,10 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { UserIcon, CrownIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Crown as CrownIcon, User as UserIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export type PlatformUserRow = {
   id: string;
@@ -31,14 +31,14 @@ const columns: ColumnDef<PlatformUserRow>[] = [
         <div className="flex items-center gap-3 py-1 min-w-0">
           <div className="relative shrink-0">
             <div className="size-9 rounded-full bg-primary/10 text-primary flex items-center justify-center border border-border/40 font-medium">
-              <HugeiconsIcon icon={UserIcon} size={18} />
+              <AppIcon icon={UserIcon} size={18} />
             </div>
             {u.isSuperAdmin && (
               <span
                 className="absolute -bottom-1 -right-1 flex items-center justify-center size-4 rounded-full bg-amber-500 text-white shadow-xs ring-2 ring-background cursor-help"
                 title="Super Admin"
               >
-                <HugeiconsIcon icon={CrownIcon} size={10} strokeWidth={2.2} />
+                <AppIcon icon={CrownIcon} size={10} strokeWidth={2.2} />
               </span>
             )}
           </div>

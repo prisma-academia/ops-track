@@ -79,6 +79,20 @@ const schema = z.object({
   NTFY_URL: z.url().optional(),
   NTFY_TOPIC: z.string().optional(),
   NTFY_TOKEN: z.string().optional(),
+  // --- Backups (OPS-008). Dokploy writes the database backups; the worker only
+  // lists the bucket to check the newest one is recent. Use a read-only key.
+  // Endpoint/region/keys fall back to the S3_* values when unset.
+  BACKUP_S3_BUCKET: z.string().min(1).optional(),
+  /** Folder the backups are written under, e.g. "opstrack/production/". */
+  BACKUP_S3_PREFIX: z.string().default(""),
+  BACKUP_S3_ENDPOINT: z.url().optional(),
+  BACKUP_S3_REGION: z.string().min(1).optional(),
+  BACKUP_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  BACKUP_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** Alert when the newest backup is older than this (`15` §12: 26 h for a daily backup). */
+  BACKUP_MAX_AGE_HOURS: z.coerce.number().positive().max(24 * 30).default(26),
+  /** A backup smaller than this is treated as broken (an empty or failed dump). */
+  BACKUP_MIN_BYTES: z.coerce.number().int().min(0).default(1024),
   /** Deployment id (git sha) for skew protection and log correlation. */
   DEPLOYMENT_ID: z.string().optional(),
   NEXT_PUBLIC_S3_DOMAIN: z.string().optional(),

@@ -43,6 +43,8 @@ import * as commsPreview from "@/app/api/platform/comms-templates/[id]/preview/r
 import * as commsPublish from "@/app/api/platform/comms-templates/[id]/versions/[versionId]/publish/route";
 import * as commsRollback from "@/app/api/platform/comms-templates/[id]/rollback/route";
 import * as commsUnpublish from "@/app/api/platform/comms-templates/[id]/unpublish/route";
+import * as backups from "@/app/api/platform/backups/route";
+import * as backupDrills from "@/app/api/platform/backups/drills/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -106,4 +108,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/comms-templates/[id]/versions/[versionId]/publish", tag: "Console", summary: "Publish a version", spec: commsPublish.POST.spec },
   { method: "POST", path: "/platform/comms-templates/[id]/rollback", tag: "Console", summary: "Go back to the previously live version", spec: commsRollback.POST.spec },
   { method: "POST", path: "/platform/comms-templates/[id]/unpublish", tag: "Console", summary: "Stop using the template in a language", spec: commsUnpublish.POST.spec },
+  { method: "GET", path: "/platform/backups", tag: "Console", summary: "Newest database backup, restore-drill log and whether a drill is due", spec: backups.GET.spec },
+  { method: "POST", path: "/platform/backups/drills", tag: "Console", summary: "Record a restore drill (RTO computed from the times)", spec: backupDrills.POST.spec },
 ];

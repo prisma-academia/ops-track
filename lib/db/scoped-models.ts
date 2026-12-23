@@ -155,6 +155,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["CommsTemplate", "CON-007: console-managed message templates shared by all tenants"],
   ["CommsTemplateVersion", "CON-007: versions of the platform message templates"],
   ["DataSubjectRequestAction", "CON-012: append-only steps on a console-managed data subject request"],
+  ["RestoreDrill", "OPS-008: platform backup restore drills (whole database, not per tenant)"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

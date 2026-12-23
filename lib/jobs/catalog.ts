@@ -15,6 +15,7 @@ import { escalateOverdue } from "@/lib/exceptions/service";
 import { rebuildKpis } from "@/lib/read-models/kpi";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
+import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -46,4 +47,6 @@ export const JOBS: Job[] = [
   // FIN-001: draft postpaid invoices for finished cycles; issued invoices past due go overdue.
   { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await markOverdueInvoices(now)), ...(await runCollections(now)) }) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
+  // OPS-008: the newest database backup (written by Dokploy at 02:00) must be < BACKUP_MAX_AGE_HOURS old; P1 alert otherwise.
+  { name: "backup-freshness", schedule: { kind: "daily", at: "09:00" }, enabled: backupCheckConfigured, run: (now) => runBackupFreshnessCheck(now) },
 ];

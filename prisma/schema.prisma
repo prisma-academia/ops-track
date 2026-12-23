@@ -152,6 +152,9 @@ model Tenant {
   settingsJson Json         @default("{}")
   createdAt    DateTime     @default(now())
   archivedAt   DateTime?
+  /// TEN-002: when the workspace was suspended (starts the archive clock) and why its status last changed.
+  suspendedAt  DateTime?
+  statusReason String?
 
   // Trial lifecycle — managed by platform admin
   trialDays       Int       @default(14)

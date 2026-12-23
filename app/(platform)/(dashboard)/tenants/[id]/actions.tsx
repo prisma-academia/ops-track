@@ -21,8 +21,16 @@ export function TenantActions({ tenantId, status }: { tenantId: string; status: 
   const [pending, setPending] = useState<string | null>(null);
 
   async function run(action: "suspend" | "archive" | "restore") {
+    // TEN-002: suspend and archive need a reason (kept in the transition log).
+    let reason: string | undefined;
+    if (action !== "restore") {
+      const r = prompt(action === "suspend" ? "Why is this workspace being suspended?" : "Why is this workspace being archived?");
+      if (r === null) return;
+      if (!r.trim()) { alert("A reason is required."); return; }
+      reason = r.trim();
+    }
     setPending(action);
-    const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action });
+    const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action, reason });
     setPending(null);
     if (res.error) { alert(res.error.message); return; }
     window.location.reload();

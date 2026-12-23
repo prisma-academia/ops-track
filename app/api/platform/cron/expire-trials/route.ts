@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireCron } from "@/lib/api/cron-auth";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { prisma } from "@/lib/db/client";
+import { applyTenantTransition } from "@/lib/tenant/lifecycle";
 import { revokeAllSessionsForTenant } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email/send";
 
@@ -32,7 +33,8 @@ export async function GET(request: Request) {
 
   let suspended = 0;
   for (const tenant of expired) {
-    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: "SUSPENDED" } });
+    // TEN-002: through the tenant machine, so the reason and suspension date are recorded.
+    await applyTenantTransition({ tenantId: tenant.id, action: "suspend", reason: "Trial ended without a subscription", actorId: "cron:expire-trials", now });
     await revokeAllSessionsForTenant(tenant.id);
     await prisma.activityLog.create({
       data: {

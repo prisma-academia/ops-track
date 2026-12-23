@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { applyTenantTransition } from "@/lib/tenant/lifecycle";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { revokeAllSessionsForTenant } from "@/lib/auth/session";
@@ -11,7 +12,8 @@ import type { AppModule } from "@/lib/generated/prisma/client";
 
 const Body = z.discriminatedUnion("action", [
   // Existing lifecycle actions
-  z.object({ action: z.enum(["suspend", "archive", "restore"]) }),
+  // TEN-002: suspend and archive need a reason; all three follow the tenant machine.
+  z.object({ action: z.enum(["suspend", "archive", "restore"]), reason: z.string().trim().max(500).optional() }),
   z.object({
     action: z.literal("toggle_module"),
     module: z.enum(["STATION", "FLEET"]),
@@ -139,13 +141,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
     // ── lifecycle: suspend / archive / restore ─────────────────────────────
     } else {
-      const next =
-        action === "suspend"
-          ? { status: "SUSPENDED" as const, archivedAt: null }
-          : action === "archive"
-            ? { status: "ARCHIVED" as const, archivedAt: new Date() }
-            : { status: "ACTIVE" as const, archivedAt: null };
-      updated = await prisma.tenant.update({ where: { id }, data: next });
+      updated = await applyTenantTransition({ tenantId: id, action, reason: "reason" in payload ? (payload.reason ?? null) : null, actorId: actor.userId });
       if (action === "suspend" || action === "archive") {
         await revokeAllSessionsForTenant(id);
       }

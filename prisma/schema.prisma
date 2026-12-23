@@ -63,7 +63,8 @@ enum ClientFuelOrderStatus {
 }
 
 enum ClientWalletLedgerType {
-  PAYSTACK_DEPOSIT
+  /// Money paid into the client wallet (was PAYSTACK_DEPOSIT before D-06).
+  DEPOSIT
   FUEL_DISPENSE
   INVOICE_PAYMENT
   DEBT_SETTLEMENT
@@ -647,7 +648,8 @@ model ClientInvoice {
   issuedAt       DateTime?
   issuedById     String?
   dueAt          DateTime?
-  paystackRef    String?
+  /// Reference of the payment that settled it.
+  paymentRef     String?
   paidAt         DateTime?
   lines          ClientInvoiceLine[]
   allocations    ClientInvoicePayment[]

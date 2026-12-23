@@ -65,7 +65,7 @@ async function main() {
     failed += expFailed;
 
     const payments = await prisma.clientWalletLedger.findMany({
-      where: { type: { in: ["PAYSTACK_DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT"] }, reference: { not: null }, ...(tenantId ? { tenantId } : {}), ...range },
+      where: { type: { in: ["DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT"] }, reference: { not: null }, ...(tenantId ? { tenantId } : {}), ...range },
       select: { tenantId: true, reference: true },
       distinct: ["tenantId", "reference"],
     });

@@ -28,7 +28,7 @@ export function allocatePayment(amount: number, invoices: OpenInvoice[], chosenI
   return { allocations, remainder: left / 100 };
 }
 
-/** Kept in sync with lib/payments/paystack-webhook.ts PAYABLE_INVOICE_STATUSES. */
+/** Kept in sync with lib/commercial/client-payments.ts PAYABLE_INVOICE_STATUSES. */
 const PAYABLE = ["UNPAID", "ISSUED", "PART_PAID", "OVERDUE"] as const;
 
 type Tx = {
@@ -60,7 +60,7 @@ export async function applyToInvoices(tx: Tx, input: { tenantId: string; clientI
       where: { id: a.invoiceId },
       data: {
         amountPaid: { increment: a.amount },
-        ...(a.settles ? { status: "PAID", paidAt: input.now ?? new Date(), paystackRef: input.reference } : { status: "PART_PAID" }),
+        ...(a.settles ? { status: "PAID", paidAt: input.now ?? new Date(), paymentRef: input.reference } : { status: "PART_PAID" }),
       },
     });
   }

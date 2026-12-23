@@ -9,6 +9,7 @@ import * as dispensePreview from "@/app/api/tenant/clients/dispense/preview/rout
 import * as dispenseOne from "@/app/api/tenant/clients/dispense/[id]/route";
 import * as clientAccount from "@/app/api/tenant/clients/[id]/account/route";
 import * as creditHold from "@/app/api/tenant/clients/[id]/credit-hold/route";
+import * as clientPayments from "@/app/api/tenant/clients/[id]/payments/route";
 import * as settlement from "@/app/api/tenant/fleet/settlements/[settlementId]/route";
 import * as openingBalances from "@/app/api/tenant/ledger/opening-balances/route";
 import * as measurementMode from "@/app/api/tenant/policy/measurement-mode/route";
@@ -51,6 +52,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/clients/dispense/[id]", tag: "Commercial", summary: "Act on a dispense", spec: dispenseOne.POST.spec },
   { method: "POST", path: "/tenant/clients/[id]/account", tag: "Commercial", summary: "Change a client's account terms", spec: clientAccount.POST.spec },
   { method: "POST", path: "/tenant/clients/[id]/credit-hold", tag: "Commercial", summary: "Put a client on or off credit hold", spec: creditHold.POST.spec },
+  { method: "POST", path: "/tenant/clients/[id]/payments", tag: "Commercial", summary: "Record a payment received from a client", spec: clientPayments.POST.spec },
   { method: "PATCH", path: "/tenant/fleet/settlements/[settlementId]", tag: "Fleet", summary: "Review, approve or reject a trip settlement", spec: settlement.PATCH.spec },
   { method: "GET", path: "/tenant/ledger/opening-balances", tag: "Finance", summary: "Proposed opening balances and cut-over status", spec: openingBalances.GET.spec },
   { method: "POST", path: "/tenant/ledger/opening-balances", tag: "Finance", summary: "Post opening balances (once)", spec: openingBalances.POST.spec },

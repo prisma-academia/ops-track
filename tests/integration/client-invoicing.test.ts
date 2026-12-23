@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { actOnInvoice, draftCycleInvoices, dueCycle, markOverdueInvoices } from "@/lib/commercial/invoicing";
-import { planWalletEffect } from "@/lib/payments/paystack-webhook";
+import { planWalletEffect } from "@/lib/commercial/client-payments";
 import { asPlatform, makeTenant, prisma, uniq } from "./helpers";
 
 const DAY = 86_400_000;

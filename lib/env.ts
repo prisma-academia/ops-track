@@ -35,7 +35,6 @@ const schema = z.object({
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
   GOOGLE_DRIVE_FOLDER_ID: z.string().optional(),
   GOOGLE_CREDENTIALS_JSON: z.string().optional(),
-  PAYSTACK_SECRET_KEY: z.string().optional(),
   S3_ENDPOINT: z.url().optional(),
   /** Public S3/MinIO URL used only for presigned PUT links (must match what browsers/mobile can reach). */
   S3_PUBLIC_ENDPOINT: z.url().optional(),

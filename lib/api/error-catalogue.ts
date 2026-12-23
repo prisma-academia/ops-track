@@ -196,6 +196,7 @@ export const ERROR_CATALOGUE = {
   idempotency_in_progress: 409,
   insufficient_credit: 409,
   invoice_not_payable: 409,
+  payment_already_recorded: 409,
   lead_already_converted: 409,
   name_taken: 409,
   not_banned: 409,

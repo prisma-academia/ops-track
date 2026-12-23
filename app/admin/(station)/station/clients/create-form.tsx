@@ -151,7 +151,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
               >
                 <div className="font-semibold text-sm">Prepaid Deposit Wallet</div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Client tops up deposit via Paystack. Fuel is deducted at pump rate.
+                  Client pays a deposit to your account; staff record it. Fuel is deducted at pump rate.
                 </div>
               </button>
 
@@ -166,7 +166,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
               >
                 <div className="font-semibold text-sm">Postpaid Credit (Debt)</div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Client collects fuel on approved credit limit and settles periodically via Paystack.
+                  Client collects fuel on approved credit limit and settles periodically; staff record each payment.
                 </div>
               </button>
             </div>

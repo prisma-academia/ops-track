@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { getParty } from "@/lib/parties/service";
 import { PARTY_READ_ANY_OF } from "@/lib/parties/access";
+import { PartyActions, RoleToggle } from "../party-forms";
 
 export const metadata = { title: "Counterparty" };
 
@@ -24,6 +25,8 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
   });
   if (!data) notFound();
   const { party, balances } = data;
+  // DM-004: changes are owner-only until tenant.parties:write exists (lib/parties/access.ts).
+  const canManage = actor.isOwner;
 
   const facts: [string, string | null][] = [
     ["Kind", party.kind === "PERSON" ? "Person" : "Business"],
@@ -38,7 +41,35 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="space-y-6">
-      <PageHeader title={party.legalName} backHref="/admin/parties" />
+      <PageHeader
+        title={party.legalName}
+        backHref="/admin/parties"
+        action={
+          canManage ? (
+            <PartyActions
+              partyId={party.id}
+              status={party.status}
+              mergedIntoName={party.mergedInto?.legalName ?? null}
+              initial={{
+                status: party.status,
+                kind: party.kind,
+                legalName: party.legalName,
+                tradingName: party.tradingName ?? "",
+                tin: party.tin ?? "",
+                rcNumber: party.rcNumber ?? "",
+                email: party.email ?? "",
+                phone: party.phone ?? "",
+                address: party.address ?? "",
+                state: party.state ?? "",
+                lga: party.lga ?? "",
+                contactPerson: party.contactPerson ?? "",
+                contactPhone: party.contactPhone ?? "",
+              }}
+            />
+          ) : null
+        }
+      />
+      {party.status === "INACTIVE" && <p className="text-sm text-muted-foreground">This counterparty is marked inactive.</p>}
 
       {party.status === "MERGED" && party.mergedInto && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
@@ -68,8 +99,12 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
             {party.roles.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
                 <Badge variant="outline">{r.label}</Badge>
-                {r.sourceType && <span className="text-muted-foreground">{SOURCE_LABEL[r.sourceType] ?? r.sourceType}</span>}
-                {r.href && <Link className="ml-auto text-primary hover:underline" href={r.href}>Open</Link>}
+                {r.sourceType ? <span className="text-muted-foreground">{SOURCE_LABEL[r.sourceType] ?? r.sourceType}</span> : <span className="text-muted-foreground">Added by hand</span>}
+                {!r.active && <Badge variant="secondary">Off</Badge>}
+                <span className="ml-auto flex items-center gap-2">
+                  {r.href && <Link className="text-primary hover:underline" href={r.href}>Open</Link>}
+                  {canManage && party.status !== "MERGED" && <RoleToggle partyId={party.id} roleId={r.id} active={r.active} />}
+                </span>
               </li>
             ))}
           </ul>

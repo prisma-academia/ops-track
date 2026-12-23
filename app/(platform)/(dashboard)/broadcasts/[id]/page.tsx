@@ -8,6 +8,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { getCampaign } from "@/lib/comms/broadcasts";
 import { BROADCAST_CHANNEL_LABELS, CAMPAIGN_STATUS_LABELS, describeAudience, type BroadcastChannel, type ChannelStats } from "@/lib/shared/broadcast";
 import { BroadcastActions } from "./broadcast-actions";
+import { LiveRefresh, MessageLog } from "./message-log";
 
 const when = (d: Date | null) => (d ? d.toLocaleString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const COLUMNS: { key: keyof ChannelStats; label: string }[] = [
@@ -46,6 +47,7 @@ export default async function BroadcastPage({ params }: { params: Promise<{ id: 
           Template <span className="font-mono">{c.templateKey}</span> · {describeAudience(c.audience)} · {c.ratePerMinute} per minute{c.respectQuietHours ? " · quiet hours on" : ""} · by {c.createdBy}
         </span>
       </div>
+      <LiveRefresh active={c.status === "SENDING" || c.status === "SCHEDULED"} />
       <dl className="grid gap-3 text-sm sm:grid-cols-4">
         <div><dt className="text-muted-foreground">Scheduled for</dt><dd>{when(c.scheduledAt)}</dd></div>
         <div><dt className="text-muted-foreground">Started</dt><dd>{when(c.startedAt)}</dd></div>
@@ -96,6 +98,8 @@ export default async function BroadcastPage({ params }: { params: Promise<{ id: 
           </ul>
         </section>
       )}
+
+      {c.status !== "DRAFT" && <MessageLog campaignId={c.id} channels={channels} />}
 
       <BroadcastActions
         campaign={{ id: c.id, name: c.name, templateKey: c.templateKey, status: c.status, channels: c.channels, audience: c.audience, data: c.data, ratePerMinute: c.ratePerMinute, respectQuietHours: c.respectQuietHours }}

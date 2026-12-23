@@ -26,6 +26,7 @@ import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
+import { syncAllParties } from "@/lib/parties/sync";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -77,4 +78,6 @@ export const JOBS: Job[] = [
   { name: "tank-forecasts", schedule: { kind: "daily", at: "04:30" }, run: (now) => refreshAllTankForecasts(now) },
   // STN-011: litre tests due within 7 days, or overdue, are announced (once per stage).
   { name: "litre-test-due", schedule: { kind: "daily", at: "07:15" }, run: (now) => runLitreTestDueAlerts(now) },
+  // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
+  { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
 ];

@@ -137,29 +137,39 @@ export async function setCouponStatus(id: string, status: "ACTIVE" | "ARCHIVED")
  * is locked so max redemptions cannot be overrun by two staff at once.
  */
 export async function grantCoupon(tenantId: string, rawCode: string, createdById: string, now = new Date()) {
+  return prisma.$transaction((tx) => grantCouponTx(tx, tenantId, rawCode, createdById, now));
+}
+
+/** CON-004: the coupon lookup a grant starts from (to decide whether it needs four-eyes approval). */
+export async function couponByCode(rawCode: string) {
+  const coupon = await prisma.billingCoupon.findUnique({ where: { code: normalizeCouponCode(rawCode) } });
+  if (!coupon) throw new DomainError(404, "not_found", `No coupon with code ${normalizeCouponCode(rawCode)}.`);
+  return coupon;
+}
+
+/** The grant inside a caller transaction (the four-eyes approval runs it in its own). */
+export async function grantCouponTx(tx: Tx, tenantId: string, rawCode: string, createdById: string, now = new Date()) {
   const code = normalizeCouponCode(rawCode);
-  return prisma.$transaction(async (tx) => {
-    const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { id: true } });
-    if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
-    const coupon = await tx.billingCoupon.findUnique({ where: { code } });
-    if (!coupon) throw new DomainError(404, "not_found", `No coupon with code ${code}.`);
-    // Row lock for the redemption count below.
-    await tx.billingCoupon.update({ where: { id: coupon.id }, data: { updatedAt: now } });
-    if (coupon.status !== "ACTIVE") throw new DomainError(409, "coupon_not_available", "This coupon is archived.");
-    if (coupon.redeemBy && coupon.redeemBy <= now) throw new DomainError(409, "coupon_not_available", "This coupon has expired.");
-    if (coupon.maxRedemptions !== null) {
-      const n = await tx.billingCouponRedemption.count({ where: { couponId: coupon.id } });
-      if (n >= coupon.maxRedemptions) throw new DomainError(409, "coupon_not_available", "This coupon has been used the maximum number of times.");
-    }
-    const already = await tx.billingCouponRedemption.findUnique({ where: { couponId_tenantId: { couponId: coupon.id, tenantId } } });
-    if (already) throw new DomainError(409, "coupon_already_applied", "This workspace has already used this coupon.");
-    const live = await liveRedemption(tx, tenantId);
-    if (live) throw new DomainError(409, "coupon_already_applied", `Coupon ${live.coupon.code} is still active on this workspace; remove it first.`);
-    const r = await tx.billingCouponRedemption.create({
-      data: { tenantId, couponId: coupon.id, periods: periodsFor(coupon.duration, coupon.durationPeriods), createdById },
-    });
-    return { id: r.id, code: coupon.code, periods: r.periods };
+  const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { id: true } });
+  if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
+  const coupon = await tx.billingCoupon.findUnique({ where: { code } });
+  if (!coupon) throw new DomainError(404, "not_found", `No coupon with code ${code}.`);
+  // Row lock for the redemption count below.
+  await tx.billingCoupon.update({ where: { id: coupon.id }, data: { updatedAt: now } });
+  if (coupon.status !== "ACTIVE") throw new DomainError(409, "coupon_not_available", "This coupon is archived.");
+  if (coupon.redeemBy && coupon.redeemBy <= now) throw new DomainError(409, "coupon_not_available", "This coupon has expired.");
+  if (coupon.maxRedemptions !== null) {
+    const n = await tx.billingCouponRedemption.count({ where: { couponId: coupon.id } });
+    if (n >= coupon.maxRedemptions) throw new DomainError(409, "coupon_not_available", "This coupon has been used the maximum number of times.");
+  }
+  const already = await tx.billingCouponRedemption.findUnique({ where: { couponId_tenantId: { couponId: coupon.id, tenantId } } });
+  if (already) throw new DomainError(409, "coupon_already_applied", "This workspace has already used this coupon.");
+  const live = await liveRedemption(tx, tenantId);
+  if (live) throw new DomainError(409, "coupon_already_applied", `Coupon ${live.coupon.code} is still active on this workspace; remove it first.`);
+  const r = await tx.billingCouponRedemption.create({
+    data: { tenantId, couponId: coupon.id, periods: periodsFor(coupon.duration, coupon.durationPeriods), createdById },
   });
+  return { id: r.id, code: coupon.code, periods: r.periods };
 }
 
 /** Stop the workspace's live coupon (invoices already issued keep their discount). */

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { BROADCAST_CHANNELS, BROADCAST_CHANNEL_LABELS, RECIPIENT_VARIABLES, type BroadcastAudience, type BroadcastChannel } from "@/lib/shared/broadcast";
+import { BROADCAST_CHANNELS, BROADCAST_CHANNEL_LABELS, BROADCAST_ROLE_SEGMENTS, RECIPIENT_VARIABLES, type BroadcastAudience, type BroadcastChannel, type BroadcastRoleSegment } from "@/lib/shared/broadcast";
 
 const STATUSES = ["TRIALING", "TRIAL_EXPIRED", "ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"];
 
@@ -17,6 +17,7 @@ export type FieldsState = {
   regions: string;
   tenantIds: string;
   ownersOnly: boolean;
+  roleSegments: BroadcastRoleSegment[];
   values: string;
   ratePerMinute: number;
   respectQuietHours: boolean;
@@ -30,6 +31,7 @@ export const emptyFields = (channels: BroadcastChannel[] = []): FieldsState => (
   regions: "",
   tenantIds: "",
   ownersOnly: false,
+  roleSegments: [],
   values: "",
   ratePerMinute: 60,
   respectQuietHours: true,
@@ -47,6 +49,7 @@ export function fromCampaign(c: { channels: string[]; audience: BroadcastAudienc
     regions: (c.audience.regions ?? []).join(", "),
     tenantIds: (c.audience.tenantIds ?? []).join(", "),
     ownersOnly: !!c.audience.ownersOnly,
+    roleSegments: c.audience.roleSegments ?? [],
     values: Object.entries(c.data).map(([k, v]) => `${k} = ${v}`).join("\n"),
     ratePerMinute: c.ratePerMinute,
     respectQuietHours: c.respectQuietHours,
@@ -73,6 +76,7 @@ export function toPayload(f: FieldsState) {
       ...(regions.length ? { regions } : {}),
       ...(tenantIds.length ? { tenantIds } : {}),
       ...(f.ownersOnly ? { ownersOnly: true } : {}),
+      ...(!f.ownersOnly && f.roleSegments.length ? { roleSegments: f.roleSegments } : {}),
     },
     data,
     ratePerMinute: f.ratePerMinute,
@@ -150,6 +154,19 @@ export function BroadcastFields({ value: f, onChange, plans, available }: { valu
           <Checkbox checked={f.ownersOnly} onCheckedChange={(v) => set({ ownersOnly: !!v })} />
           Workspace owners only
         </label>
+        {!f.ownersOnly && (
+          <>
+            <p className="text-xs text-muted-foreground">People who can… (owners are always included; leave empty for everyone)</p>
+            <div className="flex flex-wrap gap-3">
+              {(Object.keys(BROADCAST_ROLE_SEGMENTS) as BroadcastRoleSegment[]).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={f.roleSegments.includes(k)} onCheckedChange={(v) => set({ roleSegments: v ? [...f.roleSegments, k] : f.roleSegments.filter((x) => x !== k) })} />
+                  {BROADCAST_ROLE_SEGMENTS[k].label}
+                </label>
+              ))}
+            </div>
+          </>
+        )}
       </fieldset>
 
       <div className="flex flex-col gap-1.5">

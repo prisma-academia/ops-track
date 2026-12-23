@@ -211,10 +211,12 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
   async function run(path: string, body: Record<string, unknown>, done: string) {
     if (note.trim().length < 5) return toast.error("Give a reason (5+ characters); it is kept in the audit log.");
     setBusy(true);
-    const r = await apiPost(`/api/platform/billing/tenants/${id()}/${path}`, { ...body, ...(path === "credit" ? { note } : { reason: note }) });
+    const r = await apiPost<{ outcome?: string }>(`/api/platform/billing/tenants/${id()}/${path}`, { ...body, ...(path === "credit" ? { note } : { reason: note }) });
     setBusy(false);
     if (r.error) return toast.error(r.error.message);
-    toast.success(done);
+    // CON-004: large credits and strong coupons wait for a second staff member (Approvals).
+    if (r.data?.outcome === "approval_requested") toast.success("Sent for approval. A different staff member has to approve it on the Approvals page.");
+    else toast.success(done);
     await look();
   }
   function credit() {
@@ -297,7 +299,7 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
                   </fieldset>
                   <fieldset className="rounded-md border p-3 space-y-2" disabled={busy}>
                     <legend className="px-1 text-sm font-medium">Credit</legend>
-                    <p className="text-xs text-muted-foreground">Naira credit used on the next invoices (negative removes).</p>
+                    <p className="text-xs text-muted-foreground">Naira credit used on the next invoices (negative removes). ₦100,000 or more, either way, needs a second staff member to approve.</p>
                     <div className="flex gap-2">
                       <Input aria-label="Credit in naira" className="w-32" placeholder="₦ ±" value={amount} onChange={(e) => setAmount(e.target.value)} />
                       <Button variant="outline" onClick={credit}>Adjust credit</Button>
@@ -305,7 +307,7 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
                   </fieldset>
                   <fieldset className="rounded-md border p-3 space-y-2" disabled={busy}>
                     <legend className="px-1 text-sm font-medium">Coupon</legend>
-                    <p className="text-xs text-muted-foreground">Discounts the next subscription or renewal invoices. One active coupon per workspace.</p>
+                    <p className="text-xs text-muted-foreground">Discounts the next subscription or renewal invoices. One active coupon per workspace. Coupons of 50% or more, ₦50,000 or more, or forever need a second staff member to approve.</p>
                     <div className="flex flex-wrap gap-2">
                       <Input aria-label="Coupon code" className="w-36 font-mono" placeholder="CODE" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} />
                       <Button variant="outline" onClick={() => (couponCode.trim() ? run("coupon", { code: couponCode.trim() }, "Coupon applied.") : toast.error("Enter a coupon code."))}>

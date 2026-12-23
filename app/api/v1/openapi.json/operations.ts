@@ -164,6 +164,13 @@ import * as entitySearch from "@/app/api/tenant/search/route";
 import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
 import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
 import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
+import * as broadcastMessages from "@/app/api/platform/broadcasts/[id]/messages/route";
+import * as broadcastMessagesExport from "@/app/api/platform/broadcasts/[id]/messages/export/route";
+import * as consoleTenantNotes from "@/app/api/platform/tenants/[id]/notes/route";
+import * as consoleTenantNote from "@/app/api/platform/tenants/[id]/notes/[noteId]/route";
+import * as partyRoles from "@/app/api/tenant/parties/[id]/roles/route";
+import * as partyRole from "@/app/api/tenant/parties/[id]/roles/[roleId]/route";
+import * as partyUnmerge from "@/app/api/tenant/parties/[id]/unmerge/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -379,4 +386,14 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
   { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
   { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
+  { method: "GET", path: "/platform/broadcasts/[id]/messages", tag: "Console", summary: "A broadcast message by message: person, workspace, channel, status and why it failed or was skipped", spec: broadcastMessages.GET.spec },
+  { method: "GET", path: "/platform/broadcasts/[id]/messages/export", tag: "Console", summary: "A broadcast's messages as CSV (failed and skipped by default; audited)", spec: broadcastMessagesExport.GET.spec },
+  { method: "GET", path: "/platform/tenants/[id]/notes", tag: "Console", summary: "Staff notes on a workspace, pinned first", spec: consoleTenantNotes.GET.spec },
+  { method: "POST", path: "/platform/tenants/[id]/notes", tag: "Console", summary: "Add a staff note to a workspace (never shown to it)", spec: consoleTenantNotes.POST.spec },
+  { method: "PATCH", path: "/platform/tenants/[id]/notes/[noteId]", tag: "Console", summary: "Change a staff note (author or owner)", spec: consoleTenantNote.PATCH.spec },
+  { method: "DELETE", path: "/platform/tenants/[id]/notes/[noteId]", tag: "Console", summary: "Remove a staff note (kept for the audit trail)", spec: consoleTenantNote.DELETE.spec },
+  { method: "POST", path: "/tenant/parties", tag: "Counterparties", summary: "Add a counterparty by hand with its roles", spec: parties.POST.spec },
+  { method: "POST", path: "/tenant/parties/[id]/roles", tag: "Counterparties", summary: "Add a role to a counterparty by hand", spec: partyRoles.POST.spec },
+  { method: "PATCH", path: "/tenant/parties/[id]/roles/[roleId]", tag: "Counterparties", summary: "Switch a counterparty role off or on", spec: partyRole.PATCH.spec },
+  { method: "POST", path: "/tenant/parties/[id]/unmerge", tag: "Counterparties", summary: "Undo a merge (roles move back; no money moves)", spec: partyUnmerge.POST.spec },
 ];

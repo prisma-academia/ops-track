@@ -4486,34 +4486,37 @@ model RestoreDrill {
 /// No balance columns: a party's balances are the ledger lines tagged with
 /// its linked rows (JournalLine.partyType/partyId).
 model Party {
-  id            String      @id @default(uuid())
-  tenantId      String
-  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  kind          PartyKind   @default(ORGANIZATION)
-  legalName     String
-  tradingName   String?
+  id                String      @id @default(uuid())
+  tenantId          String
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind              PartyKind   @default(ORGANIZATION)
+  legalName         String
+  tradingName       String?
   /// Normalised name used by the dedupe assistant (lib/parties/dedupe.ts).
-  matchKey      String
-  rcNumber      String?
-  tin           String?
-  email         String?
-  phone         String?
+  matchKey          String
+  rcNumber          String?
+  tin               String?
+  email             String?
+  phone             String?
   /// Last 10 digits of the phone, so 0803... and +234803... match.
-  phoneKey      String?
-  address       String?
-  state         String?
-  lga           String?
-  contactPerson String?
-  contactPhone  String?
-  status        PartyStatus @default(ACTIVE)
+  phoneKey          String?
+  address           String?
+  state             String?
+  lga               String?
+  contactPerson     String?
+  contactPhone      String?
+  status            PartyStatus @default(ACTIVE)
   /// Set when a person confirmed this party is a duplicate of another.
-  mergedIntoId  String?
-  mergedInto    Party?      @relation("PartyMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
-  mergedFrom    Party[]     @relation("PartyMerge")
-  mergedAt      DateTime?
-  mergedById    String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  mergedIntoId      String?
+  mergedInto        Party?      @relation("PartyMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom        Party[]     @relation("PartyMerge")
+  mergedAt          DateTime?
+  mergedById        String?
+  /// DM-004 un-merge: the roles this party's merge moved to the survivor, and the survivor's fields it filled.
+  mergeMovedRoleIds String[]    @default([])
+  mergeFilledFields String[]    @default([])
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   roles PartyRole[]
 
@@ -4617,6 +4620,26 @@ model PlatformApproval {
   @@index([tenantId, requestedAt])
   @@index([kind, targetId, status])
   @@map("platform_approvals")
+}
+
+/// CON-003: structured staff notes on a workspace, shown on the console's
+/// tenant 360 timeline. Platform-owned (never shown to the workspace);
+/// tenantId and authorId are plain ids. Deleting keeps the row (deletedAt).
+model PlatformNote {
+  id          String    @id @default(cuid())
+  tenantId    String
+  /// NOTE | CALL | MEETING | RISK | BILLING
+  kind        String    @default("NOTE")
+  body        String
+  pinned      Boolean   @default(false)
+  authorId    String
+  createdAt   DateTime  @default(now())
+  editedAt    DateTime?
+  deletedAt   DateTime?
+  deletedById String?
+
+  @@index([tenantId, createdAt])
+  @@map("platform_notes")
 }
 
 // ============================================================================

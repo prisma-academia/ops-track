@@ -403,6 +403,9 @@ export const ERROR_CATALOGUE = {
   // UX-010: server documents (PDF, share links)
   document_not_issued: 409,
   document_recipient_invalid: 400,
+  // DM-004: role added by hand twice; undo of a merge that is not (or no longer) merged.
+  party_role_exists: 409,
+  party_not_merged: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

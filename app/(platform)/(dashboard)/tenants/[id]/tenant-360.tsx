@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { apiPost } from "@/lib/client/api";
+import { apiDelete, apiPatch, apiPost } from "@/lib/client/api";
 import type { Tenant360 } from "@/lib/platform/tenant-360";
 import { StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -144,31 +144,7 @@ export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant36
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="border-b border-border/40 pb-3">
-            <CardTitle className="text-sm font-semibold">Lifecycle history</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            {history.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No status changes recorded yet.</p>
-            ) : (
-              <ol className="flex flex-col gap-3">
-                {history.map((h) => (
-                  <li key={h.id} className="flex flex-col gap-0.5 border-l-2 border-border pl-3 text-sm">
-                    <span className="font-medium">
-                      {human(h.action)}: {h.fromState ? `${human(h.fromState)} → ` : ""}
-                      {human(h.toState)}
-                    </span>
-                    {h.reason ? <span className="text-xs text-muted-foreground">{h.reason}</span> : null}
-                    <span className="text-xs text-muted-foreground">
-                      {when(h.at)} · {h.actor}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
+        <TimelineCard timeline={data.timeline} hasHistory={history.length > 0} />
       </div>
 
       <div className="flex flex-col gap-4">
@@ -193,6 +169,8 @@ export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant36
             )}
           </CardContent>
         </Card>
+
+        <NotesCard tenantId={data.tenant.id} notes={data.notes} viewerId={viewerId} />
 
         <Card>
           <CardHeader className="border-b border-border/40 pb-3">
@@ -220,6 +198,171 @@ export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant36
 
       {dialog ? <ActionDialog tenantId={data.tenant.id} slug={data.tenant.slug} action={dialog} onClose={() => setDialog(null)} /> : null}
     </div>
+  );
+}
+
+type TimelineItem = Tenant360["timeline"][number];
+type Note = Tenant360["notes"][number];
+
+const TIMELINE_FILTERS = [
+  { key: "all", label: "Everything" },
+  { key: "note", label: "Notes" },
+  { key: "ticket", label: "Support" },
+  { key: "lifecycle", label: "Lifecycle" },
+  { key: "billing", label: "Billing" },
+] as const;
+const TIMELINE_TONE: Record<TimelineItem["type"], string> = {
+  note: "border-primary",
+  ticket: "border-warning-border",
+  lifecycle: "border-border",
+  invoice: "border-border",
+  payment: "border-success-border",
+  credit: "border-border",
+};
+
+/** CON-003: notes, support tickets, lifecycle changes and billing events in one list, newest first. */
+function TimelineCard({ timeline, hasHistory }: { timeline: TimelineItem[]; hasHistory: boolean }) {
+  const [filter, setFilter] = useState<(typeof TIMELINE_FILTERS)[number]["key"]>("all");
+  const shown = timeline.filter((t) => filter === "all" || (filter === "billing" ? t.type === "invoice" || t.type === "payment" || t.type === "credit" : t.type === filter));
+  return (
+    <Card>
+      <CardHeader className="border-b border-border/40 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm font-semibold">Timeline</CardTitle>
+          <div role="group" aria-label="Show on the timeline" className="flex flex-wrap gap-1">
+            {TIMELINE_FILTERS.map((f) => (
+              <Button key={f.key} size="sm" variant={filter === f.key ? "secondary" : "ghost"} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                {f.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {!hasHistory ? <CardDescription className="text-xs">No status changes recorded yet.</CardDescription> : null}
+      </CardHeader>
+      <CardContent className="pt-4">
+        {shown.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Nothing to show here yet.</p>
+        ) : (
+          <ol className="flex flex-col gap-3">
+            {shown.map((t) => (
+              <li key={t.id} className={cn("flex flex-col gap-0.5 border-l-2 pl-3 text-sm", TIMELINE_TONE[t.type])}>
+                <span className="font-medium first-letter:uppercase">{t.href ? <Link className="underline-offset-2 hover:underline" href={t.href}>{t.title}</Link> : t.title}</span>
+                {t.detail ? <span className="whitespace-pre-line text-xs text-muted-foreground">{t.detail}</span> : null}
+                <span className="text-xs text-muted-foreground">
+                  {when(t.at)}
+                  {t.actor ? ` · ${t.actor}` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const NOTE_KINDS = [
+  { value: "NOTE", label: "Note" },
+  { value: "CALL", label: "Call" },
+  { value: "MEETING", label: "Meeting" },
+  { value: "RISK", label: "Risk" },
+  { value: "BILLING", label: "Billing" },
+] as const;
+
+/** CON-003: staff notes on the workspace. Never shown to the workspace; only the author (or an owner) can change one. */
+function NotesCard({ tenantId, notes, viewerId }: { tenantId: string; notes: Note[]; viewerId: string }) {
+  const router = useRouter();
+  const [body, setBody] = useState("");
+  const [kind, setKind] = useState<string>("NOTE");
+  const [pinned, setPinned] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
+
+  async function add() {
+    setBusy(true);
+    const res = await apiPost(`/api/platform/tenants/${tenantId}/notes`, { kind, body: body.trim(), pinned });
+    setBusy(false);
+    if (res.error) return toast.error(res.error.message);
+    setBody("");
+    setPinned(false);
+    toast.success("Note added.");
+    router.refresh();
+  }
+  async function patch(id: string, change: Record<string, unknown>) {
+    const res = await apiPatch(`/api/platform/tenants/${tenantId}/notes/${id}`, change);
+    if (res.error) return toast.error(res.error.message);
+    setEditing(null);
+    router.refresh();
+  }
+  async function remove(n: Note) {
+    if (!(await confirm({ title: "Remove this note?", description: "It disappears from the timeline. The audit log keeps a record that it existed.", confirmLabel: "Remove", destructive: true }))) return;
+    const res = await apiDelete(`/api/platform/tenants/${tenantId}/notes/${n.id}`);
+    if (res.error) return toast.error(res.error.message);
+    router.refresh();
+  }
+
+  return (
+    <Card>
+      <CardHeader className="border-b border-border/40 pb-3">
+        <CardTitle className="text-sm font-semibold">Staff notes</CardTitle>
+        <CardDescription className="text-xs">Only console staff see these.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 pt-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="note-body" className="sr-only">New note</Label>
+          <Textarea id="note-body" rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What happened, what was agreed, what to watch" maxLength={4000} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor="note-kind" className="sr-only">Kind</Label>
+            <select id="note-kind" className="h-8 rounded-md border bg-background px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+              {NOTE_KINDS.map((k) => (
+                <option key={k.value} value={k.value}>{k.label}</option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1 text-xs">
+              <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Pin
+            </label>
+            <Button size="sm" className="ml-auto" onClick={add} disabled={busy || body.trim().length < 2}>
+              {busy ? "Saving…" : "Add note"}
+            </Button>
+          </div>
+        </div>
+        {notes.length === 0 ? <p className="text-xs text-muted-foreground">No notes yet.</p> : null}
+        <ul className="flex flex-col gap-2">
+          {notes.map((n) => (
+            <li key={n.id} className={cn("rounded-md border p-2 text-sm", n.pinned && "border-primary/50 bg-primary/5")}>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {NOTE_KINDS.find((k) => k.value === n.kind)?.label ?? "Note"}
+                  {n.pinned ? " · pinned" : ""} · {n.author} · {when(n.createdAt)}
+                  {n.editedAt ? " (edited)" : ""}
+                </span>
+              </div>
+              {editing?.id === n.id ? (
+                <div className="mt-1 flex flex-col gap-2">
+                  <Label htmlFor={`note-edit-${n.id}`} className="sr-only">Edit note</Label>
+                  <Textarea id={`note-edit-${n.id}`} rows={3} value={editing.body} onChange={(e) => setEditing({ id: n.id, body: e.target.value })} maxLength={4000} />
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => void patch(n.id, { body: editing.body.trim() })} disabled={editing.body.trim().length < 2}>Save</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-1 whitespace-pre-line">{n.body}</p>
+              )}
+              {n.authorId === viewerId && editing?.id !== n.id ? (
+                <div className="mt-1 flex gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => setEditing({ id: n.id, body: n.body })}>Edit</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void patch(n.id, { pinned: !n.pinned })}>{n.pinned ? "Unpin" : "Pin"}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void remove(n)}>Remove</Button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {confirmDialog}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -264,7 +407,10 @@ function ActionDialog({ tenantId, slug, action, onClose }: { tenantId: string; s
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{action.label}</DialogTitle>
-          <DialogDescription>{action.description}</DialogDescription>
+          <DialogDescription>
+            {action.description}
+            {action.action === "cancel_deletion" ? null : " The workspace owners are told by e-mail and in the app (your reason is not shared)."}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">

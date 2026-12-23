@@ -88,9 +88,9 @@ export async function acknowledgeException(id: string, by: string) {
 }
 
 /** Staff credit adjustment (signed kobo). Reason is mandatory and audited by the route. */
-export async function adjustCredit(tenantId: string, amountKobo: bigint, note: string, createdById: string) {
+export async function adjustCredit(tenantId: string, amountKobo: bigint, note: string, createdById: string, db: Pick<typeof prisma, "tenantCreditEntry"> = prisma) {
   if (amountKobo === ZERO) throw new DomainError(400, "invalid_amount", "Amount cannot be zero.");
-  return prisma.tenantCreditEntry.create({
+  return db.tenantCreditEntry.create({
     data: { tenantId, type: "ADJUSTMENT", amountKobo, reference: `adj:${crypto.randomUUID()}`, note, createdById },
   });
 }

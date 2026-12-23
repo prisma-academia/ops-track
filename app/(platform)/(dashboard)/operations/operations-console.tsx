@@ -135,7 +135,7 @@ function FlagCard({ flag, canWrite, onDone }: { flag: Flag; canWrite: boolean; o
   }
   async function setForPlan(enabled: boolean) {
     if (!plan.trim()) return toast.error("Enter the plan code.");
-    if (!confirm(`${enabled ? "Turn on" : "Turn off"} "${flag.label}" for every workspace on plan "${plan.trim()}"? You may be asked for your second factor.`)) return;
+    if (!(await confirm({ title: `${enabled ? "Turn on" : "Turn off"} "${flag.label}" for every workspace on plan "${plan.trim()}"?`, description: "You may be asked for your second factor.", confirmLabel: enabled ? "Turn on" : "Turn off" }))) return;
     setBusy(true);
     const r = await apiPut(`/api/platform/operations/flags/${flag.key}`, { tenant: null, plan: plan.trim(), enabled });
     setBusy(false);
@@ -305,7 +305,7 @@ export function OperationsConsole({ canWrite, canReplay }: { canWrite: boolean; 
 
   function retryAll(type: string | null) {
     const what = type ? `every failed "${type}" item` : "every failed item";
-    if (!confirm(`Retry ${what} now? You may be asked for your second factor.`)) return;
+    if (!window.confirm(`Retry ${what} now? You may be asked for your second factor.`)) return;
     void act(type ? `all:${type}` : "all", "/api/platform/operations/outbox/retry-failed", { type }, "Queued to retry now.");
   }
 

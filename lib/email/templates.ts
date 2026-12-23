@@ -257,6 +257,34 @@ export function passwordResetEmail(input: {
   });
 }
 
+/** PLAT-002 (US-1.1): a new workspace owner chooses their own password from a one-time link (no password in e-mail). */
+export function activationEmail(input: {
+  name?: string | null;
+  workspaceName: string;
+  activateUrl: string;
+  expiresInHours: number;
+  brand?: Partial<EmailBrand> | null;
+}): string {
+  const brand = resolveEmailBrand(input.brand);
+  const body = `
+    <p style="margin:0 0 8px 0;font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${brand.primaryColor};">Your workspace is ready</p>
+    <h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;color:#0f172a;">Activate ${escape(input.workspaceName)}</h1>
+    <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#334155;">${greeting(input.name)}</p>
+    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#334155;">Your OpsTrack workspace has been created and you are its owner. Choose your password to sign in. This link works once and expires in ${input.expiresInHours} hours.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px 0;">
+      <tr><td>${ctaButton(input.activateUrl, "Choose my password", brand.primaryColor)}</td></tr>
+    </table>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#94a3b8;">If the link has expired, use "Forgot password" on the sign-in page with this e-mail address.<br />If the button doesn't work, copy this link:<br /><a href="${escape(input.activateUrl)}" style="color:${brand.primaryColor};word-break:break-all;">${escape(input.activateUrl)}</a></p>
+  `;
+
+  return shell({
+    title: `Activate ${input.workspaceName}`,
+    preview: "Choose your password to start using your workspace.",
+    brand,
+    body,
+  });
+}
+
 export function notificationEmail(input: {
   name?: string | null;
   title: string;

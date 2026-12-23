@@ -17,7 +17,11 @@ export async function OnboardingChecklist({ tenantId, module, isOwner }: { tenan
         <CardHeader>
           <CardTitle>Get set up</CardTitle>
           <CardDescription>
-            {done} of {steps.length} done. Each step ticks itself once it&apos;s in place.
+            {done} of {steps.length} done. Each step ticks itself once it&apos;s in place.{" "}
+            <Link href="/admin/workspace/setup" className="font-medium text-foreground underline underline-offset-4">
+              Import from a spreadsheet
+            </Link>
+            .
           </CardDescription>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
             <div className="h-full rounded-full bg-primary" style={{ width: `${(done / steps.length) * 100}%` }} />

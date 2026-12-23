@@ -211,6 +211,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "stationActivity", title: "Station activity", soloTitle: "Activity", pair: "activity", href: "/admin/station/activity", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
         ],
       },
+      // PLAT-003: go-live checklist and spreadsheet imports.
+      { key: "setup", title: "Setup & imports", href: "/admin/workspace/setup", icon: "TableIcon", module: "ANY", ownerOnly: true },
       { key: "billing", title: "Billing", href: "/admin/workspace/billing", icon: "CreditCardIcon", module: "ANY", ownerOnly: true, flag: "billing" },
       { key: "ai", title: "AI assistant", href: "/admin/workspace/ai", icon: "AnalyticsUpIcon", module: "ANY", ownerOnly: true, flag: "ai" },
       // Settings sits under (workspace), so station-only tenants reach it too.

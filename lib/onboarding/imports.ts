@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
+import { PERMISSIONS, type PermissionKey } from "@/lib/auth/permissions";
 
 /**
  * PLAT-003 (US-17.2): spreadsheet imports. Download a template, fill it in
@@ -12,9 +13,24 @@ import { StockMovementService } from "@/lib/inventory/stock-movement-service";
  * so a row already in the system is updated or left alone, never doubled.
  * Nothing is written if any row has an error.
  */
-export const IMPORT_ENTITIES = ["stations", "tanks", "transporters", "trucks", "drivers"] as const;
+export const IMPORT_ENTITIES = ["stations", "tanks", "pumps", "transporters", "trucks", "drivers", "customers"] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 export const MAX_ROWS = 2000;
+
+/**
+ * What each import needs and how the setup screen shows it, in the order
+ * they should be run (stations before tanks before pumps; transporters
+ * before trucks and drivers).
+ */
+export const IMPORT_META: Record<ImportEntity, { label: string; description: string; module: "STATION" | "FLEET"; permission: PermissionKey; after: ImportEntity | null }> = {
+  stations: { label: "Stations", description: "Code, name and location of each station.", module: "STATION", permission: PERMISSIONS.TENANT_STATIONS_WRITE.key, after: null },
+  tanks: { label: "Tanks", description: "Tanks per station with product, capacity and today's litres.", module: "STATION", permission: PERMISSIONS.TENANT_STATIONS_WRITE.key, after: "stations" },
+  pumps: { label: "Pumps and nozzles", description: "Pumps per station, the tank each draws from, and its nozzles.", module: "STATION", permission: PERMISSIONS.TENANT_STATIONS_WRITE.key, after: "tanks" },
+  transporters: { label: "Transporters", description: "Haulage companies, your own fleet included.", module: "FLEET", permission: PERMISSIONS.TENANT_FLEET_WRITE.key, after: null },
+  trucks: { label: "Trucks", description: "Plate, transporter and tank capacity.", module: "FLEET", permission: PERMISSIONS.TENANT_FLEET_WRITE.key, after: "transporters" },
+  drivers: { label: "Drivers", description: "Name, transporter, phone and licence.", module: "FLEET", permission: PERMISSIONS.TENANT_FLEET_WRITE.key, after: "transporters" },
+  customers: { label: "Customers", description: "Who you deliver to: contact details (balances go in Opening balances).", module: "FLEET", permission: PERMISSIONS.TENANT_FLEET_CUSTOMERS_WRITE.key, after: null },
+};
 
 type Column = { name: string; required: boolean; example: string; help: string };
 export type RowResult = { line: number; key: string; action: "create" | "update" | "unchanged" | "error"; errors: string[]; changes: string[] };
@@ -50,6 +66,8 @@ const product = z.string().trim().toUpperCase().pipe(z.enum(["PMS", "AGO", "DPK"
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const plateKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const phoneKey = (s: string) => { const d = s.replace(/\D/g, ""); return d.startsWith("234") ? `0${d.slice(3)}` : d; };
+/** "A/B", "A / B", "A|B" → ["A", "B"]. */
+const nozzleNames = (s: string) => s.split(/[/|]/).map((n) => n.trim()).filter(Boolean);
 
 type Spec = {
   columns: Column[];
@@ -79,6 +97,27 @@ const SPECS: Record<ImportEntity, Spec> = {
     ],
     row: z.object({ station_code: z.string().trim().min(1, "Station code is required."), tank_name: z.string().trim().min(1, "Tank name is required.").max(80), product, capacity_litres: num("Capacity"), opening_litres: z.string().trim().transform((v, ctx) => { if (!v) return undefined; const n = Number(v.replace(/,/g, "")); if (!Number.isFinite(n) || n < 0) { ctx.addIssue({ code: "custom", message: "Opening litres must be a number." }); return z.NEVER; } return n; }) }),
     key: (r) => `${norm(String(r.station_code))}/${norm(String(r.tank_name))}`,
+  },
+  pumps: {
+    columns: [
+      { name: "station_code", required: true, example: "KAN-01", help: "Code of a station already set up (or in the stations import)." },
+      { name: "pump_name", required: true, example: "Pump 1", help: "Unique within the station." },
+      { name: "tank_name", required: true, example: "PMS Tank 1", help: "The tank this pump draws from (in the same station)." },
+      { name: "nozzles", required: true, example: "A/B", help: "Nozzle names separated by /. Nozzles are added, never removed." },
+    ],
+    row: z.object({
+      station_code: z.string().trim().min(1, "Station code is required."),
+      pump_name: z.string().trim().min(1, "Pump name is required.").max(80),
+      tank_name: z.string().trim().min(1, "Tank name is required."),
+      nozzles: z.string().trim().transform((v, ctx) => {
+        const names = nozzleNames(v);
+        if (!names.length) { ctx.addIssue({ code: "custom", message: "Give at least one nozzle name (e.g. A/B)." }); return z.NEVER; }
+        if (names.length > 12) { ctx.addIssue({ code: "custom", message: "At most 12 nozzles per pump." }); return z.NEVER; }
+        if (new Set(names.map(norm)).size !== names.length) { ctx.addIssue({ code: "custom", message: "Nozzle names repeat." }); return z.NEVER; }
+        return names.join("/");
+      }),
+    }),
+    key: (r) => `${norm(String(r.station_code))}/${norm(String(r.pump_name))}`,
   },
   transporters: {
     columns: [
@@ -112,6 +151,20 @@ const SPECS: Record<ImportEntity, Spec> = {
     ],
     row: z.object({ first_name: z.string().trim().min(1, "First name is required."), last_name: z.string().trim().min(1, "Last name is required."), transporter: z.string().trim().min(1, "Transporter is required."), phone: optText, licence_number: optText, licence_expiry: z.string().trim().transform((v, ctx) => { if (!v) return undefined; if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) { ctx.addIssue({ code: "custom", message: "Licence expiry must be YYYY-MM-DD." }); return z.NEVER; } return v; }) }),
     key: (r) => (r.phone ? `tel:${phoneKey(String(r.phone))}` : `${norm(String(r.first_name))} ${norm(String(r.last_name))}@${norm(String(r.transporter))}`),
+  },
+  customers: {
+    columns: [
+      { name: "name", required: true, example: "Northern Haulage Ltd", help: "Customer name; unique." },
+      { name: "email", required: false, example: "accounts@customer.example.com", help: "Email." },
+      { name: "phone", required: false, example: "08031112222", help: "Office phone." },
+      { name: "address", required: false, example: "5 Bank Road", help: "Street address." },
+      { name: "state", required: false, example: "Kaduna", help: "State." },
+      { name: "lga", required: false, example: "Kaduna North", help: "Local government area." },
+      { name: "contact_person", required: false, example: "Amina Yusuf", help: "Who you deal with." },
+      { name: "contact_phone", required: false, example: "08035556666", help: "Their phone." },
+    ],
+    row: z.object({ name: z.string().trim().min(2, "Name is required.").max(160), email: z.string().trim().transform((v) => v || undefined).pipe(z.email("Email isn't valid.").optional()), phone: optText, address: optText, state: optText, lga: optText, contact_person: optText, contact_phone: optText }),
+    key: (r) => norm(String(r.name)),
   },
 };
 
@@ -149,6 +202,26 @@ async function loadExisting(entity: ImportEntity, tenantId: string): Promise<{ b
       ]);
       return { byKey: new Map(tanks.map((t) => [`${norm(t.station.code)}/${norm(t.name)}`, { id: t.id, product: t.productType, capacity_litres: Number(t.capacity) }])), refs: new Map(stations.map((s) => [norm(s.code), s.id])) };
     }
+    case "pumps": {
+      const [stations, tanks, pumps] = await Promise.all([
+        prisma.station.findMany({ where: { tenantId }, select: { id: true, code: true } }),
+        prisma.tank.findMany({ where: { tenantId }, select: { id: true, name: true, station: { select: { code: true } } } }),
+        prisma.pump.findMany({ where: { tenantId }, select: { id: true, name: true, tankId: true, station: { select: { code: true } }, tank: { select: { name: true } }, nozzles: { select: { name: true } } } }),
+      ]);
+      const refs = new Map<string, string>(stations.map((s) => [norm(s.code), s.id]));
+      for (const t of tanks) refs.set(`tank:${norm(t.station.code)}/${norm(t.name)}`, t.id);
+      return {
+        byKey: new Map(pumps.map((p) => [`${norm(p.station.code)}/${norm(p.name)}`, { id: p.id, tank_name: norm(p.tank.name), nozzles: p.nozzles.map((n) => n.name).join("/") }])),
+        refs,
+      };
+    }
+    case "customers": {
+      const rows = await prisma.customer.findMany({ where: { tenantId }, select: { id: true, name: true, email: true, phone: true, address: true, state: true, lga: true, contactPerson: true, contactPhone: true } });
+      return {
+        byKey: new Map(rows.map((r) => [norm(r.name), { id: r.id, email: r.email ?? undefined, phone: r.phone ?? undefined, address: r.address ?? undefined, state: r.state ?? undefined, lga: r.lga ?? undefined, contact_person: r.contactPerson ?? undefined, contact_phone: r.contactPhone ?? undefined }])),
+        refs: new Map(),
+      };
+    }
     case "transporters": {
       const rows = await prisma.transporter.findMany({ where: { tenantId }, select: { id: true, name: true, phone: true, email: true, contactPerson: true } });
       return { byKey: new Map(rows.map((r) => [norm(r.name), { id: r.id, phone: r.phone ?? undefined, email: r.email ?? undefined, contact_person: r.contactPerson ?? undefined }])), refs: new Map() };
@@ -180,10 +253,25 @@ async function loadExisting(entity: ImportEntity, tenantId: string): Promise<{ b
 const COMPARED: Record<ImportEntity, string[]> = {
   stations: ["name", "state", "lga", "address"],
   tanks: ["product", "capacity_litres"],
+  pumps: [], // compared in pumpChanges (tank moved, nozzles added)
   transporters: ["phone", "email", "contact_person"],
   trucks: ["capacity_litres", "truck_number", "brand"],
   drivers: ["licence_number", "licence_expiry"],
+  customers: ["email", "phone", "address", "state", "lga", "contact_person", "contact_phone"],
 };
+
+/** Nozzle names in the file that the pump doesn't have yet. */
+function missingNozzles(fileNozzles: string, existing: string): string[] {
+  const have = new Set(nozzleNames(existing).map(norm));
+  return nozzleNames(fileNozzles).filter((n) => !have.has(norm(n)));
+}
+
+function pumpChanges(data: Record<string, unknown>, existing: Record<string, unknown>): string[] {
+  const changes: string[] = [];
+  if (norm(String(data.tank_name)) !== existing.tank_name) changes.push("tank_name");
+  if (missingNozzles(String(data.nozzles), String(existing.nozzles ?? "")).length) changes.push("nozzles");
+  return changes;
+}
 
 /** Work out what every row would do. `pendingRefs` are keys created earlier in the same batch (e.g. stations before tanks). */
 export async function previewImport(tenantId: string, entity: ImportEntity, csv: string) {
@@ -199,14 +287,15 @@ export async function previewImport(tenantId: string, entity: ImportEntity, csv:
     const errors: string[] = [];
     if (seen.has(key)) errors.push("This row repeats an earlier row in the file.");
     seen.add(key);
-    const refName = entity === "tanks" ? norm(String(data.station_code)) : entity === "trucks" || entity === "drivers" ? norm(String(data.transporter)) : null;
-    if (refName !== null && !refs.has(refName)) errors.push(entity === "tanks" ? `No station with code "${data.station_code}". Import stations first.` : `No transporter called "${data.transporter}". Import transporters first.`);
+    const refName = entity === "tanks" || entity === "pumps" ? norm(String(data.station_code)) : entity === "trucks" || entity === "drivers" ? norm(String(data.transporter)) : null;
+    if (refName !== null && !refs.has(refName)) errors.push(entity === "tanks" || entity === "pumps" ? `No station with code "${data.station_code}". Import stations first.` : `No transporter called "${data.transporter}". Import transporters first.`);
+    else if (entity === "pumps" && !refs.has(`tank:${norm(String(data.station_code))}/${norm(String(data.tank_name))}`)) errors.push(`Station "${data.station_code}" has no tank called "${data.tank_name}". Import tanks first.`);
     if (entity === "tanks" && data.opening_litres !== undefined && Number(data.opening_litres) > Number(data.capacity_litres)) errors.push("Opening litres are more than the capacity.");
     if (errors.length) return { line, key, action: "error", errors, changes: [] };
     const existing = byKey.get(key);
     if (!existing) return { line, key, action: "create", errors: [], changes: [], data };
-    const changes = COMPARED[entity].filter((f) => data[f] !== undefined && String(data[f]) !== String(existing[f] ?? ""));
-    return { line, key, action: changes.length ? "update" : "unchanged", errors: [], changes, data: { ...data, id: existing.id } };
+    const changes = entity === "pumps" ? pumpChanges(data, existing) : COMPARED[entity].filter((f) => data[f] !== undefined && String(data[f]) !== String(existing[f] ?? ""));
+    return { line, key, action: changes.length ? "update" : "unchanged", errors: [], changes, data: { ...data, id: existing.id, existingNozzles: existing.nozzles } };
   });
   const count = (a: RowResult["action"]) => results.filter((r) => r.action === a).length;
   return { entity, rows: results, summary: { create: count("create"), update: count("update"), unchanged: count("unchanged"), error: count("error") }, refs };
@@ -238,6 +327,27 @@ export async function applyImport(input: { tenantId: string; entity: ImportEntit
             const tank = await tx.tank.create({ data: { ...data, tenantId, stationId: preview.refs.get(norm(String(d.station_code)))!, name: String(d.tank_name).trim(), currentLiters: 0 } });
             if (d.opening_litres) await StockMovementService.setTankLevel(tx as never, { tankId: tank.id, target: Number(d.opening_litres), referenceType: "Import", referenceId: tank.id, recordedById: input.userId });
           }
+          break;
+        }
+        case "pumps": {
+          const stationKey = norm(String(d.station_code));
+          const tankId = preview.refs.get(`tank:${stationKey}/${norm(String(d.tank_name))}`)!;
+          if (id) {
+            await tx.pump.update({ where: { id }, data: { tankId } });
+            const add = missingNozzles(String(d.nozzles), String(d.existingNozzles ?? ""));
+            if (add.length) await tx.nozzle.createMany({ data: add.map((name) => ({ tenantId, pumpId: id, name })) });
+          } else {
+            await tx.pump.create({
+              data: { tenantId, stationId: preview.refs.get(stationKey)!, tankId, name: String(d.pump_name).trim(), nozzles: { create: nozzleNames(String(d.nozzles)).map((name) => ({ tenantId, name })) } },
+            });
+          }
+          break;
+        }
+        case "customers": {
+          const data = { email: (d.email as string) ?? null, phone: (d.phone as string) ?? null, address: (d.address as string) ?? null, state: (d.state as string) ?? null, lga: (d.lga as string) ?? null, contactPerson: (d.contact_person as string) ?? null, contactPhone: (d.contact_phone as string) ?? null };
+          // An update only changes the cells that were filled in (blank keeps what is there).
+          if (id) await tx.customer.update({ where: { id }, data: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) });
+          else await tx.customer.create({ data: { ...data, tenantId, name: String(d.name).trim() } });
           break;
         }
         case "transporters": {

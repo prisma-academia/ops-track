@@ -49,14 +49,29 @@ const AccountSchema = z
     otherName: z.string().max(100).optional().or(z.literal("")),
     phone: z.string().max(40).optional().or(z.literal("")),
     email: z.email("Invalid email address"),
-    password: z.string().min(12, "Password must be at least 12 characters"),
-    confirmPassword: z.string().min(12, "Password must be at least 12 characters"),
+    // PLAT-002 (US-1.1): by default the owner gets a one-time activation link
+    // and chooses their own password; staff may still set one instead.
+    sendActivationLink: z.boolean(),
+    password: z.string(),
+    confirmPassword: z.string(),
     mustChangePassword: z.boolean(),
   })
-  .refine((v) => v.password === v.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Passwords do not match.",
+  .superRefine((v, ctx) => {
+    if (v.sendActivationLink) return;
+    if (v.password.length < 12) {
+      ctx.addIssue({ code: "custom", path: ["password"], message: "Password must be at least 12 characters" });
+    }
+    if (v.password !== v.confirmPassword) {
+      ctx.addIssue({ code: "custom", path: ["confirmPassword"], message: "Passwords do not match." });
+    }
   });
+
+/** What the API gets: no password fields when an activation link is sent. */
+function accountPayload(a: AccountValues) {
+  const { confirmPassword: _c, ...rest } = a;
+  void _c;
+  return a.sendActivationLink ? { ...rest, password: "", mustChangePassword: false } : rest;
+}
 
 const CompanySchema = z.object({
   name: z.string().min(1, "Company name is required").max(200),
@@ -96,7 +111,7 @@ const STEP_META: Record<
     num: 1,
     category: "STEP 1: OWNER ACCOUNT",
     title: "Owner Credentials & Login Details",
-    description: "Enter personal credentials and set the initial login password for the workspace owner.",
+    description: "Enter the workspace owner's details. They get a one-time link to choose their own password.",
   },
   company: {
     num: 2,
@@ -232,7 +247,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
               const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
                 "/api/platform/tenants/register/start",
                 {
-                  ...account,
+                  ...accountPayload(account),
                   ...v,
                 }
               );
@@ -352,7 +367,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                   const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
                     "/api/platform/tenants/register/start",
                     {
-                      ...account,
+                      ...accountPayload(account),
                       ...company,
                     }
                   );
@@ -398,7 +413,7 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                     tenant: { id: string };
                     redirectUrl: string;
                   }>("/api/platform/tenants/register/verify", {
-                    ...account,
+                    ...accountPayload(account),
                     ...company,
                     code,
                     demoRequestId: prefill?.demoRequestId,
@@ -408,7 +423,11 @@ export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) 
                     toast.error(res.error.message);
                     return;
                   }
-                  toast.success(`Workspace "${company.name}" verified and activated successfully!`);
+                  toast.success(
+                    account.sendActivationLink
+                      ? `Workspace "${company.name}" created. ${account.email} has been sent an activation link.`
+                      : `Workspace "${company.name}" verified and activated successfully!`,
+                  );
                   if (res.data?.redirectUrl) {
                     router.push(res.data.redirectUrl);
                   } else if (res.data?.tenant?.id) {
@@ -451,6 +470,7 @@ function AccountForm({
       otherName: "",
       phone: "",
       email: prefill?.ownerEmail ?? "",
+      sendActivationLink: true,
       password: "",
       confirmPassword: "",
       mustChangePassword: false,
@@ -458,6 +478,7 @@ function AccountForm({
   });
 
   const mustChangePassword = watch("mustChangePassword");
+  const sendActivationLink = watch("sendActivationLink");
   const onSubmit = handleSubmit((v) => onNext(v));
 
   return (
@@ -541,6 +562,23 @@ function AccountForm({
           />
         </FormField>
 
+        {/* PLAT-002 (US-1.1): activation link by default, no password from staff */}
+        <div className="flex items-start gap-3 p-3 rounded-lg border bg-muted/40">
+          <Checkbox
+            id="sendActivationLink"
+            checked={sendActivationLink}
+            onCheckedChange={(checked) => setValue("sendActivationLink", !!checked, { shouldValidate: formState.isSubmitted })}
+          />
+          <label htmlFor="sendActivationLink" className="flex flex-col gap-0.5 cursor-pointer select-none">
+            <span className="text-xs font-medium text-foreground">Send the owner an activation link</span>
+            <span className="text-xs text-muted-foreground">
+              The owner chooses their own password from a one-time link (valid 72 hours). Untick to set an initial password yourself.
+            </span>
+          </label>
+        </div>
+
+        {sendActivationLink ? null : (
+        <>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField
             label="Initial password"
@@ -586,6 +624,8 @@ function AccountForm({
             Require owner to change password on first login
           </label>
         </div>
+        </>
+        )}
 
         {/* Navigation */}
         <div className="flex items-center justify-between pt-4 mt-2 border-t">

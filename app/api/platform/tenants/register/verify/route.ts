@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
-import { hashPassword, recordPassword, validatePolicy } from "@/lib/auth/password";
+import { hashPassword, recordPassword } from "@/lib/auth/password";
+import { newOpaqueToken } from "@/lib/auth/tokens";
+import { sendOwnerActivationLink } from "@/lib/auth/activation-link";
+import { assertOwnerPassword, createWorkspaceDefaults } from "@/lib/tenant/provision-defaults";
 import { verifyOtp } from "@/lib/auth/otp";
 import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
 import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
@@ -32,8 +35,7 @@ export async function POST(request: Request) {
     const body = VerifyBody.parse(await request.json());
     const meta = requestMeta(request);
 
-    const policy = validatePolicy(body.password);
-    if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
+    assertOwnerPassword(body);
 
     if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
       throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
@@ -60,7 +62,10 @@ export async function POST(request: Request) {
       throw new DomainError(401, `otp_${otp.reason}`, "Verification code is invalid or expired.");
     }
 
-    const passwordHash = await hashPassword(body.password);
+    // PLAT-002: with an activation link the owner starts with an unusable
+    // random password and sets their own from the link.
+    const activation = body.sendActivationLink;
+    const passwordHash = await hashPassword(activation ? newOpaqueToken() : body.password!);
 
     const trialStartedAt = body.enableTrial ? new Date() : null;
     const trialEndsAt = body.enableTrial
@@ -115,6 +120,7 @@ export async function POST(request: Request) {
           }
 
           await provisionSubscription(tx, tenant.id, { trialEndsAt, source: "staff" });
+          await createWorkspaceDefaults(tx, tenant);
           const owner = await tx.tenantUser.create({
             data: {
               tenantId: tenant.id,
@@ -124,7 +130,7 @@ export async function POST(request: Request) {
               otherName: body.otherName || null,
               phone: body.phone || null,
               passwordHash,
-              mustChangePassword: body.mustChangePassword,
+              mustChangePassword: activation ? false : body.mustChangePassword,
               isOwner: true,
               stationPermissions: [...ALL_TENANT_PERMISSION_KEYS],
               fleetPermissions: [...ALL_TENANT_PERMISSION_KEYS],
@@ -149,6 +155,8 @@ export async function POST(request: Request) {
                 name: tenant.name,
                 ownerEmail: owner.email,
                 status: tenant.status,
+                ownerActivation: activation ? "link" : "staff_password",
+                demoRequestId: body.demoRequestId ?? null,
               } as object,
               ip: meta.ip,
               userAgent: meta.userAgent,
@@ -159,6 +167,19 @@ export async function POST(request: Request) {
         }
       );
     });
+
+    if (activation) {
+      await sendOwnerActivationLink({
+        tenantId: created.tenant.id,
+        tenantSlug: created.tenant.slug,
+        workspaceName: body.name,
+        userId: created.owner.id,
+        email: created.owner.email,
+        name: `${body.firstName} ${body.lastName}`,
+        brand: emailBrandFromTenant(created.tenant),
+      });
+      return ok({ tenant: created.tenant, redirectUrl: `/tenants/${created.tenant.id}`, activationSent: true });
+    }
 
     await recordPassword("TENANT", created.owner.id, passwordHash);
 

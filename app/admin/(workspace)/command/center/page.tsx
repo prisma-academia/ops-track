@@ -13,6 +13,7 @@ import { Sparkline } from "@/components/command/sparkline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { LiveRefresh } from "@/components/notifications/live-refresh";
 
 export const metadata = { title: "Command Center" };
 
@@ -74,6 +75,8 @@ export default async function CommandCenterPage() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      {/* NOT-006 follow-up: refresh when a station day moves on. */}
+      <LiveRefresh kinds={["station_day"]} />
       <div>
         <h1 className="text-xl font-semibold">Command Center</h1>
         <p className="text-sm text-muted-foreground">Yesterday ({when}) across your {o.hasStation ? "stations" : "fleet"}. Every figure opens its records.</p>
@@ -112,6 +115,7 @@ export default async function CommandCenterPage() {
                 <p className="text-xs text-muted-foreground">{k.label}</p>
                 <p className="mt-1 text-2xl font-semibold tabular-nums">{show(k)}</p>
                 <p className={cn("mt-1 text-xs", TONE_TEXT[k.tone])}>{k.note ?? "\u00a0"}</p>
+                {k.series ? <Sparkline values={k.series} className={cn("mt-2 h-6 w-full", TONE_TEXT[k.tone])} /> : null}
               </Link>
             ))}
           </div>

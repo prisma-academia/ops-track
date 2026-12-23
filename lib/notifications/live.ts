@@ -18,9 +18,16 @@ import { logger } from "@/lib/logger";
  * travels through Redis. Without Redis it still works on one instance, and
  * the stream re-reads the count every minute so several instances stay
  * roughly right.
+ *
+ * NOT-006 follow-up: the same stream carries `update` events, a hint that a
+ * record changed (`{ kind, id, status }`; station-day transitions today) so
+ * open screens can refresh. Hints go to every stream of the tenant and carry
+ * no facts beyond the id and new status; the screen re-reads through its own
+ * permission-checked APIs.
  */
 
-type InboxChange = { tenantId: string; userIds: string[] };
+export type LiveUpdate = { kind: "station_day" | "trip"; id: string; status?: string | null };
+type InboxChange = { tenantId: string; userIds: string[]; update?: LiveUpdate };
 const INSTANCE = randomUUID();
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
@@ -43,7 +50,10 @@ function ensureSubscriber() {
     try {
       const msg = JSON.parse(raw) as InboxChange & { origin?: string };
       if (msg.origin === INSTANCE || typeof msg.tenantId !== "string" || !Array.isArray(msg.userIds)) return;
-      bus.emit("change", { tenantId: msg.tenantId, userIds: msg.userIds } satisfies InboxChange);
+      const u = msg.update;
+      const update: LiveUpdate | undefined =
+        u && (u.kind === "station_day" || u.kind === "trip") && typeof u.id === "string" ? { kind: u.kind, id: u.id, status: typeof u.status === "string" ? u.status : null } : undefined;
+      bus.emit("change", { tenantId: msg.tenantId, userIds: msg.userIds, ...(update ? { update } : {}) } satisfies InboxChange);
     } catch {
       // Not ours or malformed: ignore.
     }
@@ -68,6 +78,19 @@ export async function publishInboxChanged(tenantId: string, userIds: readonly st
   }
 }
 
+/** NOT-006 follow-up: tell every open stream of the tenant that a record changed. Never throws. */
+export async function publishLiveUpdate(tenantId: string, update: LiveUpdate): Promise<void> {
+  const change: InboxChange = { tenantId, userIds: [], update: { kind: update.kind, id: update.id, status: update.status ?? null } };
+  bus.emit("change", change);
+  const redis = getRedis();
+  if (!redis) return;
+  try {
+    await redis.publish(channelName(), JSON.stringify({ ...change, origin: INSTANCE }));
+  } catch (err) {
+    logger.warn({ err }, "live_update_publish_failed");
+  }
+}
+
 /** Unread in-app items of one user (tenant context bound here, so listeners can call it from anywhere). */
 export function unreadInboxCount(tenantId: string, userId: string): Promise<number> {
   return runWithContext({ mode: "tenant-admin", tenantId }, () =>
@@ -80,7 +103,7 @@ const POLL_MS = 60_000;
 /** Streams end after this; the browser reconnects (EventSource does it by itself). */
 const MAX_STREAM_MS = 10 * 60_000;
 
-/** The SSE response for one signed-in user: `count` events with `{ unread }`. */
+/** The SSE response for one signed-in user: `count` events with `{ unread }`, and `update` hints (LiveUpdate). */
 export function inboxEventStream(who: { tenantId: string; userId: string }, signal: AbortSignal): Response {
   ensureSubscriber();
   const encoder = new TextEncoder();
@@ -110,7 +133,12 @@ export function inboxEventStream(who: { tenantId: string; userId: string }, sign
         }
       };
       const onChange = (c: InboxChange) => {
-        if (c.tenantId !== who.tenantId || !c.userIds.includes(who.userId) || pending) return;
+        if (c.tenantId !== who.tenantId) return;
+        if (c.update) {
+          write(`event: update\ndata: ${JSON.stringify(c.update)}\n\n`);
+          return;
+        }
+        if (!c.userIds.includes(who.userId) || pending) return;
         // Several changes close together (a send and a read) need one count.
         pending = setTimeout(() => {
           pending = null;

@@ -13,6 +13,7 @@ import { deliverLowBalanceCheck } from "@/lib/commercial/low-balance";
 import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
 import { fanoutWebhooks } from "@/lib/webhooks/fanout";
 import { HANDOVER_DECIDED_EVENT, HANDOVER_REQUESTED_EVENT, notifyHandover } from "@/lib/station/handover-events";
+import { publishStationDayLive } from "@/lib/notifications/live-updates";
 
 /**
  * ARCH-005: event type → subscribers. Add a subscriber here; never call side
@@ -29,6 +30,8 @@ export function outboxRegistry(): Registry {
       { name: "kpi-project", handle: projectStationDayEvent },
       // DM-003: approved days post to the ledger; reopened ones are reversed.
       ...(t === "StationDayApproved" || t === "StationDayReopened" ? [{ name: "ledger-station-day", handle: ledgerStationDayEvent }] : []),
+      // NOT-006 follow-up: live update hint for open screens.
+      { name: "live-station-day", handle: publishStationDayLive },
     ]])),
     [NOTIFICATION_EVENT]: [
       { name: "notification-push", handle: pushNotificationMessage },

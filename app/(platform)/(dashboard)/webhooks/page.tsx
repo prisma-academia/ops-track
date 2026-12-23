@@ -1,6 +1,7 @@
 import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { WebhookManager } from "@/components/webhooks/webhook-manager";
+import { WorkspaceEndpointsSupport } from "@/components/webhooks/workspace-endpoints";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Outbound webhooks" };
@@ -17,6 +18,8 @@ export default async function ConsoleWebhooksPage() {
         </p>
       </div>
       <WebhookManager apiBase="/api/platform/webhooks" canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key)} audience="console" />
+      {/* ARCH-014 follow-up: read-only support view of workspace endpoints. */}
+      <WorkspaceEndpointsSupport />
     </div>
   );
 }

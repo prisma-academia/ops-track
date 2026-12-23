@@ -3,6 +3,7 @@ import { open } from "@/lib/crypto/secret-box";
 import { logger } from "@/lib/logger";
 import { SIGNATURE_HEADER, signatureHeader } from "./signing";
 import { postSigned, type SendResult } from "./sender";
+import { notifyEndpointDisabled } from "./disabled-notice";
 
 /**
  * ARCH-014: webhook delivery with retries, backoff and a log of every attempt.
@@ -114,18 +115,18 @@ export async function attemptDelivery(deliveryId: string, trigger: AttemptTrigge
   const tooMany = failures >= DISABLE_AFTER_FAILURES && now.getTime() - quietSince.getTime() >= DISABLE_QUIET_HOURS * 3_600_000;
   await prisma.webhookEndpoint.updateMany({
     where: { id: e.id },
-    data: {
-      consecutiveFailures: { increment: 1 },
-      lastDeliveryAt: now,
-      ...(e.status === "ACTIVE" && (gone || tooMany)
-        ? {
-            status: "DISABLED",
-            disabledReason: gone ? "The receiver answered 410 Gone." : `${failures} failed attempts in a row and no success for ${DISABLE_QUIET_HOURS} hours.`,
-          }
-        : {}),
-    },
+    data: { consecutiveFailures: { increment: 1 }, lastDeliveryAt: now },
   });
-  if (e.status === "ACTIVE" && (gone || tooMany)) logger.warn({ endpointId: e.id, tenantId: e.tenantId, failures }, "webhook_endpoint_disabled");
+  if (e.status === "ACTIVE" && (gone || tooMany)) {
+    const disabledReason = gone ? "The receiver answered 410 Gone." : `${failures} failed attempts in a row and no success for ${DISABLE_QUIET_HOURS} hours.`;
+    // Compare-and-set: only the attempt that actually disables the endpoint sends the notice.
+    const disabled = await prisma.webhookEndpoint.updateMany({ where: { id: e.id, status: "ACTIVE" }, data: { status: "DISABLED", disabledReason } });
+    if (disabled.count) {
+      logger.warn({ endpointId: e.id, tenantId: e.tenantId, failures }, "webhook_endpoint_disabled");
+      // ARCH-014 follow-up: tell the workspace owners (or the console on-call channel).
+      await notifyEndpointDisabled(e, disabledReason);
+    }
+  }
   return { ok: false, statusCode: result.statusCode, error: result.error, status, attempt: number };
 }
 

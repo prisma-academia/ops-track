@@ -3,6 +3,13 @@ import { prisma } from "@/lib/db/client";
 import { hasPermission, PERMISSIONS, type PermissionKey, type TenantActor } from "@/lib/auth/permissions";
 import { ACTIVE_EXCEPTION_STATUSES } from "@/lib/exceptions/rules";
 import { DOC_WARN_DAYS, fleetExceptions } from "@/lib/exceptions/fleet";
+import { periodChecklist, periodOf } from "@/lib/finance/periods";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+
+/** Bank lines unmatched longer than this are flagged (UX-004 finance home). */
+export const BANK_LINE_STALE_DAYS = 7;
+/** Last month still open after this day of the month is flagged. */
+export const CLOSE_DUE_DAY = 10;
 
 /** A trip still in transit this many days after dispatch is "at risk" (`11` §3.3 FL-1). */
 export const TRIP_AT_RISK_DAYS = 3;
@@ -101,6 +108,32 @@ export async function tasksFor(actor: Actor, scope: { orgId: string | null; modu
   if (fleetMod && can(actor, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key)) {
     add(prisma.tripSettlement.aggregate({ where: { tenantId: t, status: "COMPUTED" }, _count: true, _min: { computedAt: true } }).then((r) =>
       r._count ? { key: "fleet-settlements", title: "Trip settlements to approve", detail: "Check the fee and deductions, then approve so the transporter can be paid", count: r._count, href: "/admin/fleet/transports", tone: "normal", since: r._min.computedAt } : null));
+  }
+
+  // UX-004 follow-up, finance home: bank lines to match and last month still to close.
+  if (can(actor, PERMISSIONS.TENANT_BANK_ACCOUNTS_WRITE.key)) {
+    add(prisma.bankStatementLine.aggregate({ where: { tenantId: t, status: "UNMATCHED" }, _count: true, _min: { valueDate: true } }).then((r): Task | null => {
+      if (!r._count) return null;
+      const stale = r._min.valueDate && now.getTime() - r._min.valueDate.getTime() > BANK_LINE_STALE_DAYS * 86_400_000;
+      return { key: "bank-unmatched", title: "Bank lines to match", detail: stale ? `Some are older than ${BANK_LINE_STALE_DAYS} days` : "Match them to sales, POS settlements or lodgements", count: r._count, href: "/admin/finance/bank-reconciliation", tone: stale ? "warning" : "normal", since: r._min.valueDate };
+    }));
+  }
+  if (stationMod && can(actor, PERMISSIONS.TENANT_STATION_DAY_APPROVE.key)) {
+    add((async (): Promise<Task | null> => {
+      if (!(await prisma.ledgerAccount.count({ where: { tenantId: t } }))) return null;
+      const { timezone } = await getTenantPolicy(t, now);
+      const current = periodOf(now, timezone);
+      const [y, m] = current.split("-").map(Number);
+      const last = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+      const row = await prisma.accountingPeriod.findUnique({ where: { tenantId_period: { tenantId: t, period: last } }, select: { status: true } });
+      if (row?.status === "CLOSED") return null;
+      const open = (await periodChecklist(t, last, timezone)).reduce((n, c) => n + c.open, 0);
+      const late = Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, day: "numeric" }).format(now)) > CLOSE_DUE_DAY;
+      return {
+        key: "period-close", title: `Close ${last}`, detail: open ? `${open} item${open === 1 ? "" : "s"} left on the checklist` : "The checklist is clear; close the month",
+        count: Math.max(open, 1), href: "/admin/finance/close", tone: late ? "warning" : "normal", since: null,
+      };
+    })());
   }
 
   const TONE_ORDER = { critical: 0, warning: 1, normal: 2 } as const;

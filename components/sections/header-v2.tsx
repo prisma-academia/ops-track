@@ -8,6 +8,7 @@ import { apiGet, apiPost } from "@/lib/client/api"
 import { Bell, Check, Contrast, Info, Moon, Search, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useRef, useState } from "react"
+import { emitLiveUpdate, parseLiveUpdate } from "@/lib/notifications/live-client"
 
 import {
   Sheet,
@@ -131,10 +132,17 @@ export default function HeaderV2({
       loaded = true
       void loadInbox()
     }
+    // NOT-006 follow-up: record-changed hints go to the open screen as a window event.
+    const onUpdate = (e: MessageEvent<string>) => {
+      const hint = parseLiveUpdate(e.data)
+      if (hint) emitLiveUpdate(hint)
+    }
     source.addEventListener("count", onCount as EventListener)
+    source.addEventListener("update", onUpdate as EventListener)
     source.addEventListener("error", onError)
     return () => {
       source.removeEventListener("count", onCount as EventListener)
+      source.removeEventListener("update", onUpdate as EventListener)
       source.removeEventListener("error", onError)
       source.close()
     }

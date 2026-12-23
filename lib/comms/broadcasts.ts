@@ -23,6 +23,7 @@ import {
   type BroadcastMessageStatus,
 } from "@/lib/shared/broadcast";
 import { toWhatsAppNumber, whatsappAdapter } from "./whatsapp";
+import { smsAdapter } from "./sms";
 
 /**
  * CON-006: console broadcasts. A campaign is a template key (CON-007), the
@@ -35,7 +36,7 @@ import { toWhatsAppNumber, whatsappAdapter } from "./whatsapp";
 export const CampaignInput = z.object({
   name: z.string().trim().min(3).max(120),
   templateKey: z.string().trim().min(3).max(80),
-  channels: z.array(z.enum(BROADCAST_CHANNELS)).min(1).max(4).transform((c) => [...new Set(c)]),
+  channels: z.array(z.enum(BROADCAST_CHANNELS)).min(1).max(BROADCAST_CHANNELS.length).transform((c) => [...new Set(c)]),
   audience: BroadcastAudienceSchema.default({}),
   data: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/), z.string().max(500)).default({}),
   ratePerMinute: z.number().int().min(1).max(600).default(60),
@@ -287,7 +288,7 @@ export async function previewCampaign(id: string) {
   const reach = Object.fromEntries(
     channels.map((ch) => {
       const able =
-        ch === "EMAIL" ? users.filter((u) => !!u.email).length : ch === "WHATSAPP" ? users.filter((u) => toWhatsAppNumber(u.phone)).length : ch === "PUSH" ? users.filter((u) => u.expoPushTokens.length > 0).length : users.length;
+        ch === "EMAIL" ? users.filter((u) => !!u.email).length : ch === "WHATSAPP" || ch === "SMS" ? users.filter((u) => toWhatsAppNumber(u.phone)).length : ch === "PUSH" ? users.filter((u) => u.expoPushTokens.length > 0).length : users.length;
       return [ch, { recipients: users.length, reachable: able }];
     }),
   );
@@ -308,6 +309,7 @@ export async function previewCampaign(id: string) {
     rendered,
     problems: await campaignProblems({ templateKey: c.templateKey, channels, data: c.data }),
     whatsappConfigured: !!whatsappAdapter(),
+    smsConfigured: !!smsAdapter(),
   };
 }
 
@@ -346,7 +348,25 @@ export async function testSendCampaign(id: string, to: z.infer<typeof TestSendIn
       }
     }
   }
-  if (!results.length) throw new DomainError(400, "validation_error", "Test sends go by e-mail or WhatsApp; this broadcast uses neither (give a phone number for WhatsApp).");
+  // NOT-004 follow-up: SMS test.
+  if (channels.includes("SMS") && to.phone) {
+    const t = templates.get("SMS");
+    const adapter = smsAdapter();
+    const number = toWhatsAppNumber(to.phone);
+    if (!t) results.push({ channel: "SMS", ok: false, detail: "No published SMS template." });
+    else if (!adapter) results.push({ channel: "SMS", ok: false, detail: "SMS provider is not configured." });
+    else if (!number) results.push({ channel: "SMS", ok: false, detail: "That is not a phone number." });
+    else {
+      const m = renderTemplate("SMS", t.variables, t.versions.get(BASE_LOCALE)!, { ...sampleData(t.variables), ...data }, { lenient: true });
+      try {
+        await adapter.sendText(number, `[Test] ${m.body}`);
+        results.push({ channel: "SMS", ok: true, detail: `Sent to ${number.slice(0, 3)}…${number.slice(-3)}.` });
+      } catch (err) {
+        results.push({ channel: "SMS", ok: false, detail: err instanceof Error ? err.message : "Send failed." });
+      }
+    }
+  }
+  if (!results.length) throw new DomainError(400, "validation_error", "Test sends go by e-mail, WhatsApp or SMS; give a phone number for WhatsApp or SMS.");
   return { results };
 }
 

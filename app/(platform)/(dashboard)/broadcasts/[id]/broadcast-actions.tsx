@@ -20,6 +20,7 @@ type Preview = {
   rendered: Record<string, { subject: string | null; title: string | null; body: string } | null>;
   problems: string[];
   whatsappConfigured: boolean;
+  smsConfigured?: boolean;
 };
 
 export function BroadcastActions({ campaign, problems, templateChannels, plans, myEmail, canWrite }: { campaign: Campaign; problems: string[]; templateChannels: string[]; plans: { code: string; name: string }[]; myEmail: string; canWrite: boolean }) {
@@ -96,7 +97,7 @@ export function BroadcastActions({ campaign, problems, templateChannels, plans, 
           <div><Button variant="outline" disabled={!!busy} onClick={() => void dryRun()}>{busy === "preview" ? "Counting…" : "Dry run: who would get it"}</Button></div>
           {preview && (
             <div className="space-y-3 text-sm">
-              <p>{preview.users} people in {preview.tenants} workspace{preview.tenants === 1 ? "" : "s"}.{!preview.whatsappConfigured && campaign.channels.includes("WHATSAPP") ? " WhatsApp is not configured, so WhatsApp messages would be skipped." : ""}</p>
+              <p>{preview.users} people in {preview.tenants} workspace{preview.tenants === 1 ? "" : "s"}.{!preview.whatsappConfigured && campaign.channels.includes("WHATSAPP") ? " WhatsApp is not configured, so WhatsApp messages would be skipped." : ""}{preview.smsConfigured === false && campaign.channels.includes("SMS") ? " SMS is not configured, so SMS messages would be skipped." : ""}</p>
               <ul className="space-y-3">
                 {campaign.channels.map((ch) => {
                   const r = preview.reach[ch];
@@ -125,9 +126,9 @@ export function BroadcastActions({ campaign, problems, templateChannels, plans, 
                 <Label htmlFor="bc-test-email">Test e-mail to</Label>
                 <Input id="bc-test-email" type="email" className="w-64" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} />
               </div>
-              {campaign.channels.includes("WHATSAPP") && (
+              {(campaign.channels.includes("WHATSAPP") || campaign.channels.includes("SMS")) && (
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="bc-test-phone">Test WhatsApp to</Label>
+                  <Label htmlFor="bc-test-phone">{campaign.channels.includes("WHATSAPP") ? (campaign.channels.includes("SMS") ? "Test WhatsApp and SMS to" : "Test WhatsApp to") : "Test SMS to"}</Label>
                   <Input id="bc-test-phone" type="tel" className="w-48" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="0803 000 0000" />
                 </div>
               )}

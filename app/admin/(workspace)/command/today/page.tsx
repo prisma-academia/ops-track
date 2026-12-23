@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { LiveRefresh } from "@/components/notifications/live-refresh";
 
 export const metadata = { title: "Today" };
 
@@ -73,6 +74,8 @@ export default async function TodayPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* NOT-006 follow-up: refresh when a station day moves on. */}
+      <LiveRefresh kinds={["station_day"]} />
       <div className="flex flex-col gap-1">
         <PageHeader title={`${greeting(hour)}${me?.firstName ? `, ${me.firstName}` : ""}`} />
         <p className="-mt-4 text-sm text-muted-foreground">

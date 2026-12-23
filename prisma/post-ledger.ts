@@ -1,0 +1,88 @@
+/**
+ * DM-003: bring the ledger in line with station days and expenses approved
+ * before the ledger was wired (or after a failed post).
+ *   npm run ledger:sync -- [--tenant <id>] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+ * Safe to run any time: an approved day ends with exactly one live journal
+ * (none otherwise), an approved expense with exactly one, and an online
+ * client payment with one journal per part (receivables, wallet credit).
+ */
+import "dotenv/config";
+import { prisma } from "../lib/db/client";
+import { runWithContext } from "../lib/db/tenant-context";
+import { syncStationDay } from "../lib/ledger/station-day";
+import { syncExpense } from "../lib/ledger/expense";
+import { syncClientPayment } from "../lib/ledger/client-payments";
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+
+async function main() {
+  const tenantId = arg("tenant");
+  const from = arg("from");
+  const to = arg("to");
+  for (const d of [from, to]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error(`Bad date "${d}" (use YYYY-MM-DD).`);
+  await runWithContext({ mode: "platform", tenantId: null }, async () => {
+    const days = await prisma.stationDay.findMany({
+      where: {
+        status: { in: ["APPROVED", "LOCKED", "REOPENED"] },
+        ...(tenantId ? { tenantId } : {}),
+        ...(from || to ? { businessDate: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lte: new Date(`${to}T00:00:00Z`) } : {}) } } : {}),
+      },
+      select: { id: true },
+      orderBy: { businessDate: "asc" },
+    });
+    let posted = 0;
+    let reversed = 0;
+    let failed = 0;
+    for (const d of days) {
+      try {
+        const r = await syncStationDay(d.id);
+        if (r.posted) posted++;
+        reversed += r.reversed;
+      } catch (e) {
+        failed++;
+        console.error(`Day ${d.id}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+    console.log(`Checked ${days.length} day(s): ${posted} posted, ${reversed} reversed, ${failed} failed.`);
+
+    const range = from || to ? { createdAt: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } : {}) } } : {};
+    const expenses = await prisma.expense.findMany({ where: { status: "APPROVED", ...(tenantId ? { tenantId } : {}), ...range }, select: { id: true } });
+    let expFailed = 0;
+    for (const e of expenses) {
+      try {
+        await syncExpense(e.id);
+      } catch (err) {
+        expFailed++;
+        console.error(`Expense ${e.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${expenses.length} approved expense(s), ${expFailed} failed.`);
+    failed += expFailed;
+
+    const payments = await prisma.clientWalletLedger.findMany({
+      where: { type: { in: ["PAYSTACK_DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT"] }, reference: { not: null }, ...(tenantId ? { tenantId } : {}), ...range },
+      select: { tenantId: true, reference: true },
+      distinct: ["tenantId", "reference"],
+    });
+    let payFailed = 0;
+    for (const p of payments) {
+      try {
+        await syncClientPayment(p.tenantId, p.reference!);
+      } catch (err) {
+        payFailed++;
+        console.error(`Payment ${p.reference}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${payments.length} client payment(s), ${payFailed} failed.`);
+    failed += payFailed;
+    if (failed) process.exitCode = 1;
+  });
+}
+
+main().then(
+  () => process.exit(process.exitCode ?? 0),
+  (e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); },
+);

@@ -7,6 +7,7 @@ vi.mock("@/lib/env", async (orig) => {
 });
 
 import { POST as webhook } from "@/app/api/webhooks/paystack/route";
+import { trialBalance } from "@/lib/ledger/post";
 import { asPlatform, makeTenant, prisma, uniq } from "./helpers";
 
 function charge(body: { tenantId: string; clientId: string; purpose: string; amount: number; invoiceId?: string; currency?: string }) {
@@ -48,6 +49,9 @@ describe("FIN-002 payments and allocation", () => {
     expect(await read(older.id)).toMatchObject({ status: "PAID" });
     const c = await asPlatform(() => prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { outstandingDebt: true, depositBalance: true } }));
     expect([Number(c.outstandingDebt), Number(c.depositBalance)]).toEqual([0, 50000]);
+    // DM-003: ₦300,000 settles receivables, ₦50,000 is wallet credit owed in fuel.
+    const tb = await asPlatform(() => trialBalance(t.id));
+    expect(Object.fromEntries(tb.rows.map((r) => [r.code, Number(r.balance)]))).toMatchObject({ "1100": 350000, "1200": -300000, "2100": 50000 });
   });
 
   it("ignores other currencies and doesn't apply a delivery twice", async () => {

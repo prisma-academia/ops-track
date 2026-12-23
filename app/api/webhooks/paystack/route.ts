@@ -4,6 +4,7 @@ import { runWithContext } from "@/lib/db/tenant-context";
 import { env } from "@/lib/env";
 import { isPaystackPurpose, planWalletEffect, verifyPaystackSignature } from "@/lib/payments/paystack-webhook";
 import { applyToInvoices } from "@/lib/payments/allocation";
+import { postClientPaymentQuietly } from "@/lib/ledger/client-payments";
 
 /**
  * SEC-009: Paystack charge webhook.
@@ -120,6 +121,8 @@ export async function POST(request: Request) {
     if (result.status === 404) {
       return NextResponse.json({ received: true, ignored: true, reason: "client_not_found" });
     }
+    // DM-003: the double-entry ledger, after the money is safely recorded.
+    await runWithContext({ mode: "tenant-client", tenantId }, () => postClientPaymentQuietly(tenantId, reference));
     return NextResponse.json({ received: true });
   } catch (error) {
     if (error instanceof AlreadyProcessed || (error as { code?: string })?.code === "P2002") {

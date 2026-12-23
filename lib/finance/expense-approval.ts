@@ -5,6 +5,7 @@ import type { ExpenseStatus } from "@/lib/generated/prisma/client";
 import type { PermissionKey, TenantActor } from "@/lib/auth/permissions";
 import { assertApproval } from "@/lib/auth/approvals";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
+import { postExpenseQuietly } from "@/lib/ledger/expense";
 
 /**
  * FIN-004 (L11): an expense is submitted (PENDING), then approved or rejected;
@@ -91,6 +92,8 @@ export async function applyExpenseStatus(
         description: `Expense Payment: ${updated.description}`,
       });
     }
+    // DM-003: the double-entry ledger (idempotent, never blocks the approval).
+    await postExpenseQuietly(updated.id);
   }
 
   return updated;

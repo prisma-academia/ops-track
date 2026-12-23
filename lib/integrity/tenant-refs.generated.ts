@@ -404,12 +404,44 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "stations"
   },
   {
+    model: "Lane",
+    table: "lanes",
+    column: "destinationId",
+    relation: "destination",
+    parentModel: "Location",
+    parentTable: "locations"
+  },
+  {
+    model: "Lane",
+    table: "lanes",
+    column: "originId",
+    relation: "origin",
+    parentModel: "Location",
+    parentTable: "locations"
+  },
+  {
     model: "LedgerAccount",
     table: "ledger_accounts",
     column: "parentId",
     relation: "parent",
     parentModel: "LedgerAccount",
     parentTable: "ledger_accounts"
+  },
+  {
+    model: "Location",
+    table: "locations",
+    column: "depotId",
+    relation: "depot",
+    parentModel: "Depot",
+    parentTable: "depots"
+  },
+  {
+    model: "Location",
+    table: "locations",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
   },
   {
     model: "NotificationDelivery",
@@ -514,6 +546,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "tank",
     parentModel: "Tank",
     parentTable: "tanks"
+  },
+  {
+    model: "RateCard",
+    table: "rate_cards",
+    column: "laneId",
+    relation: "lane",
+    parentModel: "Lane",
+    parentTable: "lanes"
+  },
+  {
+    model: "RateCard",
+    table: "rate_cards",
+    column: "transporterId",
+    relation: "transporter",
+    parentModel: "Transporter",
+    parentTable: "fleet_transporters"
   },
   {
     model: "RoleTemplate",
@@ -918,6 +966,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "Transport",
     table: "fleet_transports",
+    column: "destinationLocationId",
+    relation: "destinationLocation",
+    parentModel: "Location",
+    parentTable: "locations"
+  },
+  {
+    model: "Transport",
+    table: "fleet_transports",
     column: "driverId",
     relation: "driver",
     parentModel: "Driver",
@@ -926,10 +982,26 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "Transport",
     table: "fleet_transports",
+    column: "laneId",
+    relation: "lane",
+    parentModel: "Lane",
+    parentTable: "lanes"
+  },
+  {
+    model: "Transport",
+    table: "fleet_transports",
     column: "orderId",
     relation: "order",
     parentModel: "Order",
     parentTable: "fleet_orders"
+  },
+  {
+    model: "Transport",
+    table: "fleet_transports",
+    column: "originLocationId",
+    relation: "originLocation",
+    parentModel: "Location",
+    parentTable: "locations"
   },
   {
     model: "Transport",

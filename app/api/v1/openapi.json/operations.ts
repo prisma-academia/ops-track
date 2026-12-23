@@ -14,6 +14,10 @@ import * as openingBalances from "@/app/api/tenant/ledger/opening-balances/route
 import * as measurementMode from "@/app/api/tenant/policy/measurement-mode/route";
 import * as strappingCompute from "@/app/api/tenant/stations/[id]/tanks/[tankId]/strapping/compute/route";
 import * as strapping from "@/app/api/tenant/stations/[id]/tanks/[tankId]/strapping/route";
+import * as locations from "@/app/api/tenant/fleet/locations/route";
+import * as locationClusters from "@/app/api/tenant/fleet/locations/clusters/route";
+import * as lanes from "@/app/api/tenant/fleet/lanes/route";
+import * as rateCards from "@/app/api/tenant/fleet/lanes/[id]/rate-cards/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -40,4 +44,12 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/stations/[id]/tanks/[tankId]/strapping", tag: "Station", summary: "A tank's strapping chart", spec: strapping.GET.spec },
   { method: "POST", path: "/tenant/stations/[id]/tanks/[tankId]/strapping", tag: "Station", summary: "Upload a strapping chart (CSV)", spec: strapping.POST.spec },
   { method: "GET", path: "/tenant/stations/[id]/tanks/[tankId]/strapping/compute", tag: "Station", summary: "Litres from a dip in cm", spec: strappingCompute.GET.spec },
+  { method: "GET", path: "/tenant/fleet/locations", tag: "Fleet master data", summary: "List places", spec: locations.GET.spec },
+  { method: "POST", path: "/tenant/fleet/locations", tag: "Fleet master data", summary: "Add a place", spec: locations.POST.spec },
+  { method: "GET", path: "/tenant/fleet/locations/clusters", tag: "Fleet master data", summary: "Free-text places on older trips, grouped", spec: locationClusters.GET.spec },
+  { method: "POST", path: "/tenant/fleet/locations/clusters", tag: "Fleet master data", summary: "Apply reviewed groups and link the trips", spec: locationClusters.POST.spec },
+  { method: "GET", path: "/tenant/fleet/lanes", tag: "Fleet master data", summary: "Lanes and their current rates", spec: lanes.GET.spec },
+  { method: "POST", path: "/tenant/fleet/lanes", tag: "Fleet master data", summary: "Add a lane", spec: lanes.POST.spec },
+  { method: "GET", path: "/tenant/fleet/lanes/[id]/rate-cards", tag: "Fleet master data", summary: "The rate in force on a lane", spec: rateCards.GET.spec },
+  { method: "POST", path: "/tenant/fleet/lanes/[id]/rate-cards", tag: "Fleet master data", summary: "Add a rate card", spec: rateCards.POST.spec },
 ];

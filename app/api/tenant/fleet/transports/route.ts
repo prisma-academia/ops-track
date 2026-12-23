@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { findLane, resolveLocation } from "@/lib/fleet/master-data";
 import { DomainError } from "@/lib/api/errors";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
@@ -110,8 +111,14 @@ export async function POST(request: Request) {
         await tx.transportInvitation.update({ where: { id: invitation.id }, data: { status: "ACCEPTED", respondedAt: new Date() } });
       }
 
+      // DM-007: every new trip is tied to master data: the order's depot as origin, the destination as a location.
+      const order = body.orderId ? await tx.order.findFirst({ where: { id: body.orderId, tenantId: actor.tenantId }, select: { sourceDepot: true } }) : null;
+      const origin = order?.sourceDepot ? await resolveLocation(tx as never, { tenantId: actor.tenantId, name: order.sourceDepot, kind: "DEPOT" }) : null;
+
       const results = [];
       for (const assignment of body.assignments) {
+        const destination = await resolveLocation(tx as never, { tenantId: actor.tenantId, name: assignment.destination });
+        const lane = await findLane(tx as never, actor.tenantId, origin?.id ?? null, destination.id);
         const t = await tx.transport.create({
           data: {
             tenantId: actor.tenantId,
@@ -126,6 +133,9 @@ export async function POST(request: Request) {
             oneTimeTruckPlate: assignment.oneTimeTruckPlate ?? null,
             oneTimeDriverName: assignment.oneTimeDriverName ?? null,
             destination: assignment.destination,
+            originLocationId: origin?.id ?? null,
+            destinationLocationId: destination.id,
+            laneId: lane?.id ?? null,
             productType: body.productType ?? null,
             ratePerLiter: assignment.ratePerLiter,
             litersCarried: assignment.litersCarried,

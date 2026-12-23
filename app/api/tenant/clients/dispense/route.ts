@@ -6,6 +6,8 @@ import { pricesMatch } from "@/lib/pricing/current-price";
 import { loadFill } from "@/lib/commercial/dispense";
 import { assertWithinLimits, litresToday, settleFill, verifyDriver } from "@/lib/commercial/fuel-authorisation";
 import { askClientToApprove } from "@/lib/commercial/fill-approval";
+import { FILL_DISPENSED_EVENT } from "@/lib/commercial/fill-receipt";
+import { enqueue } from "@/lib/outbox";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -162,6 +164,8 @@ async function postHandler(request: Request) {
         },
       });
       const balanceAfter = pending ? null : await settleFill(tx, { tenantId: actor.tenantId, clientId: client.id, billingModel: client.billingModel, orderId: order.id, totalAmount, description });
+      // COM-002: receipt to the client admin, sent by the outbox once this commits.
+      if (!pending) await enqueue(tx, { type: FILL_DISPENSED_EVENT, tenantId: actor.tenantId, aggregateType: "ClientFuelOrder", aggregateId: order.id, payload: { orderId: order.id }, dedupeKey: `fill-receipt:${order.id}` });
       return { order, balanceAfter };
     });
 

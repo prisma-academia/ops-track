@@ -12,8 +12,21 @@ import { businessDateOf, businessDayWindow } from "@/lib/shared/time";
  */
 export const PIN_MAX_FAILURES = 5;
 export const PIN_LOCK_MINUTES = 15;
-/** Fills that count against today's limits: done, approved, or waiting for approval. */
-const COUNTED = ["DISPENSED", "APPROVED", "PENDING_APPROVAL"] as const;
+/**
+ * Fills that count against today's limits: dispensed, or approved / waiting
+ * for approval and still inside the approval window. An expired request no
+ * longer holds the litres (it can't be pumped), so it doesn't block the
+ * vehicle for the rest of the day. Voided and cancelled fills never count.
+ */
+export const APPROVAL_TTL_MINUTES = 60;
+export function countedFills(now: Date) {
+  const cutoff = new Date(now.getTime() - APPROVAL_TTL_MINUTES * 60_000);
+  return [
+    { status: "DISPENSED" as const },
+    { status: "PENDING_APPROVAL" as const, createdAt: { gt: cutoff } },
+    { status: "APPROVED" as const, decidedAt: { gt: cutoff } },
+  ];
+}
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -90,7 +103,7 @@ export async function tenantTimeZone(tenantId: string) {
 
 export async function litresToday(db: Tx | typeof prisma, input: { tenantId: string; clientId: string; vehicleId: string; timeZone: string; now: Date; excludeOrderId?: string }) {
   const { start, end } = businessDayWindow(businessDateOf(input.now, input.timeZone), input.timeZone);
-  const base = { tenantId: input.tenantId, status: { in: [...COUNTED] }, createdAt: { gte: start, lt: end }, ...(input.excludeOrderId ? { id: { not: input.excludeOrderId } } : {}) };
+  const base = { tenantId: input.tenantId, OR: countedFills(input.now), createdAt: { gte: start, lt: end }, ...(input.excludeOrderId ? { id: { not: input.excludeOrderId } } : {}) };
   const [vehicle, client] = await Promise.all([
     db.clientFuelOrder.aggregate({ where: { ...base, vehicleId: input.vehicleId }, _sum: { liters: true } }),
     db.clientFuelOrder.aggregate({ where: { ...base, clientId: input.clientId }, _sum: { liters: true } }),

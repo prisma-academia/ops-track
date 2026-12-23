@@ -21,7 +21,21 @@ export const accountMachine = defineMachine<ClientAccountStage, AccountAction>("
   close: { from: ["ACTIVE"], to: "CLOSED", label: "Close the account" },
 });
 
-export const missingKyc = (have: ClientKycType[]) => REQUIRED_KYC.filter((t) => !have.includes(t));
+/** Client-list filters (COM-001): "applications" = being prepared or waiting for review. */
+export const CLIENT_STAGE_FILTERS = ["applications", "review", "active", "declined", "closed"] as const;
+export type ClientStageFilter = (typeof CLIENT_STAGE_FILTERS)[number];
+export function clientStageFilter(raw: string | null | undefined): { in: ClientAccountStage[] } | ClientAccountStage | null {
+  switch (raw) {
+    case "applications": return { in: ["APPLIED", "UNDER_REVIEW"] };
+    case "review": return "UNDER_REVIEW";
+    case "active": return "ACTIVE";
+    case "declined": return "DECLINED";
+    case "closed": return "CLOSED";
+    default: return null;
+  }
+}
+
+export const missingKyc =(have: ClientKycType[]) => REQUIRED_KYC.filter((t) => !have.includes(t));
 
 export type Terms = { billingModel: "PREPAID" | "POSTPAID"; creditLimit?: number; billingCycleDays?: number };
 

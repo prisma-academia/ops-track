@@ -6,6 +6,7 @@ import { deliverBriefEmail } from "@/lib/ai/brief/deliver";
 import { notifyStationDay, STATION_DAY_EVENTS } from "@/lib/station/day-events";
 import { projectStationDayEvent } from "@/lib/read-models/kpi";
 import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
+import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
 
 /**
  * ARCH-005: event type → subscribers. Add a subscriber here; never call side
@@ -27,6 +28,9 @@ export function outboxRegistry(): Registry {
       { name: "notification-push", handle: pushNotificationMessage },
       { name: "notification-email", handle: deliverNotificationEmails },
     ],
+    // COM-002: client receipts and void notices.
+    [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
+    [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],
   };
   for (const key of Object.keys(registry)) {
     if (!key || key === "undefined") throw new Error("outbox registry built with an undefined event type (import cycle)");

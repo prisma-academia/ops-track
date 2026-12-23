@@ -18,6 +18,8 @@ import { RegisterBody } from "../start/route";
 import { urls } from "@/lib/hosts";
 import { mintHandoff } from "@/lib/auth/handoff";
 import { requestMeta } from "@/lib/auth/audit";
+import { saleablePlans, suggestPlan } from "@/lib/billing/suggest-plan";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
 
 const QUARANTINE_DAYS = 90;
 
@@ -69,12 +71,28 @@ export async function POST(request: Request) {
 
     const passwordHash = await hashPassword(body.password);
 
+    // SS-002: the modules the owner chose (both when an older client sent none),
+    // and the plan the wizard suggested for the size they gave.
+    const modules = body.modules?.length ? [...new Set(body.modules)] : ["FLEET", "STATION"];
+    const plans = selfServeBillingEnabled() ? await saleablePlans().catch(() => []) : [];
+    const suggested = plans.length
+      ? suggestPlan({ modules: modules as Array<"STATION" | "FLEET">, stations: body.stationCount ?? 1, trucks: body.truckCount ?? 0 }, plans)
+      : null;
+    const signupProfile = {
+      ...(body.businessType ? { businessType: body.businessType } : {}),
+      ...(body.stationCount !== undefined ? { stations: body.stationCount } : {}),
+      ...(body.truckCount !== undefined ? { trucks: body.truckCount } : {}),
+      ...(suggested ? { suggestedPlan: suggested.code } : {}),
+      ...(body.planCode && plans.some((p) => p.code === body.planCode) ? { chosenPlan: body.planCode } : {}),
+    };
+
     const created = await prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({
         data: {
           slug: body.slug,
           name: body.name,
-          activeModules: ["FLEET", "STATION"],
+          activeModules: modules,
+          settingsJson: Object.keys(signupProfile).length ? { signupProfile } : {},
           companyEmail: body.companyEmail ?? null,
           companyPhone: body.companyPhone ?? null,
           website: body.website ?? null,
@@ -130,7 +148,7 @@ export async function POST(request: Request) {
           action: "tenant.self_register",
           targetType: "Tenant",
           targetId: tenant.id,
-          afterJson: { slug: tenant.slug, name: tenant.name, ownerEmail: owner.email } as object,
+          afterJson: { slug: tenant.slug, name: tenant.name, ownerEmail: owner.email, modules, ...signupProfile } as object,
         },
       });
       return { tenant, owner };

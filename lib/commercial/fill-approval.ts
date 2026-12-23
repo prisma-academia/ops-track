@@ -5,7 +5,9 @@ import { sendEmail } from "@/lib/email/send";
 import { notificationEmail } from "@/lib/email/templates";
 import { formatMoney } from "@/lib/format";
 import { logger } from "@/lib/logger";
-import { settleFill } from "./fuel-authorisation";
+import { APPROVAL_TTL_MINUTES, settleFill } from "./fuel-authorisation";
+import { enqueue } from "@/lib/outbox";
+import { FILL_DISPENSED_EVENT } from "./fill-receipt";
 
 /**
  * COM-002 (L14 FuelAuthorisation): a fill that needs the client admin's OK.
@@ -20,8 +22,8 @@ export const fillMachine = defineMachine<FillStatus, FillAction>("client-fill", 
   dispense: { from: ["APPROVED"], to: "DISPENSED", label: "Pump the approved fill" },
   cancel: { from: ["PENDING_APPROVAL", "APPROVED"], to: "CANCELLED", label: "Cancel the fill" },
 });
-/** An approval older than this has to be asked for again. */
-export const APPROVAL_TTL_MINUTES = 60;
+/** An approval older than this has to be asked for again (shared with the limit count). */
+export { APPROVAL_TTL_MINUTES };
 
 const orderSelect = {
   id: true, tenantId: true, clientId: true, status: true, liters: true, productType: true, totalAmount: true, pricePerLiter: true, createdAt: true, decidedAt: true,
@@ -91,6 +93,7 @@ export async function dispenseApprovedFill(input: { tenantId: string; orderId: s
       description: `${Number(o.liters)}L ${o.productType} @ ₦${Number(o.pricePerLiter)}/L dispensed to ${o.vehicle.plateNumber}${o.client.billingModel === "PREPAID" ? "" : " on credit"} at ${o.station.name} (approved by client)`,
     });
     await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "dispense", fromState: "APPROVED", toState: to, actorId: input.actorId, reason: null });
+    await enqueue(tx, { type: FILL_DISPENSED_EVENT, tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, payload: { orderId: o.id }, dedupeKey: `fill-receipt:${o.id}` });
     return { id: o.id, status: to, balanceAfter };
   });
 }

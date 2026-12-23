@@ -67,6 +67,8 @@ export const RATE_PRESETS = {
   REFRESH: { name: "refresh", limit: 30, windowSeconds: 15 * 60 },
   /** ID-004: PIN switches per kiosk network; each person is also locked out per kiosk after 5 wrong PINs. */
   KIOSK_PIN: { name: "kiosk-pin", limit: 60, windowSeconds: 15 * 60 },
+  /** SS-002: the sign-up wizard checks the address as the visitor types (debounced). */
+  SIGNUP_LOOKUP: { name: "signup-lookup", limit: 120, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitPreset>;
 
 const limiters = new Map<string, RateLimiterAbstract>();

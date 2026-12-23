@@ -324,6 +324,8 @@ export const ERROR_CATALOGUE = {
   export_expired: 410,
   // EXC-001: a verified resolution that can't post to the books yet
   exception_posting_blocked: 409,
+  /** COM-002: a fill already on an invoice is corrected with a credit note, not a void. */
+  fill_invoiced: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

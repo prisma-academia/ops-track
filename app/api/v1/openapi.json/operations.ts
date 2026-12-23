@@ -72,6 +72,8 @@ import * as entitlements from "@/app/api/tenant/entitlements/route";
 import * as workspaceExports from "@/app/api/tenant/workspace/exports/route";
 import * as workspaceExportDownload from "@/app/api/tenant/workspace/exports/[id]/download/route";
 import * as workspaceDelete from "@/app/api/tenant/workspace/delete/route";
+import * as registerPlans from "@/app/api/auth/register/plans/route";
+import * as registerSlug from "@/app/api/auth/register/slug/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -170,4 +172,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/workspace/exports", tag: "Workspace", summary: "Ask for a full workspace export; a download link is e-mailed when ready (owner)", spec: workspaceExports.POST.spec },
   { method: "GET", path: "/tenant/workspace/exports/[id]/download", tag: "Workspace", summary: "Download an export (signed link from the e-mail, or the signed-in owner)", spec: workspaceExportDownload.GET.spec },
   { method: "POST", path: "/tenant/workspace/delete", tag: "Workspace", summary: "Delete the workspace: password and typed address; closes now, deleted after the cooling-off (owner)", spec: workspaceDelete.POST.spec },
+  { method: "GET", path: "/auth/register/plans", tag: "Auth", summary: "Sign-up wizard: plans on sale and the one suggested for the given modules, stations and trucks", spec: registerPlans.GET.spec },
+  { method: "GET", path: "/auth/register/slug", tag: "Auth", summary: "Sign-up wizard: is a workspace address free (with alternatives when it is not)", spec: registerSlug.GET.spec },
 ];

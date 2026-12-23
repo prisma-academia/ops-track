@@ -403,7 +403,6 @@ export const ERROR_CATALOGUE = {
   // UX-010: server documents (PDF, share links)
   document_not_issued: 409,
   document_recipient_invalid: 400,
-  whatsapp_not_configured: 503,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

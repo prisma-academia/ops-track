@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { depotExposure } from "@/lib/fleet/depot-exposure";
 import { Money, Litres } from "@/components/ds/figures";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -17,9 +18,12 @@ export default async function DepotExposurePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Depot stock &amp; exposure</h1>
-        <p className="text-sm text-muted-foreground">Product you have bought but not lifted, what suppliers owe you for shortages, and product on trucks now. Valued at order cost (price + loading).</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Depot stock &amp; exposure</h1>
+          <p className="text-sm text-muted-foreground">Product you have bought but not lifted, what suppliers owe you for shortages, and product on trucks now. Valued at order cost (price + loading).</p>
+        </div>
+        <Button asChild size="sm" variant="outline"><a href="/api/tenant/fleet/exposure/export" download>Export CSV</a></Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

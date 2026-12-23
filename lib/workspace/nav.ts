@@ -149,6 +149,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
         children: [
           { key: "trucks", title: "Trucks", href: "/admin/fleet/trucks", icon: "TruckIcon", module: "FLEET", permission: P.TENANT_FLEET_TRUCKS_READ.key },
           { key: "drivers", title: "Drivers", href: "/admin/fleet/drivers", icon: "SteeringIcon", module: "FLEET", permission: P.TENANT_FLEET_DRIVERS_READ.key },
+          // FLT-007 follow-up: every truck's and driver's documents, expired and expiring first.
+          { key: "fleetCompliance", title: "Documents", href: "/admin/fleet/compliance", icon: "FileTextIcon", module: "FLEET", permission: P.TENANT_FLEET_TRUCKS_READ.key },
         ],
       },
       {

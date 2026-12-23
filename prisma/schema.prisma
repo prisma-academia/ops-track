@@ -1932,10 +1932,13 @@ model TripIncident {
   resolvedAt   DateTime?
   resolvedById String?
   resolution   String?   @db.Text
+  /// FLT-011 follow-up: the driver link's own reference for an incident reported from the phone, so a resend records once (null: reported by staff).
+  clientRef    String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([transportId, clientRef])
   @@index([tenantId])
   @@index([transportId])
   @@index([tenantId, status])
@@ -2901,6 +2904,8 @@ model TransportInvitation {
   respondedByMemberId String?
   /// FLT-012: the trip created when the offer was accepted (plain id).
   transportId         String?
+  /// FLT-012 follow-up: when the portal logins were reminded that the offer is about to expire (once per offer).
+  expiryReminderAt    DateTime?
 
   @@index([tenantId])
   @@index([orderId])

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { DEFAULT_DEMURRAGE_FREE_HOURS, laneAnalytics } from "@/lib/fleet/lane-analytics";
+import { lanePnl } from "@/lib/fleet/lane-pnl";
 import { LaneTermsDialog } from "@/components/fleet/lane-terms-dialog";
 import { Money, Litres } from "@/components/ds/figures";
 import { Badge } from "@/components/ui/badge";
@@ -57,7 +58,7 @@ export default async function LaneAnalyticsPage({ searchParams }: { searchParams
   const to = isYmd(sp.to) ? new Date(`${sp.to}T23:59:59.999Z`) : new Date();
   const fromRaw = isYmd(sp.from) ? new Date(`${sp.from}T00:00:00.000Z`) : new Date(to.getTime() - 90 * DAY);
   const from = fromRaw > to || to.getTime() - fromRaw.getTime() > 400 * DAY ? new Date(to.getTime() - 90 * DAY) : fromRaw;
-  const a = await laneAnalytics(actor.tenantId, { from, to });
+  const [a, pnl] = await Promise.all([laneAnalytics(actor.tenantId, { from, to }), lanePnl(actor.tenantId, { from, to })]);
   const canEdit = hasPermission(actor, PERMISSIONS.TENANT_FLEET_SETTINGS_WRITE.key);
   const t = a.totals;
 
@@ -129,6 +130,46 @@ export default async function LaneAnalyticsPage({ searchParams }: { searchParams
                     </TableCell>
                   </TableRow>
                 ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Lane P&amp;L</CardTitle>
+          <CardDescription>Finished trips: drop sales value, less product at order cost (price + loading), haulage (settlement net, else rate × litres, plus onward drops you pay for) and driver expenses. Demurrage is not included.{pnl.totals.unpriced ? ` ${pnl.totals.unpriced} trip${pnl.totals.unpriced === 1 ? "" : "s"} without an order have no product cost.` : ""}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {pnl.lanes.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No finished trips in this period.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow><TableHead>Lane</TableHead><TableHead className="text-right">Trips</TableHead><TableHead className="text-right">Revenue</TableHead><TableHead className="text-right">Product</TableHead><TableHead className="text-right">Haulage</TableHead><TableHead className="text-right">Trip cash</TableHead><TableHead className="text-right">Margin</TableHead><TableHead className="text-right">Per litre</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {pnl.lanes.map((l) => (
+                  <TableRow key={l.key}>
+                    <TableCell className="font-medium">{l.label}</TableCell>
+                    <TableCell className="text-right">{l.trips}</TableCell>
+                    <TableCell className="text-right"><Money value={l.revenue} /></TableCell>
+                    <TableCell className="text-right"><Money value={l.productCost} /></TableCell>
+                    <TableCell className="text-right"><Money value={l.haulage} /></TableCell>
+                    <TableCell className="text-right"><Money value={l.tripCash} /></TableCell>
+                    <TableCell className="text-right font-medium"><Money value={l.margin} /></TableCell>
+                    <TableCell className="text-right"><Money value={l.marginPerLitre} /></TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="font-semibold">
+                  <TableCell>All lanes</TableCell>
+                  <TableCell className="text-right">{pnl.totals.trips}</TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.revenue} /></TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.productCost} /></TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.haulage} /></TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.tripCash} /></TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.margin} /></TableCell>
+                  <TableCell className="text-right"><Money value={pnl.totals.litres > 0 ? Math.round((pnl.totals.margin / pnl.totals.litres) * 100) / 100 : 0} /></TableCell>
+                </TableRow>
               </TableBody>
             </Table>
           )}

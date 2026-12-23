@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { TransportersTable } from "./table";
 import { StatusFilter } from "@/components/status-filter";
@@ -61,12 +61,20 @@ export default async function TransportersPage({
         title="Transporters"
         description="Logistics companies and transport partners in your fleet network."
         action={
-          <Button asChild>
-            <Link href="/admin/fleet/transporters/new">
-              <Plus className="mr-2 h-4 w-4" />
-              Add Transporter
-            </Link>
-          </Button>
+          <div className="flex gap-2">
+            {/* FLT-005 follow-up: balances aged both ways. */}
+            {hasPermission(actor, PERMISSIONS.TENANT_FLEET_PAYMENTS_READ.key) ? (
+              <Button asChild variant="outline">
+                <Link href="/admin/fleet/transporters/balances">Balances</Link>
+              </Button>
+            ) : null}
+            <Button asChild>
+              <Link href="/admin/fleet/transporters/new">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Transporter
+              </Link>
+            </Button>
+          </div>
         }
       />
 

@@ -25,6 +25,8 @@ export default async function PartnerStatementPage({ searchParams }: { searchPar
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm"><Link href={`/partner/statement?month=${r.prev}`}>Previous month</Link></Button>
           <Button asChild variant="outline" size="sm"><Link href={`/partner/statement?month=${r.next}`}>Next month</Link></Button>
+          <Button asChild variant="outline" size="sm"><a href={`/api/partner/statement/export?month=${r.month}&format=pdf`} download>Download PDF</a></Button>
+          <Button asChild variant="outline" size="sm"><a href={`/api/partner/statement/export?month=${r.month}&format=csv`} download>CSV</a></Button>
         </div>
       </div>
       <section className="rounded-xl border border-border bg-card p-4">

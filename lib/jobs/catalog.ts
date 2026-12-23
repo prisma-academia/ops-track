@@ -29,6 +29,8 @@ import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
 import { purgeWebhookLog } from "@/lib/webhooks/deliver";
 import { syncAllParties } from "@/lib/parties/sync";
+import { runOfferExpiryReminders } from "@/lib/fleet/transporter-portal/offer-alerts";
+import { runFleetAlerts } from "@/lib/fleet/fleet-alerts";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -84,4 +86,8 @@ export const JOBS: Job[] = [
   { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
   // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
   { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
+  // FLT-012 follow-up: pending trip offers expiring within 2 h remind the transporter's portal logins (once per offer).
+  { name: "transporter-offer-reminders", schedule: { kind: "every", minutes: 15 }, run: (now) => runOfferExpiryReminders(now) },
+  // FLT-008 / FLT-009 follow-up: unlifted product over 60 days (weekly), yesterday's outlier trips, trucks waiting past the free time.
+  { name: "fleet-alerts", schedule: { kind: "daily", at: "07:30" }, run: (now) => runFleetAlerts(now) },
 ];

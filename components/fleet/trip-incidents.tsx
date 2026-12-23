@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiPatch, apiPost } from "@/lib/client/api";
+import { uploadThroughServer } from "@/lib/client-upload";
 
 export type IncidentRow = {
   id: string;
@@ -28,7 +29,11 @@ export type IncidentRow = {
   claimAmount: number | null;
   recoveredAmount: number | null;
   resolution: string | null;
+  /** FLT-006 follow-up: photos and documents (police report, towing receipt). */
+  evidence?: { label: string; url: string }[];
 };
+
+const MAX_EVIDENCE = 10;
 
 const TYPES = [
   ["BREAKDOWN", "Breakdown"],
@@ -63,9 +68,20 @@ export function TripIncidents({ transportId, inTransit, incidents }: { transport
   const [form, setForm] = useState({ type: "BREAKDOWN", occurredAt: localNow(), location: "", description: "", litresLost: "0", cost: "0" });
   const [note, setNote] = useState("");
   const [claim, setClaim] = useState({ claimStatus: "FILED", claimRef: "", claimAmount: "", recoveredAmount: "" });
+  const [files, setFiles] = useState<File[]>([]);
 
   const report = async () => {
     setBusy(true);
+    // FLT-006 follow-up: photos and documents go through the checked server upload first.
+    const evidence: { label: string; url: string }[] = [];
+    for (const file of files.slice(0, MAX_EVIDENCE)) {
+      const up = await uploadThroughServer("/api/tenant/upload/direct?kind=receipt", file);
+      if (!up.ok) {
+        setBusy(false);
+        return void toast.error(`${file.name}: ${up.message}`);
+      }
+      evidence.push({ label: file.name.slice(0, 120) || "Photo", url: up.publicUrl || up.key });
+    }
     const res = await apiPost(`/api/tenant/fleet/transports/${transportId}/incidents`, {
       type: form.type,
       occurredAt: new Date(form.occurredAt).toISOString(),
@@ -73,11 +89,13 @@ export function TripIncidents({ transportId, inTransit, incidents }: { transport
       description: form.description,
       litresLost: Number(form.litresLost) || 0,
       cost: Number(form.cost) || 0,
+      ...(evidence.length ? { evidence } : {}),
     });
     setBusy(false);
     if (res.error) return void toast.error(res.error.message);
     toast.success("Incident reported.");
     setReporting(false);
+    setFiles([]);
     router.refresh();
   };
 
@@ -130,6 +148,13 @@ export function TripIncidents({ transportId, inTransit, incidents }: { transport
               {i.claimStatus !== "NONE" && ` · Insurance ${i.claimStatus.toLowerCase()}${i.claimRef ? ` (${i.claimRef})` : ""}${i.recoveredAmount !== null ? `, ${naira(i.recoveredAmount)} recovered` : ""}`}
             </p>
             {i.resolution && <p className="text-muted-foreground">Outcome: {i.resolution}</p>}
+            {i.evidence?.length ? (
+              <p className="flex flex-wrap gap-x-3 gap-y-1">
+                {i.evidence.map((e, n) => (
+                  <a key={n} className="underline underline-offset-2" href={e.url} target="_blank" rel="noreferrer">{e.label}</a>
+                ))}
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2 pt-1">
               {i.status === "OPEN" && (
                 <>
@@ -181,6 +206,11 @@ export function TripIncidents({ transportId, inTransit, incidents }: { transport
             <div className="space-y-1.5">
               <Label htmlFor="inc-cost">Cost (₦): towing, repairs, police</Label>
               <Input id="inc-cost" inputMode="decimal" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="inc-files">Photos or documents (up to {MAX_EVIDENCE})</Label>
+              <Input id="inc-files" type="file" multiple accept="image/*,application/pdf" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, MAX_EVIDENCE))} />
+              {files.length ? <p className="text-xs text-muted-foreground">{files.length} file{files.length === 1 ? "" : "s"} chosen</p> : null}
             </div>
           </div>
           <DialogFooter>

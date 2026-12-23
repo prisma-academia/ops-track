@@ -45,7 +45,7 @@ export default async function PartnerTripsPage({ searchParams }: { searchParams:
               {r.trips.map((t) => (
                 <tr key={t.id}>
                   <td className="px-4 py-2 whitespace-nowrap">{f.date(t.dispatchedAt)}</td>
-                  <td className="px-4 py-2"><p className="font-medium">To {t.destination}</p><p className="text-xs text-muted-foreground">{t.product ?? "Product"} · {f.money(t.ratePerLiter)} per litre{t.drops ? ` · ${t.drops} drop${t.drops === 1 ? "" : "s"}` : ""}</p></td>
+                  <td className="px-4 py-2"><p className="font-medium"><Link className="underline-offset-2 hover:underline" href={`/partner/trips/${t.id}`}>To {t.destination}</Link></p><p className="text-xs text-muted-foreground">{t.product ?? "Product"} · {f.money(t.ratePerLiter)} per litre{t.drops ? ` · ${t.drops} drop${t.drops === 1 ? "" : "s"}` : ""}</p></td>
                   <td className="px-4 py-2">{t.truck ?? "—"}<p className="text-xs text-muted-foreground">{t.driver ?? "—"}</p></td>
                   <td className="px-4 py-2 text-right tabular-nums">{f.litres(t.litersCarried, 0)}{t.litersDelivered != null ? <p className="text-xs text-muted-foreground">{f.litres(t.litersDelivered, 0)} delivered</p> : null}</td>
                   <td className="px-4 py-2"><Badge variant="outline">{STATUS_LABEL[t.status] ?? t.status}</Badge>{stage(t) ? <p className="text-xs text-muted-foreground">{stage(t)}</p> : t.finishedAt ? <p className="text-xs text-muted-foreground">{f.date(t.finishedAt)}</p> : null}</td>

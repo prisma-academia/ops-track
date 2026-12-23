@@ -56,6 +56,8 @@ const FLEET_SEGMENTS = [
   // FLT-008 / FLT-009
   "exposure",
   "lane-analytics",
+  // FLT-007 follow-up: fleet documents register
+  "compliance",
 ] as const;
 
 export const ROUTE_ALIASES: readonly RouteAlias[] = [

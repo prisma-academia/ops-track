@@ -93,6 +93,12 @@ const schema = z.object({
   BACKUP_MAX_AGE_HOURS: z.coerce.number().positive().max(24 * 30).default(26),
   /** A backup smaller than this is treated as broken (an empty or failed dump). */
   BACKUP_MIN_BYTES: z.coerce.number().int().min(0).default(1024),
+  /**
+   * OPS-008: a scratch database a backup was restored into for a drill. Set it
+   * on the worker only while a drill runs; the restore-drill-check job then
+   * compares it (migrations, key row counts) with the live database. Read only.
+   */
+  RESTORE_DRILL_DATABASE_URL: z.string().min(1).optional(),
   /** Deployment id (git sha) for skew protection and log correlation. */
   DEPLOYMENT_ID: z.string().optional(),
   NEXT_PUBLIC_S3_DOMAIN: z.string().optional(),

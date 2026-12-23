@@ -29,6 +29,7 @@ import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
 import { purgeWebhookLog } from "@/lib/webhooks/deliver";
 import { syncAllParties } from "@/lib/parties/sync";
+import { restoreDrillCheckConfigured, runRestoreDrillCheck } from "@/lib/ops/restore-drill";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -84,4 +85,6 @@ export const JOBS: Job[] = [
   { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
   // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
   { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
+  // OPS-008: while RESTORE_DRILL_DATABASE_URL is set (during a drill), compare the restored copy with live. Use "Run now" on the console.
+  { name: "restore-drill-check", schedule: { kind: "daily", at: "10:30" }, enabled: restoreDrillCheckConfigured, run: () => runRestoreDrillCheck() },
 ];

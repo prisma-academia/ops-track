@@ -149,6 +149,8 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["PlatformSetting", "console-managed platform-wide settings"],
   ["IdempotencyRecord", "request replay store keyed by a hash of the caller's credential"],
   ["Announcement", "console banners targeted at segments of tenants"],
+  ["CommsTemplate", "CON-007: console-managed message templates shared by all tenants"],
+  ["CommsTemplateVersion", "CON-007: versions of the platform message templates"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

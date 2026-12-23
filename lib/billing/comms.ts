@@ -4,20 +4,17 @@ import { notificationEmail } from "@/lib/email/templates";
 import { urls } from "@/lib/hosts";
 import { formatNaira } from "./money";
 import { enqueue } from "@/lib/outbox";
+import { parseTenantSettings } from "@/lib/tenant/settings";
+import { renderWithFallback } from "@/lib/comms/templates";
+import { billingTemplateKey, type BillingTemplateKind } from "@/lib/comms/catalogue";
 
 /**
  * BIL-013: lifecycle messages (email for now; WhatsApp/in-app via the
  * notification outbox later). Texts are plain and short; every message
  * says what happened, what it means, and the one action to take.
+ * CON-007: the kinds are listed once, in the template catalogue.
  */
-export type BillingNotice =
-  | "trial_reminder"
-  | "trial_expired"
-  | "renewal_invoice"
-  | "payment_received"
-  | "past_due"
-  | "suspended"
-  | "cancelled";
+export type BillingNotice = BillingTemplateKind;
 
 export type NoticeContext = {
   tenantName: string;
@@ -79,6 +76,33 @@ export function billingMessage(kind: BillingNotice, c: NoticeContext): { subject
   }
 }
 
+/** CON-007: the values a billing template can use, formatted the way the built-in text formats them. */
+export function billingTemplateData(c: NoticeContext): Record<string, string> {
+  return {
+    tenantName: c.tenantName,
+    billingUrl: c.billingUrl,
+    planName: c.planName ?? "OpsTrack",
+    amount: c.amountKobo !== undefined ? formatNaira(c.amountKobo) : "",
+    invoiceNumber: c.invoiceNumber ?? "",
+    date: d(c.date),
+    daysLeft: c.daysLeft === undefined ? "" : String(c.daysLeft),
+    daysLeftText: c.daysLeft === undefined ? "" : `${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"}`,
+  };
+}
+
+/**
+ * CON-007: the e-mail and in-app words for a notice. A published template (in
+ * the workspace's language, else English) wins; with none, or if it fails to
+ * render, the built-in `billingMessage` text goes out.
+ */
+export async function billingMessages(kind: BillingNotice, c: NoticeContext, locale = "en") {
+  const data = billingTemplateData(c);
+  const fallback = () => billingMessage(kind, c);
+  const key = billingTemplateKey(kind);
+  const [email, inApp] = await Promise.all([renderWithFallback(key, "EMAIL", locale, data, fallback), renderWithFallback(key, "IN_APP", locale, data, fallback)]);
+  return { email, inApp };
+}
+
 export function billingUrlFor(slug: string): string {
   return urls.tenant(slug, "/admin/billing");
 }
@@ -121,13 +145,13 @@ export async function enqueueBillingNotice(
 export async function deliverBillingNotice(event: { id: string; tenantId: string | null; payload: unknown }): Promise<void> {
   if (!event.tenantId) return;
   const p = event.payload as NoticePayload;
-  const tenant = await prisma.tenant.findUnique({ where: { id: event.tenantId }, select: { name: true, slug: true, activeModules: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: event.tenantId }, select: { name: true, slug: true, activeModules: true, settingsJson: true } });
   if (!tenant) return;
   const owners = await prisma.tenantUser.findMany({
     where: { tenantId: event.tenantId, isOwner: true, status: "ACTIVE" },
     select: { id: true, email: true, firstName: true },
   });
-  const msg = billingMessage(p.kind, {
+  const { email: msg, inApp } = await billingMessages(p.kind, {
     tenantName: tenant.name,
     billingUrl: billingUrlFor(tenant.slug),
     planName: p.ctx.planName,
@@ -135,9 +159,9 @@ export async function deliverBillingNotice(event: { id: string; tenantId: string
     invoiceNumber: p.ctx.invoiceNumber,
     date: p.ctx.date ? new Date(p.ctx.date) : null,
     daysLeft: p.ctx.daysLeft,
-  });
+  }, parseTenantSettings(tenant.settingsJson).locale);
   // BIL-013: the same notice in the owners' in-app inbox (once per event).
-  await deliverInAppOnce(event.id, event.tenantId, tenant.activeModules, owners.map((o) => o.id), msg);
+  await deliverInAppOnce(event.id, event.tenantId, tenant.activeModules, owners.map((o) => o.id), inApp);
 
   let failed: unknown = null;
   for (const o of owners) {

@@ -262,6 +262,13 @@ export const ERROR_CATALOGUE = {
   command_id_reused: 422,
   unknown_command: 400,
   invalid_cursor: 400,
+  // CON-007: message templates
+  template_exists: 409,
+  template_already_published: 409,
+  template_nothing_to_roll_back: 409,
+  template_system_locked: 400,
+  template_lint_failed: 400,
+  template_base_locale_required: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -77,3 +77,86 @@ jobs:
           target: migrate
           push: false
           cache-from: type=gha
+
+  # PERF-002 (todov1/14 §6): k6 smoke against a production build on synthetic
+  # data (prisma/seed-scale.ts, ci profile). Non-blocking: it reports budgets
+  # (perf/budgets.json) in the job summary until a baseline is agreed. All
+  # secrets below are throwaway CI values for a disposable database.
+  perf-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: perf
+          POSTGRES_PASSWORD: perf
+          POSTGRES_DB: opstrack_perf
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U perf -d opstrack_perf"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL: postgresql://perf:perf@localhost:5432/opstrack_perf
+      APP_DOMAIN: opstrack.test
+      SESSION_SECRET: ci-perf-session-secret-not-real
+      OTP_PEPPER: ci-perf-pepper
+      PLATFORM_ADMIN_EMAIL: admin@example.com
+      PLATFORM_ADMIN_PASSWORD: ci-perf-admin-not-real
+      SMTP_HOST: smtp.example.com
+      SMTP_PORT: "587"
+      SMTP_USER: ci
+      SMTP_PASS: ci
+      SMTP_FROM: OpsTrack <noreply@example.com>
+      RATE_LIMIT_ENABLED: "false"
+      YUSR_WEBHOOK_SECRET: ci-perf-webhook-secret
+      PERF_SEED_PASSWORD: ci-perf-owner-password
+      PERF_PASSWORD: ci-perf-owner-password
+      API_HOST: api.opstrack.test
+      BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+      - name: Synthetic scale seed (ci profile)
+        run: npm run -s seed:scale -- --confirm opstrack_perf --profile ci --manifest "$RUNNER_TEMP/perf-manifest.json"
+      - name: Production build
+        run: npx next build
+      - name: Start the standalone server
+        run: |
+          cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/
+          NODE_ENV=production PORT=3000 HOSTNAME=localhost nohup node .next/standalone/server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS -H "host: $API_HOST" "$BASE_URL/api/health/live" > /dev/null && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - uses: grafana/setup-k6-action@v1
+      - name: k6 smoke
+        run: |
+          mkdir -p "$RUNNER_TEMP/k6"
+          k6 run -e PROFILE=smoke -e MANIFEST="$RUNNER_TEMP/perf-manifest.json" -e SUMMARY_DIR="$RUNNER_TEMP/k6" perf/k6/smoke.js
+      - name: k6 webhook storm (smoke profile)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/k6"
+          k6 run -e PROFILE=smoke -e SUMMARY_DIR="$RUNNER_TEMP/k6" perf/k6/webhook-storm.js
+      - name: Budget report
+        if: always()
+        run: cat "$RUNNER_TEMP"/k6/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No k6 summary was written." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-smoke
+          path: |
+            ${{ runner.temp }}/k6
+            ${{ runner.temp }}/server.log
+          if-no-files-found: ignore

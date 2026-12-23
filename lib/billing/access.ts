@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import type { WritePolicy } from "@/lib/db/tenant-context";
 import { accessFor, type AccessDecision, type SubStatus } from "./lifecycle";
 import { getBillingPolicy } from "./policy";
+import { entitlementCache } from "./entitlement-cache";
 
 /**
  * BIL-012: billing access for a tenant. Off unless BILLING_SELF_SERVE=true
@@ -19,6 +20,7 @@ const cache = new Map<string, { at: number; decision: AccessDecision | null }>()
 
 export function invalidateTenantAccess(tenantId: string): void {
   cache.delete(tenantId);
+  entitlementCache.delete(tenantId);
 }
 
 export async function tenantAccess(tenantId: string, now = new Date()): Promise<AccessDecision | null> {

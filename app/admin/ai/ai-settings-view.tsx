@@ -27,6 +27,7 @@ const REASON: Record<string, string> = {
   ai_paused: "OpsTrack support has paused AI for your workspace. Your brief still arrives, written from a template.",
   no_consent: "Accept the data notice to turn AI on.",
   budget_exhausted: "This month's AI budget is used up. Briefs use the template until the 1st.",
+  plan_credits_exhausted: "This month's AI credits in your plan are used up. Briefs use the template until the 1st; the owner can add credits in Billing.",
 };
 
 export function AiSettingsView({ initial }: { initial: View }) {

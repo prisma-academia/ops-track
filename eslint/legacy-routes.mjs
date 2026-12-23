@@ -268,6 +268,8 @@ export const LEGACY_ROUTE_HANDLERS = [
   "app/api/v1/openapi.json/route.ts",
   "app/api/webhooks/whatsapp/route.ts",
   "app/api/webhooks/yusr/route.ts",
+  "app/api/tenant/files/[...key]/route.ts",
+  "app/api/v1/sdk.ts/route.ts",
 ];
 
 /** Route files that still query through `prisma` instead of a repository or service. */
@@ -463,4 +465,9 @@ export const ROUTES_WITH_DIRECT_PRISMA = [
   "app/api/tenant/waybills/lookups/route.ts",
   "app/api/tenant/waybills/route.ts",
   "app/api/webhooks/yusr/route.ts",
+  "app/api/tenant/entitlements/route.ts",
+  "app/api/tenant/fleet/rate-suggestion/route.ts",
+  "app/api/tenant/ledger/pnl/lines/route.ts",
+  "app/api/tenant/ledger/pnl/route.ts",
+  "app/api/tenant/waybills/[id]/arrival-photos/route.ts",
 ];

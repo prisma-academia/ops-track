@@ -1,6 +1,8 @@
 import type { z } from "zod";
 import { requireClientActor, requirePlatformActor, requireTenantActor, assertTenantOwner } from "@/lib/auth/guards";
 import { hasPermission, type ClientActor, type ClientCapability, type PermissionKey, type PlatformActor, type TenantActor } from "@/lib/auth/permissions";
+import { requireTransporterActor } from "@/lib/auth/transporter-guard";
+import type { TransporterActor, TransporterCapability } from "@/lib/auth/transporter-actor";
 import { enforceRateLimit, type RateLimitPreset } from "@/lib/auth/rate-limit";
 import { requestMeta } from "@/lib/auth/audit";
 import { requireCsrf } from "./csrf-guard";
@@ -28,9 +30,11 @@ export type RouteAuth =
   | { kind: "tenant"; permission?: PermissionKey; /** Any one of these (owners always pass). */ anyOf?: readonly PermissionKey[]; module?: "FLEET" | "STATION"; ownerOnly?: boolean; forbiddenMessage?: string }
   | { kind: "platform"; permission?: PermissionKey }
   | { kind: "client"; /** COM-003: only client roles with this capability. */ can?: ClientCapability }
-  | { kind: "public" };
+  | { kind: "public" }
+  /** FLT-012: a transporter portal login; `can` limits the route to the roles with that capability. */
+  | { kind: "transporter"; can?: TransporterCapability };
 
-export type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : null;
+export type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : A extends { kind: "transporter" } ? TransporterActor : null;
 type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
 
 export type RouteContext<A extends RouteAuth, B, Q, P> = {
@@ -62,7 +66,7 @@ export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Shared with `defineAction`: the actor for an auth kind (binds the tenant context for tenant and client callers). */
-export async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | null> {
+export async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | TransporterActor | null> {
   switch (auth.kind) {
     case "tenant": {
       const actor = await requireTenantActor(auth.permission, auth.module);
@@ -76,6 +80,8 @@ export async function authenticate(auth: RouteAuth): Promise<TenantActor | Platf
       return requireClientActor(auth.can);
     case "public":
       return null;
+    case "transporter":
+      return requireTransporterActor(auth.can);
   }
 }
 

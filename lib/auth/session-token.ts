@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
  *   Remove LEGACY_TOKEN after every pre-hash session has expired (12 h TTL).
  */
 
-export type SessionKind = "PLATFORM" | "TENANT" | "CLIENT";
+export type SessionKind = "PLATFORM" | "TENANT" | "CLIENT" | "TRANSPORTER";
 
 const HASH_PREFIX = "h:";
 const LEGACY_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -37,6 +37,8 @@ const NAMES: Record<SessionKind, { host: string; legacy: string }> = {
   PLATFORM: { host: "__Host-mt-platform", legacy: "__mt-platform-session" },
   TENANT: { host: "__Host-mt-tenant", legacy: "__mt-tenant-session" },
   CLIENT: { host: "__Host-mt-client", legacy: "__mt-client-session" },
+  // FLT-012: transporter portal logins.
+  TRANSPORTER: { host: "__Host-mt-transporter", legacy: "__mt-transporter-session" },
 };
 
 const isProduction = () => process.env.NODE_ENV === "production";
@@ -59,6 +61,7 @@ export const ABSOLUTE_TTL_MS: Record<SessionKind, number> = {
   PLATFORM: 8 * 3600_000,
   TENANT: 12 * 3600_000,
   CLIENT: 12 * 3600_000,
+  TRANSPORTER: 12 * 3600_000,
 };
 
 /**
@@ -70,6 +73,7 @@ export const IDLE_LIMIT_MS: Record<SessionKind, number | null> = {
   PLATFORM: 15 * 60_000,
   TENANT: null,
   CLIENT: null,
+  TRANSPORTER: null,
 };
 
 /** How stale `lastSeenAt` may get before a request refreshes it (limits writes). */
@@ -77,6 +81,7 @@ export const TOUCH_AFTER_MS: Record<SessionKind, number> = {
   PLATFORM: 60_000,
   TENANT: 5 * 60_000,
   CLIENT: 5 * 60_000,
+  TRANSPORTER: 5 * 60_000,
 };
 
 export type StoredSession = {

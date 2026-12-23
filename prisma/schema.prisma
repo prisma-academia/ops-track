@@ -114,12 +114,16 @@ enum ActorType {
   TENANT_USER
   CLIENT
   SYSTEM
+  /// FLT-012: a transporter's portal login.
+  TRANSPORTER
 }
 
 enum SessionUserType {
   PLATFORM
   TENANT
   CLIENT
+  /// FLT-012: a transporter's portal login (TransporterMember).
+  TRANSPORTER
 }
 
 enum SessionScope {
@@ -335,6 +339,7 @@ model Tenant {
   supportTickets         SupportTicket[]
   supportTicketMessages  SupportTicketMessage[]
   actionLinks            ActionLink[]
+  transporterMembers     TransporterMember[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -2110,11 +2115,14 @@ model TripSettlement {
   /// The settings the figures were computed under (fleet settings, origin fee).
   settingsSnapshot Json
 
-  computedAt    DateTime
-  computedById  String
-  approvedAt    DateTime?
-  approvedById  String?
-  disputeReason String?   @db.Text
+  computedAt         DateTime
+  computedById       String
+  approvedAt         DateTime?
+  approvedById       String?
+  disputeReason      String?   @db.Text
+  /// FLT-012: when the latest dispute was raised, and by which transporter portal login (null: staff).
+  disputedAt         DateTime?
+  disputedByMemberId String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2274,6 +2282,8 @@ model Transporter {
 
   settlements TripSettlement[]
   rateCards   RateCard[]
+  /// FLT-012: the transporter's portal logins.
+  members     TransporterMember[]
 
   @@index([tenantId])
   @@map("fleet_transporters")
@@ -2868,11 +2878,15 @@ model TransportInvitation {
   ratePerLiter    Decimal? @db.Decimal(10, 2)
   message         String?  @db.Text
 
-  status          InvitationStatus @default(PENDING)
-  respondedAt     DateTime?
-  rejectionReason String?          @db.Text
-  createdAt       DateTime         @default(now())
-  expiresAt       DateTime?
+  status              InvitationStatus @default(PENDING)
+  respondedAt         DateTime?
+  rejectionReason     String?          @db.Text
+  createdAt           DateTime         @default(now())
+  expiresAt           DateTime?
+  /// FLT-012: the transporter portal login that accepted or declined the offer (null: staff).
+  respondedByMemberId String?
+  /// FLT-012: the trip created when the offer was accepted (plain id).
+  transportId         String?
 
   @@index([tenantId])
   @@index([orderId])
@@ -5361,4 +5375,49 @@ model ActionLink {
   @@index([tenantId, kind, targetId])
   @@index([userId, expiresAt])
   @@map("action_links")
+}
+
+enum TransporterMemberRole {
+  ADMIN
+  OPERATIONS
+  FINANCE
+  VIEWER
+}
+
+enum TransporterMemberStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+/// FLT-012 (US-10.3): a person at a transporter company with a login to the
+/// transporter portal. Invited by fleet staff (or the transporter's own admin)
+/// with a one-time set-password link; sees only its own transporter's data.
+model TransporterMember {
+  id                  String                  @id @default(uuid())
+  tenantId            String
+  tenant              Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transporterId       String
+  transporter         Transporter             @relation(fields: [transporterId], references: [id], onDelete: Cascade)
+  email               String
+  fullName            String
+  phone               String?
+  role                TransporterMemberRole   @default(VIEWER)
+  status              TransporterMemberStatus @default(INVITED)
+  passwordHash        String?
+  /// sha256 of the set-password link token (invite or reset); cleared once used.
+  inviteTokenHash     String?                 @unique
+  inviteExpiresAt     DateTime?
+  /// Who invited them: a TenantUser id, or another member's id.
+  invitedById         String?
+  failedLoginAttempts Int                     @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([transporterId])
+  @@map("fleet_transporter_members")
 }

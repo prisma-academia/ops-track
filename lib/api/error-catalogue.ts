@@ -403,6 +403,11 @@ export const ERROR_CATALOGUE = {
   // UX-010: server documents (PDF, share links)
   document_not_issued: 409,
   document_recipient_invalid: 400,
+  // FLT-012: transporter portal
+  transporter_role_forbidden: 403,
+  offer_not_pending: 409,
+  offer_expired: 409,
+  offer_truck_required: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

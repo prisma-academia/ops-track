@@ -884,12 +884,6 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "tanks"
   },
   {
-    model: "SupportTicketMessage",
-    table: "support_ticket_messages",
-    column: "ticketId",
-    relation: "ticket",
-    parentModel: "SupportTicket",
-    parentTable: "support_tickets"
     model: "StockTransfer",
     table: "stock_transfers",
     column: "fromStationId",
@@ -920,6 +914,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "toTank",
     parentModel: "Tank",
     parentTable: "tanks"
+  },
+  {
+    model: "SupportTicketMessage",
+    table: "support_ticket_messages",
+    column: "ticketId",
+    relation: "ticket",
+    parentModel: "SupportTicket",
+    parentTable: "support_tickets"
   },
   {
     model: "Tank",
@@ -1224,6 +1226,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "truck",
     parentModel: "Truck",
     parentTable: "fleet_trucks"
+  },
+  {
+    model: "TransporterMember",
+    table: "fleet_transporter_members",
+    column: "transporterId",
+    relation: "transporter",
+    parentModel: "Transporter",
+    parentTable: "fleet_transporters"
   },
   {
     model: "TransportInvitation",

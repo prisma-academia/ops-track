@@ -19,7 +19,8 @@ const ANY_HOST = ["/api/health", "/api/csp-report", "/api/platform/cron/"];
 
 const FAMILIES: Record<Mode, readonly string[]> = {
   platform: ["auth", "platform", "demo", "webhooks"],
-  tenant: ["auth", "tenant", "client"],
+  // FLT-012: `partner` is the transporter portal API (cookie sessions on the workspace host only).
+  tenant: ["auth", "tenant", "client", "partner"],
   account: ["auth", "tenant", "client"],
   api: ["auth", "tenant", "client", "webhooks", "v1"],
   marketing: ["auth", "tenant", "client", "demo", "webhooks"],
@@ -27,7 +28,8 @@ const FAMILIES: Record<Mode, readonly string[]> = {
 };
 
 // ARCH-009: `sync` is an alias of /api/tenant/sync (next.config rewrites).
-const V1_FAMILIES = ["auth", "tenant", "client", "sync", "openapi.json", "sdk.ts"];
+// FLT-012: `partner` (transporter portal) is published in the v1 document too.
+const V1_FAMILIES = ["auth", "tenant", "client", "sync", "openapi.json", "sdk.ts", "partner"];
 
 export function apiAllowedOnHost(mode: Mode, path: string): boolean {
   if (ANY_HOST.some((p) => (p.endsWith("/") ? path.startsWith(p) : path === p || path.startsWith(`${p}/`)))) return true;

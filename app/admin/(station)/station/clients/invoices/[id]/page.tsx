@@ -1,0 +1,77 @@
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db/client";
+import { requireTenantPage } from "@/lib/auth/page-guards";
+import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
+import { formatDate, formatDecimal, formatMoney } from "@/lib/format";
+import { InvoiceActions } from "../actions";
+import { INVOICE_STATUS_LABEL, clientName } from "../labels";
+
+export const metadata = { title: "Invoice" };
+
+/** FIN-001: the invoice document; the browser's print gives the PDF. */
+export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const actor = await requireTenantPage(PERMISSIONS.TENANT_CLIENTS_READ.key, "STATION");
+  const [inv, tenant] = await Promise.all([
+    prisma.clientInvoice.findFirst({
+      where: { id, tenantId: actor.tenantId },
+      include: { client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } } },
+    }),
+    prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, companyEmail: true } }),
+  ]);
+  if (!inv) notFound();
+  const balance = Number(inv.totalAmount) - Number(inv.amountPaid);
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      {hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} /> : null}
+      <article className="rounded-xl border border-border bg-card p-6 print:border-0 print:p-0">
+        <header className="flex flex-wrap justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <p className="text-lg font-semibold">{tenant?.name}</p>
+            {tenant?.companyEmail ? <p className="text-sm text-muted-foreground">{tenant.companyEmail}</p> : null}
+          </div>
+          <div className="text-right">
+            <p className="text-lg font-semibold">{inv.status === "DRAFT" ? "Draft invoice" : `Invoice ${inv.invoiceNumber}`}</p>
+            <p className="text-sm text-muted-foreground">{INVOICE_STATUS_LABEL[inv.status] ?? inv.status}</p>
+            {inv.issuedAt ? <p className="text-sm">Issued {formatDate(inv.issuedAt)}</p> : null}
+            {inv.dueAt ? <p className="text-sm">Due {formatDate(inv.dueAt)}</p> : null}
+          </div>
+        </header>
+        <section className="grid gap-1 py-4 text-sm">
+          <p className="text-xs text-muted-foreground">Bill to</p>
+          <p className="font-medium">{clientName(inv.client)}</p>
+          {inv.client.rcNumber ? <p>RC {inv.client.rcNumber}</p> : null}
+          {inv.client.address ? <p>{inv.client.address}</p> : null}
+          <p>{inv.client.email}</p>
+          <p className="mt-2 text-muted-foreground">Period {formatDate(inv.periodStart)} – {formatDate(new Date(inv.periodEnd.getTime() - 1))}</p>
+        </section>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-y border-border text-left text-xs text-muted-foreground">
+              <tr><th className="py-2">Date</th><th className="py-2">Description</th><th className="py-2 text-right">Litres</th><th className="py-2 text-right">Price</th><th className="py-2 text-right">Amount</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {inv.lines.map((l) => (
+                <tr key={l.id}>
+                  <td className="py-2 whitespace-nowrap">{formatDate(l.dispensedAt)}</td>
+                  <td className="py-2">{l.description}</td>
+                  <td className="py-2 text-right tabular-nums">{formatDecimal(l.liters.toString(), 2)}</td>
+                  <td className="py-2 text-right tabular-nums">{formatMoney(l.pricePerLiter.toString())}</td>
+                  <td className="py-2 text-right tabular-nums">{formatMoney(l.amount.toString())}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <dl className="ml-auto mt-4 grid w-full max-w-xs grid-cols-2 gap-1 text-sm">
+          <dt className="text-muted-foreground">Subtotal</dt><dd className="text-right tabular-nums">{formatMoney(inv.subtotal.toString())}</dd>
+          <dt className="text-muted-foreground">VAT</dt><dd className="text-right tabular-nums">{formatMoney(inv.vatAmount.toString())}</dd>
+          <dt className="font-medium">Total</dt><dd className="text-right font-medium tabular-nums">{formatMoney(inv.totalAmount.toString())}</dd>
+          <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid.toString())}</dd>
+          <dt className="font-semibold">Balance due</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(balance)}</dd>
+        </dl>
+      </article>
+    </div>
+  );
+}

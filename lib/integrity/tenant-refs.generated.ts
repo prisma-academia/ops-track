@@ -132,6 +132,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "Client"
   },
   {
+    model: "ClientInvoiceLine",
+    table: "client_invoice_lines",
+    column: "fuelOrderId",
+    relation: "fuelOrder",
+    parentModel: "ClientFuelOrder",
+    parentTable: "client_fuel_orders"
+  },
+  {
+    model: "ClientInvoiceLine",
+    table: "client_invoice_lines",
+    column: "invoiceId",
+    relation: "invoice",
+    parentModel: "ClientInvoice",
+    parentTable: "client_invoices"
+  },
+  {
     model: "ClientStationAccess",
     table: "client_station_access",
     column: "clientId",

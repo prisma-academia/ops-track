@@ -42,6 +42,9 @@ const naira = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDi
  * Work out the new balances for a successful charge. Money is never dropped:
  * whatever exceeds the outstanding debt becomes wallet credit.
  */
+/** FIN-001: invoice statuses a payment can settle (UNPAID is the legacy issued state). */
+export const PAYABLE_INVOICE_STATUSES = ["UNPAID", "ISSUED", "PART_PAID", "OVERDUE"];
+
 export function planWalletEffect(input: {
   purpose: PaystackPurpose;
   amount: number;
@@ -81,7 +84,7 @@ export function planWalletEffect(input: {
       description: type === "INVOICE_PAYMENT" ? `Paystack invoice payment of ${naira(applied)}` : `Paystack debt settlement of ${naira(applied)}`,
     });
   }
-  if (input.purpose === "INVOICE_PAYMENT" && input.invoice && input.invoice.status === "UNPAID") {
+  if (input.purpose === "INVOICE_PAYMENT" && input.invoice && PAYABLE_INVOICE_STATUSES.includes(input.invoice.status)) {
     markInvoicePaid = amount + 0.005 >= r2(input.invoice.totalAmount);
   }
   credit(r2(amount - applied), `Overpayment of ${naira(r2(amount - applied))} kept as wallet credit`);

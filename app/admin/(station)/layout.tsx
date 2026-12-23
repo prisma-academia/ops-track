@@ -101,6 +101,7 @@ const NAV: NavItemConfig[] = [
       { href: "/admin/station/users", key: "users", title: "Users", module: "users" as ModuleKey, icon: "UserAccountIcon", permission: PERMISSIONS.TENANT_STATION_USERS_READ.key },
       { href: "/admin/station/role-templates", key: "roles", title: "Roles & Permissions", module: "roles" as ModuleKey, icon: "Shield01Icon", permission: PERMISSIONS.TENANT_STATION_ROLES_READ.key },
       { href: "/admin/station/clients", key: "clients", title: "Clients", module: "operations" as ModuleKey, icon: "UserGroup02Icon", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
+      { href: "/admin/station/clients/invoices", key: "clientInvoices", title: "Client Invoices", module: "operations" as ModuleKey, icon: "Invoice01Icon", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
     ],
   },
   // { href: "/admin/station/table-demo", key: "tableDemo", title: "Table Demo", module: null, icon: "IconTable", permission: null },

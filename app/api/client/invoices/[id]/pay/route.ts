@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAYABLE_INVOICE_STATUSES } from "@/lib/payments/paystack-webhook";
 import { prisma } from "@/lib/db/client";
 import { requireClientActor } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
@@ -31,6 +32,10 @@ async function postHandler(
 
     if (invoice.status === "PAID") {
       throw new DomainError(400, "already_paid", "This invoice has already been settled.");
+    }
+    // FIN-001: drafts are not sent yet; cancelled and written-off invoices can't be paid.
+    if (!PAYABLE_INVOICE_STATUSES.includes(invoice.status)) {
+      throw new DomainError(404, "not_found", "Invoice not found.");
     }
 
     // SEC-009: callback URL is built on the server (no open redirect).

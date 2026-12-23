@@ -112,7 +112,7 @@ export async function POST(request: Request) {
         if (invoice && plan.markInvoicePaid) {
           await tx.clientInvoice.update({
             where: { id: invoice.id },
-            data: { status: "PAID", paystackRef: reference, paidAt: new Date() },
+            data: { status: "PAID", amountPaid: invoice.totalAmount, paystackRef: reference, paidAt: new Date() },
           });
         }
         return { status: 200 as const };

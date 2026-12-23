@@ -168,6 +168,7 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       // DM-008: receivables / payables ageing (party_ageing read model). DM-009: the transporter fee variance report signed off before cut-over.
       { key: "ageing", title: "Receivables & payables", href: "/admin/finance/ageing", icon: "Wallet02Icon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
       { key: "feeVariance", title: "Fee variance sign-off", href: "/admin/finance/fee-variance", icon: "ShieldCheckIcon", module: "FLEET", ownerOnly: true },
+      { key: "ownerDrawings", title: "Owner drawings", href: "/admin/finance/owner-drawings", icon: "Wallet02Icon", module: "STATION", feature: "operations", ownerOnly: true },
     ],
   },
   {

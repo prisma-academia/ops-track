@@ -43,6 +43,8 @@ export function fleetExpenseLedgerWhere(
   const { category, type, ...rest } = extra;
   return fleetLedgerWhere({
     type: type ?? "OUTFLOW",
+    // FIN-004: a voided expense is not an expense (its payment is mirrored back).
+    NOT: { expense: { is: { status: "VOIDED" } } },
     ...rest,
     ...(category
       ? { category }

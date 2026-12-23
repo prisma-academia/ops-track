@@ -77,6 +77,13 @@ import * as registerSlug from "@/app/api/auth/register/slug/route";
 import * as ageing from "@/app/api/tenant/ageing/route";
 import * as feeVariance from "@/app/api/tenant/ledger/fee-variance/route";
 import * as rateSuggestion from "@/app/api/tenant/fleet/rate-suggestion/route";
+import * as ledgerPnl from "@/app/api/tenant/ledger/pnl/route";
+import * as ledgerPnlLines from "@/app/api/tenant/ledger/pnl/lines/route";
+import * as ownerDrawings from "@/app/api/tenant/ledger/owner-drawings/route";
+import * as ownerDrawingVoid from "@/app/api/tenant/ledger/owner-drawings/[id]/void/route";
+import * as expenseVoid from "@/app/api/tenant/expenses/[id]/void/route";
+import * as fleetExpenseVoid from "@/app/api/tenant/fleet/expenses/[expenseId]/void/route";
+import * as arrivalPhotos from "@/app/api/tenant/waybills/[id]/arrival-photos/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -182,4 +189,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Transporter fees recomputed against their records and payments, with the sign-off status", spec: feeVariance.GET.spec },
   { method: "POST", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Sign off the fee variance report as reviewed (needed before opening balances)", spec: feeVariance.POST.spec },
   { method: "GET", path: "/tenant/fleet/rate-suggestion", tag: "Fleet master data", summary: "The lane and rate card dispatch should pre-fill for a trip", spec: rateSuggestion.GET.spec },
+  { method: "GET", path: "/tenant/ledger/pnl", tag: "Finance", summary: "Profit and loss from the books for a month (by station, trip or consolidated) with the months before", spec: ledgerPnl.GET.spec },
+  { method: "GET", path: "/tenant/ledger/pnl/lines", tag: "Finance", summary: "The journal lines behind a profit and loss figure", spec: ledgerPnlLines.GET.spec },
+  { method: "GET", path: "/tenant/ledger/owner-drawings", tag: "Finance", summary: "Owner drawings (owner only)", spec: ownerDrawings.GET.spec },
+  { method: "POST", path: "/tenant/ledger/owner-drawings", tag: "Finance", summary: "Record an owner drawing (its own journal type, not an expense)", spec: ownerDrawings.POST.spec },
+  { method: "POST", path: "/tenant/ledger/owner-drawings/[id]/void", tag: "Finance", summary: "Void an owner drawing (reversing journal, reason required)", spec: ownerDrawingVoid.POST.spec },
+  { method: "POST", path: "/tenant/expenses/[id]/void", tag: "Finance", summary: "Void an approved station expense (reverses its payment and journal)", spec: expenseVoid.POST.spec },
+  { method: "POST", path: "/tenant/fleet/expenses/[expenseId]/void", tag: "Finance", summary: "Void an approved fleet expense (reverses its payment and journal)", spec: fleetExpenseVoid.POST.spec },
+  { method: "POST", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Add an arrival photo to a receipt (private storage, multipart file)", spec: arrivalPhotos.POST.spec },
+  { method: "GET", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Open an arrival photo (redirect to a short-lived private link)", spec: arrivalPhotos.GET.spec },
 ];

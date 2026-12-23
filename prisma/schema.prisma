@@ -1078,6 +1078,8 @@ enum ExpenseStatus {
   PENDING
   APPROVED
   REJECTED
+  /// FIN-004: an approved (paid) expense cancelled with a reversing entry.
+  VOIDED
 }
 
 enum AssetStatus {
@@ -1556,6 +1558,15 @@ model WaybillAllocation {
   waybillVerified     Boolean @default(false)
   cancellationReason  String? @db.Text
 
+  /// INV-001 (US-5.1): arrival checks. Seals as found (null: not checked yet).
+  sealIntact         Boolean?
+  sealNumbers        String[] @default([])
+  /// Required when any check failed: what was wrong.
+  arrivalNotes       String?  @db.Text
+  /// Arrival photos in private storage (object keys, never public links).
+  arrivalPhotoKeys   String[] @default([])
+  arrivalCheckedById String?
+
   /// INV-001: three-way match (loading ticket ↔ waybill ↔ discharge), set when the receipt completes.
   matchStatus   ReceiptMatchStatus?
   /// Litres, tolerance, chargeable shortage and attribution as decided at the time.
@@ -1693,6 +1704,11 @@ model Expense {
 
   createdAt    DateTime      @default(now())
   transactions Transaction[]
+
+  /// FIN-004: void of an approved expense (reversing journal and payment entry), with a reason.
+  voidedAt   DateTime?
+  voidedById String?
+  voidReason String?   @db.Text
 
   @@index([tenantId])
   @@index([stationId])

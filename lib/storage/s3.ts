@@ -38,7 +38,7 @@ const CONTENT_TYPE_EXT: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-export type PresignKind = "payment-receipt" | "sales-receipt" | "settings" | "waybill-uploads" | "expense-receipt" | "logo" | "profile" | "receipt" | "kyc";
+export type PresignKind = "payment-receipt" | "sales-receipt" | "settings" | "waybill-uploads" | "expense-receipt" | "logo" | "profile" | "receipt" | "kyc" | "arrival-photo";
 
 export function isAllowedImageType(contentType: string): boolean {
   return (

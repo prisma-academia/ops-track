@@ -51,7 +51,7 @@ async function main() {
     console.log(`Checked ${days.length} day(s): ${posted} posted, ${reversed} reversed, ${failed} failed.`);
 
     const range = from || to ? { createdAt: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } : {}) } } : {};
-    const expenses = await prisma.expense.findMany({ where: { status: "APPROVED", ...(tenantId ? { tenantId } : {}), ...range }, select: { id: true } });
+    const expenses = await prisma.expense.findMany({ where: { status: { in: ["APPROVED", "VOIDED"] }, ...(tenantId ? { tenantId } : {}), ...range }, select: { id: true } });
     let expFailed = 0;
     for (const e of expenses) {
       try {
@@ -61,7 +61,7 @@ async function main() {
         console.error(`Expense ${e.id}: ${err instanceof Error ? err.message : err}`);
       }
     }
-    console.log(`Checked ${expenses.length} approved expense(s), ${expFailed} failed.`);
+    console.log(`Checked ${expenses.length} approved or voided expense(s), ${expFailed} failed.`);
     failed += expFailed;
 
     const payments = await prisma.clientWalletLedger.findMany({

@@ -16,6 +16,7 @@ import { rebuildKpis } from "@/lib/read-models/kpi";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
 import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
+import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -49,4 +50,6 @@ export const JOBS: Job[] = [
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
   // OPS-008: the newest database backup (written by Dokploy at 02:00) must be < BACKUP_MAX_AGE_HOURS old; P1 alert otherwise.
   { name: "backup-freshness", schedule: { kind: "daily", at: "09:00" }, enabled: backupCheckConfigured, run: (now) => runBackupFreshnessCheck(now) },
+  // CON-006: console broadcasts: start due campaigns and send the next throttled batch.
+  { name: "comms-broadcasts", schedule: { kind: "every", minutes: 1 }, run: (now) => runBroadcasts(now) },
 ];

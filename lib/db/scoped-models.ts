@@ -110,6 +110,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "PartyDuplicateDismissal",
   // CON-004: coupon applied to a workspace
   "BillingCouponRedemption",
+  // CON-006: broadcast recipients (the console and the sender job run in platform context).
+  "CommsMessage",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

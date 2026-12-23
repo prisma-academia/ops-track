@@ -51,6 +51,13 @@ import * as partyDuplicates from "@/app/api/tenant/parties/duplicates/route";
 import * as partyDismiss from "@/app/api/tenant/parties/duplicates/dismiss/route";
 import * as partyMerge from "@/app/api/tenant/parties/merge/route";
 import * as partyBackfill from "@/app/api/tenant/parties/backfill/route";
+import * as broadcasts from "@/app/api/platform/broadcasts/route";
+import * as broadcast from "@/app/api/platform/broadcasts/[id]/route";
+import * as broadcastPreview from "@/app/api/platform/broadcasts/[id]/preview/route";
+import * as broadcastTest from "@/app/api/platform/broadcasts/[id]/test/route";
+import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/route";
+import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
+import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -123,4 +130,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/parties/duplicates/dismiss", tag: "Counterparties", summary: "Mark a suggested pair as different businesses", spec: partyDismiss.POST.spec },
   { method: "POST", path: "/tenant/parties/merge", tag: "Counterparties", summary: "Merge two counterparties (roles move; no money moves)", spec: partyMerge.POST.spec },
   { method: "POST", path: "/tenant/parties/backfill", tag: "Counterparties", summary: "Create counterparties for legacy customers, clients, organizations, suppliers and transporters (dry run by default)", spec: partyBackfill.POST.spec },
+  { method: "GET", path: "/platform/broadcasts", tag: "Console", summary: "List broadcasts with sent and failed totals", spec: broadcasts.GET.spec },
+  { method: "POST", path: "/platform/broadcasts", tag: "Console", summary: "Start a broadcast as a draft", spec: broadcasts.POST.spec },
+  { method: "GET", path: "/platform/broadcasts/[id]", tag: "Console", summary: "A broadcast with delivery stats per channel", spec: broadcast.GET.spec },
+  { method: "PATCH", path: "/platform/broadcasts/[id]", tag: "Console", summary: "Change a draft broadcast", spec: broadcast.PATCH.spec },
+  { method: "POST", path: "/platform/broadcasts/[id]/preview", tag: "Console", summary: "Dry run: reach per channel and the words with sample values", spec: broadcastPreview.POST.spec },
+  { method: "POST", path: "/platform/broadcasts/[id]/test", tag: "Console", summary: "Send a broadcast once to a staff e-mail or phone", spec: broadcastTest.POST.spec },
+  { method: "POST", path: "/platform/broadcasts/[id]/schedule", tag: "Console", summary: "Schedule a draft broadcast (step-up required)", spec: broadcastSchedule.POST.spec },
+  { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
+  { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
 ];

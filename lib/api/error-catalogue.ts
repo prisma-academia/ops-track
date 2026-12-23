@@ -310,6 +310,10 @@ export const ERROR_CATALOGUE = {
   no_active_coupon: 409,
   invoice_not_voidable: 409,
   invoice_not_resendable: 409,
+  // CON-006: console broadcasts
+  broadcast_not_draft: 409,
+  broadcast_not_ready: 400,
+  broadcast_finished: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

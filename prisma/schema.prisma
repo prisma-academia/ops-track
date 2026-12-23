@@ -202,6 +202,7 @@ model Tenant {
   stationDays                StationDay[]
   policies                   TenantPolicy[]
   complianceDocuments        ComplianceDocument[]
+  commsMessages              CommsMessage[]
   integrityFindings          IntegrityFinding[]
   users                      TenantUser[]
   clients                    Client[]
@@ -389,6 +390,7 @@ model PlatformUser {
   /// CON-001: named console role. OWNER mirrors isSuperAdmin; CUSTOM = hand-picked permissions.
   staffRole           PlatformStaffRole @default(CUSTOM)
   announcements       Announcement[]    @relation("AnnouncementCreatedBy")
+  commsCampaigns      CommsCampaign[]   @relation("CommsCampaignCreatedBy")
 }
 
 model TenantUser {
@@ -4234,4 +4236,108 @@ model PlatformApproval {
   @@index([tenantId, requestedAt])
   @@index([kind, targetId, status])
   @@map("platform_approvals")
+}
+
+// ============================================================================
+// CON-006: broadcasts from the console (todov1/22 §2.3). A campaign picks a
+// template key (CON-007), channels and an audience; when it starts, one
+// CommsMessage per recipient and channel is written and the comms-broadcasts
+// job sends them a few at a time (throttled, quiet hours in Africa/Lagos).
+// ============================================================================
+
+enum CommsCampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  /// some messages failed after retries
+  PARTIAL
+  /// no message was delivered
+  FAILED
+  CANCELLED
+}
+
+enum CommsBroadcastChannel {
+  EMAIL
+  WHATSAPP
+  IN_APP
+  PUSH
+}
+
+enum CommsMessageStatus {
+  PENDING
+  /// claimed by the sender; an interrupted send is marked FAILED, never repeated
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+/// CON-006: one broadcast. Platform-wide (no tenantId); recipients are CommsMessage rows.
+model CommsCampaign {
+  id                String                  @id @default(uuid())
+  name              String
+  /// CON-007 template key; each channel uses the template with this key for that channel (push uses the in-app one).
+  templateKey       String
+  channels          CommsBroadcastChannel[]
+  /// Announcement.audience plus regions: { planCodes?, subscriptionStatuses?, modules?, tenantIds?, regions?, ownersOnly? }.
+  audience          Json                    @default("{}")
+  /// Values for template variables that are the same for everyone (recipient values are filled in by the sender).
+  data              Json                    @default("{}")
+  status            CommsCampaignStatus     @default(DRAFT)
+  /// When sending starts; null = as soon as it is scheduled.
+  scheduledAt       DateTime?
+  /// E-mails, WhatsApp messages and pushes sent per minute (in-app is not throttled).
+  ratePerMinute     Int                     @default(60)
+  /// Hold WhatsApp and push between 21:00 and 07:00 Africa/Lagos.
+  respectQuietHours Boolean                 @default(true)
+  recipientCount    Int                     @default(0)
+  /// Set once every recipient row exists (a crash mid-way is finished on the next run).
+  materializedAt    DateTime?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  cancelledAt       DateTime?
+  createdById       String
+  createdBy         PlatformUser            @relation("CommsCampaignCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  messages          CommsMessage[]
+
+  @@index([status, scheduledAt])
+  @@map("comms_campaigns")
+}
+
+/// CON-006: one recipient on one channel of a campaign. Addresses are read from the user at send time, not stored.
+model CommsMessage {
+  id                String                @id @default(uuid())
+  campaignId        String
+  campaign          CommsCampaign         @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  tenantId          String
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// TenantUser id (no foreign key, like NotificationDelivery).
+  userId            String
+  channel           CommsBroadcastChannel
+  status            CommsMessageStatus    @default(PENDING)
+  locale            String                @default("en")
+  attempts          Int                   @default(0)
+  nextAttemptAt     DateTime              @default(now())
+  /// WhatsApp message id from the provider, matched by delivery receipts.
+  providerMessageId String?
+  /// IN_APP: the inbox item (NotificationMessage) it went out in; its deliveries' readAt give the read count.
+  inboxMessageId    String?
+  error             String?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@unique([campaignId, userId, channel])
+  @@index([campaignId, status, nextAttemptAt])
+  @@index([tenantId])
+  @@index([providerMessageId])
+  @@map("comms_messages")
 }

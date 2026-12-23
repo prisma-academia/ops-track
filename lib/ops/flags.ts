@@ -40,6 +40,13 @@ export const FLAGS = {
     scopes: ["global", "tenant"],
     default: true,
   },
+  whatsapp: {
+    kind: "kill",
+    label: "WhatsApp sending",
+    description: "Broadcasts may send WhatsApp messages (CON-006). Off = WhatsApp messages wait in the queue (nothing is dropped) until it is switched back on.",
+    scopes: ["global"],
+    default: true,
+  },
   maintenance: {
     kind: "maintenance",
     label: "Maintenance mode (all workspaces)",

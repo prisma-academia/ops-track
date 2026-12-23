@@ -19,9 +19,9 @@ describe("DM-003 chart seed + posting", () => {
       expect(await prisma.ledgerAccount.count({ where: { tenantId: t.id, isSystem: true } })).toBe(DEFAULT_CHART.length);
 
       const day = stationDaySales({ stationId: "st-1", products: [{ productCode: "PMS", litres: 1000, revenue: "897500", cost: "820000" }], tenders: { cash: "400000", pos: "300000", transfer: "197000" } });
-      const j = await postEvent(day, { tenantId: t.id, businessDate: "2026-12-20", idempotencyKey: "station-day:st-1:2026-12-20", sourceId: "day-1" });
+      const j = (await postEvent(day, { tenantId: t.id, businessDate: "2026-12-20", idempotencyKey: "station-day:st-1:2026-12-20", sourceId: "day-1" }))!;
       expect(j.sourceType).toBe("StationDay");
-      expect((await postEvent(day, { tenantId: t.id, businessDate: "2026-12-20", idempotencyKey: "station-day:st-1:2026-12-20" })).id).toBe(j.id);
+      expect((await postEvent(day, { tenantId: t.id, businessDate: "2026-12-20", idempotencyKey: "station-day:st-1:2026-12-20" }))!.id).toBe(j.id);
 
       await postEvent(tripSettled({ tripId: "trip-1", transporterId: "tr-1", gross: 300000, deductions: [{ cause: "shortage", amount: 45000 }] }), { tenantId: t.id, businessDate: "2026-12-21", idempotencyKey: "settlement:trip-1" });
 

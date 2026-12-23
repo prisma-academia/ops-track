@@ -22,7 +22,7 @@ describe("FIN-006 P&L from the ledger", () => {
       await post(tripSettled({ tripId: "trip-1", transporterId: "tr-1", gross: "396000", deductions: [{ cause: "shortage", amount: "6000" }] }), "2026-12-08");
       // A day posted then reversed (reopened) leaves nothing.
       const wrong = await post(day("st-a", 50000, 40000), "2026-12-09");
-      await reverseJournal({ tenantId: t.id, journalId: wrong.id, reason: "Reopened", businessDate: "2026-12-09" });
+      await reverseJournal({ tenantId: t.id, journalId: wrong!.id, reason: "Reopened", businessDate: "2026-12-09" });
       // Outside the period.
       await post(day("st-a", 10000, 9000), "2026-11-30");
 

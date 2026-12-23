@@ -57,7 +57,7 @@ function Table({ caption, rows, label }: { caption: string; rows: Array<PnlBlock
 
 /** FIN-006: P&L from the ledger by station, by trip and consolidated, for a month. */
 export default async function ProfitAndLossPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const actor = await requireTenantPage(PERMISSIONS.TENANT_SALES_REPORTS_READ.key);
+  const actor = await requireTenantPage(PERMISSIONS.TENANT_PROFIT_REPORTS_READ.key);
   const orgId = await resolveActiveOrgId(actor);
   const policy = await getTenantPolicy(actor.tenantId);
   const params = await searchParams;

@@ -161,3 +161,15 @@ export const prepaidTopUp = (i: { amount: DecimalInput; clientId: string }): Rul
 /** Client pays an invoice: Dr bank 1100 / Cr receivables 1200. */
 export const invoicePayment = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
   out("InvoicePayment", "Invoice payment", [dr("1100", amt(i.amount, "Amount")), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
+
+// ── Cut-over (DM-009) ───────────────────────────────────────────────────────
+
+export type OpeningLine = LineDimensions & { code: string; side: "debit" | "credit"; amount: DecimalInput };
+
+/** Opening balances at the cut-over date; whatever doesn't balance lands in opening balance equity 3900. */
+export function openingBalances(i: { lines: OpeningLine[] }): RuleOutput {
+  const lines = i.lines.map(({ code, side, amount, ...dims }) => (side === "debit" ? dr : cr)(code, amt(amount, "Opening balance"), dims));
+  const diff = sumMoney(lines.map((l) => l.debit ?? 0)).minus(sumMoney(lines.map((l) => l.credit ?? 0)));
+  if (!diff.isZero()) lines.push(diff.isPositive() ? cr("3900", diff, { memo: "Balancing figure" }) : dr("3900", diff.negated(), { memo: "Balancing figure" }));
+  return out("OpeningBalance", "Opening balances", lines);
+}

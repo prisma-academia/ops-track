@@ -158,26 +158,28 @@ model TenantModule {
 }
 
 model Tenant {
-  id           String       @id @default(cuid())
-  slug         String       @unique
-  name         String
-  status       TenantStatus @default(ACTIVE)
-  ownerUserId  String?
-  companyEmail String?
-  companyPhone String?
-  website      String?
-  addressLine1 String?
-  addressLine2 String?
-  city         String?
-  region       String?
-  postalCode   String?
-  country      String?
-  settingsJson Json         @default("{}")
-  createdAt    DateTime     @default(now())
-  archivedAt   DateTime?
+  id                String       @id @default(cuid())
+  slug              String       @unique
+  name              String
+  status            TenantStatus @default(ACTIVE)
+  /// DM-009: the ledger starts here (opening balances at this date); events dated earlier don't post.
+  ledgerCutoverDate DateTime?    @db.Date
+  ownerUserId       String?
+  companyEmail      String?
+  companyPhone      String?
+  website           String?
+  addressLine1      String?
+  addressLine2      String?
+  city              String?
+  region            String?
+  postalCode        String?
+  country           String?
+  settingsJson      Json         @default("{}")
+  createdAt         DateTime     @default(now())
+  archivedAt        DateTime?
   /// TEN-002: when the workspace was suspended (starts the archive clock) and why its status last changed.
-  suspendedAt  DateTime?
-  statusReason String?
+  suspendedAt       DateTime?
+  statusReason      String?
 
   // Trial lifecycle — managed by platform admin
   trialDays       Int       @default(14)

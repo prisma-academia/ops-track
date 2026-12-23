@@ -102,6 +102,7 @@ export const ERROR_CATALOGUE = {
   ledger_bad_line: 400,
   ledger_unbalanced: 400,
   ledger_account_not_found: 400,
+  ledger_cutover_done: 409,
   weak_password: 400,
   wrong_host: 400,
   // 401: Not signed in, or credentials/codes rejected

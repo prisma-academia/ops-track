@@ -59,7 +59,8 @@ const NAV: NavItemConfig[] = [
     permission: null,
     children: [
       { href: "/admin/station/sales-reports", key: "salesReports", title: "Daily Sales Submission", module: "operations" as ModuleKey, icon: "Invoice01Icon", permission: PERMISSIONS.TENANT_SALES_REPORTS_READ.key },
-      { href: "/admin/station/profit-and-loss", key: "profitAndLoss", title: "Profit & Loss", module: "operations" as ModuleKey, icon: "Analytics01Icon", permission: PERMISSIONS.TENANT_SALES_REPORTS_READ.key },
+      { href: "/admin/station/opening-balances", key: "openingBalances", title: "Opening balances", module: "operations" as ModuleKey, icon: "Analytics01Icon", permission: PERMISSIONS.TENANT_PROFIT_REPORTS_READ.key },
+      { href: "/admin/station/profit-and-loss", key: "profitAndLoss", title: "Profit & Loss", module: "operations" as ModuleKey, icon: "Analytics01Icon", permission: PERMISSIONS.TENANT_PROFIT_REPORTS_READ.key },
       { href: "/admin/station/sales-pnl", key: "salesPnl", title: "Daily Sales Profit Report", module: "operations" as ModuleKey, icon: "Analytics01Icon", permission: PERMISSIONS.TENANT_SALES_REPORTS_READ.key },
       { href: "/admin/station/delivery-pnl", key: "deliveryPnl", title: "Waybill Profit Report", module: "operations" as ModuleKey, icon: "TruckDeliveryIcon", permission: PERMISSIONS.TENANT_STOCK_REPORTS_READ.key },
     ],

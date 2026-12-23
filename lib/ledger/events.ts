@@ -25,9 +25,18 @@ export async function ensureChart(tx: Tx, tenantId: string): Promise<Map<string,
 
 export type PostEventInput = { tenantId: string; businessDate: string; idempotencyKey: string; sourceId?: string | null; createdById?: string | null; description?: string };
 
-/** Post a posting rule's lines (codes → this tenant's accounts). Joins `tx` when given. */
-export async function postEvent(rule: RuleOutput, input: PostEventInput, tx?: Tx): Promise<PostedJournal> {
+/**
+ * Post a posting rule's lines (codes → this tenant's accounts). Joins `tx`
+ * when given. DM-009: once a tenant has cut over, events dated before the
+ * cut-over return null without posting; the opening balances already hold them.
+ */
+export async function postEvent(rule: RuleOutput, input: PostEventInput, tx?: Tx): Promise<PostedJournal | null> {
   const run = async (t: Tx) => {
+    if (rule.sourceType !== "OpeningBalance") {
+      const tenant = await t.tenant.findUnique({ where: { id: input.tenantId }, select: { ledgerCutoverDate: true } });
+      const cutover = tenant?.ledgerCutoverDate?.toISOString().slice(0, 10);
+      if (cutover && input.businessDate < cutover) return null;
+    }
     const ids = await ensureChart(t, input.tenantId);
     const lines = rule.lines.map(({ code, ...rest }) => {
       const accountId = ids.get(code);

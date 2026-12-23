@@ -2,6 +2,8 @@ import { loadPortalPage } from "@/lib/client-portal/portal-context";
 import { clientAnalytics, type AnomalyKind } from "@/lib/client-portal/analytics";
 import { formatDateTime, formatLitres, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { clientCan } from "@/lib/auth/permissions";
 import { PortalShell } from "../_components/portal-shell";
 
 export const metadata = { title: "Analytics" };
@@ -47,9 +49,14 @@ export default async function ClientAnalyticsPage() {
       ) : null}
 
       <section className="rounded-xl border border-border bg-card">
-        <header className="border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Use per vehicle</h2>
-          <p className="text-xs text-muted-foreground">Last {a.days} days. L/100 km needs an odometer reading at two fills or more.</p>
+        <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold">Use per vehicle</h2>
+            <p className="text-xs text-muted-foreground">Last {a.days} days. L/100 km needs an odometer reading at two fills or more.</p>
+          </div>
+          {clientCan(actor, "billing") ? (
+            <Button asChild size="sm" variant="outline"><a href="/api/client/analytics/export">Download CSV</a></Button>
+          ) : null}
         </header>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

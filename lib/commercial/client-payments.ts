@@ -5,6 +5,7 @@ import { applyToInvoices } from "@/lib/payments/allocation";
 import { postClientPaymentQuietly } from "@/lib/ledger/client-payments";
 import { postTaxEntryQuietly, recordTaxEntry } from "@/lib/tax/entries";
 import { businessDateOf } from "@/lib/shared/time";
+import { checkLowBalance } from "./low-balance";
 
 /**
  * D-06: client money is received outside the app (cash, transfer, POS,
@@ -158,5 +159,7 @@ export async function recordClientPayment(input: RecordPaymentInput) {
   await postClientPaymentQuietly(tenantId, reference);
   // FIN-011: the withheld part never reached the bank (Dr WHT credits / Cr bank).
   await postTaxEntryQuietly(taxEntryId);
+  // COM-004: a deposit back above the alert amount re-arms the low-balance alert.
+  await checkLowBalance(clientId);
   return { ...result, cashReceived: cash, whtWithheld: wht };
 }

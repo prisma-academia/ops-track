@@ -110,3 +110,33 @@ export async function cancelFill(input: { tenantId: string; orderId: string; act
     return { id: o.id, status: to };
   });
 }
+
+/**
+ * COM-002: requests nobody acted on in time. A request waiting for the client
+ * longer than APPROVAL_TTL_MINUTES, or approved but not pumped within that
+ * window, can no longer be pumped (countedFills already stops counting it), so
+ * the job closes it: CANCELLED with an "Expired" note, recorded as an
+ * `expire` transition by the system. Cross-tenant, worker-safe, idempotent.
+ */
+export const FILL_EXPIRED_NOTE = `Expired: not approved and pumped within ${APPROVAL_TTL_MINUTES} minutes.`;
+export async function expireStaleApprovals(now = new Date()) {
+  const cutoff = new Date(now.getTime() - APPROVAL_TTL_MINUTES * 60_000);
+  const stale = await prisma.clientFuelOrder.findMany({
+    where: { OR: [{ status: "PENDING_APPROVAL", createdAt: { lte: cutoff } }, { status: "APPROVED", decidedAt: { lte: cutoff } }] },
+    select: { id: true, tenantId: true, status: true },
+    orderBy: { createdAt: "asc" },
+    take: 2_000,
+  });
+  let expired = 0;
+  for (const o of stale) {
+    const done = await prisma.$transaction(async (tx) => {
+      // Guarded by the status read above: a fill pumped or declined meanwhile is left alone.
+      const n = await tx.clientFuelOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: "CANCELLED", decisionNote: FILL_EXPIRED_NOTE } });
+      if (!n.count) return false;
+      await recordTransition(tx, { tenantId: o.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "expire", fromState: o.status, toState: "CANCELLED", actorId: "system:fill-expiry", reason: FILL_EXPIRED_NOTE });
+      return true;
+    });
+    if (done) expired++;
+  }
+  return { expired };
+}

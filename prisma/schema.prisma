@@ -556,6 +556,11 @@ model Client {
   /// FIN-009: short code the client quotes in a bank transfer narration, so the statement matcher can credit them.
   paymentCode      String?
 
+  /// COM-004: prepaid only. E-mail (and WhatsApp, when wired) the client once its balance drops below this amount.
+  lowBalanceAlertAmount Decimal?  @db.Decimal(18, 2)
+  /// COM-004: when the low-balance alert last went out; cleared once the balance is back above the amount.
+  lowBalanceAlertedAt   DateTime?
+
   // Authorization Policy
   approvalRequirement     ClientApprovalRequirement @default(MANAGER_ONLY)
   approvalThresholdLiters Decimal?                  @db.Decimal(10, 2)

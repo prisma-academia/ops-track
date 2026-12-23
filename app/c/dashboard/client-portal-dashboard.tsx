@@ -21,7 +21,7 @@ export type PortalClient = HeroClient &
   };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export function ClientPortalDashboard({ client, tenantName, weekly }: { client: PortalClient; tenantName: string; weekly?: WeeklyActivity }) {
+export function ClientPortalDashboard({ client, tenantName, weekly, canManageFleet = true }: { client: PortalClient; tenantName: string; weekly?: WeeklyActivity; canManageFleet?: boolean }) {
   const week = weekly ?? EMPTY_WEEKLY_ACTIVITY(new Date(), DEFAULT_TIME_ZONE);
   const totals = orderTotals(client.fuelOrders);
   const balance = balanceAmount(client);
@@ -33,6 +33,7 @@ export function ClientPortalDashboard({ client, tenantName, weekly }: { client: 
       initialVehicles={client.vehicles || []}
       initialDrivers={client.drivers || []}
       billingModel={client.billingModel}
+      canManage={canManageFleet}
     >
       <div className="space-y-6">
         <ClientDashboardBanner client={client} tenantName={tenantName} balance={balance} totalVolume={totals.volume} />

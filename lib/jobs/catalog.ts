@@ -29,6 +29,7 @@ import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
 import { purgeWebhookLog } from "@/lib/webhooks/deliver";
 import { syncAllParties } from "@/lib/parties/sync";
+import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -84,4 +85,6 @@ export const JOBS: Job[] = [
   { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
   // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
   { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
+  // COM-002: fill approval requests past their window are closed as expired.
+  { name: "client-fill-expiry", schedule: { kind: "every", minutes: 10 }, run: (now) => expireStaleApprovals(now) },
 ];

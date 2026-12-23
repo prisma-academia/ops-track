@@ -106,7 +106,7 @@ export default async function ClientDashboardPage() {
         </>
       ) : null}
       {client.billingModel === "POSTPAID" ? <ClientInvoices tenantId={actor.tenantId} clientId={client.id} tenantName={tenant.name} /> : null}
-      <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} weekly={weekly} />
+      <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} weekly={weekly} canManageFleet={clientCan(actor, "fleet")} />
     </PortalShell>
   );
 }

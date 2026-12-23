@@ -13,6 +13,8 @@ export type FleetModal = "top-up" | "vehicle" | "driver";
 type FleetApi = {
   vehicles: any[];
   drivers: any[];
+  /** COM-003: OWNER and ADMIN may add or remove vehicles and drivers; FINANCE and VIEWER only read. */
+  canManage: boolean;
   openModal: (modal: FleetModal) => void;
   removeVehicle: (vehicleId: string) => Promise<void>;
   removeDriver: (driverId: string) => Promise<void>;
@@ -34,11 +36,13 @@ export function FleetProvider({
   initialVehicles,
   initialDrivers,
   billingModel,
+  canManage = true,
   children,
 }: {
   initialVehicles: any[];
   initialDrivers: any[];
   billingModel: string;
+  canManage?: boolean;
   children: ReactNode;
 }) {
   const [vehicles, setVehicles] = useState<any[]>(initialVehicles);
@@ -50,14 +54,18 @@ export function FleetProvider({
   const api: FleetApi = {
     vehicles,
     drivers,
-    openModal: setModal,
+    canManage,
+    // Read-only roles never open the fleet forms (the server refuses them too).
+    openModal: (m) => setModal(!canManage && m !== "top-up" ? null : m),
     removeVehicle: async (vehicleId) => {
+      if (!canManage) return;
       if (!(await confirm({ title: "Remove this vehicle from your fleet?", description: "Drivers can no longer fuel it on your account.", confirmLabel: "Remove vehicle", destructive: true }))) return;
       const res = await apiDelete(`/api/client/vehicles/${vehicleId}`);
       if (!res.error) setVehicles(vehicles.filter((v) => v.id !== vehicleId));
       else alert(res.error.message);
     },
     removeDriver: async (driverId) => {
+      if (!canManage) return;
       if (!(await confirm({ title: "Remove this driver from your account?", description: "They can no longer fuel on your account.", confirmLabel: "Remove driver", destructive: true }))) return;
       const res = await apiDelete(`/api/client/drivers/${driverId}`);
       if (!res.error) setDrivers(drivers.filter((d) => d.id !== driverId));
@@ -71,22 +79,26 @@ export function FleetProvider({
       {confirmDialog}
       {/* Always mounted so a half-filled form survives closing and reopening. */}
       <TopUpModal open={modal === "top-up"} onClose={close} billingModel={billingModel} />
-      <VehicleModal
-        open={modal === "vehicle"}
-        onClose={close}
-        onSaved={(vehicle) => {
-          setVehicles((list) => prependUnique(list, vehicle));
-          close();
-        }}
-      />
-      <DriverModal
-        open={modal === "driver"}
-        onClose={close}
-        onSaved={(driver) => {
-          setDrivers((list) => prependUnique(list, driver));
-          close();
-        }}
-      />
+      {canManage ? (
+        <>
+          <VehicleModal
+            open={modal === "vehicle"}
+            onClose={close}
+            onSaved={(vehicle) => {
+              setVehicles((list) => prependUnique(list, vehicle));
+              close();
+            }}
+          />
+          <DriverModal
+            open={modal === "driver"}
+            onClose={close}
+            onSaved={(driver) => {
+              setDrivers((list) => prependUnique(list, driver));
+              close();
+            }}
+          />
+        </>
+      ) : null}
     </FleetContext.Provider>
   );
 }

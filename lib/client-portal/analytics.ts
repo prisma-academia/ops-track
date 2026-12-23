@@ -110,3 +110,12 @@ export async function clientAnalytics(tenantId: string, clientId: string, timeZo
     burn: prepaid ? { ...burnRate(Number(client?.depositBalance ?? 0), recentSpend, BURN_DAYS), balance: Number(client?.depositBalance ?? 0), windowDays: BURN_DAYS } : null,
   };
 }
+
+/** COM-004: the analytics CSV, one row per vehicle (window totals and flags). */
+export const ANALYTICS_CSV_HEADER = ["Vehicle", "Fills", "Litres", "Amount", "Litres per day", "Litres per 100 km", "Km covered", "Flags"] as const;
+export async function* analyticsCsvRows(tenantId: string, clientId: string, timeZone: string, now = new Date()): AsyncGenerator<readonly unknown[]> {
+  const a = await clientAnalytics(tenantId, clientId, timeZone, now);
+  for (const u of a.usage) {
+    yield [u.plateNumber, u.fills, u.liters, u.amount, u.litersPerDay, u.litersPer100Km ?? "", u.kmCovered ?? "", u.anomalies.map((x) => x.detail).join("; ")];
+  }
+}

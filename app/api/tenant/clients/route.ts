@@ -7,6 +7,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { defineRoute } from "@/lib/api/define-route";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { clientStageFilter } from "@/lib/commercial/onboarding";
+import { emailHasClientLogin } from "@/lib/client-portal/members";
 import { clientsRepo, inTenantTransaction, tenantScope } from "@/lib/db/repositories";
 
 const CreateBody = z.object({
@@ -52,6 +53,10 @@ export const POST = defineRoute({
     await assertWithinPlanLimit(actor.tenantId, "clients");
     if (await clientsRepo(tenantScope()).findByEmail(body.email.toLowerCase())) {
       throw new DomainError(409, "email_taken", "Client email already exists in this tenant.");
+    }
+    // COM-003: the address may also be a client team member's login.
+    if (await emailHasClientLogin(actor.tenantId, body.email)) {
+      throw new DomainError(409, "member_email_taken", "That e-mail is already a login on another client account. Use another address.");
     }
     const client = await inTenantTransaction((scope) => clientsRepo(scope).create(body));
     await audit({

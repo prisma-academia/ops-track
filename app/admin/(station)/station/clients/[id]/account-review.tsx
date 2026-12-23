@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ReasonDialog, useConfirm } from "@/components/ds";
 
 type Doc = { id: string; type: string; number: string | null; url: string; uploadedAt: string };
 const DOC_LABEL: Record<string, string> = { CAC_CERTIFICATE: "CAC certificate", TIN: "Tax ID (TIN)", DIRECTOR_ID: "Director's ID", OTHER: "Other" };
@@ -19,23 +20,24 @@ const STAGE: Record<string, { label: string; note: string }> = {
 };
 
 /** COM-001: review a client's application on their page. Shown until the account is active. */
-export function AccountReview({ clientId, stage, reason, docs, canEdit }: { clientId: string; stage: string; reason: string | null; docs: Doc[]; canEdit: boolean }) {
+type Action = "approve" | "decline" | "reopen" | "close" | "suspend" | "reactivate";
+const DONE: Record<Action, string> = { approve: "Account approved", decline: "Application declined", reopen: "Application reopened", close: "Account closed", suspend: "Account suspended", reactivate: "Account reactivated" };
+const ASK: Partial<Record<Action, { title: string; description: string; confirmLabel: string }>> = {
+  decline: { title: "Decline this application?", description: "Say why. The client sees the reason and gets an e-mail.", confirmLabel: "Decline" },
+  close: { title: "Close this account?", description: "Only an account with no balance owed and no deposit left can be closed. The client gets an e-mail with the reason.", confirmLabel: "Close account" },
+  suspend: { title: "Suspend this account?", description: "The client and its team can't sign in, and its drivers can't fuel, until you reactivate it. The client gets an e-mail with the reason.", confirmLabel: "Suspend" },
+};
+
+export function AccountReview({ clientId, stage, status = "ACTIVE", reason, docs, canEdit }: { clientId: string; stage: string; status?: string; reason: string | null; docs: Doc[]; canEdit: boolean }) {
   const router = useRouter();
   const [model, setModel] = useState<"PREPAID" | "POSTPAID">("PREPAID");
   const [limit, setLimit] = useState("");
   const [cycle, setCycle] = useState("30");
   const [pending, setPending] = useState<string | null>(null);
-  if (stage === "ACTIVE") return null;
-  const s = STAGE[stage] ?? { label: stage, note: "" };
+  const [asking, setAsking] = useState<Action | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
-  async function act(action: "approve" | "decline" | "reopen") {
-    let why: string | undefined;
-    if (action === "decline") {
-      const r = prompt("Why is the application declined? The client will see this.");
-      if (r === null) return;
-      if (!r.trim()) { toast.error("A reason is required."); return; }
-      why = r.trim();
-    }
+  async function send(action: Action, why?: string): Promise<boolean> {
     setPending(action);
     const res = await apiPost(`/api/tenant/clients/${clientId}/account`, {
       action,
@@ -43,10 +45,52 @@ export function AccountReview({ clientId, stage, reason, docs, canEdit }: { clie
       ...(action === "approve" ? { terms: { billingModel: model, ...(model === "POSTPAID" ? { creditLimit: Number(limit), billingCycleDays: Number(cycle) } : {}) } } : {}),
     });
     setPending(null);
-    if (res.error) { toast.error(res.error.message); return; }
-    toast.success(action === "approve" ? "Account approved" : action === "decline" ? "Application declined" : "Application reopened");
+    if (res.error) { toast.error(res.error.message); return false; }
+    toast.success(DONE[action]);
     router.refresh();
+    return true;
   }
+
+  async function act(action: Action) {
+    if (ASK[action]) { setAsking(action); return; }
+    if (action === "reactivate" && !(await confirm({ title: "Reactivate this account?", description: "The client and its team can sign in again and its drivers can fuel. The client gets an e-mail.", confirmLabel: "Reactivate" }))) return;
+    await send(action);
+  }
+
+  const ask = asking ? ASK[asking] : null;
+  const dialogs = (
+    <>
+      {confirmDialog}
+      {ask && asking ? (
+        <ReasonDialog open onOpenChange={(o) => (!o ? setAsking(null) : undefined)} title={ask.title} description={ask.description} confirmLabel={ask.confirmLabel} onConfirm={(why) => send(asking, why)} />
+      ) : null}
+    </>
+  );
+
+  // COM-001: an approved account can be suspended (and reactivated) or closed.
+  if (stage === "ACTIVE") {
+    if (!canEdit && status === "ACTIVE") return null;
+    const suspended = status !== "ACTIVE";
+    return (
+      <section aria-labelledby="acct-status-h" className={`flex flex-wrap items-center gap-3 rounded-xl border p-4 ${suspended ? "border-destructive/40 bg-destructive/5" : "border-border"}`}>
+        <h2 id="acct-status-h" className="font-medium">Account</h2>
+        <Badge variant={suspended ? "destructive" : "outline"}>{suspended ? "Suspended" : "Active"}</Badge>
+        {suspended && reason ? <span className="text-sm text-muted-foreground">Reason: {reason}</span> : null}
+        {canEdit ? (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {suspended ? (
+              <Button size="sm" disabled={!!pending} onClick={() => act("reactivate")}>{pending === "reactivate" ? "Reactivating…" : "Reactivate"}</Button>
+            ) : (
+              <Button size="sm" variant="outline" disabled={!!pending} onClick={() => act("suspend")}>Suspend</Button>
+            )}
+            <Button size="sm" variant="outline" disabled={!!pending} onClick={() => act("close")}>Close account</Button>
+          </div>
+        ) : null}
+        {dialogs}
+      </section>
+    );
+  }
+  const s = STAGE[stage] ?? { label: stage, note: "" };
 
   return (
     <section aria-labelledby="acct-h" className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
@@ -88,6 +132,7 @@ export function AccountReview({ clientId, stage, reason, docs, canEdit }: { clie
       {canEdit && (stage === "DECLINED" || stage === "CLOSED") ? (
         <div><Button size="sm" variant="outline" disabled={!!pending} onClick={() => act("reopen")}>Reopen application</Button></div>
       ) : null}
+      {dialogs}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { notifyStationDay, STATION_DAY_EVENTS } from "@/lib/station/day-events";
 import { projectStationDayEvent } from "@/lib/read-models/kpi";
 import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
 import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
+import { deliverLowBalanceCheck } from "@/lib/commercial/low-balance";
 import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
 import { fanoutWebhooks } from "@/lib/webhooks/fanout";
 
@@ -37,8 +38,15 @@ export function outboxRegistry(): Registry {
     // NOT-005: approval links to the people who can approve a new expense.
     [EXPENSE_SUBMITTED_EVENT]: [{ name: "expense-approval-links", handle: sendExpenseApprovalLinks }],
     // COM-002: client receipts and void notices.
-    [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
-    [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],
+    [FILL_DISPENSED_EVENT]: [
+      { name: "client-fill-receipt", handle: deliverFillReceipt },
+      // COM-004: one low-balance alert when a prepaid balance drops below the client's amount.
+      { name: "client-low-balance", handle: deliverLowBalanceCheck },
+    ],
+    [FILL_VOIDED_EVENT]: [
+      { name: "client-fill-voided", handle: deliverFillVoided },
+      { name: "client-low-balance", handle: deliverLowBalanceCheck },
+    ],
   };
   // ARCH-014: every event with a public type also fans out to webhook endpoints.
   // Idempotent: the registry object is kept, so this must not add a second copy on later calls.

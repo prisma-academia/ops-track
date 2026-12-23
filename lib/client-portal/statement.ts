@@ -131,9 +131,14 @@ const PAYMENT_TYPES = ["DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT", "CREDIT_
  * D-06: the portal takes no payments. The client pays the station by
  * transfer or at the counter; this shows what was recorded and where to pay.
  */
-export async function clientPayments(tenantId: string, clientId: string) {
-  const [lines, accounts] = await Promise.all([
-    prisma.clientWalletLedger.findMany({ where: { tenantId, clientId, type: { in: [...PAYMENT_TYPES] } }, orderBy: { createdAt: "desc" }, take: 100 }),
+export const PAYMENTS_PAGE_SIZE = 50;
+export async function clientPayments(tenantId: string, clientId: string, page = 1) {
+  const where = { tenantId, clientId, type: { in: [...PAYMENT_TYPES] } };
+  const p = Math.max(1, Math.floor(page) || 1);
+  const [total, lines, accounts] = await Promise.all([
+    prisma.clientWalletLedger.count({ where }),
+    // COM-004: paged (newest first) instead of the latest 100 only.
+    prisma.clientWalletLedger.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (p - 1) * PAYMENTS_PAGE_SIZE, take: PAYMENTS_PAGE_SIZE }),
     // Transfer accounts of the stations this client may fuel at.
     prisma.stationBankAccount.findMany({
       where: { tenantId, isActive: true, station: { clientAccesses: { some: { clientId } } }, bankAccount: { isActive: true } },
@@ -146,5 +151,5 @@ export async function clientPayments(tenantId: string, clientId: string) {
     row.stations.push(a.station.name);
     byAccount.set(a.bankAccount.id, row);
   }
-  return { payments: lines.map(line), payTo: [...byAccount.values()] };
+  return { payments: lines.map(line), payTo: [...byAccount.values()], page: p, pages: Math.max(1, Math.ceil(total / PAYMENTS_PAGE_SIZE)), total };
 }

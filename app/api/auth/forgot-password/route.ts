@@ -17,6 +17,7 @@ import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import type { SessionUserType } from "@/lib/generated/prisma/enums";
 import { issuePasswordResetOtp } from "@/lib/auth/password-reset-otp";
 import { urls } from "@/lib/hosts";
+import { requestMemberPasswordReset } from "@/lib/client-portal/members";
 
 const Body = z.object({
   email: z.email(),
@@ -225,6 +226,21 @@ export async function POST(request: Request) {
           ip: meta.ip,
           userAgent: meta.userAgent,
         });
+      } else if (!client) {
+        // COM-003: a client team member gets a one-time set-password link (same answer either way).
+        const memberId = await requestMemberPasswordReset(tenant.id, body.email);
+        if (memberId) {
+          await audit({
+            actorType: "SYSTEM",
+            actorId: null,
+            action: "auth.forgot_password",
+            tenantId: tenant.id,
+            targetType: "ClientMember",
+            targetId: memberId,
+            ip: meta.ip,
+            userAgent: meta.userAgent,
+          });
+        }
       }
       return ok({ sent: true });
     }

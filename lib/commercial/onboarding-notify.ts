@@ -49,6 +49,13 @@ export async function notifyApplicationSubmitted(tenantId: string, clientId: str
 
 /** The tenant approved or declined the application: the client hears about it by e-mail. */
 export async function notifyApplicationDecision(tenantId: string, clientId: string, decision: "approve" | "decline") {
+  return notifyAccountChange(tenantId, clientId, decision);
+}
+
+export type AccountChange = "approve" | "decline" | "reopen" | "close" | "suspend" | "reactivate";
+
+/** COM-001: the client hears by e-mail when its account is approved, declined, reopened, closed, suspended or reactivated. */
+export async function notifyAccountChange(tenantId: string, clientId: string, decision: AccountChange) {
   try {
     const [client, tenant] = await Promise.all([
       prisma.client.findFirst({
@@ -59,13 +66,18 @@ export async function notifyApplicationDecision(tenantId: string, clientId: stri
     ]);
     if (!client || !tenant) return;
     const portal = urls.tenant(tenant.slug, "/c/dashboard");
-    const title = decision === "approve" ? `Your account with ${tenant.name} is approved` : `Your application to ${tenant.name} was declined`;
     const terms = client.billingModel === "POSTPAID"
       ? `Your terms: postpaid, credit limit ${formatMoney(Number(client.creditLimit))}, billed every ${client.billingCycleDays} days.`
       : "Your terms: prepaid. Pay money into your account before your drivers fuel.";
-    const body = decision === "approve"
-      ? `${terms}\nAdd your vehicles and drivers in the client portal; your drivers can then fuel at the stations you are allowed to use.\n${portal}`
-      : `${client.stageReason ? `Reason: ${client.stageReason}\n` : ""}Contact ${tenant.name} if you think this is a mistake. They can reopen your application so you can send new documents.`;
+    const why = client.stageReason ? `Reason: ${client.stageReason}\n` : "";
+    const { title, body } = {
+      approve: { title: `Your account with ${tenant.name} is approved`, body: `${terms}\nAdd your vehicles and drivers in the client portal; your drivers can then fuel at the stations you are allowed to use.\n${portal}` },
+      decline: { title: `Your application to ${tenant.name} was declined`, body: `${why}Contact ${tenant.name} if you think this is a mistake. They can reopen your application so you can send new documents.` },
+      reopen: { title: `Your application to ${tenant.name} is open again`, body: `${why}Sign in to the client portal to check your KYC documents and submit them for review. Your drivers can fuel again once the account is approved.\n${portal}` },
+      close: { title: `Your account with ${tenant.name} is closed`, body: `${why}Your drivers can no longer fuel on this account. Contact ${tenant.name} if you want to open it again.` },
+      suspend: { title: `Your account with ${tenant.name} is suspended`, body: `${why}While it is suspended your drivers cannot fuel on the account and nobody can sign in to the client portal. Contact ${tenant.name} to sort it out.` },
+      reactivate: { title: `Your account with ${tenant.name} is active again`, body: `Your drivers can fuel on the account again, and your team can sign in to the client portal.\n${portal}` },
+    }[decision];
     await sendEmail({
       to: client.email,
       subject: title,

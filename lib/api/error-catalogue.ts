@@ -433,6 +433,9 @@ export const ERROR_CATALOGUE = {
   // DM-004: role added by hand twice; undo of a merge that is not (or no longer) merged.
   party_role_exists: 409,
   party_not_merged: 409,
+  // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
+  webhook_signature_invalid: 400,
+  webhook_not_configured: 503,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

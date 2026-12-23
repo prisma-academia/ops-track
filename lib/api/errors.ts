@@ -9,6 +9,7 @@ import { MoneyParseError } from "@/lib/shared/money";
 import { TemplateRenderError } from "@/lib/shared/message-template";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { DomainError } from "./domain-error";
+import { currentRequestId } from "./request-id";
 import type { ErrorCode } from "./error-catalogue";
 
 type Mapped = { status: number; code: ErrorCode; message: string };
@@ -77,10 +78,15 @@ export function describeError(err: unknown, requestId?: string | null): { status
   return { status: 500, code: "server_error", message: "Something went wrong." };
 }
 
-/** An error as the `{ data: null, error }` envelope. `defineRoute` passes the request id, which goes into the body too. */
+/**
+ * An error as the `{ data: null, error }` envelope. `defineRoute` passes the
+ * request id, which goes into the body too. Callers that pass none (legacy
+ * handlers) get the one bound for the request when an auth guard ran (ARCH-002).
+ */
 export function handleError(err: unknown, requestId?: string | null) {
-  const e = describeError(err, requestId);
-  return fail(e.status, e.code, e.message, requestId);
+  const id = requestId ?? currentRequestId();
+  const e = describeError(err, id);
+  return fail(e.status, e.code, e.message, id);
 }
 
 export { DomainError };

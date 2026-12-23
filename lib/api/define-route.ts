@@ -6,6 +6,8 @@ import type { TransporterActor, TransporterCapability } from "@/lib/auth/transpo
 import { enforceRateLimit, type RateLimitPreset } from "@/lib/auth/rate-limit";
 import { requestMeta } from "@/lib/auth/audit";
 import { requireCsrf } from "./csrf-guard";
+import { isAuthorizedCronRequest } from "./cron-auth";
+import { enterContext } from "@/lib/db/tenant-context";
 import { DomainError } from "./domain-error";
 import { handleError } from "./errors";
 import { idempotent } from "./idempotency";
@@ -32,7 +34,21 @@ export type RouteAuth =
   | { kind: "client"; /** COM-003: only client roles with this capability. */ can?: ClientCapability }
   | { kind: "public" }
   /** FLT-012: a transporter portal login; `can` limits the route to the roles with that capability. */
-  | { kind: "transporter"; can?: TransporterCapability };
+  | { kind: "transporter"; can?: TransporterCapability }
+  /**
+   * ARCH-001: a scheduler call (Dokploy schedule / worker) carrying
+   * `Authorization: Bearer <CRON_SECRET>`. Binds the platform context. CSRF
+   * and idempotency are off by default.
+   */
+  | { kind: "cron" }
+  /**
+   * ARCH-001: an inbound provider webhook. The raw body is read once and
+   * passed to `verify` (signature check) before anything else runs; the
+   * handler gets it as `rawBody`. `configured` false answers 503
+   * `webhook_not_configured` (e.g. the signing secret is unset). CSRF and
+   * idempotency are off by default (providers dedupe by event id).
+   */
+  | { kind: "webhook"; provider: string; configured?: () => boolean; verify: (rawBody: string, request: Request) => boolean | Promise<boolean> };
 
 export type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : A extends { kind: "transporter" } ? TransporterActor : null;
 type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
@@ -44,6 +60,8 @@ export type RouteContext<A extends RouteAuth, B, Q, P> = {
   query: Parsed<Q>;
   params: P;
   meta: { ip: string | null; userAgent: string | null };
+  /** The unparsed request body; set for `webhook` routes only. */
+  rawBody?: string;
 };
 
 export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q extends z.ZodType | undefined, P> = {
@@ -66,7 +84,7 @@ export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Shared with `defineAction`: the actor for an auth kind (binds the tenant context for tenant and client callers). */
-export async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | TransporterActor | null> {
+export async function authenticate(auth: RouteAuth, request?: Request): Promise<TenantActor | PlatformActor | ClientActor | TransporterActor | null> {
   switch (auth.kind) {
     case "tenant": {
       const actor = await requireTenantActor(auth.permission, auth.module);
@@ -82,11 +100,21 @@ export async function authenticate(auth: RouteAuth): Promise<TenantActor | Platf
       return null;
     case "transporter":
       return requireTransporterActor(auth.can);
+    case "cron":
+      if (!request || !isAuthorizedCronRequest(request.headers.get("authorization"))) throw new DomainError(401, "unauthorized", "Unauthorized");
+      enterContext({ mode: "platform", tenantId: null });
+      return null;
+    case "webhook":
+      // Verified in defineRoute, where the raw body is read.
+      return null;
   }
 }
 
 async function readBody(request: Request): Promise<unknown> {
-  const text = await request.text();
+  return parseJson(await request.text());
+}
+
+function parseJson(text: string): unknown {
   if (!text) return {};
   try {
     return JSON.parse(text);
@@ -101,8 +129,17 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
   const run = async (request: Request, ctx?: { params: Promise<P> }): Promise<Response> => {
     try {
       const mutation = !SAFE.has(request.method);
-      if (mutation && opts.csrf !== false) await requireCsrf(request);
-      const actor = await authenticate(opts.auth);
+      const machine = opts.auth.kind === "cron" || opts.auth.kind === "webhook";
+      if (mutation && (opts.csrf ?? !machine)) await requireCsrf(request);
+      let rawBody: string | undefined;
+      const auth: RouteAuth = opts.auth;
+      if (auth.kind === "webhook") {
+        const hook = auth;
+        if (hook.configured && !hook.configured()) throw new DomainError(503, "webhook_not_configured", "This webhook is not configured.");
+        rawBody = await request.text();
+        if (!(await hook.verify(rawBody, request))) throw new DomainError(400, "webhook_signature_invalid", "The webhook signature is not valid.");
+      }
+      const actor = await authenticate(opts.auth, request);
       const meta = requestMeta(request);
       if (opts.rateLimit) {
         const who = !actor ? meta.ip : actor.kind === "client" ? `client:${actor.clientId}` : `${actor.kind}:${actor.userId}`;
@@ -111,18 +148,18 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
       const query = opts.query ? opts.query.parse(Object.fromEntries(new URL(request.url).searchParams)) : undefined;
       let body: unknown;
       if (opts.body) {
-        const raw = await readBody(request);
+        const raw = rawBody !== undefined ? parseJson(rawBody) : await readBody(request);
         if (raw === Symbol.for("invalid-json")) throw new DomainError(400, "validation_error", "The request body isn't valid JSON.");
         body = opts.body.parse(raw);
       }
       const params = (ctx ? await ctx.params : {}) as P;
-      const result = await opts.handler({ request, actor: actor as ActorOf<A>, body: body as Parsed<B>, query: query as Parsed<Q>, params, meta });
+      const result = await opts.handler({ request, actor: actor as ActorOf<A>, body: body as Parsed<B>, query: query as Parsed<Q>, params, meta, rawBody });
       return result instanceof Response ? result : ok(result ?? null, undefined, opts.status ?? 200);
     } catch (err) {
       return handleError(err, request.headers.get("x-request-id"));
     }
   };
-  const useKey = opts.idempotent ?? true;
+  const useKey = opts.idempotent ?? !(opts.auth.kind === "cron" || opts.auth.kind === "webhook");
   const handler = useKey ? idempotentForMutations(run) : run;
   // ARCH-008: what the OpenAPI document is generated from.
   const spec: RouteSpec = { auth: opts.auth, body: opts.body, query: opts.query, response: opts.response, status: opts.status ?? 200, idempotent: useKey };

@@ -48,7 +48,9 @@ export async function PUT(request: Request) {
     // STN-010: the measurement mode moves one step at a time, forward only on dual-run evidence (or an owner's reason).
     const gate = await assertModeChange({ tenantId: actor.tenantId, from: before.measurementMode, to: body.policy.measurementMode, isOwner: actor.isOwner, overrideReason: body.modeOverrideReason });
     const note = gate.overridden ? [body.note, `Measurement mode override: ${body.modeOverrideReason}`].filter(Boolean).join(" · ").slice(0, 200) : body.note;
-    const row = await saveTenantPolicy({ tenantId: actor.tenantId, policy: body.policy, createdById: actor.userId, note });
+    // STN-010: per-station modes change only through /policy/measurement-mode (each step is checked there).
+    const policy = { ...body.policy, stationModes: before.stationModes };
+    const row = await saveTenantPolicy({ tenantId: actor.tenantId, policy, createdById: actor.userId, note });
     const meta = requestMeta(request);
     await audit({
       actorType: "TENANT_USER",
@@ -58,11 +60,11 @@ export async function PUT(request: Request) {
       targetType: "TenantPolicy",
       targetId: row.id,
       before,
-      after: { version: row.version, ...body.policy },
+      after: { version: row.version, ...policy },
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ version: row.version, policy: body.policy });
+    return ok({ version: row.version, policy });
   } catch (e) {
     return handleError(e);
   }

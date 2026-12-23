@@ -10,6 +10,7 @@ import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { receiptLitres } from "@/lib/dipping/receipts";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
+import { correctReadingLiters } from "@/lib/station/tank-readings";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 
 const CorrectSchema = z.object({
@@ -86,6 +87,9 @@ export async function POST(
         where: { id: closing.id },
         data: { closingLiters: newClosing },
       });
+      // STN-002: keep the day's tank sheet in step.
+      await correctReadingLiters(tx, "DippingSession", session.id, newOpening);
+      await correctReadingLiters(tx, "DippingClosing", closing.id, newClosing);
 
       const price = salesLog.pricePerLiter.toNumber();
       const expectedAmount = newLitersSold * price;

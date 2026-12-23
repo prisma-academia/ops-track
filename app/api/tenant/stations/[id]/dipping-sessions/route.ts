@@ -11,14 +11,21 @@ import { requiresOpeningGapConfirmation } from "@/lib/dipping/expected-opening";
 import { fetchExpectedOpeningForNewSession } from "@/lib/dipping/session-context";
 import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
 import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
+import { litresFromEntry } from "@/lib/station/strapping-service";
+import { recordReading } from "@/lib/station/tank-readings";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 
 const OpenSessionSchema = z.object({
   clientId: z.string().optional(),
   tankId: z.string().min(1),
-  openingLiters: z.coerce.number().nonnegative(),
+  /** Litres, or (STN-002) the dip in cm with the tank's strapping chart. */
+  openingLiters: z.coerce.number().nonnegative().optional(),
+  dipCm: z.coerce.number().nonnegative().max(2000).optional(),
+  waterCm: z.coerce.number().nonnegative().max(2000).optional(),
+  temperatureC: z.coerce.number().min(-10).max(60).optional(),
   pricePerLiter: z.coerce.number().positive(),
   confirmedOpeningGap: z.boolean().optional(),
-});
+}).refine((b) => b.openingLiters !== undefined || b.dipCm !== undefined, { message: "Enter the opening dip in litres or in centimetres.", path: ["openingLiters"] });
 
 export async function POST(
   request: Request,
@@ -44,6 +51,10 @@ export async function POST(
     }
     // STN-001: no changes to a date whose station day is submitted or later.
     await assertDayEditable(actor.tenantId, stationId, new Date());
+
+    // STN-002: a dip in cm becomes litres through the tank's strapping chart (water removed).
+    const entry = await litresFromEntry({ tenantId: actor.tenantId, tankId: tank.id, product: tank.productType, liters: body.openingLiters, dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC });
+    const openingLiters = entry.liters;
 
     // Check if there is already an open session
     const activeSession = await prisma.dippingSession.findFirst({
@@ -103,20 +114,20 @@ export async function POST(
 
     if (
       varianceExpected != null &&
-      requiresOpeningGapConfirmation(varianceExpected, body.openingLiters) &&
+      requiresOpeningGapConfirmation(varianceExpected, openingLiters) &&
       body.confirmedOpeningGap !== true
     ) {
-      const gap = Math.abs(varianceExpected - body.openingLiters);
+      const gap = Math.abs(varianceExpected - openingLiters);
       throw new DomainError(
         400,
         "opening_gap_unconfirmed",
-        `Opening is ${body.openingLiters.toLocaleString()} L but the last closing was ${varianceExpected.toLocaleString()} L (${gap.toLocaleString()} L difference). Confirm the stick reading on the device before saving.`,
+        `Opening is ${openingLiters.toLocaleString()} L but the last closing was ${varianceExpected.toLocaleString()} L (${gap.toLocaleString()} L difference). Confirm the stick reading on the device before saving.`,
       );
     }
 
     const openingGapConfirmed =
       varianceExpected != null &&
-      requiresOpeningGapConfirmation(varianceExpected, body.openingLiters) &&
+      requiresOpeningGapConfirmation(varianceExpected, openingLiters) &&
       body.confirmedOpeningGap === true;
 
     // Check if unresolved variance tickets block this operation
@@ -165,6 +176,7 @@ export async function POST(
       await setPriceInline(actor, { stationId, productType: tank.productType, pricePerLiter: sessionPrice }, "SESSION_OPEN", prisma);
     }
 
+    const { timezone } = await getTenantPolicy(actor.tenantId);
     const session = await prisma.$transaction(async (tx) => {
       // Check if session with client ID already exists
       let existingSession = null;
@@ -185,11 +197,26 @@ export async function POST(
           tenantId: actor.tenantId,
           stationId,
           tankId: body.tankId,
-          openingLiters: body.openingLiters,
+          openingLiters: openingLiters,
           pricePerLiter: sessionPrice,
           status: "OPEN",
           openingGapConfirmed,
         },
+      });
+
+      // STN-002: the opening reading on the day's tank sheet.
+      await recordReading(tx, {
+        tenantId: actor.tenantId,
+        stationId,
+        tankId: body.tankId,
+        kind: "OPENING",
+        sourceType: "DippingSession",
+        sourceId: newSession.id,
+        liters: openingLiters,
+        measured: entry.measured,
+        recordedById: actor.userId,
+        recordedAt: newSession.openedAt,
+        timeZone: timezone,
       });
 
       if (shouldCheckVariance && varianceExpected != null) {
@@ -199,7 +226,7 @@ export async function POST(
           raisedById: actor.userId,
           varianceType: "TANK_DIPPING",
           expectedVolume: varianceExpected,
-          actualVolume: body.openingLiters,
+          actualVolume: openingLiters,
           tankId: body.tankId,
           referenceNumber: tank.name, // Use tank name for reference
           tx,
@@ -216,7 +243,7 @@ export async function POST(
       tenantId: actor.tenantId,
       targetType: "DippingSession",
       targetId: session.id,
-      after: { tankId: body.tankId, openingLiters: body.openingLiters, price: sessionPrice, priceChanged } as object,
+      after: { tankId: body.tankId, openingLiters, ...(entry.measured ? { dipCm: entry.measured.dipCm, liters15: entry.measured.liters15, chartVersion: entry.measured.chartVersion } : {}), price: sessionPrice, priceChanged } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });

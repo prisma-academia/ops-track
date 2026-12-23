@@ -294,6 +294,7 @@ model Tenant {
   clientInvoicePayments  ClientInvoicePayment[]
   clientKycDocuments     ClientKycDocument[]
   tankStrappingCharts    TankStrappingChart[]
+  tankReadings           TankReading[]
   locations              Location[]
   lanes                  Lane[]
   rateCards              RateCard[]
@@ -1131,6 +1132,7 @@ model Station {
   cashMovements   CashMovement[]
   kpiStationDays  KpiStationDay[]
   locations       Location[]
+  tankReadings    TankReading[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1159,6 +1161,7 @@ model Tank {
   varianceLogs    VarianceLog[]
   stockMovements  StockMovement[]
   strappingCharts TankStrappingChart[]
+  readings        TankReading[]
 
   @@index([tenantId])
   @@index([stationId])
@@ -3776,6 +3779,48 @@ model TankStrappingChart {
   @@unique([tankId, version])
   @@index([tenantId])
   @@map("tank_strapping_charts")
+}
+
+/// STN-002 (US-3.1, US-3.10): every physical tank reading, however it was entered (session opening,
+/// interim or end-of-day closing, routine dip), with how its litres were worked out. A day's readings
+/// per tank make up its tank sheet (opening, receipts, closing, book, meter, variance).
+enum TankReadingKind {
+  OPENING
+  INTERIM
+  CLOSING
+  ROUTINE
+}
+
+model TankReading {
+  id               String          @id @default(uuid())
+  tenantId         String
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId        String
+  station          Station         @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  tankId           String
+  tank             Tank            @relation(fields: [tankId], references: [id], onDelete: Cascade)
+  /// Calendar date in the tenant's time zone (DM-001).
+  businessDate     DateTime        @db.Date
+  kind             TankReadingKind
+  /// The record the reading came from: DippingSession (opening), DippingClosing or TankDipping.
+  sourceType       String
+  sourceId         String
+  /// Net litres at the observed temperature (D-69): what the book holds.
+  liters           Decimal         @db.Decimal(12, 2)
+  dipCm            Decimal?        @db.Decimal(8, 2)
+  waterCm          Decimal?        @db.Decimal(8, 2)
+  waterLiters      Decimal?        @db.Decimal(12, 2)
+  temperatureC     Decimal?        @db.Decimal(5, 2)
+  liters15         Decimal?        @db.Decimal(12, 2)
+  strappingChartId String?
+  recordedById     String?
+  recordedAt       DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@index([tenantId, stationId, businessDate])
+  @@index([tankId, recordedAt])
+  @@map("tank_readings")
 }
 
 /// DM-007: kinds of place a trip starts or ends at.

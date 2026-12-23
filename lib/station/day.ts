@@ -5,7 +5,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { todayIn, zonedDayStart } from "@/lib/reports/date-range";
 import { defineMachine, recordTransition } from "@/lib/state/machine";
-import { getTenantPolicy } from "@/lib/tenant/policy";
+import { getTenantPolicy, modeFor } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
 import { assertPeriodOpen } from "@/lib/finance/periods";
 import { enqueue } from "@/lib/outbox";
@@ -269,7 +269,7 @@ export async function actOnDay(
       throw new DomainError(409, "explanation_required", `Tenders are ${word} by ₦${Math.abs(gap).toLocaleString("en-NG")}, beyond the ₦${policy.tolerances.cashShort.toLocaleString("en-NG")} tolerance. Explain why before submitting.`);
     }
     // STN-003: in meter or hybrid mode every nozzle shift of the day must be closed with a reading.
-    if (policy.measurementMode !== "DIP" && summary!.meters.openShifts.length) {
+    if (modeFor(policy, day.stationId) !== "DIP" && summary!.meters.openShifts.length) {
       const list = summary!.meters.openShifts.map((o) => `${o.pump} ${o.nozzle}`).join(", ");
       throw new DomainError(409, "day_not_ready", `Close the meter readings for ${list} first.`);
     }

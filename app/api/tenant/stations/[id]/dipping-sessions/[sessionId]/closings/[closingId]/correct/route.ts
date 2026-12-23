@@ -10,6 +10,7 @@ import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { closingWindow, receiptLitres } from "@/lib/dipping/receipts";
 import { assertDippingCorrectionVolumes } from "@/lib/dipping/validate-correction";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
+import { correctReadingLiters } from "@/lib/station/tank-readings";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 
 const CorrectDippingSchema = z.object({
@@ -118,6 +119,10 @@ export async function POST(
           appliedPrice: body.pricePerLiter,
         },
       });
+      // STN-002: keep the day's tank sheet in step.
+      if (closingIndex === 0) await correctReadingLiters(tx, "DippingSession", session.id, body.openingLiters);
+      else await correctReadingLiters(tx, "DippingClosing", session.closings[closingIndex - 1].id, body.openingLiters);
+      await correctReadingLiters(tx, "DippingClosing", closing.id, body.closingLiters);
 
       const sessionMatchesOldPrice =
         Math.abs(session.pricePerLiter.toNumber() - oldPrice) < 0.000_1;

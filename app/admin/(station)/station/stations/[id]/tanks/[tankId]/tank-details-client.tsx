@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { formatHumanReadableDate } from "@/lib/utils";
 import { DataTable } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -11,21 +9,29 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { StrappingChartCard } from "@/components/station/tank/strapping-chart-card";
+
+type TankView = { name: string; productType: string; capacity: string | number; waterLevel: string | number | null; temperature: string | number | null };
+type MovementRow = { recordedAt: string; movementType: string; quantity: string | number; balanceAfter: string | number; notes: string | null; referenceType: string | null };
 
 export function TankDetailsClient({
   stationId,
   tankId,
   tank,
+  canUploadChart = false,
+  canPreviewDip = false,
 }: {
   stationId: string;
   tankId: string;
-  tank: any;
+  tank: TankView;
+  canUploadChart?: boolean;
+  canPreviewDip?: boolean;
 }) {
-  const stockMovementsQuery = usePaginatedQuery<any>({
+  const stockMovementsQuery = usePaginatedQuery<MovementRow>({
     baseUrl: `/api/tenant/stations/${stationId}/tanks/${tankId}/stock-movements`,
   });
 
-  const columns: ColumnDef<any>[] = [
+  const columns: ColumnDef<MovementRow>[] = [
     {
       accessorKey: "recordedAt",
       header: "Date",
@@ -104,6 +110,8 @@ export function TankDetailsClient({
           </div>
         </CardHeader>
       </Card>
+
+      <StrappingChartCard stationId={stationId} tankId={tankId} canUpload={canUploadChart} canPreview={canPreviewDip} />
 
       <Card>
         <CardHeader>

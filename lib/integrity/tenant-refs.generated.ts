@@ -812,6 +812,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "tanks"
   },
   {
+    model: "TankReading",
+    table: "tank_readings",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "TankReading",
+    table: "tank_readings",
+    column: "tankId",
+    relation: "tank",
+    parentModel: "Tank",
+    parentTable: "tanks"
+  },
+  {
     model: "TankStrappingChart",
     table: "tank_strapping_charts",
     column: "tankId",

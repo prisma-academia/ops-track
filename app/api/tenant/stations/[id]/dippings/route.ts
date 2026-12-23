@@ -2,7 +2,7 @@ import { z } from "zod";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -11,6 +11,8 @@ import { idempotent } from "@/lib/api/idempotency";
 import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
 import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
 import { volumesFromDip } from "@/lib/station/strapping-service";
+import { recordReading } from "@/lib/station/tank-readings";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 
 const CreateDippingSchema = z.object({
   tankId: z.string().min(1),
@@ -186,6 +188,7 @@ async function postHandler(
       }
     }
 
+    const { timezone } = await getTenantPolicy(actor.tenantId);
     // Execute actions
     const result = await prisma.$transaction(async (tx) => {
       // Validate capacity inside transaction to prevent race conditions
@@ -212,6 +215,21 @@ async function postHandler(
           reason: resolvedReason,
           recordedAt: new Date(),
         },
+      });
+
+      // STN-002: the reading on the day's tank sheet.
+      await recordReading(tx, {
+        tenantId: actor.tenantId,
+        stationId,
+        tankId: body.tankId,
+        kind: resolvedDippingType ?? "ROUTINE",
+        sourceType: "TankDipping",
+        sourceId: dipping.id,
+        liters: dippingLiters,
+        measured: measured && body.dipCm !== undefined ? { dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC, waterLiters: measured.waterLiters, liters15: measured.liters15, chartId: measured.chartId } : null,
+        recordedById: actor.userId,
+        recordedAt: dipping.recordedAt,
+        timeZone: timezone,
       });
 
       // Set the book to the physical dip (DM-005: through the stock ledger)
@@ -293,7 +311,7 @@ export async function GET(
         })
       ]);
 
-      const sessionDips: any[] = [];
+      const sessionDips: Array<{ id: string; tankId: string; recordedAt: Date; [k: string]: unknown }> = [];
       sessions.forEach((s) => {
         let prevLiters = Number(s.openingLiters);
         let prevPrice = Number(s.pricePerLiter);

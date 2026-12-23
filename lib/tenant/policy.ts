@@ -21,6 +21,8 @@ export const PolicySchema = z.object({
     }
   }, "Unknown time zone."),
   measurementMode: z.enum(["DIP", "HYBRID", "METER"]),
+  /** STN-010: stations that measure differently from the business setting (station id → mode). Changed only through the measurement-mode step check. */
+  stationModes: z.record(z.string(), z.enum(["DIP", "HYBRID", "METER"])).default({}),
   tolerances: z.object({
     /** Transit loss allowed before a shortage is charged, % of litres loaded. */
     transitLossPct: perProduct,
@@ -62,6 +64,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   currency: "NGN",
   timezone: "Africa/Lagos",
   measurementMode: "DIP",
+  stationModes: {},
   tolerances: {
     transitLossPct: { PMS: 0.3, AGO: 0.3, DPK: 0.3, LPG: 0.5 },
     stockVariancePct: { PMS: 0.5, AGO: 0.5, DPK: 0.5, LPG: 1 },
@@ -81,7 +84,8 @@ function merge(base: Plain, over: unknown): Plain {
   const out: Plain = { ...base };
   for (const [k, v] of Object.entries(base)) {
     if (!(k in over)) continue;
-    out[k] = isObj(v) ? merge(v, over[k]) : over[k];
+    // An empty default (a map such as stationModes) takes the stored value whole.
+    out[k] = isObj(v) && Object.keys(v).length ? merge(v, over[k]) : over[k];
   }
   return out;
 }
@@ -139,4 +143,9 @@ export function withinTransitTolerance(policy: TenantPolicyDoc, product: keyof T
   if (!product || loaded <= 0) return { allowedLitres: 0, within: shortage <= 0 };
   const allowedLitres = Math.round(loaded * policy.tolerances.transitLossPct[product]) / 100;
   return { allowedLitres, within: shortage <= allowedLitres };
+}
+
+/** STN-010: the measurement mode a station runs in (its own setting, else the business's). */
+export function modeFor(policy: Pick<TenantPolicyDoc, "measurementMode" | "stationModes">, stationId: string): TenantPolicyDoc["measurementMode"] {
+  return policy.stationModes?.[stationId] ?? policy.measurementMode;
 }

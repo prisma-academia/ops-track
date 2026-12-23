@@ -34,3 +34,20 @@ export async function volumesFromDip(input: { tenantId: string; tankId: string; 
   if (!chart) throw new DomainError(409, "no_strapping_chart", "This tank has no strapping chart yet. Upload one, or enter the dip in litres.");
   return { chartId: chart.id, chartVersion: chart.version, ...dipVolumes({ points: chart.points as unknown as StrappingPoint[], product: input.product, dipCm: input.dipCm, waterCm: input.waterCm, temperatureC: input.temperatureC }) };
 }
+
+/**
+ * STN-002: the litres for a dip entered either way: litres as read, or cm
+ * (with optional water dip and temperature) through the tank's latest chart.
+ * Returns what to store on the reading.
+ */
+export async function litresFromEntry(input: { tenantId: string; tankId: string; product: string; liters?: number; dipCm?: number; waterCm?: number; temperatureC?: number }) {
+  if (input.dipCm === undefined) {
+    if (input.liters === undefined) throw new DomainError(400, "validation_error", "Enter the dip in litres or in centimetres.");
+    return { liters: input.liters, measured: null };
+  }
+  const v = await volumesFromDip({ tenantId: input.tenantId, tankId: input.tankId, product: input.product, dipCm: input.dipCm, waterCm: input.waterCm, temperatureC: input.temperatureC });
+  return {
+    liters: v.netLiters,
+    measured: { dipCm: input.dipCm, waterCm: input.waterCm ?? null, temperatureC: input.temperatureC ?? null, waterLiters: v.waterLiters, liters15: v.liters15, chartId: v.chartId, chartVersion: v.chartVersion, grossLiters: v.grossLiters },
+  };
+}

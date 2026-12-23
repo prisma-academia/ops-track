@@ -75,6 +75,7 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "dippings", title: "Dippings", href: "/admin/station/dippings", icon: "Activity02Icon", module: "STATION", feature: "operations", permission: P.TENANT_DIPPINGS_READ.key },
           { key: "stockMovements", title: "Stock Movements", href: "/admin/station/stock-movements", icon: "TableIcon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
           { key: "openingBalances", title: "Opening balances", href: "/admin/station/opening-balances", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_PROFIT_REPORTS_READ.key },
+          { key: "measurementMode", title: "Dip vs meter", href: "/admin/station/measurement-mode", icon: "Activity02Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
         ],
       },
       { key: "waybills", title: "Receipts (Waybills)", href: "/admin/station/waybills", icon: "TruckDeliveryIcon", module: "STATION", feature: "operations", permission: P.TENANT_WAYBILLS_READ.key },

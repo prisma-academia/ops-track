@@ -113,6 +113,10 @@ export function PolicySettings() {
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              The dip-vs-meter evidence, and modes for single stations, are under{" "}
+              <a href="/admin/station/measurement-mode" className="text-primary underline-offset-2 hover:underline">Station Days → Dip vs meter</a>.
+            </p>
           </div>
         </CardContent>
       </Card>

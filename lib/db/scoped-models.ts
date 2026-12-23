@@ -119,6 +119,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "PartyAgeing",
   "AiFactsDaily",
   "CutoverSignOff",
+  // STN-002: tank readings (the day's tank sheet)
+  "TankReading",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

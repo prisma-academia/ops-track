@@ -8,15 +8,22 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertDayEditable } from "@/lib/station/day";
 import { requiresEmptyTankConfirmation } from "@/lib/dipping/expected-opening";
 import { flagMissedSegment, pendingPriceChange, segmentOf } from "@/lib/pricing/segments";
+import { litresFromEntry } from "@/lib/station/strapping-service";
+import { closingKind, recordReading } from "@/lib/station/tank-readings";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 
 const CloseSessionSchema = z.object({
   id: z.string().optional(), // Client-generated ID
-  closingLiters: z.coerce.number().nonnegative(),
+  /** Litres, or (STN-002) the dip in cm with the tank's strapping chart. */
+  closingLiters: z.coerce.number().nonnegative().optional(),
+  dipCm: z.coerce.number().nonnegative().max(2000).optional(),
+  waterCm: z.coerce.number().nonnegative().max(2000).optional(),
+  temperatureC: z.coerce.number().min(-10).max(60).optional(),
   reason: z.enum(["END_OF_DAY", "PRICE_CHANGE", "ROUTINE"]),
   /** Ignored (PRC-002): the next segment's price comes from Price Control. Kept so older apps don't fail validation. */
   newPricePerLiter: z.coerce.number().positive().optional(),
   confirmedEmptyTank: z.boolean().optional(),
-});
+}).refine((b) => b.closingLiters !== undefined || b.dipCm !== undefined, { message: "Enter the dip in litres or in centimetres.", path: ["closingLiters"] });
 
 export async function POST(
   request: Request,
@@ -52,15 +59,19 @@ export async function POST(
       throw new DomainError(409, "no_price_change", "The price hasn't changed since this session's last reading. Use a routine or end-of-day reading.");
     }
 
+    // STN-002: a dip in cm becomes litres through the tank's strapping chart (water removed).
+    const entry = await litresFromEntry({ tenantId: actor.tenantId, tankId: session.tankId, product: session.tank.productType, liters: body.closingLiters, dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC });
+    const closingLiters = entry.liters;
+
     const tankCapacity = session.tank.capacity?.toNumber?.() ?? Number(session.tank.capacity);
     if (
-      requiresEmptyTankConfirmation(body.closingLiters, tankCapacity) &&
+      requiresEmptyTankConfirmation(closingLiters, tankCapacity) &&
       body.confirmedEmptyTank !== true
     ) {
       throw new DomainError(
         400,
         "empty_tank_unconfirmed",
-        `Closing volume is ${body.closingLiters.toLocaleString()} L. Confirm on the device that the tank is nearly empty before saving.`,
+        `Closing volume is ${closingLiters.toLocaleString()} L. Confirm on the device that the tank is nearly empty before saving.`,
       );
     }
 
@@ -89,6 +100,7 @@ export async function POST(
 
     const closingId = body.id || undefined; // If client sends a generated ID, use it
 
+    const { timezone } = await getTenantPolicy(actor.tenantId);
     const closing = await prisma.$transaction(async (tx) => {
       // Create closing
       const newClosing = await tx.dippingClosing.create({
@@ -96,11 +108,26 @@ export async function POST(
           id: closingId,
           tenantId: session.tenantId,
           sessionId: session.id,
-          closingLiters: body.closingLiters,
+          closingLiters: closingLiters,
           reason: body.reason,
           newPricePerLiter: nextPrice,
           appliedPrice,
         },
+      });
+
+      // STN-002: the reading on the day's tank sheet.
+      await recordReading(tx, {
+        tenantId: session.tenantId,
+        stationId: session.stationId,
+        tankId: session.tankId,
+        kind: closingKind(body.reason),
+        sourceType: "DippingClosing",
+        sourceId: newClosing.id,
+        liters: closingLiters,
+        measured: entry.measured,
+        recordedById: actor.userId,
+        recordedAt: newClosing.recordedAt,
+        timeZone: timezone,
       });
 
       // Close the session if reason is END_OF_DAY
@@ -121,7 +148,7 @@ export async function POST(
       tenantId: actor.tenantId,
       targetType: "DippingClosing",
       targetId: closing.id,
-      after: { sessionId: session.id, closingLiters: body.closingLiters, reason: body.reason } as object,
+      after: { sessionId: session.id, closingLiters, ...(entry.measured ? { dipCm: entry.measured.dipCm, liters15: entry.measured.liters15, chartVersion: entry.measured.chartVersion } : {}), reason: body.reason } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });

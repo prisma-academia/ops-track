@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DayTenders } from "./day-tenders";
 import { DayPayments } from "./day-payments";
+import { DayTankSheet } from "./day-tank-sheet";
 
 /** STN-001: open, close, submit, review and approve the station's days. */
 
@@ -296,6 +297,8 @@ export function StationDays({
                   </div>
                 </>
               ) : null}
+
+              <DayTankSheet base={base} dayId={detail.id} refreshKey={detail.version} />
 
               {s ? (
                 <DayTenders

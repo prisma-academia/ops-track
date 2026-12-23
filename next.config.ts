@@ -22,6 +22,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders() }];
   },
+  // ARCH-008: /api/v1 is the versioned surface for apps and integrations. It maps onto the
+  // same handlers; checked after the filesystem so real /api/v1 routes (openapi.json) win.
+  async rewrites() {
+    return { beforeFiles: [], afterFiles: [{ source: "/api/v1/:family(auth|tenant|client)/:path*", destination: "/api/:family/:path*" }], fallback: [] };
+  },
   experimental: {
     // Receipt photos are posted through /api. Keep headroom if a matcher
     // ever includes those routes again (default proxy buffer is 10MB).

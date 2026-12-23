@@ -20,6 +20,13 @@ describe("DOM-002 API allow-list per host", () => {
     ["api", "/api/webhooks/yusr", true],
     ["api", "/api/tenant/sales", true], // mobile bearer + x-tenant-slug (D-38)
     ["api", "/api/platform/users", false],
+    // ARCH-008: /api/v1 on the api host, app-facing families only
+    ["api", "/api/v1/tenant/sales", true],
+    ["api", "/api/v1/client/kyc", true],
+    ["api", "/api/v1/openapi.json", true],
+    ["api", "/api/v1/platform/tenants", false],
+    ["api", "/api/v1/webhooks/paystack", false],
+    ["tenant", "/api/v1/tenant/sales", false],
     // account host
     ["account", "/api/auth/register/start", true],
     ["account", "/api/platform/tenants", false],

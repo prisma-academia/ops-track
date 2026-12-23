@@ -114,8 +114,14 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
     }
   };
   const useKey = opts.idempotent ?? true;
-  return useKey ? idempotentForMutations(run) : run;
+  const handler = useKey ? idempotentForMutations(run) : run;
+  // ARCH-008: what the OpenAPI document is generated from.
+  const spec: RouteSpec = { auth: opts.auth, body: opts.body, query: opts.query, status: opts.status ?? 200, idempotent: useKey };
+  return Object.assign(handler, { spec });
 }
+
+/** ARCH-008: the contract a route was defined with, read by `lib/api/openapi.ts`. */
+export type RouteSpec = { auth: RouteAuth; body?: z.ZodType; query?: z.ZodType; status: number; idempotent: boolean };
 
 /** Idempotency only applies to mutations; reads pass straight through. */
 function idempotentForMutations<P>(run: (request: Request, ctx?: { params: Promise<P> }) => Promise<Response>) {

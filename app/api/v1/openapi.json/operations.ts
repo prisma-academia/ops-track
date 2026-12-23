@@ -1,0 +1,43 @@
+import type { Operation } from "@/lib/api/openapi";
+import * as clientDriverCode from "@/app/api/client/drivers/[id]/code/route";
+import * as clientDriverPin from "@/app/api/client/drivers/[id]/pin/route";
+import * as clientFuelOrders from "@/app/api/client/fuel-orders/route";
+import * as clientFuelOrder from "@/app/api/client/fuel-orders/[id]/route";
+import * as clientKyc from "@/app/api/client/kyc/route";
+import * as clientKycSubmit from "@/app/api/client/kyc/submit/route";
+import * as dispensePreview from "@/app/api/tenant/clients/dispense/preview/route";
+import * as dispenseOne from "@/app/api/tenant/clients/dispense/[id]/route";
+import * as clientAccount from "@/app/api/tenant/clients/[id]/account/route";
+import * as creditHold from "@/app/api/tenant/clients/[id]/credit-hold/route";
+import * as settlement from "@/app/api/tenant/fleet/settlements/[settlementId]/route";
+import * as openingBalances from "@/app/api/tenant/ledger/opening-balances/route";
+import * as measurementMode from "@/app/api/tenant/policy/measurement-mode/route";
+import * as strappingCompute from "@/app/api/tenant/stations/[id]/tanks/[tankId]/strapping/compute/route";
+import * as strapping from "@/app/api/tenant/stations/[id]/tanks/[tankId]/strapping/route";
+
+/**
+ * ARCH-008: the operations published in /api/v1. A route joins when it is
+ * written with `defineRoute` (its zod schemas are the contract). Paths are
+ * relative to /api/v1.
+ */
+export const V1_OPERATIONS: Operation[] = [
+  { method: "GET", path: "/client/drivers/[id]/code", tag: "Client portal", summary: "A driver's current pickup code", spec: clientDriverCode.GET.spec },
+  { method: "POST", path: "/client/drivers/[id]/pin", tag: "Client portal", summary: "Set or reset a driver's PIN", spec: clientDriverPin.POST.spec },
+  { method: "GET", path: "/client/fuel-orders", tag: "Client portal", summary: "List fuel orders", spec: clientFuelOrders.GET.spec },
+  { method: "POST", path: "/client/fuel-orders/[id]", tag: "Client portal", summary: "Act on a fuel order", spec: clientFuelOrder.POST.spec },
+  { method: "GET", path: "/client/kyc", tag: "Client portal", summary: "KYC profile and documents", spec: clientKyc.GET.spec },
+  { method: "POST", path: "/client/kyc", tag: "Client portal", summary: "Save KYC details", spec: clientKyc.POST.spec },
+  { method: "POST", path: "/client/kyc/submit", tag: "Client portal", summary: "Submit KYC for review", spec: clientKycSubmit.POST.spec },
+  { method: "GET", path: "/tenant/clients/dispense/preview", tag: "Commercial", summary: "Preview a dispense to a client", spec: dispensePreview.GET.spec },
+  { method: "POST", path: "/tenant/clients/dispense/[id]", tag: "Commercial", summary: "Act on a dispense", spec: dispenseOne.POST.spec },
+  { method: "POST", path: "/tenant/clients/[id]/account", tag: "Commercial", summary: "Change a client's account terms", spec: clientAccount.POST.spec },
+  { method: "POST", path: "/tenant/clients/[id]/credit-hold", tag: "Commercial", summary: "Put a client on or off credit hold", spec: creditHold.POST.spec },
+  { method: "PATCH", path: "/tenant/fleet/settlements/[settlementId]", tag: "Fleet", summary: "Review, approve or reject a trip settlement", spec: settlement.PATCH.spec },
+  { method: "GET", path: "/tenant/ledger/opening-balances", tag: "Finance", summary: "Proposed opening balances and cut-over status", spec: openingBalances.GET.spec },
+  { method: "POST", path: "/tenant/ledger/opening-balances", tag: "Finance", summary: "Post opening balances (once)", spec: openingBalances.POST.spec },
+  { method: "GET", path: "/tenant/policy/measurement-mode", tag: "Station", summary: "Dual-run report: dips vs meters", spec: measurementMode.GET.spec },
+  { method: "POST", path: "/tenant/policy/measurement-mode", tag: "Station", summary: "Change the measurement mode", spec: measurementMode.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tanks/[tankId]/strapping", tag: "Station", summary: "A tank's strapping chart", spec: strapping.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/tanks/[tankId]/strapping", tag: "Station", summary: "Upload a strapping chart (CSV)", spec: strapping.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/tanks/[tankId]/strapping/compute", tag: "Station", summary: "Litres from a dip in cm", spec: strappingCompute.GET.spec },
+];

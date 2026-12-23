@@ -340,6 +340,30 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "transport_trip_legs"
   },
   {
+    model: "DriverCheckIn",
+    table: "fleet_driver_check_ins",
+    column: "linkId",
+    relation: "link",
+    parentModel: "DriverTripLink",
+    parentTable: "fleet_driver_trip_links"
+  },
+  {
+    model: "DriverCheckIn",
+    table: "fleet_driver_check_ins",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
+    model: "DriverTripLink",
+    table: "fleet_driver_trip_links",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
     model: "Expense",
     table: "expenses",
     column: "approvedById",
@@ -1124,8 +1148,40 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "fleet_transports"
   },
   {
+    model: "TripCashLine",
+    table: "fleet_trip_cash_lines",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
+    model: "TripCashSettlement",
+    table: "fleet_trip_cash_settlements",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
     model: "TripIncident",
     table: "fleet_trip_incidents",
+    column: "transportId",
+    relation: "transport",
+    parentModel: "Transport",
+    parentTable: "fleet_transports"
+  },
+  {
+    model: "TripProofOfDelivery",
+    table: "fleet_trip_pods",
+    column: "deliveryId",
+    relation: "delivery",
+    parentModel: "Delivery",
+    parentTable: "fleet_sales"
+  },
+  {
+    model: "TripProofOfDelivery",
+    table: "fleet_trip_pods",
     column: "transportId",
     relation: "transport",
     parentModel: "Transport",

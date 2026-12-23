@@ -35,6 +35,7 @@ const PUBLIC_ADMIN = [
   "/admin/auth/forgot-password",
   "/admin/auth/reset-password",
   "/admin/auth/handoff", // DOM-005: exchanges a one-time code for a session
+  "/admin/driver", // FLT-011: the driver's trip page, opened with a signed trip link (no account)
 ];
 const PUBLIC_CLIENT = [
   "/auth/login",

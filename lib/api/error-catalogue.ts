@@ -345,6 +345,14 @@ export const ERROR_CATALOGUE = {
   plan_not_found: 404,
   // CON-012 (part 2): staff sessions
   session_is_current: 409,
+  // FLT-010: driver trip cash
+  trip_cash_settled: 409,
+  trip_cash_receipts_missing: 409,
+  trip_still_in_transit: 409,
+  // FLT-011: driver trip links
+  driver_link_invalid: 410,
+  driver_phone_missing: 409,
+  whatsapp_not_configured: 503,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

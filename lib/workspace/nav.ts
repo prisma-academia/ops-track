@@ -139,6 +139,9 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "fleetPnlReport", title: "Profit & Loss", href: "/admin/fleet/fleet-pnl-report", icon: "FileTextIcon", module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
           { key: "stationPerformance", title: "Station Performance", href: "/admin/fleet/station-performance", icon: "Store01Icon", module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
           { key: "transportReport", title: "Transport Report", href: "/admin/fleet/reports/transport", icon: "TruckDeliveryIcon", module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
+          // FLT-008: paid-not-lifted product, supplier credit notes, stock in transit. FLT-009: turnaround, demurrage, losses per lane.
+          { key: "exposure", title: "Depot stock & exposure", href: "/admin/fleet/exposure", icon: "Factory01Icon", module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
+          { key: "laneAnalytics", title: "Lane analytics", href: "/admin/fleet/lane-analytics", icon: "Route01Icon", module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
         ],
       },
     ],

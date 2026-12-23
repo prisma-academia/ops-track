@@ -1,0 +1,177 @@
+import { z } from "zod";
+import { prisma } from "@/lib/db/client";
+import { DomainError } from "@/lib/api/domain-error";
+import { Prisma } from "@/lib/generated/prisma/client";
+import type { TenantActor } from "@/lib/auth/permissions";
+import { zUploadedFile } from "@/lib/storage/file-ref";
+
+/**
+ * FLT-010 (US-9.4, `13` D2): driver cash on a trip.
+ *
+ *   advance  → cash handed to the driver (diesel, tolls, feeding, union levies…)
+ *   expense  → what the driver spent, one line per receipt
+ *   settle   → once the trip is off the road: balance = advanced − spent.
+ *              Positive: the driver hands it back; negative: the company owes
+ *              the driver. Lines without a receipt must be accepted
+ *              explicitly. A settled trip's lines are frozen until it is reopened.
+ *
+ * Lines are voided with a reason, never deleted. Money is held to the kobo.
+ */
+
+export const CASH_CATEGORIES = ["DIESEL", "TOLLS", "FEEDING", "UNION_LEVY", "POLICE", "REPAIRS", "PARKING", "OTHER"] as const;
+export const CASH_METHODS = ["CASH", "TRANSFER", "SALARY_DEDUCTION", "WRITE_OFF"] as const;
+
+export const AddCashLine = z.object({
+  kind: z.enum(["ADVANCE", "EXPENSE"]),
+  category: z.enum(CASH_CATEGORIES),
+  amount: z.coerce.number().positive().max(100_000_000),
+  occurredAt: z.string().datetime({ offset: true }).optional(),
+  receiptRef: zUploadedFile().nullish(),
+  note: z.string().trim().max(1000).nullish(),
+});
+export type AddCashLineInput = z.infer<typeof AddCashLine>;
+
+export const SettleCash = z.object({
+  method: z.enum(CASH_METHODS),
+  note: z.string().trim().max(1000).nullish(),
+  /** Settle even though some expense lines have no receipt. */
+  acceptMissingReceipts: z.boolean().optional(),
+});
+export type SettleCashInput = z.infer<typeof SettleCash>;
+
+const kobo = (n: number) => Math.round(n * 100);
+const naira = (k: number) => k / 100;
+
+type LineLike = { kind: "ADVANCE" | "EXPENSE"; amount: number; receiptRef: string | null; voidedAt: Date | null };
+
+/** Pure: totals over the lines that are not voided. */
+export function cashTotals(lines: LineLike[]) {
+  const live = lines.filter((l) => !l.voidedAt);
+  const advanced = live.filter((l) => l.kind === "ADVANCE").reduce((s, l) => s + kobo(l.amount), 0);
+  const spent = live.filter((l) => l.kind === "EXPENSE").reduce((s, l) => s + kobo(l.amount), 0);
+  return {
+    advanced: naira(advanced),
+    spent: naira(spent),
+    /** > 0: the driver owes the company; < 0: the company owes the driver. */
+    balance: naira(advanced - spent),
+    missingReceipts: live.filter((l) => l.kind === "EXPENSE" && !l.receiptRef).length,
+    lines: live.length,
+  };
+}
+
+async function loadTrip(tenantId: string, transportId: string) {
+  const trip = await prisma.transport.findFirst({ where: { id: transportId, tenantId }, select: { id: true, status: true, cashSettlement: { select: { id: true } } } });
+  if (!trip) throw new DomainError(404, "not_found", "Transport not found.");
+  return trip;
+}
+
+function assertOpen(trip: { cashSettlement: { id: string } | null }) {
+  if (trip.cashSettlement) throw new DomainError(409, "trip_cash_settled", "The driver's cash on this trip is settled. Reopen the settlement to change it.");
+}
+
+const view = (l: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: Prisma.Decimal; occurredAt: Date; receiptRef: string | null; note: string | null; voidedAt: Date | null; voidReason: string | null; recordedById: string }) => ({
+  id: l.id,
+  kind: l.kind,
+  category: l.category,
+  amount: Number(l.amount),
+  occurredAt: l.occurredAt.toISOString(),
+  receiptRef: l.receiptRef,
+  note: l.note,
+  voidedAt: l.voidedAt?.toISOString() ?? null,
+  voidReason: l.voidReason,
+  recordedById: l.recordedById,
+});
+export type CashLineView = ReturnType<typeof view>;
+
+/** The trip's cash lines, totals and settlement. */
+export async function tripCash(tenantId: string, transportId: string) {
+  const trip = await loadTrip(tenantId, transportId);
+  const [lines, settlement] = await Promise.all([
+    prisma.tripCashLine.findMany({ where: { tenantId, transportId }, orderBy: { occurredAt: "asc" } }),
+    prisma.tripCashSettlement.findUnique({ where: { transportId } }),
+  ]);
+  const views = lines.map(view);
+  return {
+    tripStatus: trip.status,
+    lines: views,
+    totals: cashTotals(views.map((l) => ({ ...l, voidedAt: l.voidedAt ? new Date(l.voidedAt) : null }))),
+    settlement: settlement
+      ? { id: settlement.id, advanced: Number(settlement.advanced), spent: Number(settlement.spent), balance: Number(settlement.balance), missingReceipts: settlement.missingReceipts, method: settlement.method, note: settlement.note, settledAt: settlement.settledAt.toISOString(), settledById: settlement.settledById }
+      : null,
+  };
+}
+export type TripCashView = Awaited<ReturnType<typeof tripCash>>;
+
+export async function addCashLine(actor: TenantActor, transportId: string, input: AddCashLineInput, now = new Date()) {
+  const trip = await loadTrip(actor.tenantId, transportId);
+  assertOpen(trip);
+  if (trip.status === "CANCELLED" && input.kind === "ADVANCE") throw new DomainError(409, "invalid_transition", "This trip is cancelled. Record what was spent, not new advances.");
+  const at = input.occurredAt ? new Date(input.occurredAt) : now;
+  if (at.getTime() > now.getTime() + 5 * 60_000) throw new DomainError(400, "validation_error", "That time is in the future.");
+  const line = await prisma.tripCashLine.create({
+    data: {
+      tenantId: actor.tenantId,
+      transportId,
+      kind: input.kind,
+      category: input.category,
+      amount: new Prisma.Decimal(input.amount.toFixed(2)),
+      occurredAt: at,
+      receiptRef: input.receiptRef ?? null,
+      note: input.note ?? null,
+      recordedById: actor.userId,
+    },
+  });
+  return view(line);
+}
+
+export async function voidCashLine(actor: TenantActor, transportId: string, lineId: string, reason: string, now = new Date()) {
+  const trip = await loadTrip(actor.tenantId, transportId);
+  assertOpen(trip);
+  const line = await prisma.tripCashLine.findFirst({ where: { id: lineId, tenantId: actor.tenantId, transportId } });
+  if (!line) throw new DomainError(404, "not_found", "Cash line not found.");
+  if (line.voidedAt) throw new DomainError(409, "invalid_transition", "This line is already voided.");
+  const updated = await prisma.tripCashLine.update({ where: { id: line.id, tenantId: actor.tenantId }, data: { voidedAt: now, voidedById: actor.userId, voidReason: reason } });
+  return view(updated);
+}
+
+/** Freeze the trip's cash: advanced, spent and the balance due either way. */
+export async function settleTripCash(actor: TenantActor, transportId: string, input: SettleCashInput, now = new Date()) {
+  const trip = await loadTrip(actor.tenantId, transportId);
+  assertOpen(trip);
+  if (trip.status === "IN_TRANSIT") throw new DomainError(409, "trip_still_in_transit", "Settle the driver's cash once the trip is finished.");
+  const lines = await prisma.tripCashLine.findMany({ where: { tenantId: actor.tenantId, transportId }, select: { kind: true, amount: true, receiptRef: true, voidedAt: true } });
+  const totals = cashTotals(lines.map((l) => ({ ...l, amount: Number(l.amount) })));
+  if (!totals.lines) throw new DomainError(400, "validation_error", "Nothing to settle: record the advances and spending first.");
+  if (totals.missingReceipts && !input.acceptMissingReceipts) {
+    throw new DomainError(409, "trip_cash_receipts_missing", `${totals.missingReceipts} expense line${totals.missingReceipts === 1 ? " has" : "s have"} no receipt. Attach them, or settle accepting the lines without one.`);
+  }
+  if (input.method === "WRITE_OFF" && !input.note) throw new DomainError(400, "validation_error", "Say why the balance is written off.");
+  try {
+    return await prisma.tripCashSettlement.create({
+      data: {
+        tenantId: actor.tenantId,
+        transportId,
+        advanced: new Prisma.Decimal(totals.advanced.toFixed(2)),
+        spent: new Prisma.Decimal(totals.spent.toFixed(2)),
+        balance: new Prisma.Decimal(totals.balance.toFixed(2)),
+        missingReceipts: totals.missingReceipts,
+        method: input.method,
+        note: input.note ?? null,
+        settledAt: now,
+        settledById: actor.userId,
+      },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new DomainError(409, "trip_cash_settled", "The driver's cash on this trip is already settled.");
+    throw e;
+  }
+}
+
+/** Undo a settlement so the lines can be corrected (the settlement is kept in the audit log). */
+export async function reopenTripCash(actor: TenantActor, transportId: string) {
+  await loadTrip(actor.tenantId, transportId);
+  const existing = await prisma.tripCashSettlement.findUnique({ where: { transportId } });
+  if (!existing || existing.tenantId !== actor.tenantId) throw new DomainError(404, "not_found", "This trip's cash is not settled.");
+  await prisma.tripCashSettlement.delete({ where: { transportId } });
+  return existing;
+}

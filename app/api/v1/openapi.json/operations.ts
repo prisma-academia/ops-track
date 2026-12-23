@@ -97,6 +97,9 @@ import * as legalStatus from "@/app/api/tenant/legal/route";
 import * as legalAccept from "@/app/api/tenant/legal/accept/route";
 import * as staffSessions from "@/app/api/platform/sessions/route";
 import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
+import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
+import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
+import * as staffSessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -229,4 +232,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/legal/accept", tag: "Workspace", summary: "Accept a legal document version for the workspace (owner)", spec: legalAccept.POST.spec },
   { method: "GET", path: "/platform/sessions", tag: "Console", summary: "Live console staff sessions (who, where from, last seen)", spec: staffSessions.GET.spec },
   { method: "POST", path: "/platform/sessions/revoke", tag: "Console", summary: "Sign a staff session out (fresh two-step check)", spec: staffSessionRevoke.POST.spec },
+  { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
+  { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
+  { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: staffSessionRevoke.POST.spec },
 ];

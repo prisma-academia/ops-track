@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { platformYusr, type YusrClient, type YusrTransaction } from "@/lib/payments/yusr/client";
 import { koboJson, ZERO } from "./money";
+import { isFeatureEnabled } from "@/lib/ops/flags";
 
 /**
  * BIL-007: start (or resume) paying an invoice through Yusr. One live
@@ -52,6 +53,13 @@ function instructions(
   };
 }
 
+/** CON-011: the "payments" kill switch (global, the workspace's plan, or the workspace) stops new Yusr payments. */
+async function assertPaymentsOn(tenantId: string) {
+  if (!(await isFeatureEnabled(tenantId, "payments"))) {
+    throw new DomainError(503, "payments_paused", "Online payment is paused for a short while. Please try again later, or pay from your OpsTrack credit.");
+  }
+}
+
 function requireYusr(yusr?: YusrClient | null): YusrClient {
   const c = yusr ?? platformYusr();
   if (!c) throw new DomainError(503, "billing_not_configured", "Online payment is not available yet. Contact support.");
@@ -71,6 +79,7 @@ export async function startInvoicePayment(
   }
   const due = invoice.totalKobo - invoice.amountPaidKobo;
   if (due <= ZERO) throw new DomainError(409, "invoice_not_payable", "Nothing is due on this invoice.");
+  await assertPaymentsOn(invoice.tenantId);
 
   const latest = await prisma.billingPaymentAttempt.findFirst({ where: { invoiceId }, orderBy: { attempt: "desc" } });
   if (
@@ -144,6 +153,7 @@ export async function startCreditTopUp(
   if (amountKobo < TOPUP_MIN_KOBO || amountKobo > TOPUP_MAX_KOBO) {
     throw new DomainError(400, "invalid_amount", "Top up between ₦1,000 and ₦50,000,000.");
   }
+  await assertPaymentsOn(tenantId);
   const reference = `cr_${tenantId}_${Date.now().toString(36)}${crypto.randomBytes(3).toString("hex")}`.slice(0, 100);
   let attempt = await prisma.billingPaymentAttempt.create({
     data: { tenantId, invoiceId: null, reference, amountKobo, mode: yusr.mode },

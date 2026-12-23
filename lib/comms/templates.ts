@@ -196,13 +196,15 @@ async function swapLive(templateId: string, locale: string, versionId: string, a
 /* ---------------- sending ---------------- */
 
 export type TemplateData = Record<string, string | number | null | undefined>;
+/** Values, or a function giving the values for the language of the version used (dates and day words differ per language). */
+export type TemplateDataInput = TemplateData | ((locale: string) => TemplateData);
 
 /**
  * The live version for a key, channel and locale (falling back to English),
  * filled with `data`. Null when nothing is published. Throws
  * `TemplateRenderError` when a required value is missing.
  */
-export async function renderPublished(key: string, channel: TemplateChannel, locale: string, data: TemplateData): Promise<(RenderedMessage & { versionId: string; locale: string }) | null> {
+export async function renderPublished(key: string, channel: TemplateChannel, locale: string, data: TemplateDataInput): Promise<(RenderedMessage & { versionId: string; locale: string }) | null> {
   const t = await prisma.commsTemplate.findUnique({
     where: { key_channel: { key, channel } },
     include: { versions: { where: { status: "PUBLISHED", locale: { in: [...new Set([locale, BASE_LOCALE])] } }, orderBy: { publishedAt: "desc" } } },
@@ -210,7 +212,8 @@ export async function renderPublished(key: string, channel: TemplateChannel, loc
   if (!t) return null;
   const v = t.versions.find((x) => x.locale === locale) ?? t.versions.find((x) => x.locale === BASE_LOCALE);
   if (!v) return null;
-  return { ...renderTemplate(channel, parseVariables(t.variables), v, data), versionId: v.id, locale: v.locale };
+  const values = typeof data === "function" ? data(v.locale) : data;
+  return { ...renderTemplate(channel, parseVariables(t.variables), v, values), versionId: v.id, locale: v.locale };
 }
 
 /**
@@ -222,7 +225,7 @@ export async function renderWithFallback<F extends { subject?: string; title: st
   key: string,
   channel: TemplateChannel,
   locale: string,
-  data: TemplateData,
+  data: TemplateDataInput,
   fallback: () => F,
 ): Promise<F & { source: "template" | "fallback"; versionId?: string }> {
   try {

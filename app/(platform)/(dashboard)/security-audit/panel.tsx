@@ -16,6 +16,11 @@ type Tenant = { id: string; name: string };
 type AuditRow = { id: string; at: string; tenantName: string | null; tenantId: string | null; actorType: string; actor: string | null; action: string; targetType: string | null; targetId: string | null; ip: string | null };
 type Session = { id: string; staff: string; tenantName: string | null; reason: string; startedAt: string; expiresAt: string; endedAt: string | null; state: "active" | "ended" | "expired"; readOnly: boolean };
 type Dsr = { id: string; reference: string; type: "EXPORT" | "DELETE"; status: string; subjectName: string; subjectKind: string; tenantId: string | null; receivedAt: string; dueAt: string; overdue: boolean; daysLeft: number; identityVerifiedAt: string | null };
+type SignIns = {
+  failed: { hours: number; totals: Record<string, number>; accounts: { scope: string; scopeLabel: string; workspace: string | null; who: string; failures: number; lastAt: string | null }[]; topIps: { ip: string | null; failures: number }[] };
+  locked: { kind: "PLATFORM" | "TENANT" | "CLIENT"; id: string; who: string; tenantName: string | null; lockedUntil: string | null; failedAttempts: number }[];
+  sessions: { ref: string; staff: string; scope: string; issuedAt: string; expiresAt: string; lastSeenAt: string | null; mfaAt: string | null; ip: string | null; userAgent: string | null; current: boolean }[];
+};
 type DsrDetail = Dsr & { outcome: string | null; actions: { id: string; kind: string; note: string | null; createdAt: string }[]; records: Record<string, unknown[]> };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -133,7 +138,221 @@ function AuditLog({ tenants }: { tenants: Tenant[] }) {
   );
 }
 
-function Impersonations({ canWrite }: { canWrite: boolean }) {
+const LOCK_KIND: Record<SignIns["locked"][number]["kind"], string> = { PLATFORM: "Console staff", TENANT: "Workspace staff", CLIENT: "Customer" };
+
+/** CON-012: failed sign-ins, lockouts and live console staff sessions. */
+function SignInsTab({ canWrite }: { canWrite: boolean }) {
+  const [hours, setHours] = useState("24");
+  const [data, setData] = useState<SignIns | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(
+    () =>
+      apiGet<SignIns>(`/api/platform/security/sign-ins?hours=${hours}`).then((res) => {
+        if (res.error) setError(res.error.message);
+        else {
+          setError(null);
+          setData(res.data);
+        }
+      }),
+    [hours],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function revoke(ref: string, staff: string) {
+    const reason = prompt(`Sign ${staff} out of this session now? Say why (recorded in the audit log).`);
+    if (!reason) return;
+    const res = await apiPost(`/api/platform/security/sessions/${ref}/revoke`, { reason });
+    if (res.error) setError(res.error.message);
+    await load();
+  }
+  const total = data ? Object.values(data.failed.totals).reduce((a, b) => a + b, 0) : 0;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label>Failed sign-ins in the last</Label>
+          <Select value={hours} onValueChange={setHours}>
+            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">hour</SelectItem>
+              <SelectItem value="24">24 hours</SelectItem>
+              <SelectItem value="168">7 days</SelectItem>
+              <SelectItem value="720">30 days</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <Button variant="outline" onClick={() => void load()}>Refresh</Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {!data ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : (
+        <>
+          <section className="space-y-2" aria-labelledby="failed-h">
+            <h3 id="failed-h" className="font-medium">Failed sign-ins: {total}</h3>
+            <p className="text-sm text-muted-foreground">
+              {Object.entries(data.failed.totals).map(([k, v]) => `${k === "platform" ? "Console staff" : k === "tenant-admin" ? "Workspace staff" : k === "tenant-client" ? "Customer portal" : k} ${v}`).join(" · ") || "None."}
+              {data.failed.topIps.length > 0 && <> Busiest addresses: {data.failed.topIps.slice(0, 5).map((i) => `${i.ip} (${i.failures})`).join(", ")}.</>}
+            </p>
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Where</TableHead>
+                    <TableHead>Workspace</TableHead>
+                    <TableHead className="text-right">Failures</TableHead>
+                    <TableHead>Last try</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.failed.accounts.map((a, n) => (
+                    <TableRow key={n}>
+                      <TableCell>{a.who}</TableCell>
+                      <TableCell>{a.scopeLabel}</TableCell>
+                      <TableCell className="font-mono text-xs">{a.workspace ?? "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{a.failures}</TableCell>
+                      <TableCell className="whitespace-nowrap">{when(a.lastAt)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {data.failed.accounts.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-muted-foreground">No failed sign-ins in this period.</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </section>
+
+          <section className="space-y-2" aria-labelledby="locked-h">
+            <h3 id="locked-h" className="font-medium">Locked out now: {data.locked.length}</h3>
+            <p className="text-sm text-muted-foreground">After 10 wrong passwords in 15 minutes an account is locked for 15 minutes; it unlocks by itself or when the person resets their password.</p>
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Kind</TableHead>
+                    <TableHead>Workspace</TableHead>
+                    <TableHead>Locked until</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.locked.map((l) => (
+                    <TableRow key={`${l.kind}:${l.id}`}>
+                      <TableCell>{l.who}</TableCell>
+                      <TableCell>{LOCK_KIND[l.kind]}</TableCell>
+                      <TableCell>{l.tenantName ?? "—"}</TableCell>
+                      <TableCell className="whitespace-nowrap">{when(l.lockedUntil)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {data.locked.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center text-muted-foreground">No account is locked out.</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </section>
+
+          <section className="space-y-2" aria-labelledby="sessions-h">
+            <h3 id="sessions-h" className="font-medium">Console staff signed in: {data.sessions.length}</h3>
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Staff</TableHead>
+                    <TableHead>Device</TableHead>
+                    <TableHead>IP</TableHead>
+                    <TableHead>Signed in</TableHead>
+                    <TableHead>Last seen</TableHead>
+                    <TableHead>Two-step</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.sessions.map((s) => (
+                    <TableRow key={s.ref}>
+                      <TableCell>
+                        {s.staff}
+                        {s.current && <Badge variant="secondary" className="ml-2">This session</Badge>}
+                      </TableCell>
+                      <TableCell className="max-w-xs truncate text-xs text-muted-foreground" title={s.userAgent ?? undefined}>{s.userAgent ?? "—"}</TableCell>
+                      <TableCell className="text-xs">{s.ip ?? "—"}</TableCell>
+                      <TableCell className="whitespace-nowrap">{when(s.issuedAt)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{when(s.lastSeenAt)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{s.mfaAt ? when(s.mfaAt) : "—"}</TableCell>
+                      <TableCell>{canWrite && !s.current && <Button size="sm" variant="outline" onClick={() => void revoke(s.ref, s.staff)}>Sign out</Button>}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function StartSupportSession({ tenants, onStarted }: { tenants: Tenant[]; onStarted: () => void }) {
+  const [tenantId, setTenantId] = useState("");
+  const [reason, setReason] = useState("");
+  const [minutes, setMinutes] = useState("30");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function start() {
+    setBusy(true);
+    setMsg(null);
+    const res = await apiPost<{ ownersNotified?: number }>("/api/platform/impersonations", { tenantId, reason, minutes: Number(minutes), readOnly: true });
+    setBusy(false);
+    if (res.error) return setMsg({ ok: false, text: res.error.message });
+    setMsg({ ok: true, text: `Support session recorded. ${res.data?.ownersNotified ? `${res.data.ownersNotified} owner(s) told.` : "The workspace has no active owner to tell."}` });
+    setReason("");
+    onStarted();
+  }
+  return (
+    <div className="space-y-3 rounded-md border p-4">
+      <p className="text-sm font-medium">Record a support session</p>
+      <p className="text-sm text-muted-foreground">The workspace owners get an in-app message and an e-mail saying who is looking, why and until when.</p>
+      <div className="grid gap-3 md:grid-cols-4">
+        <div className="space-y-1">
+          <Label>Workspace</Label>
+          <Select value={tenantId} onValueChange={setTenantId}>
+            <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
+            <SelectContent>
+              {tenants.map((t) => (
+                <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1 md:col-span-2">
+          <Label htmlFor="imp-reason">Reason (ticket, what you will check)</Label>
+          <Input id="imp-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="Ticket 1234: closing totals look wrong" />
+        </div>
+        <div className="space-y-1">
+          <Label>For</Label>
+          <Select value={minutes} onValueChange={setMinutes}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="10">10 minutes</SelectItem>
+              <SelectItem value="15">15 minutes</SelectItem>
+              <SelectItem value="30">30 minutes</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <Button disabled={busy || !tenantId || reason.trim().length < 10} onClick={() => void start()}>Start (view only)</Button>
+      {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm text-emerald-700 dark:text-emerald-400" : "text-sm text-destructive"}>{msg.text}</p>}
+    </div>
+  );
+}
+
+function Impersonations({ canWrite, tenants }: { canWrite: boolean; tenants: Tenant[] }) {
   const [rows, setRows] = useState<Session[]>([]);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
@@ -155,6 +374,7 @@ function Impersonations({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">Support &ldquo;view as workspace&rdquo; sessions: who, which workspace, why, and for how long (30 minutes at most, read-only by default). The view-as sign-in itself is not switched on yet; this log is ready for it.</p>
+      {canWrite && <StartSupportSession tenants={tenants} onStarted={() => void load()} />}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="rounded-md border">
         <Table>
@@ -398,15 +618,19 @@ export function SecurityAuditPanel({ tenants, canWrite }: { tenants: Tenant[]; c
         <TabsTrigger value="audit">Audit log</TabsTrigger>
         <TabsTrigger value="impersonation">Support sessions</TabsTrigger>
         <TabsTrigger value="dsr">Data requests</TabsTrigger>
+        <TabsTrigger value="sign-ins">Sign-ins</TabsTrigger>
       </TabsList>
       <TabsContent value="audit" className="pt-4">
         <AuditLog tenants={tenants} />
       </TabsContent>
       <TabsContent value="impersonation" className="pt-4">
-        <Impersonations canWrite={canWrite} />
+        <Impersonations canWrite={canWrite} tenants={tenants} />
       </TabsContent>
       <TabsContent value="dsr" className="pt-4">
         <DataRequests tenants={tenants} canWrite={canWrite} />
+      </TabsContent>
+      <TabsContent value="sign-ins" className="pt-4">
+        <SignInsTab canWrite={canWrite} />
       </TabsContent>
     </Tabs>
   );

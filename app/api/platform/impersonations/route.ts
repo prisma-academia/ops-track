@@ -3,7 +3,8 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { ImpersonationQuery, StartImpersonation, listImpersonations, startImpersonation } from "@/lib/platform/impersonation";
+import { ImpersonationQuery, StartImpersonation, listImpersonations, notifyImpersonationStart, startImpersonation } from "@/lib/platform/impersonation";
+import { logger } from "@/lib/logger";
 
 /** CON-012: who viewed which workspace, when and why. */
 export async function GET(request: Request) {
@@ -25,7 +26,12 @@ export async function POST(request: Request) {
     const meta = requestMeta(request);
     const row = await startImpersonation(actor.userId, body, meta);
     await audit({ actorType: "PLATFORM_USER", actorId: actor.userId, action: "impersonation.start", tenantId: row.tenantId, targetType: "ImpersonationLog", targetId: row.id, after: { targetUserId: row.targetUserId, reason: row.reason, readOnly: row.readOnly, expiresAt: row.expiresAt }, ip: meta.ip, userAgent: meta.userAgent });
-    return ok(row, undefined, 201);
+    // CON-012: tell the workspace owners (never blocks the session; failures are logged).
+    const notice = await notifyImpersonationStart(row).catch((err) => {
+      logger.warn({ err, impersonationId: row.id }, "impersonation notice failed");
+      return { notified: 0 };
+    });
+    return ok({ ...row, ownersNotified: notice.notified }, undefined, 201);
   } catch (e) {
     return handleError(e);
   }

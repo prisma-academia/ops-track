@@ -124,17 +124,30 @@ export async function invoiceDetail(id: string) {
  * (reconcile handles money on a closed invoice). A voided RENEWAL is issued
  * again by the next billing run; to waive a period use extend or gift.
  */
-export async function voidInvoice(id: string, reason: string, voidedById: string, now = new Date()) {
-  const before = await prisma.billingInvoice.findUnique({ where: { id }, select: { id: true, tenantId: true, number: true, status: true, kind: true, amountPaidKobo: true } });
+/** CON-004: what the void route needs to decide on four-eyes (and refuse early what cannot be voided). */
+export async function invoiceForVoid(id: string) {
+  const i = await prisma.billingInvoice.findUnique({ where: { id }, select: { id: true, tenantId: true, number: true, status: true, totalKobo: true, amountPaidKobo: true } });
+  if (!i) throw new DomainError(404, "not_found", "Invoice not found.");
+  if (!(i.status === "OPEN" || i.status === "DRAFT") || i.amountPaidKobo !== ZERO) {
+    throw new DomainError(409, "invoice_not_voidable", i.status === "VOID" ? "This invoice is already void." : "Only unpaid open invoices can be voided.");
+  }
+  return i;
+}
+
+type VoidDb = Pick<typeof prisma, "billingInvoice" | "billingPaymentAttempt">;
+
+/** Void an unpaid invoice. `db` is a transaction when a four-eyes approval runs it (CON-004). */
+export async function voidInvoice(id: string, reason: string, voidedById: string, now = new Date(), db: VoidDb = prisma) {
+  const before = await db.billingInvoice.findUnique({ where: { id }, select: { id: true, tenantId: true, number: true, status: true, kind: true, amountPaidKobo: true } });
   if (!before) throw new DomainError(404, "not_found", "Invoice not found.");
-  const r = await prisma.billingInvoice.updateMany({
+  const r = await db.billingInvoice.updateMany({
     where: { id, status: { in: ["OPEN", "DRAFT"] }, amountPaidKobo: ZERO },
     data: { status: "VOID", voidedAt: now, voidReason: reason, voidedById },
   });
   if (!r.count) {
     throw new DomainError(409, "invoice_not_voidable", before.status === "VOID" ? "This invoice is already void." : "Only unpaid open invoices can be voided.");
   }
-  const pending = await prisma.billingPaymentAttempt.findMany({ where: { invoiceId: id, status: { in: ["PENDING", "UNDERPAID"] }, providerTxnId: { not: null } }, select: { providerTxnId: true } });
+  const pending = await db.billingPaymentAttempt.findMany({ where: { invoiceId: id, status: { in: ["PENDING", "UNDERPAID"] }, providerTxnId: { not: null } }, select: { providerTxnId: true } });
   const yusr = pending.length ? platformYusr() : null;
   for (const p of pending) {
     if (!yusr) break;

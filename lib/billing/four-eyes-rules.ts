@@ -23,3 +23,10 @@ export function couponNeedsApproval(c: { duration: string; percentOffBps: number
   if ((c.percentOffBps ?? 0) >= COUPON_FOUR_EYES_PERCENT_BPS) return true;
   return (c.amountOffKobo ?? ZERO) >= COUPON_FOUR_EYES_AMOUNT_KOBO;
 }
+
+/** ₦100,000 or more on the invoice (total, VAT included): voiding it needs a second staff member. */
+export const VOID_FOUR_EYES_KOBO = BigInt(10_000_000);
+
+export function voidNeedsApproval(totalKobo: bigint): boolean {
+  return totalKobo >= VOID_FOUR_EYES_KOBO;
+}

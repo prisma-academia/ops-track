@@ -99,7 +99,7 @@ export async function requireTenantActor(
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);
   }
   // BIL-012: rebind with the billing write policy (read-only states).
-  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId));
+  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
   if (writePolicy) enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy });
 
   const actor: TenantActor = {
@@ -142,13 +142,13 @@ export async function requireClientActor(): Promise<ClientActor> {
     where: { id: session.userId },
   });
   // TEN-001: the tenant's status, maintenance and the portal switch.
-  const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { status: true, settingsJson: true, readOnlyAt: true } });
   if (!tenant) throw new AuthError(401, "Authentication required.");
   assertTenantOpen(tenant, "client", { maintenanceMessage: await globalMaintenance() });
   if (!client || client.status !== "ACTIVE" || client.tenantId !== session.tenantId) {
     throw new AuthError(401, "Client not found or inactive.");
   }
-  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId));
+  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
   if (writePolicy) enterContext({ mode: "tenant-client", tenantId: session.tenantId, writePolicy });
   return { kind: "client", clientId: client.id, tenantId: client.tenantId };
 }

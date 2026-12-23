@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { tenantWorkspaceNotices } from "@/lib/tenant/workspace-state";
 import { WorkspaceNoticeList } from "@/components/tenant/workspace-notice";
@@ -12,8 +12,10 @@ import { buildOffsetPageMeta } from "@/lib/api/pagination";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { PageHeader } from "@/components/shell";
 import { Card, CardAction, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { TenantActions, TenantModuleToggle, TrialControls, WorkspaceAccessToggles, CapacityControls, TenantNotesEditor, RevokeSubscriptionButton } from "./actions";
+import { TenantModuleToggle, TrialControls, WorkspaceAccessToggles, CapacityControls, TenantNotesEditor, RevokeSubscriptionButton } from "./actions";
 import { TenantActivityTab } from "./activity-tab";
+import { Tenant360Overview } from "./tenant-360";
+import { loadTenant360 } from "@/lib/platform/tenant-360";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -77,7 +79,7 @@ export default async function TenantDrilldownPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePlatformPage(PERMISSIONS.PLATFORM_TENANTS_READ.key);
+  const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_TENANTS_READ.key);
   const { id } = await params;
   const tenant = await prisma.tenant.findUnique({
     where: { id },
@@ -88,6 +90,9 @@ export default async function TenantDrilldownPage({
     },
   });
   if (!tenant) notFound();
+  // CON-003: tenant 360 (lifecycle, approvals, billing, usage, health, history).
+  const overview = await loadTenant360(id);
+  const canWrite = hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key);
 
   const users = await prisma.tenantUser.findMany({
     where: { tenantId: id },
@@ -132,8 +137,9 @@ export default async function TenantDrilldownPage({
 
   const owner = users.find((u) => u.isOwner) ?? null;
   const settings = parseTenantSettings(tenant.settingsJson);
+  const nowMs = new Date().getTime();
   const hasActiveSub = tenant.subscriptions.some(
-    (sub) => sub.status === "ACTIVE" && sub.endDate.getTime() > Date.now(),
+    (sub) => sub.status === "ACTIVE" && sub.endDate.getTime() > nowMs,
   );
   const workspaceNotices = tenantWorkspaceNotices({
     settingsJson: tenant.settingsJson,
@@ -162,7 +168,7 @@ export default async function TenantDrilldownPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={tenant.name} backHref="/tenants" action={<TenantActions tenantId={tenant.id} status={tenant.status} />} />
+      <PageHeader title={tenant.name} backHref="/tenants" />
 
       <Card>
         <CardHeader className="border-b border-border/40 pb-4">
@@ -227,8 +233,9 @@ export default async function TenantDrilldownPage({
 
       <WorkspaceNoticeList notices={workspaceNotices} />
 
-      <Tabs defaultValue="controls" className="w-full">
+      <Tabs defaultValue="overview" className="w-full">
         <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="controls">Controls</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
@@ -236,6 +243,10 @@ export default async function TenantDrilldownPage({
         </TabsList>
 
 
+
+        <TabsContent value="overview" className="mt-4">
+          <Tenant360Overview data={overview} viewerId={actor.userId} canWrite={canWrite} />
+        </TabsContent>
 
         <TabsContent value="users" className="mt-4">
           <Card>
@@ -485,8 +496,8 @@ export default async function TenantDrilldownPage({
         <TabsContent value="activity" className="mt-4">
           <TenantActivityTab
             tenantId={tenant.id}
-            initialData={initialActivityRows as any}
-            initialMeta={initialActivityMeta as any}
+            initialData={initialActivityRows}
+            initialMeta={initialActivityMeta}
           />
         </TabsContent>
       </Tabs>

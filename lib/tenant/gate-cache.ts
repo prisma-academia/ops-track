@@ -13,6 +13,7 @@ const TTL_MS = 15_000;
 const select = {
   status: true,
   settingsJson: true,
+  readOnlyAt: true,
   activeModules: true,
   modules: { where: { status: "ACTIVE" as const } },
 };

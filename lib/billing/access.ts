@@ -35,7 +35,14 @@ export async function tenantAccess(tenantId: string, now = new Date()): Promise<
   return decision;
 }
 
-export function writePolicyFor(decision: AccessDecision | null): WritePolicy | undefined {
+/** CON-003: console staff set the workspace read-only (lib/tenant/lifecycle.ts setTenantReadOnlyTx). */
+export const PLATFORM_READ_ONLY_POLICY: WritePolicy = {
+  access: "read_only",
+  message: "This workspace has been made read-only by OpsTrack support. You can still view and export data. Contact support to make changes.",
+};
+
+export function writePolicyFor(decision: AccessDecision | null, platformReadOnly = false): WritePolicy | undefined {
+  if (platformReadOnly) return PLATFORM_READ_ONLY_POLICY;
   if (!decision || decision.access === "full") return undefined;
   return { access: decision.access, captureUntil: decision.captureUntil?.getTime() };
 }

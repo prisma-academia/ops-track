@@ -12,6 +12,8 @@ describe("TEN-002 tenant lifecycle", () => {
       { action: "suspend", from: ["ACTIVE"], to: "SUSPENDED" },
       { action: "archive", from: ["ACTIVE", "SUSPENDED"], to: "ARCHIVED" },
       { action: "restore", from: ["SUSPENDED", "ARCHIVED"], to: "ACTIVE" },
+      { action: "schedule_deletion", from: ["SUSPENDED", "ARCHIVED"], to: "PENDING_DELETION" },
+      { action: "cancel_deletion", from: ["PENDING_DELETION"], to: "ARCHIVED" },
     ]);
     expect(archiveAfterDays({})).toBe(90);
     expect(archiveAfterDays({ TENANT_ARCHIVE_AFTER_DAYS: "30" })).toBe(30);

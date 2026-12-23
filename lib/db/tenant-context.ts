@@ -10,6 +10,8 @@ export type WritePolicy = {
   access: "read_only" | "billing_only";
   /** Epoch ms until which field-capture models stay writable (SUSPENDED grace). */
   captureUntil?: number;
+  /** CON-003: shown instead of the billing wording (console read-only switch). */
+  message?: string;
 };
 
 export type RequestContext = {

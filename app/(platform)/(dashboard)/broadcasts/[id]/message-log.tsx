@@ -169,7 +169,7 @@ export function MessageLog({ campaignId, channels }: { campaignId: string; chann
               <tr key={r.id} className="border-t align-top">
                 <td className="px-3 py-2">
                   <div className="font-medium">{r.person?.name ?? "Unknown person"}</div>
-                  <div className="text-xs text-muted-foreground">{r.channel === "WHATSAPP" ? (r.person?.phone ?? "No phone") : (r.person?.email ?? "")}</div>
+                  <div className="text-xs text-muted-foreground">{r.channel === "WHATSAPP" || r.channel === "SMS" ? (r.person?.phone ?? "No phone") : (r.person?.email ?? "")}</div>
                 </td>
                 <td className="px-3 py-2">{r.workspace ? <a className="underline-offset-2 hover:underline" href={`/tenants/${r.workspace.id}`}>{r.workspace.name}</a> : "—"}</td>
                 <td className="px-3 py-2">{BROADCAST_CHANNEL_LABELS[r.channel as BroadcastChannel] ?? r.channel}</td>

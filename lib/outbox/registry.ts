@@ -11,6 +11,7 @@ import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
 import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
 import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
 import { fanoutWebhooks } from "@/lib/webhooks/fanout";
+import { publishStationDayLive } from "@/lib/notifications/live-updates";
 
 /**
  * ARCH-005: event type → subscribers. Add a subscriber here; never call side
@@ -27,6 +28,8 @@ export function outboxRegistry(): Registry {
       { name: "kpi-project", handle: projectStationDayEvent },
       // DM-003: approved days post to the ledger; reopened ones are reversed.
       ...(t === "StationDayApproved" || t === "StationDayReopened" ? [{ name: "ledger-station-day", handle: ledgerStationDayEvent }] : []),
+      // NOT-006 follow-up: live update hint for open screens.
+      { name: "live-station-day", handle: publishStationDayLive },
     ]])),
     [NOTIFICATION_EVENT]: [
       { name: "notification-push", handle: pushNotificationMessage },

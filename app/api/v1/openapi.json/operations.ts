@@ -342,6 +342,7 @@ import * as consoleTenantNote from "@/app/api/platform/tenants/[id]/notes/[noteI
 import * as partyRoles from "@/app/api/tenant/parties/[id]/roles/route";
 import * as partyRole from "@/app/api/tenant/parties/[id]/roles/[roleId]/route";
 import * as partyUnmerge from "@/app/api/tenant/parties/[id]/unmerge/route";
+import * as consoleWebhookSupport from "@/app/api/platform/webhooks/workspaces/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -792,4 +793,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/parties/[id]/roles", tag: "Counterparties", summary: "Add a role to a counterparty by hand", spec: partyRoles.POST.spec },
   { method: "PATCH", path: "/tenant/parties/[id]/roles/[roleId]", tag: "Counterparties", summary: "Switch a counterparty role off or on", spec: partyRole.PATCH.spec },
   { method: "POST", path: "/tenant/parties/[id]/unmerge", tag: "Counterparties", summary: "Undo a merge (roles move back; no money moves)", spec: partyUnmerge.POST.spec },
+  { method: "GET", path: "/platform/webhooks/workspaces", tag: "Console", summary: "Support view of workspace webhook endpoints: health and last failure, never secrets (?tenantId=&status=attention)", spec: consoleWebhookSupport.GET.spec },
 ];

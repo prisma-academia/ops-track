@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon, MessageCircle as WhatsAppIcon, CreditCard as PaymentsIcon } from "lucide-react";
+import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon, MessageCircle as WhatsAppIcon, MessageSquareText as SmsIcon, CreditCard as PaymentsIcon } from "lucide-react";
 import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 type HealthStatus = {
@@ -17,11 +17,12 @@ type HealthStatus = {
   /** CON-011: null = not set up on this server (not counted as a failure). */
   whatsapp?: boolean | null;
   yusr?: boolean | null;
+  sms?: boolean | null;
   capabilities?: { databaseBackup?: boolean };
 };
 
 const CHECKS: {
-  key: keyof Pick<HealthStatus, "database" | "s3" | "smtp" | "redis" | "whatsapp" | "yusr">;
+  key: keyof Pick<HealthStatus, "database" | "s3" | "smtp" | "redis" | "whatsapp" | "yusr" | "sms">;
   title: string;
   description: string;
   icon: AppIconType;
@@ -55,6 +56,12 @@ const CHECKS: {
     title: "WhatsApp",
     description: "WhatsApp gateway used for broadcasts (the instance must be connected to its phone).",
     icon: WhatsAppIcon,
+  },
+  {
+    key: "sms",
+    title: "SMS",
+    description: "SMS provider used for notification texts (checked with the account balance call; no message is sent).",
+    icon: SmsIcon,
   },
   {
     key: "yusr",

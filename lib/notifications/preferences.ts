@@ -6,9 +6,13 @@ import { z } from "zod";
  * push are per category: announcements (sent by a colleague) and alerts
  * (system notices: billing, expiring documents). Quiet hours hold back
  * announcement pushes; alerts still push.
+ *
+ * NOT-004 follow-up: SMS and WhatsApp have their own switch per category.
+ * Left unset they follow the push switch (how it worked before they existed).
+ * Quiet hours also hold back announcement SMS and WhatsApp.
  */
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour).");
-const channelPrefs = z.object({ email: z.boolean(), push: z.boolean() });
+const channelPrefs = z.object({ email: z.boolean(), push: z.boolean(), sms: z.boolean().optional(), whatsapp: z.boolean().optional() });
 export const NotificationPrefs = z.object({
   announcements: channelPrefs,
   alerts: channelPrefs,
@@ -53,4 +57,18 @@ export function wantsEmail(prefs: NotificationPrefs, category: Category) {
 export function wantsPush(prefs: NotificationPrefs, category: Category, now: Date, timeZone: string) {
   if (!prefs[category].push) return false;
   return category === "alerts" || !inQuietHours(prefs, now, timeZone);
+}
+
+export type PhoneChannel = "sms" | "whatsapp";
+
+/** NOT-004: the SMS or WhatsApp switch for a category; unset follows the push switch. */
+export function phoneSwitch(prefs: NotificationPrefs, category: Category, channel: PhoneChannel): boolean {
+  return prefs[category][channel] ?? prefs[category].push;
+}
+
+/** Why a phone message is not sent to this person (null = send). Quiet hours hold announcements only. */
+export function phoneOptOut(prefs: NotificationPrefs, category: Category, channel: PhoneChannel, now: Date, timeZone: string): "off" | "quiet" | null {
+  if (!phoneSwitch(prefs, category, channel)) return "off";
+  if (category === "announcements" && inQuietHours(prefs, now, timeZone)) return "quiet";
+  return null;
 }

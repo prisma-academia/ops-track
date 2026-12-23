@@ -7,17 +7,17 @@ import type { TemplateChannel, TemplateVariable } from "./message-template";
  * hours rule, the variables the sender fills per recipient, and the stats maths.
  */
 
-export const BROADCAST_CHANNELS = ["EMAIL", "WHATSAPP", "IN_APP", "PUSH"] as const;
+export const BROADCAST_CHANNELS = ["EMAIL", "WHATSAPP", "IN_APP", "PUSH", "SMS"] as const;
 export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number];
-export const BROADCAST_CHANNEL_LABELS: Record<BroadcastChannel, string> = { EMAIL: "E-mail", WHATSAPP: "WhatsApp", IN_APP: "In-app inbox", PUSH: "Push (mobile app)" };
+export const BROADCAST_CHANNEL_LABELS: Record<BroadcastChannel, string> = { EMAIL: "E-mail", WHATSAPP: "WhatsApp", IN_APP: "In-app inbox", PUSH: "Push (mobile app)", SMS: "SMS" };
 
 /** Which CON-007 template channel a broadcast channel reads its words from. Push uses the in-app title and body. */
-export const TEMPLATE_CHANNEL_FOR: Record<BroadcastChannel, TemplateChannel> = { EMAIL: "EMAIL", WHATSAPP: "WHATSAPP", IN_APP: "IN_APP", PUSH: "IN_APP" };
+export const TEMPLATE_CHANNEL_FOR: Record<BroadcastChannel, TemplateChannel> = { EMAIL: "EMAIL", WHATSAPP: "WHATSAPP", IN_APP: "IN_APP", PUSH: "IN_APP", SMS: "SMS" };
 
 /** Channels that reach outside the app: these are throttled and held in quiet hours (in-app is silent and immediate). */
-export const THROTTLED_CHANNELS: readonly BroadcastChannel[] = ["EMAIL", "WHATSAPP", "PUSH"];
+export const THROTTLED_CHANNELS: readonly BroadcastChannel[] = ["EMAIL", "WHATSAPP", "PUSH", "SMS"];
 /** Channels held during the campaign's quiet hours (e-mail waits in an inbox, so it goes out). */
-export const QUIET_HELD_CHANNELS: readonly BroadcastChannel[] = ["WHATSAPP", "PUSH"];
+export const QUIET_HELD_CHANNELS: readonly BroadcastChannel[] = ["WHATSAPP", "PUSH", "SMS"];
 
 /** Quiet hours for broadcasts, Africa/Lagos wall clock (todov1/22 §2.2). */
 export const BROADCAST_QUIET_HOURS = { start: "21:00", end: "07:00", timeZone: "Africa/Lagos" } as const;

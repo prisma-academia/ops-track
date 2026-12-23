@@ -18,6 +18,7 @@ import {
 } from "@/lib/shared/broadcast";
 import { campaignData, campaignStats, loadCampaignTemplates, recipientData, renderFor, resolveBroadcastAudience, type LoadedTemplate, type Recipient, type RecipientTenant } from "./broadcasts";
 import { WhatsAppSendError, toWhatsAppNumber, whatsappAdapter, type WhatsAppReceipt } from "./whatsapp";
+import { SmsSendError, smsAdapter, type SmsReceipt } from "./sms";
 import { publishInboxChanged } from "@/lib/notifications/live";
 import type { CommsCampaign, CommsMessage } from "@/lib/generated/prisma/client";
 
@@ -85,7 +86,7 @@ export async function runBroadcasts(now = new Date()): Promise<BroadcastRunRepor
 type Row = { campaignId: string; tenantId: string; userId: string; channel: BroadcastChannel; status: "PENDING" | "SKIPPED"; locale: string; error: string | null; nextAttemptAt: Date };
 
 /** Why a recipient cannot get this channel, or null when they can. */
-export function skipReason(channel: BroadcastChannel, user: Pick<Recipient, "email" | "phone" | "expoPushTokens" | "notificationPrefs">, whatsappConfigured: boolean): string | null {
+export function skipReason(channel: BroadcastChannel, user: Pick<Recipient, "email" | "phone" | "expoPushTokens" | "notificationPrefs">, whatsappConfigured: boolean, smsConfigured = !!smsAdapter()): string | null {
   const prefs = readPrefs(user.notificationPrefs);
   switch (channel) {
     case "EMAIL":
@@ -93,12 +94,19 @@ export function skipReason(channel: BroadcastChannel, user: Pick<Recipient, "ema
       return wantsEmail(prefs, "announcements") ? null : OPTED_OUT;
     case "WHATSAPP":
       if (!whatsappConfigured) return "WhatsApp provider is not configured.";
-      return toWhatsAppNumber(user.phone) ? null : "No mobile number on the user.";
+      if (!toWhatsAppNumber(user.phone)) return "No mobile number on the user.";
+      // NOT-004: only an explicit WhatsApp switch-off skips a broadcast (unset keeps the old behaviour).
+      return prefs.announcements.whatsapp === false ? OPTED_OUT : null;
     case "PUSH":
       if (!user.expoPushTokens.length) return "Not signed in to the mobile app.";
       return prefs.announcements.push ? null : OPTED_OUT;
     case "IN_APP":
       return null;
+    case "SMS":
+      // NOT-004 follow-up: SMS broadcasts; an explicit SMS switch-off for announcements skips them.
+      if (!smsConfigured) return "SMS provider is not configured.";
+      if (!toWhatsAppNumber(user.phone)) return "No mobile number on the user.";
+      return prefs.announcements.sms === false ? OPTED_OUT : null;
   }
 }
 
@@ -107,9 +115,10 @@ async function materialize(campaign: CommsCampaign, now: Date): Promise<number> 
   const { tenants, users } = await resolveBroadcastAudience(parseBroadcastAudience(campaign.audience));
   const localeBy = new Map(tenants.map((t) => [t.id, t.locale]));
   const whatsappConfigured = !!whatsappAdapter();
+  const smsConfigured = !!smsAdapter();
   const rows: Row[] = users.flatMap((u) =>
     channels.map((channel) => {
-      const reason = skipReason(channel, u, whatsappConfigured);
+      const reason = skipReason(channel, u, whatsappConfigured, smsConfigured);
       return { campaignId: campaign.id, tenantId: u.tenantId, userId: u.id, channel, status: reason ? ("SKIPPED" as const) : ("PENDING" as const), locale: localeBy.get(u.tenantId) ?? "en", error: reason, nextAttemptAt: now };
     }),
   );
@@ -194,6 +203,7 @@ export async function sendBatch(campaign: CommsCampaign, now: Date, opts: { what
 
   const pushes = new Map<string, { title: string; body: string; tokens: string[]; ids: string[] }>();
   const adapter = whatsappAdapter();
+  const sms = smsAdapter();
   for (const m of outward) {
     const r = await render(ctx, m);
     if ("skipped" in r) { result.skipped++; continue; }
@@ -221,6 +231,15 @@ export async function sendBatch(campaign: CommsCampaign, now: Date, opts: { what
       if (m.channel === "EMAIL") {
         await sendEmail({ to: user.email, subject: msg.subject ?? campaign.name, html: notificationEmail({ name: user.firstName, title: msg.title ?? campaign.name, body: msg.body, moduleLabel: "OpsTrack" }), text: msg.body });
         await done(m.id, { status: "SENT", sentAt: new Date(), error: null, attempts: m.attempts + 1 });
+      } else if (m.channel === "SMS") {
+        const number = toWhatsAppNumber(user.phone);
+        if (!sms || !number) {
+          await done(m.id, { status: "SKIPPED", error: sms ? "No mobile number on the user." : "SMS provider is not configured." });
+          result.skipped++;
+          continue;
+        }
+        const sent = await sms.sendText(number, msg.body);
+        await done(m.id, { status: "SENT", sentAt: new Date(), error: null, attempts: m.attempts + 1, providerMessageId: sent.providerMessageId });
       } else {
         const number = toWhatsAppNumber(user.phone);
         if (!adapter || !number) {
@@ -234,7 +253,7 @@ export async function sendBatch(campaign: CommsCampaign, now: Date, opts: { what
       result.sent++;
     } catch (err) {
       const attempts = m.attempts + 1;
-      const final = attempts >= MAX_BROADCAST_ATTEMPTS || (err instanceof WhatsAppSendError && !err.retryable);
+      const final = attempts >= MAX_BROADCAST_ATTEMPTS || ((err instanceof WhatsAppSendError || err instanceof SmsSendError) && !err.retryable);
       await done(m.id, {
         status: final ? "FAILED" : "PENDING",
         attempts,
@@ -339,6 +358,29 @@ export async function applyWhatsAppReceipts(receipts: WhatsAppReceipt[]): Promis
         const rows = await prisma.commsMessage.findMany({ where, select: { campaignId: true }, take: 5 });
         rows.forEach((x) => campaigns.add(x.campaignId));
       }
+    }
+    changed += n;
+  }
+  for (const id of campaigns) await settleCampaign(id);
+  return changed;
+}
+
+/* ---------------- SMS receipts ---------------- */
+
+/** NOT-004 follow-up: SMS delivery reports for broadcast messages (sent → delivered, or failed). Never backwards. */
+export async function applySmsBroadcastReceipts(receipts: SmsReceipt[]): Promise<number> {
+  let changed = 0;
+  const campaigns = new Set<string>();
+  for (const r of receipts) {
+    const where = { providerMessageId: r.providerMessageId, channel: "SMS" as const };
+    if (r.status === "DELIVERED") {
+      changed += (await prisma.commsMessage.updateMany({ where: { ...where, status: "SENT" }, data: { status: "DELIVERED", deliveredAt: r.at } })).count;
+      continue;
+    }
+    const n = (await prisma.commsMessage.updateMany({ where: { ...where, status: "SENT" }, data: { status: "FAILED", error: "The SMS provider reported the message as not delivered." } })).count;
+    if (n) {
+      const rows = await prisma.commsMessage.findMany({ where, select: { campaignId: true }, take: 5 });
+      rows.forEach((x) => campaigns.add(x.campaignId));
     }
     changed += n;
   }

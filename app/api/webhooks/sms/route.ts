@@ -4,14 +4,15 @@ import { logger } from "@/lib/logger";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { parseSmsReceipts, verifySmsWebhookToken } from "@/lib/comms/sms";
 import { applyNotificationReceipts } from "@/lib/notifications/phone-channels";
+import { applySmsBroadcastReceipts } from "@/lib/comms/broadcast-sender";
 
 export const dynamic = "force-dynamic";
 
 /**
  * NOT-004: SMS delivery reports. Point the provider's delivery-report URL at
  * this route with the shared token in the `x-webhook-token` header or a
- * `token` query value. A report only marks a sent notification delivered or
- * failed; unknown message ids are ignored, and the answer is 200 once
+ * `token` query value. A report only marks a sent notification or broadcast
+ * message delivered or failed; unknown message ids are ignored, and the answer is 200 once
  * authenticated so the provider does not retry reports we cannot match.
  */
 export const POST = defineRoute({
@@ -33,7 +34,8 @@ export const POST = defineRoute({
     }
     const receipts = parseSmsReceipts(payload);
     if (!receipts.length) return { applied: 0 };
-    const applied = await runWithContext({ mode: "platform", tenantId: null }, () => applyNotificationReceipts("SMS", receipts));
+    // Notification deliveries, then broadcast messages (NOT-004 follow-up); unknown ids match neither.
+    const applied = await runWithContext({ mode: "platform", tenantId: null }, async () => (await applyNotificationReceipts("SMS", receipts)) + (await applySmsBroadcastReceipts(receipts)));
     return { applied };
   },
 });

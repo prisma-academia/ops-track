@@ -104,7 +104,7 @@ export function BroadcastFields({ value: f, onChange, plans, available }: { valu
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">Push uses the in-app template&apos;s title and text. People who turned off announcement e-mails or pushes are skipped and counted as skipped.</p>
+        <p className="text-xs text-muted-foreground">Push uses the in-app template&apos;s title and text. People who turned off announcement e-mails, pushes, WhatsApp or SMS are skipped and counted as skipped.</p>
       </fieldset>
 
       <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">

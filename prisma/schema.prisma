@@ -4694,6 +4694,8 @@ enum CommsBroadcastChannel {
   WHATSAPP
   IN_APP
   PUSH
+  /// NOT-004 follow-up: SMS through the SMS adapter (lib/comms/sms.ts).
+  SMS
 }
 
 enum CommsMessageStatus {

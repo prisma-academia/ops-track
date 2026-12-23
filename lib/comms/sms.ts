@@ -123,3 +123,20 @@ export function parseSmsReceipts(payload: unknown, now = new Date()): SmsReceipt
   }
   return out;
 }
+
+/**
+ * NOT-004 follow-up, for the console System health page: true when the SMS
+ * provider answers with this server's key, false when configured but not
+ * answering, null when SMS is not set up here. Termii: the balance endpoint
+ * (no message is sent). The key never appears in the result.
+ */
+export async function checkSmsHealth(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
+  if (!smsAdapter(env)) return null;
+  const base = (env.TERMII_BASE_URL || DEFAULT_TERMII_URL).replace(/\/+$/, "");
+  try {
+    const res = await fetchImpl(`${base}/api/get-balance?api_key=${encodeURIComponent(env.TERMII_API_KEY!)}`, { method: "GET", signal: AbortSignal.timeout(5_000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

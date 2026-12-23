@@ -5,6 +5,7 @@ import { listExceptions } from "@/lib/exceptions/inbox";
 import { fleetExceptions } from "@/lib/exceptions/fleet";
 import { profitAndLoss } from "@/lib/ledger/pnl";
 import { formatMoney } from "@/lib/format";
+import { moneySeries } from "./money-series";
 
 /**
  * CMD-001: the Command Center's data. Station figures come from the KPI read
@@ -136,12 +137,14 @@ export async function commandOverview(scope: OverviewScope, now = new Date()) {
       : Promise.resolve([]),
   ]);
   if (ledgerAccounts > 0) {
+    // CMD-001 follow-up: 14-day sparklines on the margin and cash tiles.
+    const series = await moneySeries(scope.tenantId, from, yesterday);
     const margin = pnl.total.grossMarginPct;
     if (margin !== null) {
-      kpis.push({ key: "margin", label: "Gross margin", value: Number(margin), unit: "percent", baseline: null, tone: Number(margin) < 0 ? "critical" : "neutral", href: "/admin/finance/profit-and-loss", note: `${formatMoney(pnl.total.grossProfit, { compact: true })} gross profit` });
+      kpis.push({ key: "margin", label: "Gross margin", value: Number(margin), unit: "percent", baseline: null, tone: Number(margin) < 0 ? "critical" : "neutral", href: "/admin/finance/profit-and-loss", series: series.margin, note: `${formatMoney(pnl.total.grossProfit, { compact: true })} gross profit` });
     }
     const cash = cashSums.reduce((n, s) => n + num(s._sum.debit) - num(s._sum.credit), 0);
-    kpis.push({ key: "cash", label: "Cash and bank", value: cash, unit: "naira", baseline: null, tone: cash < 0 ? "critical" : "neutral", href: "/admin/finance/ledger", note: "Cash on hand, in transit and in the bank, per the books" });
+    kpis.push({ key: "cash", label: "Cash and bank", value: cash, unit: "naira", baseline: null, tone: cash < 0 ? "critical" : "neutral", href: "/admin/finance/ledger", series: series.cash, note: "Cash on hand, in transit and in the bank, per the books" });
   }
   if (receivables.length) {
     const open = receivables.reduce((n, r) => n + num(r.totalAmount) - num(r.amountPaid), 0);

@@ -10,9 +10,11 @@ import { Switch } from "@/components/ui/switch";
 
 /** NOT-003 (US-15.1): the signed-in user's notification preferences. */
 
+type ChannelPrefs = { email: boolean; push: boolean; sms?: boolean; whatsapp?: boolean };
+type Channel = keyof ChannelPrefs;
 type Prefs = {
-  announcements: { email: boolean; push: boolean };
-  alerts: { email: boolean; push: boolean };
+  announcements: ChannelPrefs;
+  alerts: ChannelPrefs;
   quietHours: { start: string; end: string } | null;
 };
 
@@ -38,7 +40,16 @@ export function NotificationPreferences() {
     };
   }, []);
 
-  const set = (key: "announcements" | "alerts", channel: "email" | "push", value: boolean) =>
+  /** NOT-004: SMS and WhatsApp follow the push switch until set on their own. */
+  const on = (p: ChannelPrefs, channel: Channel) => p[channel] ?? p.push;
+  const COLUMNS: Array<{ channel: Channel; label: string }> = [
+    { channel: "email", label: "E-mail" },
+    { channel: "push", label: "Push" },
+    { channel: "sms", label: "SMS" },
+    { channel: "whatsapp", label: "WhatsApp" },
+  ];
+
+  const set = (key: "announcements" | "alerts", channel: Channel, value: boolean) =>
     setPrefs((p) => (p ? { ...p, [key]: { ...p[key], [channel]: value } } : p));
 
   async function save() {
@@ -54,7 +65,7 @@ export function NotificationPreferences() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Notifications</CardTitle>
-        <CardDescription>Everything always lands in your in-app inbox. Choose what else reaches you by e-mail and phone push.</CardDescription>
+        <CardDescription>Everything always lands in your in-app inbox. Choose what else reaches you by e-mail, phone push, SMS and WhatsApp.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {!prefs ? (
@@ -66,8 +77,9 @@ export function NotificationPreferences() {
                 <thead>
                   <tr className="text-left text-muted-foreground">
                     <th className="pb-2 font-medium">Kind</th>
-                    <th className="pb-2 font-medium">E-mail</th>
-                    <th className="pb-2 font-medium">Push</th>
+                    {COLUMNS.map((c) => (
+                      <th key={c.channel} className="pb-2 pr-4 font-medium">{c.label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -77,12 +89,15 @@ export function NotificationPreferences() {
                         <p className="font-medium">{r.title}</p>
                         <p className="text-xs text-muted-foreground">{r.hint}</p>
                       </td>
-                      <td className="py-3 pr-4">
-                        <Switch aria-label={`${r.title} by e-mail`} checked={prefs[r.key].email} onCheckedChange={(v) => set(r.key, "email", v)} />
-                      </td>
-                      <td className="py-3">
-                        <Switch aria-label={`${r.title} by push`} checked={prefs[r.key].push} onCheckedChange={(v) => set(r.key, "push", v)} />
-                      </td>
+                      {COLUMNS.map((c) => (
+                        <td key={c.channel} className="py-3 pr-4">
+                          <Switch
+                            aria-label={`${r.title} by ${c.label}`}
+                            checked={on(prefs[r.key], c.channel)}
+                            onCheckedChange={(v) => set(r.key, c.channel, v)}
+                          />
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -113,7 +128,7 @@ export function NotificationPreferences() {
                 </div>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                During quiet hours announcement pushes wait in your inbox. Alerts still come through, so nothing urgent is missed.
+                During quiet hours announcement pushes, SMS and WhatsApp messages are held back; they stay in your inbox. Alerts still come through, so nothing urgent is missed.
               </p>
             </div>
 

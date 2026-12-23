@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { DomainError } from "@/lib/api/domain-error";
 import { enqueue } from "@/lib/outbox";
 import { drainSoon } from "@/lib/outbox/run";
-import { categoryOf, readPrefs, wantsEmail, wantsPush } from "./preferences";
+import { categoryOf, phoneOptOut, readPrefs, wantsEmail, wantsPush, type NotificationPrefs } from "./preferences";
 import { PHONE_CHANNELS, phoneSkipReason } from "./phone-channels";
 import { publishInboxChanged } from "./live";
 import type {
@@ -132,6 +132,8 @@ export async function resolveAudience(input: {
 export const NOTIFICATION_EVENT = "notification.dispatch";
 const MAX_DELIVERY_ATTEMPTS = 5;
 const OPTED_OUT = "Turned off by the recipient.";
+/** NOT-004: an announcement SMS or WhatsApp queued during the recipient's quiet hours (the inbox copy still lands). */
+export const QUIET_HOURS = "Held back: the recipient's quiet hours.";
 const PUSH_TZ = process.env.JOBS_TZ || "Africa/Lagos";
 
 const messageInclude = {
@@ -166,15 +168,21 @@ export async function queueNotificationMessage(message: NotificationMessage) {
     ? await prisma.tenantUser.findMany({ where: { id: { in: recipients.map((r) => r.id) }, tenantId: message.tenantId }, select: { id: true, notificationPrefs: true } })
     : [];
   const noEmail = new Set(prefRows.filter((u) => !wantsEmail(readPrefs(u.notificationPrefs), category)).map((u) => u.id));
-  // NOT-004: until the preference centre has its own SMS/WhatsApp switches, the push switch covers phone messages.
-  const noPhone = new Set(prefRows.filter((u) => !readPrefs(u.notificationPrefs)[category].push).map((u) => u.id));
+  // NOT-004: each person's SMS and WhatsApp switch (unset = their push switch); quiet hours hold announcements.
+  const prefsById = new Map<string, NotificationPrefs>(prefRows.map((u) => [u.id, readPrefs(u.notificationPrefs)]));
+  const phoneMissing = (userId: string, channel: NotificationChannel): string | null => {
+    const prefs = prefsById.get(userId);
+    if (!prefs || !PHONE_CHANNELS.includes(channel)) return null;
+    const out = phoneOptOut(prefs, category, channel === "SMS" ? "sms" : "whatsapp", now, PUSH_TZ);
+    return out === "off" ? OPTED_OUT : out === "quiet" ? QUIET_HOURS : null;
+  };
 
   const rows = recipients.flatMap((user) =>
     channels.map((channel) => {
       const missing =
-        (channel === "EMAIL" && noEmail.has(user.id)) || (PHONE_CHANNELS.includes(channel) && noPhone.has(user.id))
+        channel === "EMAIL" && noEmail.has(user.id)
           ? OPTED_OUT
-          : (phoneSkipReason(channel, user.phone) ?? undefined);
+          : (phoneMissing(user.id, channel) ?? phoneSkipReason(channel, user.phone) ?? undefined);
       return {
         tenantId: message.tenantId,
         messageId: message.id,

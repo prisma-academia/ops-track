@@ -3,6 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
 import { CreateClientForm } from "../create-form";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 
 export default async function NewClientPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_CLIENTS_WRITE.key);
@@ -25,6 +26,7 @@ export default async function NewClientPage() {
         title="Register Corporate Client"
         backHref="/admin/station/clients"
       />
+      <PlanLimitNotice tenantId={actor.tenantId} limit="clients" isOwner={actor.isOwner} />
       <Card>
         <CreateClientForm stations={stations} />
       </Card>

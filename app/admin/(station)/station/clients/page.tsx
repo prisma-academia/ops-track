@@ -1,3 +1,4 @@
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireTenantPage } from "@/lib/auth/page-guards";
@@ -117,6 +118,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           </Button>
         </div>
       </header>
+      <PlanLimitNotice tenantId={actor.tenantId} limit="clients" isOwner={actor.isOwner} className="mb-4" />
 
       <section aria-label="Client overview" className="grid gap-3 sm:grid-cols-3">
         {[

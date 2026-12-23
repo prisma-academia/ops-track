@@ -3,22 +3,37 @@ import { Card, CardContent } from "@/components/ui/card";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
+import { CLIENT_STAGE_FILTERS, clientStageFilter, type ClientStageFilter } from "@/lib/commercial/onboarding";
+import { cn } from "@/lib/utils";
 import { Building2, CreditCard, Fuel, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { ClientsTable, type ClientRow } from "./table";
 
-export default async function ClientsPage() {
+/** COM-001: account-stage filters; "Applications" holds everything still waiting for a decision. */
+const STAGE_TABS: Array<{ key: ClientStageFilter | "all"; label: string }> = [
+  { key: "all", label: "All clients" },
+  { key: "applications", label: "Applications" },
+  { key: "active", label: "Approved" },
+  { key: "declined", label: "Declined" },
+  { key: "closed", label: "Closed" },
+];
+
+export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ stage?: string }> }) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_CLIENTS_READ.key);
+  const rawStage = (await searchParams).stage ?? "";
+  const stage = (CLIENT_STAGE_FILTERS as readonly string[]).includes(rawStage) ? (rawStage as ClientStageFilter) : null;
+  const stageWhere = clientStageFilter(stage);
+  const listWhere = { tenantId: actor.tenantId, ...(stageWhere ? { accountStage: stageWhere } : {}) };
 
   const take = 25;
   const skip = 0;
 
-  const [totalCount, activeCount, prepaidCount, clients] = await Promise.all([
+  const [totalCount, activeCount, prepaidCount, clients, listCount, reviewCount] = await Promise.all([
     prisma.client.count({ where: { tenantId: actor.tenantId } }),
     prisma.client.count({ where: { tenantId: actor.tenantId, status: "ACTIVE" } }),
     prisma.client.count({ where: { tenantId: actor.tenantId, billingModel: "PREPAID" } }),
     prisma.client.findMany({
-      where: { tenantId: actor.tenantId },
+      where: listWhere,
       orderBy: { createdAt: "desc" },
       take,
       skip,
@@ -29,6 +44,7 @@ export default async function ClientsPage() {
         contactPerson: true,
         phone: true,
         status: true,
+        accountStage: true,
         billingModel: true,
         depositBalance: true,
         outstandingDebt: true,
@@ -44,6 +60,8 @@ export default async function ClientsPage() {
         },
       },
     }),
+    prisma.client.count({ where: listWhere }),
+    prisma.client.count({ where: { tenantId: actor.tenantId, accountStage: "UNDER_REVIEW" } }),
   ]);
 
   const rows: ClientRow[] = clients.map((c) => ({
@@ -53,6 +71,7 @@ export default async function ClientsPage() {
     contactPerson: c.contactPerson,
     phone: c.phone,
     status: c.status,
+    accountStage: c.accountStage,
     billingModel: c.billingModel,
     depositBalance: Number(c.depositBalance),
     outstandingDebt: Number(c.outstandingDebt),
@@ -64,11 +83,11 @@ export default async function ClientsPage() {
     ordersCount: c._count.fuelOrders,
   }));
 
-  const totalPages = Math.ceil(totalCount / take);
+  const totalPages = Math.ceil(listCount / take);
   const initialMeta = {
     page: 1,
     pageSize: take,
-    totalCount,
+    totalCount: listCount,
     totalPages,
     hasNextPage: 1 < totalPages,
     hasPreviousPage: false,
@@ -121,7 +140,32 @@ export default async function ClientsPage() {
         ))}
       </section>
 
-      <ClientsTable initialData={rows} initialMeta={initialMeta} />
+      <nav aria-label="Filter clients by account stage" className="flex flex-wrap gap-2">
+        {STAGE_TABS.map((t) => {
+          const current = (stage ?? "all") === t.key;
+          return (
+            <Link
+              key={t.key}
+              href={t.key === "all" ? "/admin/station/clients" : `/admin/station/clients?stage=${t.key}`}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors",
+                current ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              {t.key === "applications" && reviewCount > 0 ? (
+                <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums", current ? "bg-primary-foreground/20" : "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100")}>
+                  {reviewCount}
+                  <span className="sr-only"> waiting for review</span>
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <ClientsTable key={stage ?? "all"} initialData={rows} initialMeta={initialMeta} stage={stage} />
     </div>
   );
 }

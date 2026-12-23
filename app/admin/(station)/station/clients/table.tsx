@@ -14,6 +14,8 @@ export type ClientRow = {
   contactPerson: string | null;
   phone: string | null;
   status: string;
+  /** COM-001: APPLIED / UNDER_REVIEW / ACTIVE / DECLINED / CLOSED. */
+  accountStage?: string;
   billingModel: "PREPAID" | "POSTPAID";
   depositBalance: number;
   outstandingDebt: number;
@@ -126,7 +128,15 @@ const columns: ColumnDef<ClientRow>[] = [
     accessorKey: "status",
     header: "Status",
     cell: ({ row }) => {
-      const status = row.original.status;
+      const { status, accountStage } = row.original;
+      // COM-001: until it is approved, the account stage matters more than the sign-in status.
+      if (accountStage && accountStage !== "ACTIVE") {
+        return (
+          <Badge variant={accountStage === "UNDER_REVIEW" ? "outline" : "secondary"} className={accountStage === "UNDER_REVIEW" ? "border-amber-500 text-amber-700 dark:text-amber-300" : undefined}>
+            {STAGE_LABEL[accountStage] ?? accountStage}
+          </Badge>
+        );
+      }
       return (
         <Badge variant={status === "ACTIVE" ? "default" : "secondary"}>
           {status}
@@ -136,10 +146,14 @@ const columns: ColumnDef<ClientRow>[] = [
   },
 ];
 
+const STAGE_LABEL: Record<string, string> = { APPLIED: "Preparing application", UNDER_REVIEW: "Waiting for review", ACTIVE: "Approved", DECLINED: "Declined", CLOSED: "Closed" };
+
 export function ClientsTable({
   initialData,
   initialMeta,
+  stage = null,
 }: {
+  stage?: string | null;
   initialData: ClientRow[];
   initialMeta: {
     page: number;
@@ -152,6 +166,7 @@ export function ClientsTable({
 }) {
   const { data, meta, isLoading, setPage, setPageSize, setInitialData } = usePaginatedQuery<ClientRow>({
     baseUrl: "/api/tenant/clients",
+    additionalParams: stage ? { stage } : undefined,
   });
 
   useEffect(() => {

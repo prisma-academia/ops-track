@@ -7,6 +7,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { clientStageFilter } from "@/lib/commercial/onboarding";
 
 const CreateBody = z.object({
   email: z.string().email(),
@@ -37,6 +38,9 @@ export async function GET(request: Request) {
     if (stationId) {
       where.allowedStations = { some: { stationId } };
     }
+    // COM-001: ?stage=applications (waiting or being prepared), or one account stage.
+    const stage = clientStageFilter(url.searchParams.get("stage"));
+    if (stage) where.accountStage = stage;
 
     const includeClause: any = {
       _count: {

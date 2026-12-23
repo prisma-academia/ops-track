@@ -61,7 +61,7 @@ export async function tasksFor(actor: Actor, scope: { orgId: string | null; modu
 
   if (stationMod && can(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)) {
     add(prisma.client.count({ where: { tenantId: t, accountStage: "UNDER_REVIEW" } }).then((n): Task | null =>
-      n ? { key: "clients-review", title: "Client applications to review", detail: "Check their documents and set terms", count: n, href: "/admin/station/clients", tone: "warning", since: null } : null));
+      n ? { key: "clients-review", title: "Client applications to review", detail: "Check their documents and set terms", count: n, href: "/admin/station/clients?stage=review", tone: "warning", since: null } : null));
     add(prisma.clientFuelOrder.aggregate({ where: { tenantId: t, status: "APPROVED", ...station }, _count: true, _min: { decidedAt: true } }).then((r) =>
       r._count ? { key: "fills-ready", title: "Approved fills to pump", detail: "The client said yes; record them at the terminal", count: r._count, href: "/admin/station/clients/dispense", tone: "critical", since: r._min.decidedAt } : null));
   }

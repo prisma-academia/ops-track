@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { actOnAccount } from "@/lib/commercial/onboarding";
+import { notifyApplicationDecision } from "@/lib/commercial/onboarding-notify";
 
 /** COM-001: review a client application (approve with terms, decline), reopen, or close an account. */
 export const POST = defineRoute({
@@ -23,6 +24,8 @@ export const POST = defineRoute({
       action: `client.account_${body.action}`, targetType: "Client", targetId: params.id,
       after: { accountStage: client.accountStage, billingModel: client.billingModel, creditLimit: client.creditLimit.toString() }, ip: meta.ip, userAgent: meta.userAgent,
     });
+    // The client hears about the decision by e-mail (best-effort).
+    if (body.action === "approve" || body.action === "decline") await notifyApplicationDecision(actor.tenantId, params.id, body.action);
     return { client };
   },
 });

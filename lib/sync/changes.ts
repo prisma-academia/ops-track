@@ -1,4 +1,5 @@
-import { z } from "zod";
+import type { z } from "zod";
+import { ChangesQuery, SYNC_ENTITIES, type ChangesPage, type SyncChangeOut, type SyncEntity } from "@opstrack/contracts/sync";
 import type { PriceControl, Pump, ShiftLog, StationDay, Tank } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
@@ -17,18 +18,9 @@ import { purgedThrough } from "./retention";
  * commit always gets a larger id and paging never skips one.
  */
 
-export const SYNC_ENTITIES = ["tank", "pump", "nozzle", "price", "station_day", "shift"] as const;
-export type SyncEntity = (typeof SYNC_ENTITIES)[number];
-
-export const ChangesQuery = z.object({
-  stationId: z.string().trim().min(1).max(64),
-  /** The cursor from the last pull. Leave out for a full snapshot. */
-  since: z.string().trim().max(20).optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(200),
-});
-
-export type SyncChangeOut = { entity: SyncEntity; id: string; op: "upsert" | "delete"; data?: unknown };
-export type ChangesPage = { mode: "snapshot" | "changes"; changes: SyncChangeOut[]; cursor: string; hasMore: boolean };
+// ARCH-011: the query, the entities and the page shape are part of the shared
+// mobile contracts (packages/contracts/src/sync.ts).
+export { ChangesQuery, SYNC_ENTITIES, type ChangesPage, type SyncChangeOut, type SyncEntity };
 
 /** Shift history the snapshot carries besides open shifts. */
 const SNAPSHOT_SHIFT_DAYS = 3;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { TENDER_METHODS as CONTRACT_TENDER_METHODS, TenderInput, type TenderMethodName } from "@opstrack/contracts/tenders";
 import type { StationDayStatus, TenderMethod } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
@@ -7,15 +7,13 @@ import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permiss
 
 /** STN-004 (US-3.4): tenders are entered while the day is still with the station. */
 export const TENDER_EDITABLE: ReadonlySet<StationDayStatus> = new Set(["OPEN", "CLOSING", "RETURNED", "REOPENED"]);
-export const TENDER_METHODS: TenderMethod[] = ["CASH", "POS", "TRANSFER", "CLIENT_ACCOUNT", "VOUCHER", "CREDIT_SALE"];
-
-export const TenderInput = z.object({
-  method: z.enum(TENDER_METHODS as [TenderMethod, ...TenderMethod[]]),
-  amount: z.number().min(0).max(1_000_000_000),
-  reference: z.string().trim().max(120).optional().nullable(),
-  evidenceUrl: zUploadedFile().optional().nullable(),
-  note: z.string().trim().max(300).optional().nullable(),
-});
+// ARCH-011: the tender schema and methods are part of the shared mobile contracts.
+export const TENDER_METHODS: TenderMethod[] = [...CONTRACT_TENDER_METHODS];
+export { TenderInput };
+/** The contract lists exactly the database enum: a compile error here means they drifted. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const tenderMethodsMatch: Same<TenderMethod, TenderMethodName> = true;
+void tenderMethodsMatch;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 

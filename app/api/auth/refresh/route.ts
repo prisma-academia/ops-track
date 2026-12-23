@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { RefreshBody, RefreshResponse } from "@opstrack/contracts/auth";
 import { prisma } from "@/lib/db/client";
 import { defineRoute } from "@/lib/api/define-route";
 import { RATE_PRESETS } from "@/lib/auth/rate-limit";
@@ -14,15 +14,10 @@ export const POST = defineRoute({
   csrf: false,
   idempotent: false,
   rateLimit: RATE_PRESETS.REFRESH,
-  body: z.object({ refreshToken: z.string().min(20).max(200) }),
+  // ARCH-011: request and response come from the shared mobile contracts.
+  body: RefreshBody,
   // ARCH-008: typed in the OpenAPI document and the generated client.
-  response: z.object({
-    token: z.string().describe("New session token (bearer)."),
-    expiresAt: z.iso.datetime(),
-    refreshToken: z.string().describe("The next refresh token; the one sent is now spent."),
-    refreshExpiresAt: z.iso.datetime(),
-    deviceId: z.string(),
-  }),
+  response: RefreshResponse,
   handler: async ({ body, meta }) => {
     const device = await spendRefreshToken(body.refreshToken);
     const mustChange =

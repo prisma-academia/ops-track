@@ -148,6 +148,9 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "EInvoiceSubmission",
   // FLT-012: transporter portal logins
   "TransporterMember",
+  // STN-013: generators and the power log
+  "Generator",
+  "GeneratorLog",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

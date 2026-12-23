@@ -202,6 +202,11 @@ import * as partnerMemberLink from "@/app/api/partner/members/[id]/link/route";
 import * as transporterPortalMembers from "@/app/api/tenant/fleet/transporters/[id]/portal-members/route";
 import * as transporterPortalMember from "@/app/api/tenant/fleet/transporters/[id]/portal-members/[memberId]/route";
 import * as transporterPortalMemberLink from "@/app/api/tenant/fleet/transporters/[id]/portal-members/[memberId]/link/route";
+import * as stationGenerators from "@/app/api/tenant/stations/[id]/generators/route";
+import * as stationGenerator from "@/app/api/tenant/stations/[id]/generators/[generatorId]/route";
+import * as generatorLogs from "@/app/api/tenant/stations/[id]/generator-logs/route";
+import * as generatorLog from "@/app/api/tenant/stations/[id]/generator-logs/[logId]/route";
+import * as generatorReport from "@/app/api/tenant/generators/report/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -463,4 +468,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/fleet/transporters/[id]/portal-members", tag: "Fleet", summary: "Give someone at a transporter a portal login (e-mailed set-password link)", spec: transporterPortalMembers.POST.spec },
   { method: "PATCH", path: "/tenant/fleet/transporters/[id]/portal-members/[memberId]", tag: "Fleet", summary: "Change a transporter portal login's role or switch it on or off", spec: transporterPortalMember.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/transporters/[id]/portal-members/[memberId]/link", tag: "Fleet", summary: "Send a transporter portal login a fresh set-password link", spec: transporterPortalMemberLink.POST.spec },
+  { method: "GET", path: "/tenant/stations/[id]/generators", tag: "Station", summary: "A station's generators, what is running now, this month so far and the recent power log", spec: stationGenerators.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generators", tag: "Station", summary: "Add a generator to a station (optionally with its hour meter today)", spec: stationGenerators.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/generators/[generatorId]", tag: "Station", summary: "Rename a generator, set its expected burn, or retire / reactivate it", spec: stationGenerator.PATCH.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generator-logs", tag: "Station", summary: "Log a generator run (start now or a finished run), a refuel or an hour-meter reading", spec: generatorLogs.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generator-logs/[logId]", tag: "Station", summary: "Stop a generator run that is going (closing hour meter optional)", spec: generatorLog.POST.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]/generator-logs/[logId]", tag: "Station", summary: "Remove a wrong power-log entry (audited)", spec: generatorLog.DELETE.spec },
+  { method: "GET", path: "/tenant/generators/report", tag: "Station", summary: "Monthly power report: hours, outage hours, fuel, litres per hour, power cost per litre sold (format=csv)", spec: generatorReport.GET.spec },
 ];

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { RecordDip } from "@opstrack/contracts/dips";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
@@ -9,20 +9,8 @@ import { volumesFromDip } from "@/lib/station/strapping-service";
 import { recordReading } from "@/lib/station/tank-readings";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 
-export const RecordDipInput = z
-  .object({
-    tankId: z.string().min(1),
-    /** Litres, or (STN-002) the dip in cm with the tank's strapping chart. */
-    dippingLiters: z.coerce.number().nonnegative().optional(),
-    dipCm: z.coerce.number().nonnegative().max(2000).optional(),
-    waterCm: z.coerce.number().nonnegative().max(2000).optional(),
-    temperatureC: z.coerce.number().min(-10).max(60).optional(),
-    dippingType: z.enum(["OPENING", "CLOSING"]).optional(),
-    reason: z.string().min(1),
-    pricePerLiter: z.coerce.number().positive().optional(),
-  })
-  .refine((b) => b.dippingLiters !== undefined || b.dipCm !== undefined, { message: "Enter the dip in litres or in centimetres.", path: ["dippingLiters"] });
-export type RecordDip = z.infer<typeof RecordDipInput>;
+// ARCH-011: the dip schema is part of the shared mobile contracts.
+export { RecordDipInput, type RecordDip } from "@opstrack/contracts/dips";
 
 /**
  * Record a tank dip and set the book to it (DM-005, through the stock

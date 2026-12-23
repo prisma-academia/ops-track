@@ -9,6 +9,7 @@ import { enqueue } from "@/lib/outbox";
 import { litresToday, remaining, tenantTimeZone, verifyDriver, type AuthMethod } from "./fuel-authorisation";
 import { FILL_DISPENSED_EVENT } from "./fill-receipt";
 import { DISPENSE_AUTH } from "./dispense";
+import type { OfflineFill } from "@opstrack/contracts/sync";
 
 /**
  * COM-005 (`07` W5, offline at the pump): a prepaid client the tenant has
@@ -125,19 +126,8 @@ export async function issueOfflineAllowances(tenantId: string, stationId: string
   return { stationId, issuedAt: new Date(iat).toISOString(), expiresAt: new Date(exp).toISOString(), clients: out };
 }
 
-export const OfflineFillInput = z.object({
-  stationId: z.string().trim().min(1).max(64),
-  /** The allowance token the device cached for this vehicle. */
-  allowance: z.string().trim().min(20).max(2000),
-  driverId: z.string().trim().min(1).max(64),
-  liters: z.number().positive().max(5000),
-  odometerReading: z.number().nonnegative().optional().nullable(),
-  /** The 6-digit code from the driver's QR at the time, or their PIN. */
-  driverCode: z.string().regex(/^\d{6}$/).optional(),
-  driverPin: z.string().regex(/^\d{4,5}$/).optional(),
-  notes: z.string().max(2000).optional().nullable(),
-});
-export type OfflineFill = z.infer<typeof OfflineFillInput>;
+// ARCH-011: the offline fill schema is part of the shared mobile contracts (sync).
+export { OfflineFillInput, type OfflineFill } from "@opstrack/contracts/sync";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 

@@ -425,6 +425,11 @@ export const ERROR_CATALOGUE = {
   offer_not_pending: 409,
   offer_expired: 409,
   offer_truck_required: 400,
+  // STN-013: generator power log
+  generator_running: 409,
+  generator_not_running: 409,
+  generator_meter_backwards: 409,
+  generator_retired: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

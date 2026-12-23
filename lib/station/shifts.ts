@@ -1,18 +1,13 @@
 import { z } from "zod";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { CloseShiftInput, OpenShiftInput } from "@opstrack/contracts/shifts";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { assertDayEditable } from "./day";
 import { checkOpeningReading } from "./meters";
 
-export const CloseShiftInput = z.object({
-  closingMeter: z.coerce.number().nonnegative(),
-  declaredCash: z.coerce.number().nonnegative(),
-  declaredPos: z.coerce.number().nonnegative(),
-  declaredTransfer: z.coerce.number().nonnegative(),
-  closingPhotoUrl: zUploadedFile().optional().nullable(),
-});
+// ARCH-011: the shift schemas are part of the shared mobile contracts.
+export { CloseShiftInput, OpenShiftInput };
 
 /**
  * Close a nozzle shift with its closing meter reading and the attendant's
@@ -57,17 +52,6 @@ export async function closeShift(actor: TenantActor, stationId: string, shiftId:
   });
   return { shift, litersSold };
 }
-
-export const OpenShiftInput = z.object({
-  id: z.string().optional(),
-  nozzleId: z.string().min(1),
-  attendantId: z.string().min(1),
-  openingMeter: z.coerce.number().nonnegative(),
-  shiftDate: z.string().transform((v) => new Date(v)),
-  /** STN-003: required when the opening reading is below the nozzle's last closing. */
-  meterResetReason: z.string().trim().max(300).optional().nullable(),
-  openingPhotoUrl: zUploadedFile().optional().nullable(),
-});
 
 /**
  * Open a nozzle shift with its opening meter reading. Shared by the shift

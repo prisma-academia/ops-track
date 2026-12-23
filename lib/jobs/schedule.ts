@@ -26,6 +26,29 @@ function localParts(now: Date, tz: string) {
   return { date: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
+/**
+ * CON-011: when the next slot starts (for the console). Daily times use the
+ * zone's offset at `now` (Lagos has no daylight saving).
+ */
+export function nextSlotAt(schedule: Schedule, now: Date, tz = jobsTimezone()): Date {
+  if (schedule.kind === "every") {
+    const ms = Math.max(1, Math.floor(schedule.minutes)) * 60_000;
+    return new Date((Math.floor(now.getTime() / ms) + 1) * ms);
+  }
+  const [h, min] = schedule.at.split(":").map(Number);
+  const target = h * 60 + min;
+  const local = localParts(now, tz).minutes;
+  const minuteStart = Math.floor(now.getTime() / 60_000) * 60_000;
+  const ahead = local < target ? target - local : 24 * 60 - local + target;
+  return new Date(minuteStart + ahead * 60_000);
+}
+
+/** Plain words for a schedule, e.g. "Daily at 06:00" or "Every 10 minutes". */
+export function describeSchedule(schedule: Schedule): string {
+  if (schedule.kind === "daily") return `Daily at ${schedule.at}`;
+  return schedule.minutes === 1 ? "Every minute" : `Every ${schedule.minutes} minutes`;
+}
+
 /** The slot due at `now`, or null when nothing is due yet (daily job before its time). */
 export function dueSlot(schedule: Schedule, now: Date, tz = jobsTimezone()): string | null {
   if (schedule.kind === "every") {

@@ -3,11 +3,13 @@ import { betaStandardSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/s
 import type { StandardSchemaV1 } from "@anthropic-ai/sdk/lib/standard-schema";
 import { prisma } from "@/lib/db/client";
 import { logger } from "@/lib/logger";
+import { isFeatureEnabled } from "@/lib/ops/flags";
 import { aiModel, costMicros } from "./models";
 
 /**
  * AI-001/002 gateway: the only way to call a model.
- *  1. global kill switch (AI_ENABLED=true and ANTHROPIC_API_KEY set)
+ *  1. global kill switch (AI_ENABLED=true and ANTHROPIC_API_KEY set), and the
+ *     console kill switch "ai" (CON-011: global or per tenant)
  *  2. tenant opt-in (owner enabled + accepted the data notice)
  *  3. monthly budget (sum of metered cost)
  *  4. call: structured output, adaptive thinking (always on for the default
@@ -40,8 +42,10 @@ export async function tenantAiStatus(tenantId: string, now = new Date()) {
   const spentMicros = spent._sum.costMicros ?? BigInt(0);
   const budgetMicros = settings?.monthlyBudgetMicros ?? BigInt(20_000_000);
   const tenantReason = !settings?.enabled ? "tenant_off" : !settings.consentAt ? "no_consent" : spentMicros >= budgetMicros ? "budget_exhausted" : null;
-  const reason = aiGloballyEnabled() ? tenantReason : "ai_disabled";
-  return { allowed: reason === null, reason, tenantReason, spentMicros, budgetMicros, settings };
+  // CON-011: the console switch stops every call, including test clients.
+  const paused = !(await isFeatureEnabled(null, "ai")) ? "ai_disabled" : !(await isFeatureEnabled(tenantId, "ai")) ? "ai_paused" : null;
+  const reason = paused ?? (aiGloballyEnabled() ? tenantReason : "ai_disabled");
+  return { allowed: reason === null, reason, tenantReason: paused ?? tenantReason, spentMicros, budgetMicros, settings };
 }
 
 export type StructuredCall<S extends StandardSchemaV1> = {

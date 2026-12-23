@@ -24,6 +24,7 @@ type View = {
 const REASON: Record<string, string> = {
   ai_disabled: "AI is switched off for the whole platform right now. Your brief still arrives, written from a template.",
   tenant_off: "AI is off for your workspace. Your brief is written from a template.",
+  ai_paused: "OpsTrack support has paused AI for your workspace. Your brief still arrives, written from a template.",
   no_consent: "Accept the data notice to turn AI on.",
   budget_exhausted: "This month's AI budget is used up. Briefs use the template until the 1st.",
 };

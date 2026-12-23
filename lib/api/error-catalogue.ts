@@ -257,6 +257,17 @@ export const ERROR_CATALOGUE = {
   billing_not_configured: 503,
   signup_paused: 503,
   storage_unconfigured: 503,
+  // CON-011: console operations (queues, jobs, webhooks, switches)
+  flag_scope_not_allowed: 400,
+  flag_not_found: 404,
+  flag_not_set: 404,
+  job_not_found: 404,
+  outbox_not_retryable: 409,
+  outbox_not_discardable: 409,
+  job_disabled: 409,
+  job_already_running: 409,
+  replay_unsupported: 409,
+  replay_failed: 502,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

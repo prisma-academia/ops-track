@@ -2976,6 +2976,8 @@ enum OutboxStatus {
   PENDING
   DONE
   DEAD
+  /// CON-011: staff chose not to deliver it (console "Discard").
+  DISCARDED
 }
 
 model OutboxEvent {
@@ -3756,4 +3758,24 @@ model KioskPin {
 
   @@unique([deviceId, userId])
   @@map("kiosk_pins")
+}
+
+/// CON-011: feature flags and kill switches set from the console (typed in
+/// lib/ops/flags.ts). scope is "global" or a tenant id, so there is one row
+/// per flag and scope (a nullable tenantId would allow duplicate globals).
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String
+  scope       String
+  tenantId    String?
+  enabled     Boolean
+  /// Shown to users while the switch is on (maintenance) or kept as a staff note.
+  message     String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([key, scope])
+  @@index([tenantId])
+  @@map("feature_flags")
 }

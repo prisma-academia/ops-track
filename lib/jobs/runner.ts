@@ -19,24 +19,32 @@ export async function runDueJobs(jobs: Job[], now = new Date()): Promise<Array<{
     if (job.enabled && !job.enabled()) continue;
     const slot = dueSlot(job.schedule, now);
     if (!slot) continue;
-    const claimed = await prisma.jobRun.createMany({ data: [{ job: job.name, slot }], skipDuplicates: true });
-    if (!claimed.count) continue;
-    const started = Date.now();
-    try {
-      const report = await runWithContext({ mode: "platform", tenantId: null }, () => job.run(now));
-      await prisma.jobRun.update({
-        where: { job_slot: { job: job.name, slot } },
-        data: { finishedAt: new Date(), ok: true, report: report === undefined ? undefined : toJsonPayload(report) },
-      });
-      logger.info({ job: job.name, slot, ms: Date.now() - started }, "job_done");
-      ran.push({ job: job.name, slot, ok: true });
-    } catch (err) {
-      await prisma.jobRun
-        .update({ where: { job_slot: { job: job.name, slot } }, data: { finishedAt: new Date(), ok: false, error: String((err as Error)?.message ?? err).slice(0, 2000) } })
-        .catch(() => undefined);
-      logger.error({ err, job: job.name, slot }, "job_failed");
-      ran.push({ job: job.name, slot, ok: false });
-    }
+    const r = await runJobSlot(job, slot, now);
+    if (r.claimed) ran.push({ job: job.name, slot, ok: r.ok });
   }
   return ran;
+}
+
+/**
+ * Claim one slot and run the job in it. Also used by the console's "Run now"
+ * (CON-011) with a per-minute manual slot, so a double click runs once.
+ */
+export async function runJobSlot(job: Job, slot: string, now = new Date()): Promise<{ claimed: boolean; ok: boolean; error?: string }> {
+  const claimed = await prisma.jobRun.createMany({ data: [{ job: job.name, slot }], skipDuplicates: true });
+  if (!claimed.count) return { claimed: false, ok: false };
+  const started = Date.now();
+  try {
+    const report = await runWithContext({ mode: "platform", tenantId: null }, () => job.run(now));
+    await prisma.jobRun.update({
+      where: { job_slot: { job: job.name, slot } },
+      data: { finishedAt: new Date(), ok: true, report: report === undefined ? undefined : toJsonPayload(report) },
+    });
+    logger.info({ job: job.name, slot, ms: Date.now() - started }, "job_done");
+    return { claimed: true, ok: true };
+  } catch (err) {
+    const error = String((err as Error)?.message ?? err).slice(0, 2000);
+    await prisma.jobRun.update({ where: { job_slot: { job: job.name, slot } }, data: { finishedAt: new Date(), ok: false, error } }).catch(() => undefined);
+    logger.error({ err, job: job.name, slot }, "job_failed");
+    return { claimed: true, ok: false, error };
+  }
 }

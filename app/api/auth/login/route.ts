@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assertTenantOpen } from "@/lib/tenant/gate";
+import { globalMaintenance } from "@/lib/ops/flags";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
 import { burnPasswordCheck, verifyPassword } from "@/lib/auth/password";
@@ -131,7 +132,7 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant) throw new DomainError(404, "not_found", "Unknown tenant.");
   if (tenant.status !== "ACTIVE") throw new DomainError(403, "tenant_blocked", "Tenant is not active.");
-  assertTenantOpen(tenant, "admin"); // TEN-001: maintenance
+  assertTenantOpen(tenant, "admin", { maintenanceMessage: await globalMaintenance() }); // TEN-001 / CON-011: maintenance
   enterContext({ mode: "tenant-admin", tenantId: tenant.id });
 
   const user = await prisma.tenantUser.findUnique({
@@ -226,7 +227,7 @@ async function loginClient(
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant) throw new DomainError(404, "not_found", "Unknown tenant.");
   if (tenant.status !== "ACTIVE") throw new DomainError(403, "tenant_blocked", "Tenant is not active.");
-  assertTenantOpen(tenant, "client"); // TEN-001: maintenance, portal switch
+  assertTenantOpen(tenant, "client", { maintenanceMessage: await globalMaintenance() }); // TEN-001 / CON-011: maintenance, portal switch
   enterContext({ mode: "tenant-client", tenantId: tenant.id });
 
   const normalized = email.toLowerCase();

@@ -15,6 +15,7 @@ import { escalateOverdue } from "@/lib/exceptions/service";
 import { rebuildKpis } from "@/lib/read-models/kpi";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
+import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -46,4 +47,6 @@ export const JOBS: Job[] = [
   // FIN-001: draft postpaid invoices for finished cycles; issued invoices past due go overdue.
   { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await markOverdueInvoices(now)), ...(await runCollections(now)) }) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
+  // CON-006: console broadcasts: start due campaigns and send the next throttled batch.
+  { name: "comms-broadcasts", schedule: { kind: "every", minutes: 1 }, run: (now) => runBroadcasts(now) },
 ];

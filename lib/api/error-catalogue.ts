@@ -294,6 +294,10 @@ export const ERROR_CATALOGUE = {
   job_already_running: 409,
   replay_unsupported: 409,
   replay_failed: 502,
+  // CON-006: console broadcasts
+  broadcast_not_draft: 409,
+  broadcast_not_ready: 400,
+  broadcast_finished: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -104,6 +104,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   // ARCH-009: offline sync
   "SyncCommand",
   "SyncChange",
+  // CON-006: broadcast recipients (the console and the sender job run in platform context).
+  "CommsMessage",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { applyPaidInvoice, type Tx } from "./activation";
 import { buildInvoice, formatInvoiceNumber, type LineInput } from "./invoice-builder";
 import { ZERO } from "./money";
+import { couponLineForInvoice } from "./coupons";
 
 export function vatBps(): number {
   const v = Number(process.env.BILLING_VAT_BPS ?? 750);
@@ -27,7 +28,9 @@ export type NewInvoice = {
  * never burns a number (gapless). ₦0 invoices are issued already PAID.
  */
 export async function issueInvoiceTx(tx: Tx, input: NewInvoice, now = new Date()) {
-  const built = buildInvoice(input.lines, vatBps());
+  // CON-004: a live workspace coupon adds one DISCOUNT line (pre-VAT).
+  const coupon = await couponLineForInvoice(tx, input);
+  const built = buildInvoice(coupon ? [...input.lines, coupon.line] : input.lines, vatBps());
   const year = now.getUTCFullYear();
   const counter = await tx.billingInvoiceCounter.upsert({
     where: { year },
@@ -42,6 +45,7 @@ export async function issueInvoiceTx(tx: Tx, input: NewInvoice, now = new Date()
       kind: input.kind,
       planVersionId: input.planVersionId ?? null,
       ...(input.items ? { itemsJson: input.items } : {}),
+      ...(coupon ? { couponRedemptionId: coupon.redemptionId } : {}),
       number: formatInvoiceNumber(year, counter.last),
       status: free ? "PAID" : "OPEN",
       subtotalKobo: built.subtotalKobo,

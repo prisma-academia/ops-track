@@ -256,6 +256,7 @@ model Tenant {
   billingInvoiceLines    BillingInvoiceLine[]
   billingAttempts        BillingPaymentAttempt[]
   creditEntries          TenantCreditEntry[]
+  couponRedemptions      BillingCouponRedemption[]
   dipCorrections         DipCorrection[]
   bankAccounts           BankAccount[]
   stationBankAccounts    StationBankAccount[]
@@ -2867,38 +2868,45 @@ model BillingSubscriptionItem {
 }
 
 model BillingInvoice {
-  id             String                  @id @default(cuid())
-  tenantId       String
-  tenant         Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  subscriptionId String?
-  subscription   BillingSubscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  id                 String                   @id @default(cuid())
+  tenantId           String
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptionId     String?
+  subscription       BillingSubscription?     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   /// Human number, e.g. OT-2027-000123 (gapless per year, assigned at issue).
-  number         String?                 @unique
+  number             String?                  @unique
   /// SUBSCRIPTION | RENEWAL | PRORATION | MANUAL
-  kind           String                  @default("SUBSCRIPTION")
+  kind               String                   @default("SUBSCRIPTION")
   /// The plan version this invoice buys; applied to the subscription when paid.
-  planVersionId  String?
+  planVersionId      String?
   /// Full add-on set [{addonId, quantity}] this invoice buys; replaces the subscription items when paid.
-  itemsJson      Json?
-  status         BillingInvoiceStatus    @default(DRAFT)
-  currency       String                  @default("NGN")
-  subtotalKobo   BigInt                  @default(0)
-  vatKobo        BigInt                  @default(0)
-  totalKobo      BigInt                  @default(0)
-  amountPaidKobo BigInt                  @default(0)
-  periodStart    DateTime?
-  periodEnd      DateTime?
-  dueAt          DateTime?
-  issuedAt       DateTime?
-  paidAt         DateTime?
-  voidedAt       DateTime?
-  lines          BillingInvoiceLine[]
-  attempts       BillingPaymentAttempt[]
-  createdAt      DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
+  itemsJson          Json?
+  status             BillingInvoiceStatus     @default(DRAFT)
+  currency           String                   @default("NGN")
+  subtotalKobo       BigInt                   @default(0)
+  vatKobo            BigInt                   @default(0)
+  totalKobo          BigInt                   @default(0)
+  amountPaidKobo     BigInt                   @default(0)
+  periodStart        DateTime?
+  periodEnd          DateTime?
+  dueAt              DateTime?
+  issuedAt           DateTime?
+  paidAt             DateTime?
+  voidedAt           DateTime?
+  /// CON-004: reason and console user when staff voided it (null = system void).
+  voidReason         String?
+  voidedById         String?
+  /// CON-004: coupon redemption that discounted this invoice (counts one period unless VOID).
+  couponRedemptionId String?
+  couponRedemption   BillingCouponRedemption? @relation(fields: [couponRedemptionId], references: [id], onDelete: SetNull)
+  lines              BillingInvoiceLine[]
+  attempts           BillingPaymentAttempt[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
 
   @@index([tenantId, status])
   @@index([status, dueAt])
+  @@index([couponRedemptionId])
   @@map("billing_invoices")
 }
 
@@ -2971,6 +2979,58 @@ model TenantCreditEntry {
   @@unique([tenantId, type, reference])
   @@index([tenantId, createdAt])
   @@map("tenant_credit_entries")
+}
+
+enum BillingCouponDuration {
+  ONCE
+  REPEATING
+  FOREVER
+}
+
+/// CON-004: console-managed discount codes. Platform data; exactly one of
+/// percentOffBps / amountOffKobo is set. Archiving stops new redemptions only.
+model BillingCoupon {
+  id              String                    @id @default(cuid())
+  /// Upper-case, e.g. PILOT50.
+  code            String                    @unique
+  name            String
+  percentOffBps   Int?
+  amountOffKobo   BigInt?
+  duration        BillingCouponDuration     @default(ONCE)
+  /// Billing periods discounted when duration = REPEATING.
+  durationPeriods Int?
+  maxRedemptions  Int?
+  redeemBy        DateTime?
+  /// Plan codes it applies to; empty = every paid plan.
+  planCodes       String[]                  @default([])
+  status          BillingCatalogStatus      @default(ACTIVE)
+  createdById     String?
+  redemptions     BillingCouponRedemption[]
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@map("billing_coupons")
+}
+
+/// CON-004: a coupon applied to a workspace. Periods used are derived from
+/// non-void invoices that reference it, so a voided invoice gives its period back.
+model BillingCouponRedemption {
+  id          String           @id @default(cuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  couponId    String
+  coupon      BillingCoupon    @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  /// Snapshot of the coupon's periods at redemption (null = forever).
+  periods     Int?
+  endedAt     DateTime?
+  endedReason String?
+  createdById String?
+  invoices    BillingInvoice[]
+  createdAt   DateTime         @default(now())
+
+  @@unique([couponId, tenantId])
+  @@index([tenantId, endedAt])
+  @@map("billing_coupon_redemptions")
 }
 
 /// Inbound provider webhooks, deduplicated by (provider, eventId). Platform data.

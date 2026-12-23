@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { apiGet, apiPost, apiPatch } from "@/lib/client/api";
+import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/client/api";
+import { CouponsCard, InvoicesCard, PaymentsCard } from "./billing-ops";
 import { formatNaira } from "@/lib/billing/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -197,6 +198,7 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
   const [giftCode, setGiftCode] = useState("");
   const [giftMonths, setGiftMonths] = useState("1");
   const [amount, setAmount] = useState("");
+  const [couponCode, setCouponCode] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const id = () => encodeURIComponent(tenantId.trim());
@@ -218,6 +220,15 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
     const kobo = amount.trim().startsWith("-") ? `-${toKobo(amount.trim().slice(1))}` : toKobo(amount);
     if (!kobo || kobo === "-null") return toast.error("Enter an amount in naira (negative to remove).");
     void run("credit", { amountKobo: kobo }, "Credit adjusted.");
+  }
+  async function endCoupon() {
+    if (note.trim().length < 5) return toast.error("Give a reason (5+ characters); it is kept in the audit log.");
+    setBusy(true);
+    const r = await apiDelete(`/api/platform/billing/tenants/${id()}/coupon`, { reason: note });
+    setBusy(false);
+    if (r.error) return toast.error(r.error.message);
+    toast.success("Coupon removed. Invoices already issued keep their discount.");
+    await look();
   }
   return (
     <Card>
@@ -289,6 +300,19 @@ function TenantTools({ canWrite, plans }: { canWrite: boolean; plans: Plan[] }) 
                     <div className="flex gap-2">
                       <Input aria-label="Credit in naira" className="w-32" placeholder="₦ ±" value={amount} onChange={(e) => setAmount(e.target.value)} />
                       <Button variant="outline" onClick={credit}>Adjust credit</Button>
+                    </div>
+                  </fieldset>
+                  <fieldset className="rounded-md border p-3 space-y-2" disabled={busy}>
+                    <legend className="px-1 text-sm font-medium">Coupon</legend>
+                    <p className="text-xs text-muted-foreground">Discounts the next subscription or renewal invoices. One active coupon per workspace.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Input aria-label="Coupon code" className="w-36 font-mono" placeholder="CODE" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} />
+                      <Button variant="outline" onClick={() => (couponCode.trim() ? run("coupon", { code: couponCode.trim() }, "Coupon applied.") : toast.error("Enter a coupon code."))}>
+                        Apply
+                      </Button>
+                      <Button variant="ghost" onClick={endCoupon}>
+                        Remove active
+                      </Button>
                     </div>
                   </fieldset>
                 </div>
@@ -501,6 +525,12 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
           </div>
         </CardContent>
       </Card>
+
+      <InvoicesCard canWrite={canWrite} />
+
+      <PaymentsCard />
+
+      <CouponsCard canWrite={canWrite} plans={data.catalogue.plans} />
 
       <PolicyCard canWrite={canWrite} />
 

@@ -302,6 +302,14 @@ export const ERROR_CATALOGUE = {
   approval_pending: 409,
   approval_closed: 409,
   approval_expired: 409,
+  // CON-004: console billing ops (coupons, invoices)
+  invalid_coupon: 400,
+  coupon_exists: 409,
+  coupon_not_available: 409,
+  coupon_already_applied: 409,
+  no_active_coupon: 409,
+  invoice_not_voidable: 409,
+  invoice_not_resendable: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

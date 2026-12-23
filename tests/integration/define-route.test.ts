@@ -54,8 +54,8 @@ describe("ARCH-001 defineRoute", () => {
 
   it("enforces owner-only and any-of permissions", async () => {
     const ownerOnly = defineRoute({ auth: { kind: "tenant", ownerOnly: true }, handler: async () => "ok" });
-    const anyOf = defineRoute({ auth: { kind: "tenant", anyOf: ["tenant.clients:write", "mobile.tenant.shifts:write"] }, handler: async () => "ok" });
-    as(false, ["mobile.tenant.shifts:write"]);
+    const anyOf = defineRoute({ auth: { kind: "tenant", anyOf: ["tenant.clients:write", "tenant.shifts:write"] }, handler: async () => "ok" });
+    as(false, ["tenant.shifts:write"]);
     expect((await ownerOnly(new Request(url))).status).toBe(403);
     expect((await anyOf(new Request(url))).status).toBe(200);
     as(false, ["tenant.prices:read"]);

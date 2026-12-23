@@ -103,8 +103,8 @@ async function postHandler(request: Request) {
     const actor = await requireTenantActor();
     const canDispense =
       hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ||
-      hasPermission(actor, PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key) ||
-      hasPermission(actor, PERMISSIONS.MOBILE_TENANT_REPORTS_WRITE.key);
+      hasPermission(actor, PERMISSIONS.TENANT_SHIFTS_WRITE.key) ||
+      hasPermission(actor, PERMISSIONS.TENANT_REPORTS_WRITE.key);
     if (!canDispense) throw new DomainError(403, "forbidden", "You are not allowed to dispense on client accounts.");
     const body = DispenseSchema.parse(await request.json());
     const meta = requestMeta(request);

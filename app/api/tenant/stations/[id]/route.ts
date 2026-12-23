@@ -78,7 +78,7 @@ export async function PATCH(
     const canWrite =
       actor.isOwner ||
       actor.permissions.has(PERMISSIONS.TENANT_STATIONS_WRITE.key) ||
-      actor.permissions.has("mobile.tenant.station-info:update");
+      actor.permissions.has(PERMISSIONS.TENANT_STATION_INFO_UPDATE.key);
     if (!canWrite) {
       throw new DomainError(403, "forbidden", "You do not have permission to update station information.");
     }

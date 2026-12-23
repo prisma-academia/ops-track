@@ -1,3 +1,4 @@
+import { canonicalPermissions } from "@/lib/auth/permission-merge";
 import { headers } from "next/headers";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
@@ -8,7 +9,6 @@ import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
 import { assertTenantOpen } from "@/lib/tenant/gate";
 import {
   PERMISSIONS,
-  MOBILE_EQUIVALENT_PERMISSIONS,
   hasPermission,
   type PermissionKey,
   type PlatformActor,
@@ -96,7 +96,7 @@ export async function requireTenantActor(
     isOwner: user.isOwner,
     organizationId: user.organizationId,
     activeModules: user.activeModules as Array<"STATION" | "FLEET">,
-    permissions: new Set([...user.stationPermissions, ...user.fleetPermissions]),
+    permissions: new Set(canonicalPermissions([...user.stationPermissions, ...user.fleetPermissions])),
   };
   const scopedPermissions =
     module === "FLEET"
@@ -105,12 +105,9 @@ export async function requireTenantActor(
         ? user.stationPermissions
         : [...user.stationPermissions, ...user.fleetPermissions];
   if (permission) {
-    const scopedActor = { ...actor, permissions: new Set(scopedPermissions) };
-    const alternatives = MOBILE_EQUIVALENT_PERMISSIONS[permission] ?? [];
-    const allowed =
-      hasPermission(scopedActor, permission) ||
-      alternatives.some((key) => hasPermission(scopedActor, key));
-    if (!allowed) {
+    // D-70: one catalogue; old mobile keys are translated, not looked up as alternatives.
+    const scopedActor = { ...actor, permissions: new Set(canonicalPermissions(scopedPermissions)) };
+    if (!hasPermission(scopedActor, permission)) {
       throw new AuthError(403, "Forbidden.");
     }
   }

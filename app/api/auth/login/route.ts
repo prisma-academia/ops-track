@@ -1,3 +1,4 @@
+import { permissionsForClients } from "@/lib/auth/permission-merge";
 import { z } from "zod";
 import { assertTenantOpen } from "@/lib/tenant/gate";
 import { headers } from "next/headers";
@@ -208,7 +209,7 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
       name: `${user.firstName} ${user.lastName}`,
       email: user.email,
       role: user.isOwner ? "Owner" : "Admin",
-      permissions: Array.from(new Set([...user.stationPermissions, ...user.fleetPermissions])),
+      permissions: permissionsForClients([...user.stationPermissions, ...user.fleetPermissions]),
       stations: user.isOwner 
         ? await prisma.station.findMany({ where: { tenantId: tenant.id } })
         : user.stations,

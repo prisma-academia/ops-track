@@ -1,3 +1,4 @@
+import { canonicalPermissions } from "@/lib/auth/permission-merge";
 export const PERMISSIONS = {
   // Platform-scope
   PLATFORM_TENANTS_READ: { key: "platform.tenants:read", module: "platform.tenants", description: "View tenants" },
@@ -55,23 +56,12 @@ export const PERMISSIONS = {
   TENANT_FLEET_TRUCKS_WRITE: { key: "tenant.fleet.trucks:write", module: "tenant.fleet.trucks", description: "Manage fleet trucks & transporters" },
   TENANT_FLEET_DRIVERS_READ: { key: "tenant.fleet.drivers:read", module: "tenant.fleet.drivers", description: "View fleet drivers" },
   TENANT_FLEET_DRIVERS_WRITE: { key: "tenant.fleet.drivers:write", module: "tenant.fleet.drivers", description: "Manage fleet drivers" },
-  // Mobile app permissions
-  MOBILE_TENANT_DIPPINGS_READ: { key: "mobile.tenant.dippings:read", module: "mobile.tenant.dippings", description: "Mobile app: View dippings" },
-  MOBILE_TENANT_DIPPINGS_WRITE: { key: "mobile.tenant.dippings:write", module: "mobile.tenant.dippings", description: "Mobile app: Manage dippings" },
-  MOBILE_TENANT_REPORTS_READ: { key: "mobile.tenant.reports:read", module: "mobile.tenant.reports", description: "Mobile app: View reports" },
-  MOBILE_TENANT_REPORTS_WRITE: { key: "mobile.tenant.reports:write", module: "mobile.tenant.reports", description: "Mobile app: Manage reports" },
-  MOBILE_TENANT_SHIFTS_READ: { key: "mobile.tenant.shifts:read", module: "mobile.tenant.shifts", description: "Mobile app: View shifts" },
-  MOBILE_TENANT_SHIFTS_WRITE: { key: "mobile.tenant.shifts:write", module: "mobile.tenant.shifts", description: "Mobile app: Manage shifts" },
-  MOBILE_TENANT_EXPENSES_READ: { key: "mobile.tenant.expenses:read", module: "mobile.tenant.expenses", description: "Mobile app: View expenses" },
-  MOBILE_TENANT_EXPENSES_WRITE: { key: "mobile.tenant.expenses:write", module: "mobile.tenant.expenses", description: "Mobile app: Manage expenses" },
-  MOBILE_TENANT_TICKETS_READ: { key: "mobile.tenant.tickets:read", module: "mobile.tenant.tickets", description: "Mobile app: View tickets" },
-  MOBILE_TENANT_TICKETS_WRITE: { key: "mobile.tenant.tickets:write", module: "mobile.tenant.tickets", description: "Mobile app: Submit tickets" },
-  MOBILE_TENANT_ATTENDANTS_READ: { key: "mobile.tenant.attendants:read", module: "mobile.tenant.attendants", description: "Mobile app: View attendants" },
-  MOBILE_TENANT_ATTENDANTS_WRITE: { key: "mobile.tenant.attendants:write", module: "mobile.tenant.attendants", description: "Mobile app: Manage attendants" },
-  MOBILE_TENANT_WAYBILLS_READ: { key: "mobile.tenant.waybills:read", module: "mobile.tenant.waybills", description: "Mobile app: View waybills" },
-  MOBILE_TENANT_WAYBILLS_WRITE: { key: "mobile.tenant.waybills:write", module: "mobile.tenant.waybills", description: "Mobile app: Manage waybills" },
-  MOBILE_TENANT_NOTIFICATIONS_READ: { key: "mobile.tenant.notifications:read", module: "mobile.tenant.notifications", description: "Mobile app: View in-app notifications" },
-  MOBILE_TENANT_STATION_INFO_UPDATE: { key: "mobile.tenant.station-info:update", module: "mobile.tenant.station-info", description: "Mobile app: Update station photo and GPS coordinates" },
+  // D-70: one catalogue for web and mobile. These used to exist only as mobile.* keys.
+  TENANT_REPORTS_READ: { key: "tenant.reports:read", module: "tenant.reports", description: "View shift and day reports" },
+  TENANT_REPORTS_WRITE: { key: "tenant.reports:write", module: "tenant.reports", description: "Submit shift and day reports" },
+  TENANT_ATTENDANTS_READ: { key: "tenant.attendants:read", module: "tenant.attendants", description: "View attendants" },
+  TENANT_ATTENDANTS_WRITE: { key: "tenant.attendants:write", module: "tenant.attendants", description: "Manage attendants" },
+  TENANT_STATION_INFO_UPDATE: { key: "tenant.station-info:update", module: "tenant.station-info", description: "Update the station photo and GPS position once (revoked after use)" },
   // Missing Station Modules
   TENANT_BANK_ACCOUNTS_READ: { key: "tenant.bank-accounts:read", module: "tenant.bank-accounts", description: "View bank accounts" },
   TENANT_BANK_ACCOUNTS_WRITE: { key: "tenant.bank-accounts:write", module: "tenant.bank-accounts", description: "Manage bank accounts" },
@@ -109,53 +99,6 @@ export const ALL_PLATFORM_PERMISSION_KEYS: PermissionKey[] = ALL_PERMISSIONS
   .filter((p) => p.key.startsWith("platform."))
   .map((p) => p.key as PermissionKey);
 
-export const ALL_MOBILE_PERMISSION_KEYS: PermissionKey[] = ALL_PERMISSIONS
-  .filter((p) => p.key.startsWith("mobile.tenant."))
-  .map((p) => p.key as PermissionKey);
-
-/**
- * Web API keys that an app-only user may satisfy with mobile.tenant.* grants.
- * Station/price reads are shared by the mobile home, prices tab, and ledger refresh.
- */
-export const MOBILE_EQUIVALENT_PERMISSIONS: Partial<Record<PermissionKey, readonly PermissionKey[]>> = {
-  [PERMISSIONS.TENANT_STATIONS_READ.key]: ALL_MOBILE_PERMISSION_KEYS,
-  [PERMISSIONS.TENANT_PRICES_READ.key]: ALL_MOBILE_PERMISSION_KEYS,
-  [PERMISSIONS.TENANT_BANK_ACCOUNTS_READ.key]: ALL_MOBILE_PERMISSION_KEYS,
-  [PERMISSIONS.TENANT_DIPPINGS_READ.key]: [
-    PERMISSIONS.MOBILE_TENANT_DIPPINGS_READ.key,
-    PERMISSIONS.MOBILE_TENANT_DIPPINGS_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_DIPPINGS_WRITE.key]: [PERMISSIONS.MOBILE_TENANT_DIPPINGS_WRITE.key],
-  [PERMISSIONS.TENANT_WAYBILLS_READ.key]: [
-    PERMISSIONS.MOBILE_TENANT_WAYBILLS_READ.key,
-    PERMISSIONS.MOBILE_TENANT_WAYBILLS_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_WAYBILLS_WRITE.key]: [PERMISSIONS.MOBILE_TENANT_WAYBILLS_WRITE.key],
-  [PERMISSIONS.TENANT_SHIFTS_READ.key]: [
-    PERMISSIONS.MOBILE_TENANT_SHIFTS_READ.key,
-    PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_SHIFTS_WRITE.key]: [
-    PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key,
-    PERMISSIONS.MOBILE_TENANT_REPORTS_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_EXPENSES_READ.key]: [
-    PERMISSIONS.MOBILE_TENANT_EXPENSES_READ.key,
-    PERMISSIONS.MOBILE_TENANT_EXPENSES_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_EXPENSES_WRITE.key]: [PERMISSIONS.MOBILE_TENANT_EXPENSES_WRITE.key],
-  [PERMISSIONS.TENANT_TICKETS_READ.key]: [
-    PERMISSIONS.MOBILE_TENANT_TICKETS_READ.key,
-    PERMISSIONS.MOBILE_TENANT_TICKETS_WRITE.key,
-  ],
-  [PERMISSIONS.TENANT_TICKETS_WRITE.key]: [PERMISSIONS.MOBILE_TENANT_TICKETS_WRITE.key],
-  [PERMISSIONS.TENANT_NOTIFICATIONS_READ.key]: [PERMISSIONS.MOBILE_TENANT_NOTIFICATIONS_READ.key],
-  [PERMISSIONS.TENANT_CLIENTS_READ.key]: ALL_MOBILE_PERMISSION_KEYS,
-  // SEC-007: client management (create clients, reset their passwords,
-  // vehicles…) is web-only. Field dispensing is authorised separately in
-  // POST /api/tenant/clients/dispense.
-};
-
 export function isFleetPermissionKey(key: string): boolean {
   return (
     key.startsWith("tenant.fleet") ||
@@ -164,6 +107,7 @@ export function isFleetPermissionKey(key: string): boolean {
   );
 }
 
+/** Pre-D-70 mobile-only keys; still accepted on input and translated by `canonicalPermissions`. */
 export function isMobilePermissionKey(key: string): boolean {
   return key.startsWith("mobile.tenant.");
 }
@@ -174,7 +118,8 @@ export function splitTenantPermissions(keys: readonly string[]): {
 } {
   const fleetPermissions: string[] = [];
   const stationPermissions: string[] = [];
-  for (const key of keys) {
+  // D-70: an older client may still send mobile.* keys; store the canonical ones.
+  for (const key of canonicalPermissions(keys)) {
     if (isFleetPermissionKey(key)) fleetPermissions.push(key);
     else stationPermissions.push(key);
   }
@@ -186,7 +131,7 @@ export const ALL_FLEET_PERMISSION_KEYS: PermissionKey[] = ALL_PERMISSIONS
   .map((p) => p.key as PermissionKey);
 
 export const ALL_TENANT_PERMISSION_KEYS: PermissionKey[] = ALL_PERMISSIONS
-  .filter((p) => p.key.startsWith("tenant.") || p.key.startsWith("mobile.tenant."))
+  .filter((p) => p.key.startsWith("tenant."))
   .map((p) => p.key as PermissionKey);
 
 export const ALL_STATION_PERMISSION_KEYS: PermissionKey[] = ALL_TENANT_PERMISSION_KEYS
@@ -217,13 +162,13 @@ export const TENANT_BUILTIN_ROLES = [
       PERMISSIONS.TENANT_EXPENSES_READ.key,
       PERMISSIONS.TENANT_EXPENSES_WRITE.key,
       PERMISSIONS.TENANT_CLIENTS_READ.key,
-      PERMISSIONS.MOBILE_TENANT_SHIFTS_READ.key,
-      PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key,
-      PERMISSIONS.MOBILE_TENANT_EXPENSES_READ.key,
-      PERMISSIONS.MOBILE_TENANT_EXPENSES_WRITE.key,
+      PERMISSIONS.TENANT_SHIFTS_READ.key,
+      PERMISSIONS.TENANT_SHIFTS_WRITE.key,
+      PERMISSIONS.TENANT_EXPENSES_READ.key,
+      PERMISSIONS.TENANT_EXPENSES_WRITE.key,
       PERMISSIONS.TENANT_TICKETS_READ.key,
-      PERMISSIONS.MOBILE_TENANT_TICKETS_READ.key,
-      PERMISSIONS.MOBILE_TENANT_TICKETS_WRITE.key,
+      PERMISSIONS.TENANT_TICKETS_READ.key,
+      PERMISSIONS.TENANT_TICKETS_WRITE.key,
     ] as PermissionKey[],
     isSystem: true,
     module: "STATION",

@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 /** Who may pump on a client account: client managers, or attendants and supervisors on the station app. */
 export const DISPENSE_AUTH = {
   kind: "tenant",
-  anyOf: [PERMISSIONS.TENANT_CLIENTS_WRITE.key, PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key, PERMISSIONS.MOBILE_TENANT_REPORTS_WRITE.key],
+  anyOf: [PERMISSIONS.TENANT_CLIENTS_WRITE.key, PERMISSIONS.TENANT_SHIFTS_WRITE.key, PERMISSIONS.TENANT_REPORTS_WRITE.key],
   forbiddenMessage: "You are not allowed to dispense on client accounts.",
 } as const;
 import { litresToday, needsClientApproval, remaining, tenantTimeZone, type Limits } from "./fuel-authorisation";

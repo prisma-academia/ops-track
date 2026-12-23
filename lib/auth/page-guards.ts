@@ -1,3 +1,4 @@
+import { canonicalPermissions } from "@/lib/auth/permission-merge";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
@@ -97,7 +98,7 @@ export async function requireTenantPage(
     isOwner: user.isOwner,
     organizationId: user.organizationId,
     activeModules: user.activeModules as Array<"STATION" | "FLEET">,
-    permissions: new Set([...user.stationPermissions, ...user.fleetPermissions]),
+    permissions: new Set(canonicalPermissions([...user.stationPermissions, ...user.fleetPermissions])),
   };
   const scopedPermissions =
     module === "FLEET"
@@ -107,7 +108,7 @@ export async function requireTenantPage(
         : [...user.stationPermissions, ...user.fleetPermissions];
   if (
     permission &&
-    !hasPermission({ ...actor, permissions: new Set(scopedPermissions) }, permission)
+    !hasPermission({ ...actor, permissions: new Set(canonicalPermissions(scopedPermissions)) }, permission)
   ) {
     // Fleet-only pages know their area; other pages default to the Fleet
     // home (the primary /admin surface) since we can't cheaply resolve

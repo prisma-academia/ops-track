@@ -1,3 +1,4 @@
+import { permissionsForClients } from "@/lib/auth/permission-merge";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
@@ -105,7 +106,7 @@ export async function GET() {
         status: user.status,
         bannedReason: user.bannedReason,
         activeModules: user.activeModules,
-        permissions: Array.from(new Set([...user.stationPermissions, ...user.fleetPermissions])),
+        permissions: permissionsForClients([...user.stationPermissions, ...user.fleetPermissions]),
         stationPermissions: user.stationPermissions,
         fleetPermissions: user.fleetPermissions,
         failedLoginAttempts: user.failedLoginAttempts,

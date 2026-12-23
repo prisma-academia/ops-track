@@ -23,7 +23,7 @@ export async function PATCH(
     const { id } = await params;
     const actor = await requireTenantActor(undefined, "STATION");
 
-    const canMobileUpdate = actor.permissions.has("mobile.tenant.station-info:update");
+    const canMobileUpdate = actor.permissions.has(PERMISSIONS.TENANT_STATION_INFO_UPDATE.key);
     const canAdminWrite = actor.isOwner || actor.permissions.has(PERMISSIONS.TENANT_STATIONS_WRITE.key);
 
     if (!canMobileUpdate && !canAdminWrite) {
@@ -81,7 +81,7 @@ export async function PATCH(
 
       if (userRecord) {
         const nextPerms = userRecord.stationPermissions.filter(
-          (p) => p !== "mobile.tenant.station-info:update"
+          (p) => p !== PERMISSIONS.TENANT_STATION_INFO_UPDATE.key && p !== "mobile.tenant.station-info:update"
         );
         await prisma.tenantUser.update({
           where: { id: actor.userId },

@@ -1,18 +1,14 @@
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
 import { prepareSettlement } from "@/lib/fleet/settlement";
 
 /** FLT-005: compute (or recompute) a finished trip's settlement. */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireCsrf(request);
-    const { id } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, "FLEET");
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, module: "FLEET" },
+  handler: async ({ actor, params, meta }) => {
+    const id = params.id;
     const settlement = await prepareSettlement(actor, id);
-    const meta = requestMeta(request);
     await audit({
       module: "FLEET",
       actorType: "TENANT_USER",
@@ -25,8 +21,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ settlement });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { settlement };
+  },
+});

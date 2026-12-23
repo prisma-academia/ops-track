@@ -173,3 +173,8 @@ export async function actOnIncident(actor: Actor, incidentId: string, input: z.i
   if (input.action === "total_loss") await syncOrderStatus(incident.transport.orderId);
   return updated;
 }
+
+/** FLT-006: a trip's incidents, newest first. */
+export async function listTripIncidents(tenantId: string, transportId: string) {
+  return prisma.tripIncident.findMany({ where: { tenantId, transportId }, orderBy: { occurredAt: "desc" } });
+}

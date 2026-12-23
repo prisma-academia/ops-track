@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
 import { listApprovals } from "@/lib/platform/four-eyes";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +12,8 @@ const Query = z.object({
 });
 
 /** CON-003: four-eyes requests, newest first. */
-export async function GET(request: Request) {
-  try {
-    await requirePlatformActor(PERMISSIONS.PLATFORM_TENANTS_READ.key);
-    const q = Query.parse(Object.fromEntries(new URL(request.url).searchParams));
-    return ok({ approvals: await listApprovals(q) });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+export const GET = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_TENANTS_READ.key },
+  query: Query,
+  handler: async ({ query }) => ({ approvals: await listApprovals(query) }),
+});

@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
 import { createCoupon, listCoupons } from "@/lib/billing/coupons";
 import { auditBilling } from "@/lib/billing/console-audit";
 
@@ -22,20 +20,16 @@ const Body = z.object({
 });
 
 /** CON-004: coupon catalogue. */
-export async function GET() {
-  try {
-    await requirePlatformActor(PERMISSIONS.PLATFORM_BILLING_READ.key);
-    return ok({ coupons: await listCoupons() });
-  } catch (err) {
-    return handleError(err);
-  }
-}
+export const GET = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_BILLING_READ.key },
+  handler: async () => ({ coupons: await listCoupons() }),
+});
 
-export async function POST(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_BILLING_WRITE.key);
-    const body = Body.parse(await request.json());
+export const POST = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_BILLING_WRITE.key },
+  body: Body,
+  status: 201,
+  handler: async ({ request, actor, body }) => {
     const coupon = await createCoupon(
       {
         ...body,
@@ -45,8 +39,6 @@ export async function POST(request: Request) {
       actor.userId,
     );
     await auditBilling(request, actor, "billing.coupon.create", { type: "BillingCoupon", id: coupon.id }, coupon);
-    return ok(coupon, undefined, 201);
-  } catch (err) {
-    return handleError(err);
-  }
-}
+    return coupon;
+  },
+});

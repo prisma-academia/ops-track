@@ -86,6 +86,12 @@ export async function setConsoleSecurity(
   return { before, after };
 }
 
+/** Whether a staff member has two-step sign-in on (setConsoleSecurity refuses to require it otherwise). */
+export async function staffMfaOn(userId: string): Promise<boolean> {
+  const me = await prisma.platformUser.findUniqueOrThrow({ where: { id: userId }, select: { mfaEnabledAt: true } });
+  return !!me.mfaEnabledAt;
+}
+
 // ---------------------------------------------------------------- legal documents
 
 const LEGAL_KEY = "legal.documents";

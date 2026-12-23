@@ -1,12 +1,10 @@
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
+import { z } from "zod";
+import { defineRoute } from "@/lib/api/define-route";
 import { checkSlug } from "@/lib/tenant/slug-availability";
 
-export async function GET(request: Request) {
-  try {
-    const url = new URL(request.url);
-    return ok(await checkSlug(url.searchParams.get("slug") ?? ""));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** Is a workspace address free (sign-up and console forms)? */
+export const GET = defineRoute({
+  auth: { kind: "public" },
+  query: z.object({ slug: z.string().optional() }),
+  handler: async ({ query }) => checkSlug(query.slug ?? ""),
+});

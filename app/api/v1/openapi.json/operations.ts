@@ -164,6 +164,72 @@ import * as entitySearch from "@/app/api/tenant/search/route";
 import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
 import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
 import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
+import * as conOperations from "@/app/api/platform/operations/route";
+import * as conAuditLog from "@/app/api/platform/audit-log/route";
+import * as conAuditExport from "@/app/api/platform/audit-log/export/route";
+import * as conInvoice from "@/app/api/platform/billing/invoices/[id]/route";
+import * as conInvoices from "@/app/api/platform/billing/invoices/route";
+import * as conPayments from "@/app/api/platform/billing/payments/route";
+import * as conTenantBilling from "@/app/api/platform/billing/tenants/[tenantId]/route";
+import * as conTenantCoupon from "@/app/api/platform/billing/tenants/[tenantId]/coupon/route";
+import * as conVersion from "@/app/api/platform/billing/versions/[id]/route";
+import * as conWebhookRetry from "@/app/api/platform/billing/webhooks/[id]/retry/route";
+import * as conWebhookAck from "@/app/api/platform/billing/webhooks/[id]/ack/route";
+import * as conCoupon from "@/app/api/platform/billing/coupons/[id]/route";
+import * as conCoupons from "@/app/api/platform/billing/coupons/route";
+import * as conAddon from "@/app/api/platform/billing/addons/[code]/route";
+import * as conOutboxRequeue from "@/app/api/platform/billing/outbox/[id]/requeue/route";
+import * as conPlan from "@/app/api/platform/billing/plans/[code]/route";
+import * as conPlanVersions from "@/app/api/platform/billing/plans/[code]/versions/route";
+import * as conBillingPolicy from "@/app/api/platform/billing/policy/route";
+import * as conBilling from "@/app/api/platform/billing/route";
+import * as conApprovals from "@/app/api/platform/approvals/route";
+import * as conApproval from "@/app/api/platform/approvals/[id]/route";
+import * as conDsr from "@/app/api/platform/dsr/[id]/route";
+import * as conDsrs from "@/app/api/platform/dsr/route";
+import * as conImpersonationEnd from "@/app/api/platform/impersonations/[id]/end/route";
+import * as conImpersonations from "@/app/api/platform/impersonations/route";
+import * as conFlag from "@/app/api/platform/operations/flags/[key]/route";
+import * as conJobRun from "@/app/api/platform/operations/jobs/[name]/run/route";
+import * as conOutboxDiscard from "@/app/api/platform/operations/outbox/[id]/discard/route";
+import * as conOutboxRetry from "@/app/api/platform/operations/outbox/[id]/retry/route";
+import * as conWebhookReplay from "@/app/api/platform/operations/webhooks/[id]/replay/route";
+import * as conLegal from "@/app/api/platform/settings/legal/route";
+import * as conSecurity from "@/app/api/platform/settings/security/route";
+import * as conLifecycle from "@/app/api/platform/tenants/[id]/lifecycle/route";
+import * as conTenantOverview from "@/app/api/platform/tenants/[id]/overview/route";
+import * as conStaffRole from "@/app/api/platform/users/[id]/staff-role/route";
+import * as conStaffMfa from "@/app/api/platform/users/[id]/mfa/route";
+import * as conStaffPermissions from "@/app/api/platform/users/[id]/permissions/route";
+import * as conStaffApplyRole from "@/app/api/platform/users/[id]/apply-role/route";
+import * as conRoleTemplates from "@/app/api/platform/role-templates/route";
+import * as conRoleTemplate from "@/app/api/platform/role-templates/[id]/route";
+import * as conSubscriptions from "@/app/api/platform/subscriptions/route";
+import * as conSubscription from "@/app/api/platform/subscriptions/[id]/route";
+import * as conAnnouncements from "@/app/api/platform/announcements/route";
+import * as conAnnouncement from "@/app/api/platform/announcements/[id]/route";
+import * as conDemoRequests from "@/app/api/platform/demo-requests/route";
+import * as conDemoRequest from "@/app/api/platform/demo-requests/[id]/route";
+import * as conHealth from "@/app/api/platform/health/route";
+import * as conSlugCheck from "@/app/api/platform/slugs/check/route";
+import * as cronBilling from "@/app/api/platform/cron/billing/route";
+import * as cronIntegrity from "@/app/api/platform/cron/integrity/route";
+import * as cronOutbox from "@/app/api/platform/cron/outbox/route";
+import * as cronRetention from "@/app/api/platform/cron/retention/route";
+import * as cronMorningBrief from "@/app/api/platform/cron/morning-brief/route";
+import * as cronExpireSubscriptions from "@/app/api/platform/cron/expire-subscriptions/route";
+import * as cronExpireTrials from "@/app/api/platform/cron/expire-trials/route";
+import * as cronWarnTrials from "@/app/api/platform/cron/warn-trials/route";
+import * as fltIncident from "@/app/api/tenant/fleet/incidents/[incidentId]/route";
+import * as fltPaymentUpload from "@/app/api/tenant/fleet/payments/upload/route";
+import * as fltTransporterStatement from "@/app/api/tenant/fleet/transporters/[id]/statement/route";
+import * as fltTripSettlement from "@/app/api/tenant/fleet/transports/[id]/settlement/route";
+import * as fltLedgerDeliveries from "@/app/api/tenant/fleet/ledger/deliveries/route";
+import * as fltLedgerExpenses from "@/app/api/tenant/fleet/ledger/expenses/route";
+import * as fltLedgerTransports from "@/app/api/tenant/fleet/ledger/transports/route";
+import * as fltTripIncidents from "@/app/api/tenant/fleet/transports/[id]/incidents/route";
+import * as fltTripMilestones from "@/app/api/tenant/fleet/transports/[id]/milestones/route";
+import * as fltTripLegStatus from "@/app/api/tenant/fleet/transports/[id]/trip-legs/[legId]/status/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -379,4 +445,84 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
   { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
   { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
+  { method: "GET", path: "/platform/operations", tag: "Console", summary: "Operations overview: queue health, scheduled jobs, webhook log (webhooks=failed|waiting|processed), switches", spec: conOperations.GET.spec },
+  { method: "GET", path: "/platform/audit-log", tag: "Console", summary: "Platform audit log filtered by actor, workspace, action and date (cursor paged)", spec: conAuditLog.GET.spec },
+  { method: "GET", path: "/platform/audit-log/export", tag: "Console", summary: "The filtered audit log as CSV (the export is audited)", spec: conAuditExport.GET.spec },
+  { method: "GET", path: "/platform/billing/invoices/[id]", tag: "Console", summary: "One platform invoice with its lines and Yusr payment attempts", spec: conInvoice.GET.spec },
+  { method: "GET", path: "/platform/billing/invoices", tag: "Console", summary: "Platform invoices across workspaces (search by number or workspace)", spec: conInvoices.GET.spec },
+  { method: "GET", path: "/platform/billing/payments", tag: "Console", summary: "Yusr payment attempts across workspaces (invoice payments and credit top-ups)", spec: conPayments.GET.spec },
+  { method: "GET", path: "/platform/billing/tenants/[tenantId]", tag: "Console", summary: "A workspace's billing detail and coupons", spec: conTenantBilling.GET.spec },
+  { method: "POST", path: "/platform/billing/tenants/[tenantId]/coupon", tag: "Console", summary: "Apply a coupon to a workspace (reason audited)", spec: conTenantCoupon.POST.spec },
+  { method: "DELETE", path: "/platform/billing/tenants/[tenantId]/coupon", tag: "Console", summary: "Stop the workspace's active coupon (reason audited)", spec: conTenantCoupon.DELETE.spec },
+  { method: "POST", path: "/platform/billing/versions/[id]", tag: "Console", summary: "Activate a draft plan price version (archives the active one)", spec: conVersion.POST.spec },
+  { method: "POST", path: "/platform/billing/webhooks/[id]/retry", tag: "Console", summary: "Re-run a stored payment provider event that failed", spec: conWebhookRetry.POST.spec },
+  { method: "POST", path: "/platform/billing/webhooks/[id]/ack", tag: "Console", summary: "Mark a late, over or reversed payment as reviewed (note required)", spec: conWebhookAck.POST.spec },
+  { method: "PATCH", path: "/platform/billing/coupons/[id]", tag: "Console", summary: "Archive or re-activate a coupon", spec: conCoupon.PATCH.spec },
+  { method: "GET", path: "/platform/billing/coupons", tag: "Console", summary: "Coupon catalogue", spec: conCoupons.GET.spec },
+  { method: "POST", path: "/platform/billing/coupons", tag: "Console", summary: "Create a coupon", spec: conCoupons.POST.spec },
+  { method: "PATCH", path: "/platform/billing/addons/[code]", tag: "Console", summary: "Edit an add-on's name, unit price or status", spec: conAddon.PATCH.spec },
+  { method: "POST", path: "/platform/billing/outbox/[id]/requeue", tag: "Console", summary: "Retry a dead-lettered outbox event", spec: conOutboxRequeue.POST.spec },
+  { method: "PATCH", path: "/platform/billing/plans/[code]", tag: "Console", summary: "Publish or withdraw a plan from the catalogue", spec: conPlan.PATCH.spec },
+  { method: "POST", path: "/platform/billing/plans/[code]/versions", tag: "Console", summary: "Set a plan price by creating a new immutable version", spec: conPlanVersions.POST.spec },
+  { method: "GET", path: "/platform/billing/policy", tag: "Console", summary: "Billing policy (trial length, grace days, cancel windows)", spec: conBillingPolicy.GET.spec },
+  { method: "PATCH", path: "/platform/billing/policy", tag: "Console", summary: "Change the billing policy (audited)", spec: conBillingPolicy.PATCH.spec },
+  { method: "GET", path: "/platform/billing", tag: "Console", summary: "Billing overview: metrics, exceptions, catalogue, dead outbox events", spec: conBilling.GET.spec },
+  { method: "GET", path: "/platform/approvals", tag: "Console", summary: "Four-eyes requests, newest first", spec: conApprovals.GET.spec },
+  { method: "POST", path: "/platform/approvals/[id]", tag: "Console", summary: "Approve, reject or withdraw a four-eyes request (approve needs a fresh second factor)", spec: conApproval.POST.spec },
+  { method: "GET", path: "/platform/dsr/[id]", tag: "Console", summary: "One data subject request with its history and record locations", spec: conDsr.GET.spec },
+  { method: "PATCH", path: "/platform/dsr/[id]", tag: "Console", summary: "Act on a data subject request (start, verify, complete, reject, assign, note)", spec: conDsr.PATCH.spec },
+  { method: "GET", path: "/platform/dsr", tag: "Console", summary: "Data subject requests (export or delete), due 30 days after receipt", spec: conDsrs.GET.spec },
+  { method: "POST", path: "/platform/dsr", tag: "Console", summary: "Log a data subject request", spec: conDsrs.POST.spec },
+  { method: "POST", path: "/platform/impersonations/[id]/end", tag: "Console", summary: "Stop a support view-as session", spec: conImpersonationEnd.POST.spec },
+  { method: "GET", path: "/platform/impersonations", tag: "Console", summary: "Support view-as sessions: who, which workspace, when and why", spec: conImpersonations.GET.spec },
+  { method: "POST", path: "/platform/impersonations", tag: "Console", summary: "Start a support view-as session (reason required, 30 minutes at most; owners told)", spec: conImpersonations.POST.spec },
+  { method: "PUT", path: "/platform/operations/flags/[key]", tag: "Console", summary: "Set a feature flag, kill switch or maintenance for all, a plan or one workspace (wide changes need step-up)", spec: conFlag.PUT.spec },
+  { method: "DELETE", path: "/platform/operations/flags/[key]", tag: "Console", summary: "Clear a flag setting so it falls back to the global value or default", spec: conFlag.DELETE.spec },
+  { method: "POST", path: "/platform/operations/jobs/[name]/run", tag: "Console", summary: "Run a scheduled job now", spec: conJobRun.POST.spec },
+  { method: "POST", path: "/platform/operations/outbox/[id]/discard", tag: "Console", summary: "Discard a failed queue item (reason required)", spec: conOutboxDiscard.POST.spec },
+  { method: "POST", path: "/platform/operations/outbox/[id]/retry", tag: "Console", summary: "Retry a failed queue item now", spec: conOutboxRetry.POST.spec },
+  { method: "POST", path: "/platform/operations/webhooks/[id]/replay", tag: "Console", summary: "Replay a stored inbound webhook that failed (audited)", spec: conWebhookReplay.POST.spec },
+  { method: "GET", path: "/platform/settings/legal", tag: "Console", summary: "Published versions of the terms, privacy notice and DPA", spec: conLegal.GET.spec },
+  { method: "POST", path: "/platform/settings/legal", tag: "Console", summary: "Publish a new legal document version", spec: conLegal.POST.spec },
+  { method: "GET", path: "/platform/settings/security", tag: "Console", summary: "Console two-step sign-in policy and IP allowlist", spec: conSecurity.GET.spec },
+  { method: "PUT", path: "/platform/settings/security", tag: "Console", summary: "Change console security (owners only, fresh second factor)", spec: conSecurity.PUT.spec },
+  { method: "POST", path: "/platform/tenants/[id]/lifecycle", tag: "Console", summary: "Run a workspace lifecycle action (reason required; destructive ones go to four-eyes)", spec: conLifecycle.POST.spec },
+  { method: "GET", path: "/platform/tenants/[id]/overview", tag: "Console", summary: "Workspace 360: lifecycle, approvals, billing, usage, health, history", spec: conTenantOverview.GET.spec },
+  { method: "PUT", path: "/platform/users/[id]/staff-role", tag: "Console", summary: "Set a staff member's console role (four-eyes when a second approver exists)", spec: conStaffRole.PUT.spec },
+  { method: "DELETE", path: "/platform/users/[id]/mfa", tag: "Console", summary: "Reset a staff member's authenticator (signs them out)", spec: conStaffMfa.DELETE.spec },
+  { method: "PATCH", path: "/platform/users/[id]/permissions", tag: "Console", summary: "Set a staff member's console permissions (fresh second factor)", spec: conStaffPermissions.PATCH.spec },
+  { method: "POST", path: "/platform/users/[id]/apply-role", tag: "Console", summary: "Copy a role template's permissions onto a staff member (not kept in sync)", spec: conStaffApplyRole.POST.spec },
+  { method: "GET", path: "/platform/role-templates", tag: "Console", summary: "Console role templates", spec: conRoleTemplates.GET.spec },
+  { method: "POST", path: "/platform/role-templates", tag: "Console", summary: "Create a console role template", spec: conRoleTemplates.POST.spec },
+  { method: "PATCH", path: "/platform/role-templates/[id]", tag: "Console", summary: "Edit a custom console role template (staff already given it keep their copy)", spec: conRoleTemplate.PATCH.spec },
+  { method: "GET", path: "/platform/subscriptions", tag: "Console", summary: "Manually recorded subscriptions (cursor paged, optional tenantId)", spec: conSubscriptions.GET.spec },
+  { method: "POST", path: "/platform/subscriptions", tag: "Console", summary: "Record a manual subscription payment for a workspace", spec: conSubscriptions.POST.spec },
+  { method: "PATCH", path: "/platform/subscriptions/[id]", tag: "Console", summary: "Revoke a manually recorded subscription", spec: conSubscription.PATCH.spec },
+  { method: "GET", path: "/platform/announcements", tag: "Console", summary: "Console list of announcements (live, scheduled, ended, archived)", spec: conAnnouncements.GET.spec },
+  { method: "POST", path: "/platform/announcements", tag: "Console", summary: "Create an announcement", spec: conAnnouncements.POST.spec },
+  { method: "PATCH", path: "/platform/announcements/[id]", tag: "Console", summary: "Edit, end now or archive an announcement", spec: conAnnouncement.PATCH.spec },
+  { method: "GET", path: "/platform/demo-requests", tag: "Console", summary: "Demo requests from the website (cursor paged, optional status)", spec: conDemoRequests.GET.spec },
+  { method: "GET", path: "/platform/demo-requests/[id]", tag: "Console", summary: "One demo request", spec: conDemoRequest.GET.spec },
+  { method: "PATCH", path: "/platform/demo-requests/[id]", tag: "Console", summary: "Update a demo request's status, notes, assignee or schedule", spec: conDemoRequest.PATCH.spec },
+  { method: "GET", path: "/platform/health", tag: "Console", summary: "System health: database, storage, mail, cache, WhatsApp and Yusr (plain booleans, not the envelope)", spec: conHealth.GET.spec },
+  { method: "GET", path: "/platform/slugs/check", tag: "Console", summary: "Whether a workspace address (slug) is free", spec: conSlugCheck.GET.spec },
+  { method: "POST", path: "/platform/cron/billing", tag: "Console", summary: "Scheduler: daily billing cycle, then send queued notices (bearer cron secret; GET too)", spec: cronBilling.POST.spec },
+  { method: "POST", path: "/platform/cron/integrity", tag: "Console", summary: "Scheduler: run the data-integrity checks (bearer cron secret; GET too)", spec: cronIntegrity.POST.spec },
+  { method: "POST", path: "/platform/cron/outbox", tag: "Console", summary: "Scheduler: deliver due outbox events and unbind idle kiosks (bearer cron secret; GET too)", spec: cronOutbox.POST.spec },
+  { method: "POST", path: "/platform/cron/retention", tag: "Console", summary: "Scheduler: retention purge (bearer cron secret; GET too)", spec: cronRetention.POST.spec },
+  { method: "POST", path: "/platform/cron/morning-brief", tag: "Console", summary: "Scheduler: yesterday's morning brief for every workspace (bearer cron secret; GET too)", spec: cronMorningBrief.POST.spec },
+  { method: "GET", path: "/platform/cron/expire-subscriptions", tag: "Console", summary: "Scheduler: mark expired manual subscriptions (only while self-serve billing is off; POST too)", spec: cronExpireSubscriptions.GET.spec },
+  { method: "GET", path: "/platform/cron/expire-trials", tag: "Console", summary: "Scheduler: suspend workspaces whose trial ended (only while self-serve billing is off; POST too)", spec: cronExpireTrials.GET.spec },
+  { method: "GET", path: "/platform/cron/warn-trials", tag: "Console", summary: "Scheduler: trial-ending warnings at 5 days and 1 day (only while self-serve billing is off; POST too)", spec: cronWarnTrials.GET.spec },
+  { method: "PATCH", path: "/tenant/fleet/incidents/[incidentId]", tag: "Fleet", summary: "Resolve, declare a total loss, reopen or update the insurance claim of a trip incident", spec: fltIncident.PATCH.spec },
+  { method: "POST", path: "/tenant/fleet/payments/upload", tag: "Fleet", summary: "Start a payment-evidence upload (returns an upload ticket)", spec: fltPaymentUpload.POST.spec },
+  { method: "GET", path: "/tenant/fleet/transporters/[id]/statement", tag: "Fleet", summary: "Transporter statement for a period (from/to YYYY-MM-DD, to exclusive; default this month)", spec: fltTransporterStatement.GET.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/settlement", tag: "Fleet", summary: "Compute or recompute a finished trip's settlement", spec: fltTripSettlement.POST.spec },
+  { method: "GET", path: "/tenant/fleet/ledger/deliveries", tag: "Fleet", summary: "Fleet ledger: client payments (optional customerId; cursor paged)", spec: fltLedgerDeliveries.GET.spec },
+  { method: "GET", path: "/tenant/fleet/ledger/expenses", tag: "Fleet", summary: "Fleet ledger: expenses and other outflows (cursor paged)", spec: fltLedgerExpenses.GET.spec },
+  { method: "GET", path: "/tenant/fleet/ledger/transports", tag: "Fleet", summary: "Fleet ledger: trips (optional transporterId; cursor paged)", spec: fltLedgerTransports.GET.spec },
+  { method: "GET", path: "/tenant/fleet/transports/[id]/incidents", tag: "Fleet", summary: "A trip's incidents, newest first", spec: fltTripIncidents.GET.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/incidents", tag: "Fleet", summary: "Report an incident on a trip in transit", spec: fltTripIncidents.POST.spec },
+  { method: "POST", path: "/tenant/fleet/transports/[id]/milestones", tag: "Fleet", summary: "Record that a trip loaded, departed or arrived", spec: fltTripMilestones.POST.spec },
+  { method: "PATCH", path: "/tenant/fleet/transports/[id]/trip-legs/[legId]/status", tag: "Fleet", summary: "Set a trip leg's status (stamps start and completion)", spec: fltTripLegStatus.PATCH.spec },
 ];

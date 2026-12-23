@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 
 import { MorningBriefTile } from "@/components/ai/morning-brief-tile"
+import { TileBoundary } from "@/components/ds/tile-boundary"
 import { DashboardDateRangeFilter } from "@/components/dashboards/dashboard-date-range-filter"
 import { OnboardingChecklist } from "@/components/tenant/onboarding-checklist"
 import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card"
@@ -58,20 +59,29 @@ export default async function FleetOverviewPage({
       <Suspense fallback={null}>
         <OnboardingChecklist tenantId={actor.tenantId} module="FLEET" isOwner={actor.isOwner} />
       </Suspense>
-      <Suspense fallback={null}>
-        <MorningBriefTile actor={actor} />
-      </Suspense>
+      <TileBoundary title="Morning brief">
+        <Suspense fallback={null}>
+          <MorningBriefTile actor={actor} />
+        </Suspense>
+      </TileBoundary>
 
       <section className="grid gap-3 md:grid-cols-2 space-y-3">
-        <Suspense key={`kpi-${key}`} fallback={<KpiTilesSkeleton />}>
-          <KpiTiles q={q} />
-        </Suspense>
-        <Suspense key={`charts-${key}`} fallback={<ChartsSkeleton />}>
-          <ChartTiles q={q} />
-        </Suspense>
-        <Suspense key={`performers-${key}`} fallback={<PerformersSkeleton />}>
-          <PerformerTiles q={q} />
-        </Suspense>
+        {/* UX-009: one failing tile shows its own error and retry, not the module error page. */}
+        <TileBoundary key={`kpi-${key}`} title="Fleet figures">
+          <Suspense fallback={<KpiTilesSkeleton />}>
+            <KpiTiles q={q} />
+          </Suspense>
+        </TileBoundary>
+        <TileBoundary key={`charts-${key}`} title="Charts">
+          <Suspense fallback={<ChartsSkeleton />}>
+            <ChartTiles q={q} />
+          </Suspense>
+        </TileBoundary>
+        <TileBoundary key={`performers-${key}`} title="Top performers">
+          <Suspense fallback={<PerformersSkeleton />}>
+            <PerformerTiles q={q} />
+          </Suspense>
+        </TileBoundary>
       </section>
     </div>
   )

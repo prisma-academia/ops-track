@@ -3759,3 +3759,55 @@ model KioskPin {
   @@unique([deviceId, userId])
   @@map("kiosk_pins")
 }
+
+/// ARCH-009: where a synced command stands. PROCESSING while it runs; the others are final and replayed.
+enum SyncCommandStatus {
+  PROCESSING
+  APPLIED
+  CONFLICT
+  REJECTED
+}
+
+/// ARCH-009: a command an offline device sent through POST /sync/commands.
+/// The device's own id (clientCommandId, a ULID) makes a resend return the stored result.
+model SyncCommand {
+  id              String            @id @default(uuid())
+  tenantId        String
+  clientCommandId String
+  /// The app's install id, when it sends one.
+  deviceId        String?
+  type            String
+  /// sha256 of type + payload: the same id with a different command is refused.
+  payloadHash     String
+  payload         Json
+  status          SyncCommandStatus @default(PROCESSING)
+  /// What the device gets back (also on replay).
+  result          Json?
+  actorId         String
+  /// Device clock when the command was captured.
+  occurredAt      DateTime?
+  receivedAt      DateTime          @default(now())
+  completedAt     DateTime?
+
+  @@unique([tenantId, clientCommandId])
+  @@index([tenantId, receivedAt])
+  @@map("sync_commands")
+}
+
+/// ARCH-009: change log behind GET /sync/changes. Written only by database
+/// triggers at commit (see the migration), so the id order is commit order per tenant.
+model SyncChange {
+  id        BigInt   @id @default(autoincrement())
+  tenantId  String
+  stationId String?
+  /// tank | pump | nozzle | price | station_day | shift
+  entity    String
+  entityId  String
+  /// upsert | delete
+  op        String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, id])
+  @@index([tenantId, stationId, id])
+  @@map("sync_changes")
+}

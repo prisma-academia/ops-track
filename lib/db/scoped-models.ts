@@ -101,6 +101,9 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "DriverAssignment",
   "TransportInvitation",
   "StockMovement",
+  // ARCH-009: offline sync
+  "SyncCommand",
+  "SyncChange",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

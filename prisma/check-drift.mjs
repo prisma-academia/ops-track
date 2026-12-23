@@ -29,8 +29,11 @@ async function snapshot(db) {
 // constraints, constraint triggers). They must exist in the migrations; they
 // are not drift. Plain triggers are listed too, so dropping one fails the gate.
 const DB_ONLY = {
-  constraints: ["journal_lines_one_side", "journals_period_matches_date", "journals_number_positive", "journals_balanced", "journal_lines_balanced"],
-  triggers: ["journals_balanced", "journal_lines_balanced", "journals_immutable", "journal_lines_immutable", "journals_period_open"],
+  constraints: ["journal_lines_one_side", "journals_period_matches_date", "journals_number_positive", "journals_balanced", "journal_lines_balanced",
+    "sync_tanks", "sync_pumps", "sync_nozzles", "sync_price_controls", "sync_station_days", "sync_shift_logs"],
+  triggers: ["journals_balanced", "journal_lines_balanced", "journals_immutable", "journal_lines_immutable", "journals_period_open",
+    // ARCH-009: sync change log
+    "sync_tanks", "sync_pumps", "sync_nozzles", "sync_price_controls", "sync_station_days", "sync_shift_logs"],
 };
 
 const fromMigrations = new PGlite();

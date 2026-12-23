@@ -475,6 +475,13 @@ model TenantUser {
   lastLoginAt           DateTime?
   failedLoginAttempts   Int            @default(0)
   lockedUntil           DateTime?
+  /// ID-005: optional two-step sign-in for workspace staff, as for console staff. AES-GCM sealed seed; live once mfaEnabledAt is set.
+  mfaSecretEnc          String?
+  mfaEnabledAt          DateTime?
+  /// Last accepted 30 s step, so a code cannot be replayed.
+  mfaLastStep           Int?
+  /// sha256 of each unused recovery code.
+  mfaRecoveryHashes     String[]       @default([])
   expoPushTokens        String[]       @default([])
   ownedOrganizations    Organization[] @relation("OrgOwner")
 

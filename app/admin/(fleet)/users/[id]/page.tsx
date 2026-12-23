@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PageHeader } from "@/components/shell";
+import { ResetTwoStep } from "@/components/profile/reset-two-step";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ALL_FLEET_PERMISSION_KEYS, PERMISSIONS } from "@/lib/auth/permissions";
 import { UserDetailsPanel } from "./user-details-panel";
@@ -26,6 +27,7 @@ export default async function TenantUserDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader title={displayName} backHref="/admin/fleet/users" />
+      {actor.isOwner && user.mfaEnabledAt && user.id !== actor.userId ? <ResetTwoStep userId={user.id} name={displayName} /> : null}
       <UserDetailsPanel
         userId={user.id}
         email={user.email}

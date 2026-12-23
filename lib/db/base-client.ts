@@ -21,7 +21,7 @@ function makeBase() {
     omit: {
       // ID-005: authenticator seeds and recovery hashes likewise stay out of default reads.
       platformUser: { passwordHash: true, mfaSecretEnc: true, mfaRecoveryHashes: true },
-      tenantUser: { passwordHash: true },
+      tenantUser: { passwordHash: true, mfaSecretEnc: true, mfaRecoveryHashes: true },
       client: { passwordHash: true },
       // COM-003: client team members' password and set-password link hashes.
       clientMember: { passwordHash: true, inviteTokenHash: true },

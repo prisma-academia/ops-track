@@ -41,6 +41,8 @@ export async function POST(request: Request) {
       (await getSession(tenantToken)) ??
       (await getSession(clientToken));
     if (!session) throw new DomainError(401, "unauthorized", "Authentication required.");
+    // ID-005: a password-only (MFA_PENDING) session must not mint a full one by changing the password.
+    if (session.scope === "MFA_PENDING") throw new DomainError(401, "unauthorized", "Enter the code from your authenticator app first.");
 
     await enforceRateLimit(RATE_PRESETS.CHANGE_PASSWORD, [meta.ip, session.userId]);
 

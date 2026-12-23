@@ -32,6 +32,7 @@ const PUBLIC_PLATFORM = [
 const PUBLIC_ADMIN = [
   "/admin/auth/login",
   "/admin/auth/change-password",
+  "/admin/auth/mfa", // ID-005: authenticator step of workspace sign-in (the page checks the pending session)
   "/admin/auth/forgot-password",
   "/admin/auth/reset-password",
   "/admin/auth/handoff", // DOM-005: exchanges a one-time code for a session

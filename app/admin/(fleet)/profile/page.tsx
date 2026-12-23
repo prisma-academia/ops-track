@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell";
 import { TenantProfileView } from "@/components/profile/tenant-profile-view";
 import { NotificationPreferences } from "@/components/profile/notification-preferences";
 import { SessionsDevices } from "@/components/profile/sessions-devices";
+import { TwoStepCard } from "@/components/profile/two-step-card";
 
 export default async function FleetProfilePage() {
   const actor = await requireTenantPage(undefined, "FLEET");
@@ -71,6 +72,7 @@ export default async function FleetProfilePage() {
       <PageHeader title="My Profile" backHref="/admin/fleet" />
       <TenantProfileView initialUser={initialUser} />
       <NotificationPreferences />
+      <TwoStepCard />
       <SessionsDevices />
     </div>
   );

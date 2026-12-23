@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 type Verified = { verified: true; method: "totp" | "recovery"; redirect: string };
 
 /** ID-005: authenticator or recovery code, posted to /api/auth/mfa/verify. */
-export function MfaCodeForm({ onVerified, submitLabel = "Continue" }: { onVerified: (r: Verified) => void; submitLabel?: string }) {
+export function MfaCodeForm({ onVerified, submitLabel = "Continue", loginPath = "/auth/login" }: { onVerified: (r: Verified) => void; submitLabel?: string; /** Where a locked-out sign-in starts again (workspace: /admin/auth/login). */ loginPath?: string }) {
   const [useRecovery, setUseRecovery] = useState(false);
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
@@ -24,7 +24,7 @@ export function MfaCodeForm({ onVerified, submitLabel = "Continue" }: { onVerifi
     if (res.error) {
       setError(res.error.message);
       setValue("");
-      if (res.error.code === "mfa_locked") window.location.assign("/auth/login");
+      if (res.error.code === "mfa_locked") window.location.assign(loginPath);
       return;
     }
     if (res.data) onVerified(res.data);

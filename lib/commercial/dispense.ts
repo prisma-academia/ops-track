@@ -2,6 +2,14 @@ import type { ProductType } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { requirePriceAt } from "@/lib/pricing/current-price";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+
+/** Who may pump on a client account: client managers, or attendants and supervisors on the station app. */
+export const DISPENSE_AUTH = {
+  kind: "tenant",
+  anyOf: [PERMISSIONS.TENANT_CLIENTS_WRITE.key, PERMISSIONS.MOBILE_TENANT_SHIFTS_WRITE.key, PERMISSIONS.MOBILE_TENANT_REPORTS_WRITE.key],
+  forbiddenMessage: "You are not allowed to dispense on client accounts.",
+} as const;
 import { litresToday, needsClientApproval, remaining, tenantTimeZone, type Limits } from "./fuel-authorisation";
 
 /**

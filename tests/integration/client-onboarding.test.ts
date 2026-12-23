@@ -33,7 +33,7 @@ describe("COM-001 client onboarding", () => {
       for (const type of ["CAC_CERTIFICATE", "TIN", "DIRECTOR_ID"]) {
         expect((await kycAdd(json({ type, key: keyFor(t.id, ++n), number: type === "TIN" ? "12345678-0001" : undefined }))).status).toBe(200);
       }
-      expect((await (await kycGet()).json()).data.missing).toEqual([]);
+      expect((await (await kycGet(new Request("http://c.opstrack.test/api/client/kyc"))).json()).data.missing).toEqual([]);
       expect((await kycSubmit(json({}))).status).toBe(200);
       // Once submitted, documents are frozen.
       expect((await kycAdd(json({ type: "OTHER", key: keyFor(t.id, 99) }))).status).toBe(409);

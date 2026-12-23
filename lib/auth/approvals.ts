@@ -1,4 +1,5 @@
 import { DomainError } from "@/lib/api/domain-error";
+import type { ErrorCode } from "@/lib/api/error-catalogue";
 import { prisma } from "@/lib/db/client";
 import type { PermissionKey } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
@@ -33,7 +34,7 @@ export type ApprovalFacts = {
   ownerThreshold: number;
   userLimit: number | null;
 };
-export type ApprovalDecision = { ok: true } | { ok: false; status: number; code: string; message: string };
+export type ApprovalDecision = { ok: true } | { ok: false; status: number; code: ErrorCode; message: string };
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 

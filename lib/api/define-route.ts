@@ -30,7 +30,7 @@ export type RouteAuth =
   | { kind: "client" }
   | { kind: "public" };
 
-type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : null;
+export type ActorOf<A extends RouteAuth> = A extends { kind: "tenant" } ? TenantActor : A extends { kind: "platform" } ? PlatformActor : A extends { kind: "client" } ? ClientActor : null;
 type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
 
 export type RouteContext<A extends RouteAuth, B, Q, P> = {
@@ -59,7 +59,8 @@ export type RouteOptions<A extends RouteAuth, B extends z.ZodType | undefined, Q
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
-async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | null> {
+/** Shared with `defineAction`: the actor for an auth kind (binds the tenant context for tenant and client callers). */
+export async function authenticate(auth: RouteAuth): Promise<TenantActor | PlatformActor | ClientActor | null> {
   switch (auth.kind) {
     case "tenant": {
       const actor = await requireTenantActor(auth.permission, auth.module);
@@ -110,7 +111,7 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
       const result = await opts.handler({ request, actor: actor as ActorOf<A>, body: body as Parsed<B>, query: query as Parsed<Q>, params, meta });
       return result instanceof Response ? result : ok(result ?? null, undefined, opts.status ?? 200);
     } catch (err) {
-      return handleError(err);
+      return handleError(err, request.headers.get("x-request-id"));
     }
   };
   const useKey = opts.idempotent ?? true;

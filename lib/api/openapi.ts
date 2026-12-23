@@ -77,7 +77,7 @@ export function buildOpenApi(ops: Operation[], info: { version: string; serverUr
         Envelope: { type: "object", properties: { data: {}, error: { type: "null" }, meta: { type: ["object", "null"] } }, required: ["data", "error"] },
         ErrorEnvelope: {
           type: "object",
-          properties: { data: { type: "null" }, error: { type: "object", properties: { code: { type: "string", enum: Object.keys(ERROR_CATALOGUE).sort() }, message: { type: "string" }, details: {} }, required: ["code", "message"] } },
+          properties: { data: { type: "null" }, error: { type: "object", properties: { code: { type: "string", enum: Object.keys(ERROR_CATALOGUE).sort() }, message: { type: "string" }, details: {}, requestId: { type: "string", description: "The call's x-request-id, for support" } }, required: ["code", "message"] } },
           required: ["data", "error"],
         },
       },

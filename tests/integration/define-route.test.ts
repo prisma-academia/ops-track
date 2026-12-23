@@ -52,6 +52,13 @@ describe("ARCH-001 defineRoute", () => {
     expect(await read(await failing(post({})))).toMatchObject({ status: 409, json: { error: { code: "conflict" } } });
   });
 
+  it("ARCH-002: puts the request id in the error body", async () => {
+    as();
+    const failing = defineRoute({ auth: { kind: "tenant" }, handler: async () => { throw new DomainError(409, "conflict", "Taken."); } });
+    const res = (await (await failing(post({}, { "x-request-id": "req-123" }))).json()) as { error: { requestId?: string } };
+    expect(res.error.requestId).toBe("req-123");
+  });
+
   it("enforces owner-only and any-of permissions", async () => {
     const ownerOnly = defineRoute({ auth: { kind: "tenant", ownerOnly: true }, handler: async () => "ok" });
     const anyOf = defineRoute({ auth: { kind: "tenant", anyOf: ["tenant.clients:write", "tenant.shifts:write"] }, handler: async () => "ok" });

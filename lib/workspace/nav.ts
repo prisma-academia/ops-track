@@ -123,6 +123,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "suppliers", title: "Suppliers", href: "/admin/fleet/suppliers", icon: "DistributionIcon", module: "FLEET", permission: P.TENANT_FLEET_SUPPLIERS_READ.key },
           { key: "transporters", title: "Transporters", href: "/admin/fleet/transporters", icon: "Building02Icon", module: "FLEET", permission: P.TENANT_FLEET_TRUCKS_READ.key },
           { key: "depots", title: "Depots", href: "/admin/fleet/depots", icon: "Factory01Icon", module: "FLEET", permission: P.TENANT_FLEET_READ.key },
+          // DM-007: places, lanes and rate cards (master data), and the review of free-text places on older trips.
+          { key: "places", title: "Places & lanes", href: "/admin/fleet/places", icon: "MapPinIcon", module: "FLEET", permission: P.TENANT_FLEET_READ.key },
         ],
       },
       {
@@ -160,6 +162,9 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "expenses", title: "Expenses", href: "/admin/finance/expenses", icon: "ReceiptDollarIcon", module: "STATION", feature: "operations", permission: P.TENANT_EXPENSES_READ.key },
       { key: "profitAndLoss", title: "Profit & Loss", href: "/admin/finance/profit-and-loss", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_PROFIT_REPORTS_READ.key },
       { key: "monthEnd", title: "Periods & Close", href: "/admin/finance/close", icon: "Calculator01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
+      // DM-008: receivables / payables ageing (party_ageing read model). DM-009: the transporter fee variance report signed off before cut-over.
+      { key: "ageing", title: "Receivables & payables", href: "/admin/finance/ageing", icon: "Wallet02Icon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
+      { key: "feeVariance", title: "Fee variance sign-off", href: "/admin/finance/fee-variance", icon: "ShieldCheckIcon", module: "FLEET", ownerOnly: true },
     ],
   },
   {

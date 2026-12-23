@@ -58,6 +58,9 @@ import * as broadcastTest from "@/app/api/platform/broadcasts/[id]/test/route";
 import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/route";
 import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
 import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
+import * as ageing from "@/app/api/tenant/ageing/route";
+import * as feeVariance from "@/app/api/tenant/ledger/fee-variance/route";
+import * as rateSuggestion from "@/app/api/tenant/fleet/rate-suggestion/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -139,4 +142,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/broadcasts/[id]/schedule", tag: "Console", summary: "Schedule a draft broadcast (step-up required)", spec: broadcastSchedule.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
+  { method: "GET", path: "/tenant/ageing", tag: "Finance", summary: "Receivables and payables by counterparty and age (read model)", spec: ageing.GET.spec },
+  { method: "POST", path: "/tenant/ageing", tag: "Finance", summary: "Work the ageing out again now", spec: ageing.POST.spec },
+  { method: "GET", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Transporter fees recomputed against their records and payments, with the sign-off status", spec: feeVariance.GET.spec },
+  { method: "POST", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Sign off the fee variance report as reviewed (needed before opening balances)", spec: feeVariance.POST.spec },
+  { method: "GET", path: "/tenant/fleet/rate-suggestion", tag: "Fleet master data", summary: "The lane and rate card dispatch should pre-fill for a trip", spec: rateSuggestion.GET.spec },
 ];

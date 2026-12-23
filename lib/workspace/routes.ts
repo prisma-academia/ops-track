@@ -35,6 +35,7 @@ const FLEET_SEGMENTS = [
   "trucks",
   "drivers",
   "depots",
+  "places",
   "suppliers",
   "transporters",
   "customers",

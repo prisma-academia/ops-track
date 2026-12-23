@@ -65,7 +65,7 @@ export function OverviewPanel({ client, tenantName }: { client: AccountClient; t
 
       <DetailCard icon={Shield} title="Fleet Fueling Policy">
         <DetailRow label="Payment Processor">
-          <span className="font-medium text-foreground">Paystack (Direct Settlement)</span>
+          <span className="font-medium text-foreground">Paid to the station; recorded by staff</span>
         </DetailRow>
         <DetailRow label="Billing Cycle">
           <span className="font-mono text-foreground">Every {client.billingCycleDays || 30} Days</span>

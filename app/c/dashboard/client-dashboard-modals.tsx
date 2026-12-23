@@ -11,10 +11,7 @@ import { apiPost } from "@/lib/client/api";
 import {
   EMPTY_DRIVER_FORM,
   EMPTY_VEHICLE_FORM,
-  QUICK_DEPOSITS,
-  depositError,
   driverPayload,
-  grouped,
   vehiclePayload,
   type ProductType,
 } from "./client-dashboard-model";
@@ -68,77 +65,27 @@ function ModalActions({ onClose, pt, busy, busyLabel, label }: { onClose: () => 
   );
 }
 
+/** D-06: the portal takes no online payments. The client pays the station; staff record it. */
 export function TopUpModal({ open, onClose, billingModel }: { open: boolean; onClose: () => void; billingModel: string }) {
-  const [depositAmount, setDepositAmount] = useState("50000");
-  const [funding, setFunding] = useState(false);
-  const [fundError, setFundError] = useState<string | null>(null);
   if (!open) return null;
-
-  const handleTopUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFunding(true);
-    setFundError(null);
-    const invalid = depositError(depositAmount);
-    if (invalid) {
-      setFundError(invalid);
-      setFunding(false);
-      return;
-    }
-    const res = await apiPost<{ authorization_url: string }>("/api/client/wallet/fund", { amount: Number(depositAmount) });
-    setFunding(false);
-    if (res.error) {
-      setFundError(res.error.message);
-      return;
-    }
-    if (res.data?.authorization_url) window.location.href = res.data.authorization_url;
-  };
-
+  const prepaid = billingModel === "PREPAID";
   return (
-    <ModalShell
-      title={billingModel === "PREPAID" ? "Fund Prepaid Deposit" : "Settle Outstanding Debt"}
-      icon={Wallet}
-      width="max-w-sm"
-      onClose={onClose}
-    >
-      <form onSubmit={handleTopUp} className="space-y-4 text-xs">
-        <FormField label="Amount (₦)" htmlFor="depositAmount" description="Processed securely via Paystack" required>
-          <TextInput
-            id="depositAmount"
-            type="number"
-            min="100"
-            step="500"
-            value={depositAmount}
-            onChange={(e) => setDepositAmount(e.target.value)}
-            className="text-base font-mono font-bold"
-            required
-          />
-        </FormField>
-
-        <div className="flex flex-wrap gap-2">
-          {QUICK_DEPOSITS.map((amt) => (
-            <button
-              key={amt}
-              type="button"
-              onClick={() => setDepositAmount(amt)}
-              className={`px-2.5 py-1 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
-                depositAmount === amt
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-muted/50 border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              ₦{grouped(Number(amt))}
-            </button>
-          ))}
+    <ModalShell title={prepaid ? "Add to your deposit" : "Settle your balance"} icon={Wallet} width="max-w-sm" onClose={onClose}>
+      <div className="space-y-3 text-xs text-muted-foreground leading-relaxed">
+        <p>
+          Pay the station by bank transfer, cash, POS or cheque. Use your account name as the payment reference so the
+          station can match it.
+        </p>
+        <p>
+          Station staff record the payment. {prepaid ? "Your deposit balance" : "Your outstanding balance"} updates as soon
+          as they do, and the payment shows in your statement.
+        </p>
+        <div className="flex justify-end pt-2 border-t border-border">
+          <Button type="button" size="sm" onClick={onClose}>
+            Got it
+          </Button>
         </div>
-
-        {fundError && <p className="text-destructive text-xs font-medium">{fundError}</p>}
-
-        <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
-          You will be redirected to the secure Paystack checkout to complete payment via Card, Bank Transfer, or USSD.
-        </div>
-
-        <ModalActions onClose={onClose} pt="pt-2" busy={funding} busyLabel="Connecting to Paystack…" label="Proceed to Paystack" />
-      </form>
+      </div>
     </ModalShell>
   );
 }

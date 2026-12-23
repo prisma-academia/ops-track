@@ -143,7 +143,7 @@ export function ClientMetricCards({
         pill={<span className={PRIMARY_PILL}>{client.billingModel}</span>}
         value={nairaAmount(balance)}
         caption={prepaid ? "Available Deposit Balance" : "Outstanding Fuel Debt"}
-        footer={prepaid ? "Instant Paystack Settlement" : `Credit Limit: ₦${grouped(Number(client.creditLimit))}`}
+        footer={prepaid ? "Updated when the station records a payment" : `Credit Limit: ₦${grouped(Number(client.creditLimit))}`}
       />
       <MetricCard
         icon={ReceiptText}

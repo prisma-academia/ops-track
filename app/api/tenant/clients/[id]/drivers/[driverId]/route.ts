@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
 import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";

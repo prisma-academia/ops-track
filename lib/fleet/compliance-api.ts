@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { AuthError } from "@/lib/auth/guards";

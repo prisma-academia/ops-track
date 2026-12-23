@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { Prisma } from "@/lib/generated/prisma/client";
 import type { TenantActor } from "@/lib/auth/permissions";
-import { zUploadedFile } from "@/lib/storage/file-ref";
+import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
 
 /**
  * FLT-010 (US-9.4, `13` D2): driver cash on a trip.

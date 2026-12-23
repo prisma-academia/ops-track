@@ -51,3 +51,7 @@ docker-compose.override.yml
 
 # Local-only infrastructure notes (server addresses, other projects on the VPS)
 /todov1/private/
+
+# PERF-002: seed-scale manifest and k6 results (local runs)
+/perf/k6/manifest.json
+/perf/results/

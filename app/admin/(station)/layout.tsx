@@ -34,6 +34,7 @@ interface NavItemConfig {
 // `module: null` = always shown (Overview, Settings).
 const NAV: NavItemConfig[] = [
   { href: "/admin/station", key: "overview", title: "Overview", module: null, icon: "DashboardSquare01Icon", permission: null },
+  { href: "/admin/station/today", key: "today", title: "Today", module: null, icon: "InboxIcon", permission: null },
   // {
   //   key: "analytics",
   //   title: "Analytics",

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { DomainError } from "@/lib/api/domain-error";
 import { sendPushNotification } from "@/lib/notifications";
 import { TICKET_INCLUDE } from "@/lib/tickets/includes";
@@ -209,6 +210,7 @@ export async function createStationTicket(params: {
       stationId: params.stationId,
       raisedById: params.raisedById,
       category: params.category,
+      severity: EXCEPTION_RULES[params.category].severity,
       origin: params.origin,
       title: params.title,
       description: params.description,

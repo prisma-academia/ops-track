@@ -1,4 +1,5 @@
 import type { ProductType } from "@/lib/generated/prisma/client";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import type { prisma } from "@/lib/db/client";
 import type { TenantPolicyDoc } from "@/lib/tenant/policy";
 import type { DaySummary } from "./day";
@@ -81,6 +82,7 @@ export async function syncDayExceptions(
           stationId: input.stationId,
           raisedById: input.raisedById,
           category: w.category,
+          severity: EXCEPTION_RULES[w.category].severity,
           origin: "SYSTEM",
           title: w.title,
           description: w.description,

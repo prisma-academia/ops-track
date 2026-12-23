@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { notifyInApp } from "@/lib/notifications/in-app";
 import { findPriceAt, pricesMatch } from "./current-price";
@@ -51,6 +52,7 @@ export async function flagMissedSegment(input: { tenantId: string; stationId: st
       stationId: input.stationId,
       raisedById: input.raisedById,
       category: "CASH_DISCREPANCY",
+      severity: EXCEPTION_RULES.CASH_DISCREPANCY.severity,
       origin: "SYSTEM",
       title: `${input.tankName}: price changed without an interim reading`,
       description: `The price moved from ${naira(input.change.from)} to ${naira(input.change.to)} at ${at}, but no price-change reading was taken. All litres in this reading were charged at ${naira(input.change.from)}; check the expected cash before approving the day.`,

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 import { DomainError } from "@/lib/api/domain-error";
 import { PERMISSIONS, hasPermission, type TenantActor } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
@@ -127,6 +128,7 @@ export async function flagOverdueLodgements(now = new Date()) {
         stationId: m.stationId,
         raisedById: m.recordedById,
         category: "CASH_DISCREPANCY",
+        severity: EXCEPTION_RULES.CASH_DISCREPANCY.severity,
         origin: "SYSTEM",
         title: `Lodgement of ₦${n(m.amount).toLocaleString("en-NG")} not confirmed by the bank`,
         description: `Slip ${m.reference ?? "—"} to ${m.bankAccount?.bankName ?? "the bank"} on ${m.occurredAt.toISOString().slice(0, 10)} is still ${m.status === "DISPUTED" ? "disputed" : "unconfirmed"} after ${limit} day${limit === 1 ? "" : "s"}. Check the bank statement and confirm or dispute it.`,

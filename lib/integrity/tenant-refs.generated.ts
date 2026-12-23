@@ -710,6 +710,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "Ticket",
     table: "tickets",
+    column: "ownerId",
+    relation: "owner",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "Ticket",
+    table: "tickets",
     column: "parentTicketId",
     relation: "parent",
     parentModel: "Ticket",
@@ -734,6 +742,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
   {
     model: "Ticket",
     table: "tickets",
+    column: "resolvedById",
+    relation: "resolvedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
+    model: "Ticket",
+    table: "tickets",
     column: "stationDayId",
     relation: "stationDay",
     parentModel: "StationDay",
@@ -746,6 +762,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "station",
     parentModel: "Station",
     parentTable: "stations"
+  },
+  {
+    model: "Ticket",
+    table: "tickets",
+    column: "verifiedById",
+    relation: "verifiedBy",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
   },
   {
     model: "Transaction",

@@ -379,6 +379,9 @@ model TenantUser {
   approvedSalesLogs       SalesLog[]            @relation("SalesApprovedBy")
   salesPaymentReviews     SalesPaymentReview[]
   raisedTickets           Ticket[]              @relation("TicketRaiser")
+  ownedTickets            Ticket[]              @relation("TicketOwner")
+  resolvedTickets         Ticket[]              @relation("TicketResolver")
+  verifiedTickets         Ticket[]              @relation("TicketVerifier")
   approvedTickets         Ticket[]              @relation("TicketApprover")
   recordedWaybills        Waybill[]
   attendantShifts         ShiftLog[]            @relation("AttendantShifts")
@@ -844,6 +847,18 @@ enum TicketStatus {
   REJECTED
   RESOLVED
   CLOSED
+  /// EXC-001: exception lifecycle (L13)
+  TRIAGED
+  INVESTIGATING
+  ESCALATED
+}
+
+/// EXC-001: severity sets the SLA (critical 4 h, high 24 h, medium 72 h, low 7 days).
+enum ExceptionSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
 }
 
 enum TicketOrigin {
@@ -1224,7 +1239,25 @@ model Ticket {
   stationDay   StationDay? @relation(fields: [stationDayId], references: [id], onDelete: SetNull)
   sourceKey    String?     @unique
 
+  /// EXC-001: exception routing, SLA, escalation and typed resolution.
+  /// dueAt null means createdAt + the severity's SLA.
+  severity        ExceptionSeverity @default(MEDIUM)
+  ownerId         String?
+  owner           TenantUser?       @relation("TicketOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  dueAt           DateTime?
+  escalatedAt     DateTime?
+  escalationLevel Int               @default(0)
+  resolutionType  String?
+  resolvedById    String?
+  resolvedBy      TenantUser?       @relation("TicketResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt      DateTime?
+  verifiedById    String?
+  verifiedBy      TenantUser?       @relation("TicketVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  closedAt        DateTime?
+
   @@index([tenantId])
+  @@index([tenantId, status, dueAt])
+  @@index([ownerId])
   @@index([stationId])
   @@index([raisedById])
   @@index([approvedById])

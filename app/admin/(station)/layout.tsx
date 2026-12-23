@@ -85,6 +85,7 @@ const NAV: NavItemConfig[] = [
     permission: null,
     children: [
       { href: "/admin/station/notifications", key: "notifications", title: "Notifications", module: "operations" as ModuleKey, icon: "Notification01Icon", permission: PERMISSIONS.TENANT_NOTIFICATIONS_READ.key },
+      { href: "/admin/station/exceptions", key: "exceptions", title: "Exceptions", module: "operations" as ModuleKey, icon: "Ticket01Icon", permission: PERMISSIONS.TENANT_TICKETS_READ.key },
       { href: "/admin/station/tickets", key: "tickets", title: "Tickets", module: "operations" as ModuleKey, icon: "Ticket01Icon", permission: PERMISSIONS.TENANT_WAYBILLS_READ.key },
       // TENANT_TICKETS_READ is preferred; owners always see this. Existing roles keep waybills access via page fallback.
     ],

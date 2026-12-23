@@ -17,6 +17,8 @@ export const DEFAULT_CHART: readonly ChartEntry[] = [
   { code: "1200", name: "Accounts receivable: customers and clients", type: "ASSET", subtype: "receivable", isControl: true },
   { code: "1210", name: "Staff receivables (cash shortages)", type: "ASSET", subtype: "receivable" },
   { code: "1220", name: "Transporter receivables", type: "ASSET", subtype: "receivable" },
+  // FIN-011: WHT clients withheld from our invoices (credit notes we claim against our own tax).
+  { code: "1230", name: "WHT credits receivable", type: "ASSET", subtype: "tax" },
   { code: "1300", name: "Inventory: station tanks", type: "ASSET", subtype: "inventory" },
   { code: "1310", name: "Inventory: in transit", type: "ASSET", subtype: "inventory" },
   { code: "1320", name: "Inventory: depot (paid, not lifted)", type: "ASSET", subtype: "inventory" },

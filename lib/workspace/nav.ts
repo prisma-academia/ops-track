@@ -182,6 +182,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       { key: "bankReconciliation", title: "Bank reconciliation", href: "/admin/finance/bank-reconciliation", icon: "BankIcon", module: "ANY", permission: P.TENANT_BANK_ACCOUNTS_READ.key },
       { key: "posTerminals", title: "POS terminals", href: "/admin/finance/pos-terminals", icon: "CreditCardIcon", module: "STATION", feature: "operations", permission: P.TENANT_BANK_ACCOUNTS_READ.key },
       { key: "accountingExports", title: "Accounting exports", href: "/admin/finance/exports", icon: "FileSpreadsheetIcon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
+      // FIN-011: VAT/WHT rules, tax report, NRS e-invoice settings and failure queue.
+      { key: "tax", title: "Tax", href: "/admin/finance/tax", icon: "Calculator01Icon", module: "ANY", permission: P.TENANT_PROFIT_REPORTS_READ.key },
     ],
   },
   {

@@ -18,6 +18,7 @@ import { rebuildAgeing } from "@/lib/read-models/ageing";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
 import { applyAllWalletCredit } from "@/lib/commercial/client-credit";
+import { retryFailedEInvoices } from "@/lib/tax/einvoice/service";
 import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
@@ -56,7 +57,7 @@ export const JOBS: Job[] = [
   // DM-008: safety net for the KPI read models (events keep them current): re-project the last 3 days.
   { name: "kpi-refresh", schedule: { kind: "daily", at: "01:30" }, run: (now) => rebuildKpis({ from: new Date(now.getTime() - 3 * 86_400_000).toISOString().slice(0, 10) }) },
   // FIN-001: draft postpaid invoices for finished cycles; FIN-002: wallet credit pays open invoices; issued invoices past due go overdue; FIN-003: reminders and holds.
-  { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await applyAllWalletCredit(now)), ...(await markOverdueInvoices(now)), ...(await runCollections(now)) }) },
+  { name: "client-invoicing", schedule: { kind: "daily", at: "05:00" }, run: async (now) => ({ ...(await draftCycleInvoices(now)), ...(await applyAllWalletCredit(now)), ...(await markOverdueInvoices(now)), ...(await runCollections(now)), ...(await retryFailedEInvoices(now)) }) },
   { name: "morning-brief", schedule: { kind: "daily", at: "06:30" }, run: (now) => generateAllBriefs(previousLocalDate(now)) },
   // OPS-008: the newest database backup (written by Dokploy at 02:00) must be < BACKUP_MAX_AGE_HOURS old; P1 alert otherwise.
   { name: "backup-freshness", schedule: { kind: "daily", at: "09:00" }, enabled: backupCheckConfigured, run: (now) => runBackupFreshnessCheck(now) },

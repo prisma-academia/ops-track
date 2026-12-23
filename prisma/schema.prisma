@@ -336,6 +336,10 @@ model Tenant {
   supportTicketMessages  SupportTicketMessage[]
   actionLinks            ActionLink[]
   webhookEndpoints       WebhookEndpoint[]
+  taxProfile             TenantTaxProfile?
+  taxRules               TaxRule[]
+  taxEntries             TaxEntry[]
+  eInvoiceSubmissions    EInvoiceSubmission[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -761,6 +765,8 @@ model ClientInvoice {
   paidAt         DateTime?
   lines          ClientInvoiceLine[]
   allocations    ClientInvoicePayment[]
+  /// FIN-011: the NRS e-invoice submission (IRN and QR) when the tenant has e-invoicing on.
+  eInvoice       EInvoiceSubmission?
   /// FIN-003: reminders sent so far (at 1, 7 and 14 days past due).
   remindersSent  Int                    @default(0)
   lastReminderAt DateTime?
@@ -5458,4 +5464,134 @@ model WebhookDeliveryAttempt {
   @@index([deliveryId, requestedAt])
   @@index([tenantId, requestedAt])
   @@map("webhook_delivery_attempts")
+}
+
+// ==========================================
+// FIN-011: TAX (VAT / WHT) AND NRS E-INVOICING
+// ==========================================
+
+enum TaxKind {
+  VAT
+  WHT
+}
+
+/// SALES: client invoices (VAT charged; WHT the client withholds). PURCHASES: supplier payments (WHT we withhold).
+enum TaxAppliesTo {
+  SALES
+  PURCHASES
+}
+
+/// OUTPUT: VAT charged on sales (owed to NRS). WHT_CREDIT: withheld by a client (a tax credit we hold). WHT_PAYABLE: withheld from a supplier (owed to NRS).
+enum TaxDirection {
+  OUTPUT
+  WHT_CREDIT
+  WHT_PAYABLE
+}
+
+enum EInvoiceStatus {
+  PENDING
+  SUBMITTED
+  FAILED
+}
+
+/// FIN-011: the workspace's tax identity and e-invoice switch (off by default).
+model TenantTaxProfile {
+  tenantId         String   @id
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tin              String?
+  vatNumber        String?
+  /// NRS e-invoicing (MBS): invoices get an IRN and QR when issued. Off until the owner turns it on.
+  eInvoiceEnabled  Boolean  @default(false)
+  /// Which transport the adapter uses; "stub" until a licensed provider is contracted.
+  eInvoiceProvider String   @default("stub")
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("tenant_tax_profiles")
+}
+
+/// FIN-011: a VAT or WHT rate for a product or service (itemCode null = everything). Rates are versioned: a new rule for the same key ends the old one.
+model TaxRule {
+  id            String       @id @default(uuid())
+  tenantId      String
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind          TaxKind
+  appliesTo     TaxAppliesTo
+  /// PMS / AGO / DPK / LPG or a service code (HAULAGE, LUBRICANTS, SERVICES); null = every item.
+  itemCode      String?
+  name          String
+  /// Percent, e.g. 7.50.
+  ratePercent   Decimal      @db.Decimal(5, 2)
+  effectiveFrom DateTime     @db.Date
+  /// Last day the rule applies; null = open-ended.
+  effectiveTo   DateTime?    @db.Date
+  active        Boolean      @default(true)
+  createdById   String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  entries       TaxEntry[]
+
+  @@index([tenantId, kind, appliesTo, active])
+  @@map("tax_rules")
+}
+
+/// FIN-011: one tax amount on a business event (invoice VAT, WHT a client withheld, WHT withheld from a supplier); the tax report reads these.
+model TaxEntry {
+  id           String       @id @default(uuid())
+  tenantId     String
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind         TaxKind
+  direction    TaxDirection
+  /// ClientInvoice | ClientPayment | SupplierPayment
+  sourceType   String
+  sourceId     String
+  /// Invoice number or payment reference, for the report.
+  sourceLabel  String?
+  partyType    String?
+  partyId      String?
+  partyName    String?
+  itemCode     String?
+  baseAmount   Decimal      @db.Decimal(18, 2)
+  /// Null when the lines carried more than one rate.
+  ratePercent  Decimal?     @db.Decimal(5, 2)
+  taxAmount    Decimal      @db.Decimal(18, 2)
+  businessDate DateTime     @db.Date
+  /// YYYY-MM of businessDate.
+  period       String
+  taxRuleId    String?
+  taxRule      TaxRule?     @relation(fields: [taxRuleId], references: [id], onDelete: SetNull)
+  journalId    String?
+  /// Set when the source was cancelled (the journal is reversed); the report leaves it out.
+  voidedAt     DateTime?
+  createdById  String?
+  createdAt    DateTime     @default(now())
+
+  @@unique([tenantId, sourceType, sourceId, kind, direction])
+  @@index([tenantId, period])
+  @@map("tax_entries")
+}
+
+/// FIN-011 (US-16.2): an invoice sent to NRS through the e-invoice adapter; failures wait in a retry queue.
+model EInvoiceSubmission {
+  id            String         @id @default(uuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId     String         @unique
+  invoice       ClientInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  provider      String
+  status        EInvoiceStatus @default(PENDING)
+  /// Invoice Reference Number assigned by NRS.
+  irn           String?
+  /// What the invoice's QR code encodes.
+  qrData        String?        @db.Text
+  attempts      Int            @default(0)
+  lastError     String?
+  nextAttemptAt DateTime?
+  submittedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([tenantId, status, nextAttemptAt])
+  @@map("e_invoice_submissions")
 }

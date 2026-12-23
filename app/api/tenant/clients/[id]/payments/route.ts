@@ -14,6 +14,8 @@ export const POST = defineRoute({
     reference: z.string().trim().min(3).max(100).optional(),
     invoiceId: z.string().min(1).optional(),
     note: z.string().trim().max(300).optional(),
+    /** FIN-011: WHT the client withheld (credit note); added to `amount` to settle their debt. */
+    whtWithheld: z.number().min(0).max(1_000_000_000).optional(),
   }),
   idempotent: true,
   status: 201,
@@ -22,7 +24,7 @@ export const POST = defineRoute({
     await audit({
       actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId,
       action: "client.payment_recorded", targetType: "Client", targetId: params.id,
-      after: { reference: payment.reference, amount: body.amount, purpose: body.purpose, method: body.method, invoiceId: body.invoiceId ?? null },
+      after: { reference: payment.reference, amount: body.amount, purpose: body.purpose, method: body.method, invoiceId: body.invoiceId ?? null, whtWithheld: body.whtWithheld ?? 0 },
       ip: meta.ip, userAgent: meta.userAgent,
     });
     return { payment };

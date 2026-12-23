@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import type { DocumentModel } from "./layout";
+import { getTaxProfile } from "@/lib/tax/rules";
+import { eInvoiceFor } from "@/lib/tax/einvoice/service";
 import type { DocumentKind, DocumentRef } from "./tokens";
 
 /**
@@ -41,6 +43,9 @@ async function invoice(ref: DocumentRef): Promise<LoadedDocument> {
   if (inv.status === "DRAFT") throw new DomainError(409, "document_not_issued", "Issue the invoice before printing or sharing it.");
   const party = clientName(inv.client);
   const balance = Number(inv.totalAmount) - Number(inv.amountPaid);
+  // FIN-011: the business TIN and the NRS IRN when there is one.
+  const [taxProfile, eInvoice] = await Promise.all([getTaxProfile(ref.tenantId), eInvoiceFor(ref.tenantId, inv.id)]);
+  const irn = eInvoice?.status === "SUBMITTED" ? eInvoice.irn : null;
   return {
     filename: safeFile(`invoice-${inv.invoiceNumber}.pdf`),
     fingerprint: fp("invoice", inv.invoiceNumber, inv.totalAmount, inv.vatAmount, inv.issuedAt, inv.lines.length),
@@ -56,6 +61,8 @@ async function invoice(ref: DocumentRef): Promise<LoadedDocument> {
         ["Due", day(inv.dueAt)],
         ["Period", `${day(inv.periodStart)} to ${day(inv.periodEnd)}`],
         ["Status", words(inv.status)],
+        ...(taxProfile.tin ? [["Our TIN", taxProfile.tin] as [string, string]] : []),
+        ...(irn ? [["NRS IRN", irn] as [string, string]] : []),
       ],
       columns: [
         { label: "Date", width: 70 },

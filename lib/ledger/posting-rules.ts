@@ -207,6 +207,37 @@ export const invoicePayment = (i: { amount: DecimalInput; clientId: string }): R
 export const clientCreditApplied = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
   out("ClientCreditApplied", "Wallet credit applied to invoices", [dr("2100", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId }), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
 
+// ── Tax (FIN-011) ───────────────────────────────────────────────────────────
+
+/** VAT charged on an issued client invoice: Dr receivables 1200 / Cr VAT output 2200. */
+export const invoiceVat = (i: { amount: DecimalInput; clientId: string; memo?: string | null }): RuleOutput =>
+  out("ClientInvoice", "VAT on client invoice", [
+    dr("1200", amt(i.amount, "VAT"), { partyType: "Client", partyId: i.clientId, memo: i.memo ?? null }),
+    cr("2200", amt(i.amount, "VAT"), { partyType: "Client", partyId: i.clientId, memo: i.memo ?? null }),
+  ]);
+
+/**
+ * WHT a client withheld when paying: the gross settled the receivable (the
+ * payment journal) but only the net reached the bank, so the withheld part
+ * moves from bank to WHT credits: Dr 1230 / Cr bank 1100.
+ */
+export const clientWhtWithheld = (i: { amount: DecimalInput; clientId: string; memo?: string | null }): RuleOutput =>
+  out("ClientPayment", "WHT withheld by client", [
+    dr("1230", amt(i.amount, "WHT"), { partyType: "Client", partyId: i.clientId, memo: i.memo ?? null }),
+    cr("1100", amt(i.amount, "WHT"), { memo: i.memo ?? null }),
+  ]);
+
+/**
+ * WHT withheld from a supplier payment: the supplier's account is settled by
+ * the gross (the withheld part goes to NRS on their behalf): Dr supplier
+ * prepayments 1400 / Cr WHT payable 2210. The cash part is the payment itself.
+ */
+export const supplierWhtWithheld = (i: { amount: DecimalInput; supplierId: string; orderId?: string | null; memo?: string | null }): RuleOutput =>
+  out("SupplierPayment", "WHT withheld from supplier", [
+    dr("1400", amt(i.amount, "WHT"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null, memo: i.memo ?? null }),
+    cr("2210", amt(i.amount, "WHT"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null, memo: i.memo ?? null }),
+  ]);
+
 // ── Cut-over (DM-009) ───────────────────────────────────────────────────────
 
 export type OpeningLine = LineDimensions & { code: string; side: "debit" | "credit"; amount: DecimalInput };

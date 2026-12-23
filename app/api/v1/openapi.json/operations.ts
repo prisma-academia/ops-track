@@ -178,6 +178,11 @@ import * as consoleWebhookTest from "@/app/api/platform/webhooks/[id]/test/route
 import * as consoleWebhookDeliveries from "@/app/api/platform/webhooks/deliveries/route";
 import * as consoleWebhookDelivery from "@/app/api/platform/webhooks/deliveries/[id]/route";
 import * as consoleWebhookReplay from "@/app/api/platform/webhooks/deliveries/[id]/replay/route";
+import * as taxSettings from "@/app/api/tenant/finance/tax/settings/route";
+import * as taxRules from "@/app/api/tenant/finance/tax/rules/route";
+import * as taxRule from "@/app/api/tenant/finance/tax/rules/[id]/route";
+import * as taxReport from "@/app/api/tenant/finance/tax/report/route";
+import * as invoiceEInvoice from "@/app/api/tenant/clients/invoices/[id]/e-invoice/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -411,4 +416,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/webhooks/deliveries", tag: "Console", summary: "Console webhook delivery log", spec: consoleWebhookDeliveries.GET.spec },
   { method: "GET", path: "/platform/webhooks/deliveries/[id]", tag: "Console", summary: "One console webhook delivery with every attempt", spec: consoleWebhookDelivery.GET.spec },
   { method: "POST", path: "/platform/webhooks/deliveries/[id]/replay", tag: "Console", summary: "Send a console webhook delivery again", spec: consoleWebhookReplay.POST.spec },
+  { method: "GET", path: "/tenant/finance/tax/settings", tag: "Finance", summary: "The workspace's TIN, VAT number and NRS e-invoice switch", spec: taxSettings.GET.spec },
+  { method: "PATCH", path: "/tenant/finance/tax/settings", tag: "Finance", summary: "Change the TIN, VAT number or e-invoice switch (owner)", spec: taxSettings.PATCH.spec },
+  { method: "GET", path: "/tenant/finance/tax/rules", tag: "Finance", summary: "VAT and WHT rules per product or service (filter by kind, side, in force today)", spec: taxRules.GET.spec },
+  { method: "POST", path: "/tenant/finance/tax/rules", tag: "Finance", summary: "Add a VAT or WHT rate from a date (ends the open rate for the same item; owner)", spec: taxRules.POST.spec },
+  { method: "PATCH", path: "/tenant/finance/tax/rules/[id]", tag: "Finance", summary: "Switch a tax rule off or on (owner)", spec: taxRule.PATCH.spec },
+  { method: "GET", path: "/tenant/finance/tax/report", tag: "Finance", summary: "Tax report for a month: VAT charged, WHT withheld by clients and from suppliers (csv or xlsx)", spec: taxReport.GET.spec },
+  { method: "POST", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "Send an issued invoice to NRS for its IRN and QR, or retry a failed submission", spec: invoiceEInvoice.POST.spec },
 ];

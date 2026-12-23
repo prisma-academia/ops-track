@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
 import { requirePlatformStepUp } from "@/lib/auth/step-up";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { audit } from "@/lib/auth/audit";
+import { DomainError } from "@/lib/api/errors";
+import { defineRoute } from "@/lib/api/define-route";
 import { ASSIGNABLE_STAFF_ROLES } from "@/lib/auth/staff-roles";
 import { assertStaffRoleChangeAllowed, assignStaffRole, hasSecondApprover } from "@/lib/auth/staff-role-assign";
 import { requestApproval } from "@/lib/platform/four-eyes";
@@ -22,14 +21,12 @@ const Body = z.object({
  * asks for approval (reason required) and the change runs when they approve
  * it. In a console with nobody else to approve, it applies at once.
  */
-export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  try {
-    await requireCsrf(request);
-    const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_USERS_WRITE.key);
+export const PUT = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_USERS_WRITE.key },
+  body: Body,
+  handler: async ({ actor, params, body: { role, reason }, meta }) => {
     await requirePlatformStepUp(actor.userId); // ID-005
-    const { id } = await ctx.params;
-    const { role, reason } = Body.parse(await request.json());
-    const meta = requestMeta(request);
+    const id = params.id;
 
     const target = await assertStaffRoleChangeAllowed(actor, id, role);
     const fromRole = target.isSuperAdmin ? "OWNER" : target.staffRole;
@@ -57,7 +54,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
         ip: meta.ip,
         userAgent: meta.userAgent,
       });
-      return ok({ pending: true, approval: { id: approval.id, expiresAt: approval.expiresAt.toISOString() } });
+      return { pending: true, approval: { id: approval.id, expiresAt: approval.expiresAt.toISOString() } };
     }
 
     const result = await assignStaffRole(actor, id, role);
@@ -80,8 +77,6 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ pending: false, user: result.after });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { pending: false, user: result.after };
+  },
+});

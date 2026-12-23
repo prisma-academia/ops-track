@@ -1,40 +1,18 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { setTripLegStatus } from "@/lib/fleet/trip-progress";
 
 const UpdateStatusSchema = z.object({
   status: z.enum(["PENDING", "ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]),
 });
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string, legId: string }> }) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key, "FLEET");
-    const body = UpdateStatusSchema.parse(await request.json());
-    const meta = requestMeta(request);
-    const { legId } = await context.params;
-
-    const leg = await prisma.transportTripLeg.findUnique({
-      where: { id: legId, tenantId: actor.tenantId },
-    });
-
-    if (!leg) {
-      throw new Error("Trip Leg not found");
-    }
-
-    const updatedLeg = await prisma.transportTripLeg.update({
-      where: { id: legId },
-      data: {
-        status: body.status,
-        ...(body.status === "IN_PROGRESS" && !leg.startedAt ? { startedAt: new Date() } : {}),
-        ...(body.status === "COMPLETED" && !leg.completedAt ? { completedAt: new Date() } : {}),
-      }
-    });
-
+export const PATCH = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key, module: "FLEET" },
+  body: UpdateStatusSchema,
+  handler: async ({ actor, params, body, meta }) => {
+    const { leg, updatedLeg } = await setTripLegStatus(actor.tenantId, params.legId, body.status);
     await audit({
       module: "FLEET",
       actorType: "TENANT_USER",
@@ -48,9 +26,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ leg: updatedLeg });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { leg: updatedLeg };
+  },
+});

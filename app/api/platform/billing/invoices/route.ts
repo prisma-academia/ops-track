@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
 import { INVOICE_STATUSES, searchInvoices } from "@/lib/billing/console-invoices";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +14,8 @@ const Query = z.object({
 });
 
 /** CON-004: invoices across workspaces (search by number or workspace). */
-export async function GET(request: Request) {
-  try {
-    await requirePlatformActor(PERMISSIONS.PLATFORM_BILLING_READ.key);
-    const params = Object.fromEntries(new URL(request.url).searchParams);
-    return ok(await searchInvoices(Query.parse(params)));
-  } catch (err) {
-    return handleError(err);
-  }
-}
+export const GET = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_BILLING_READ.key },
+  query: Query,
+  handler: async ({ query }) => searchInvoices(query),
+});

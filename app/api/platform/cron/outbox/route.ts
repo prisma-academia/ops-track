@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCron } from "@/lib/api/cron-auth";
+import { defineRoute } from "@/lib/api/define-route";
 import { runOutbox } from "@/lib/outbox/run";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { sweepIdleKiosks } from "@/lib/auth/kiosk";
@@ -10,12 +11,12 @@ export const dynamic = "force-dynamic";
 /**
  * ARCH-005: deliver due outbox events (e-mails etc.). Schedule every minute
  * until the worker (ARCH-006) runs the relay continuously. Idempotent and safe
- * to run concurrently.
+ * to run concurrently. Scheduler secret (requireCron).
  *
  * ID-004: the same minute tick unbinds station kiosks whose person went idle
  * on the server, so pushes stop reaching someone who walked away.
  */
-export async function POST(request: Request) {
+async function run({ request }: { request: Request }) {
   const denied = requireCron(request);
   if (denied) return denied;
   const report = await runOutbox({ batch: 200 });
@@ -25,4 +26,5 @@ export async function POST(request: Request) {
   return NextResponse.json(report ? { ...report, webhooks, kiosksUnbound } : { error: "drain_failed" }, { status: report ? 200 : 500 });
 }
 
-export { POST as GET };
+export const POST = defineRoute({ auth: { kind: "public" }, csrf: false, idempotent: false, handler: run });
+export const GET = defineRoute({ auth: { kind: "public" }, handler: run });

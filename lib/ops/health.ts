@@ -4,7 +4,14 @@
  * true (reachable), false (configured but not answering) or null (not set up
  * here). Status only: no secret value is ever returned.
  */
+import { prisma } from "@/lib/db/client";
+
 const TIMEOUT_MS = 5_000;
+
+/** The database answers a trivial read (false on any error). */
+export async function checkDatabaseHealth(): Promise<boolean> {
+  return prisma.tenant.findFirst({ select: { id: true } }).then(() => true).catch(() => false);
+}
 
 /** WhatsApp (Evolution API, D-08): the instance must be connected to a phone ("open"). */
 export async function checkWhatsAppHealth(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {

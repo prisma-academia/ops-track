@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import type { TenantActor } from "@/lib/auth/permissions";
+import { DomainError } from "@/lib/api/domain-error";
 
 /**
  * CON-005: banners the platform shows inside workspaces. An announcement is
@@ -87,4 +88,41 @@ export async function dismissAnnouncement(actor: TenantActor, id: string) {
     create: { tenantId: actor.tenantId, announcementId: id, userId: actor.userId },
   });
   return true;
+}
+
+// ---------------------------------------------------------------- console (CON-005)
+
+type AnnouncementFields = z.infer<typeof AnnouncementInput>;
+
+/** Console list of announcements (live, scheduled, ended, archived), newest first. */
+export async function listConsoleAnnouncements() {
+  const rows = await prisma.announcement.findMany({
+    orderBy: { startsAt: "desc" },
+    take: 200,
+    include: { createdBy: { select: { email: true } }, _count: { select: { dismissals: true } } },
+  });
+  return rows.map(({ createdBy, _count, ...a }) => ({ ...a, createdBy: createdBy.email, dismissals: _count.dismissals }));
+}
+
+export async function createAnnouncement(body: AnnouncementFields, createdById: string) {
+  if (body.endsAt && body.endsAt <= body.startsAt) throw new DomainError(400, "validation_error", "The end must be after the start.");
+  return prisma.announcement.create({ data: { ...body, linkUrl: body.linkUrl || null, linkLabel: body.linkLabel || null, endsAt: body.endsAt ?? null, createdById } });
+}
+
+export async function findAnnouncement(id: string) {
+  const existing = await prisma.announcement.findUnique({ where: { id } });
+  if (!existing) throw new DomainError(404, "not_found", "Announcement not found.");
+  return existing;
+}
+
+/** Edit an announcement, end it now, or archive it. */
+export async function changeAnnouncement(id: string, body: { action: "archive" | "end-now" } | AnnouncementFields, now = new Date()) {
+  const data =
+    "action" in body
+      ? body.action === "archive"
+        ? { archivedAt: now }
+        : { endsAt: now }
+      : { ...body, linkUrl: body.linkUrl || null, linkLabel: body.linkLabel || null, endsAt: body.endsAt ?? null };
+  if (!("action" in body) && body.endsAt && body.endsAt <= body.startsAt) throw new DomainError(400, "validation_error", "The end must be after the start.");
+  return prisma.announcement.update({ where: { id }, data });
 }

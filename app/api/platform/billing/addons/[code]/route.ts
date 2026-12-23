@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
 import { updateAddon } from "@/lib/billing/console";
 import { auditBilling } from "@/lib/billing/console-audit";
 
@@ -12,16 +10,12 @@ const Body = z.object({
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
 });
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ code: string }> }) {
-  try {
-    await requireCsrf(request);
-    const { code } = await params;
-    const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_BILLING_WRITE.key);
-    const body = Body.parse(await request.json());
-    const a = await updateAddon(code, { ...body, unitPriceKobo: body.unitPriceKobo === undefined ? undefined : BigInt(body.unitPriceKobo) });
+export const PATCH = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_BILLING_WRITE.key },
+  body: Body,
+  handler: async ({ request, actor, params, body }) => {
+    const a = await updateAddon(params.code, { ...body, unitPriceKobo: body.unitPriceKobo === undefined ? undefined : BigInt(body.unitPriceKobo) });
     await auditBilling(request, actor, "billing.addon.update", { type: "BillingAddon", id: a.id }, body);
-    return ok({ code: a.code, status: a.status });
-  } catch (err) {
-    return handleError(err);
-  }
-}
+    return { code: a.code, status: a.status };
+  },
+});

@@ -6,6 +6,7 @@ import { notifyInApp } from "@/lib/notifications/in-app";
 import { ACTIVE_EXCEPTION_STATUSES, EXCEPTION_RULES, SLA_HOURS, dueAtFor } from "./rules";
 import { checkResolutionFits, postResolution } from "./postings";
 import { applyPumpStep } from "./pump-repair";
+import { raiseRecalibrationTasks } from "./recalibration";
 
 /**
  * EXC-001 (L13): the exception lifecycle on tickets. Worker-safe (no next/*).
@@ -83,9 +84,11 @@ export async function actOnException(input: ExceptionInput) {
     const journalId = input.action === "verify" && t.resolutionType ? await postResolution(tx, t, t.resolutionType, input.actorId, now) : null;
     // EXC-002: an equipment fault moves its pump: repair under way → MAINTENANCE; verified → ACTIVE.
     const pump = input.action === "triage" ? null : await applyPumpStep(tx, t, input.action === "verify" ? "back_in_service" : "repairing", input.actorId);
-    const reason = journalId ? [remark, `Posted journal ${journalId}`].filter(Boolean).join(" · ") : remark;
+    // A meter error leaves the pumps on that tank to recalibrate: one task each.
+    const recalibration = input.action === "verify" ? await raiseRecalibrationTasks(tx, t, t.resolutionType, input.actorId, now) : [];
+    const reason = [remark, journalId ? `Posted journal ${journalId}` : null, recalibration.length ? `Opened ${recalibration.length} recalibration task${recalibration.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || null;
     await recordTransition(tx, { tenantId: t.tenantId, aggregateType: "Exception", aggregateId: t.id, action: input.action, fromState: t.status, toState: to, actorId: input.actorId, reason });
-    return Object.assign(updated, { journalId, pump });
+    return Object.assign(updated, { journalId, pump, recalibrationTaskIds: recalibration });
   });
 }
 

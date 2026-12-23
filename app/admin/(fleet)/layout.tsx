@@ -14,6 +14,7 @@ import { formatScope, validateScope } from "@/lib/workspace/scope";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
+import { TenantAccentStyle } from "@/components/tenant/tenant-accent";
 
 // UX-003: the navigation lives in one catalogue for every lens (lib/workspace/nav.ts).
 
@@ -202,6 +203,7 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       headerActions={<WhatsNew />}
     >
       <UnauthorizedToast />
+      <TenantAccentStyle colour={settings.primaryColor} />
       <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
       <AnnouncementBanners />
       {children}

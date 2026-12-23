@@ -11,6 +11,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { TENANT_HOME } from "@/lib/workspace/routes";
+import { supportSessionForHandoff } from "@/lib/auth/impersonation-session";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,27 @@ export async function POST(request: Request) {
     const user = await prisma.tenantUser.findUnique({ where: { id: result.userId } });
     if (!user || user.tenantId !== tenant.id || user.status !== "ACTIVE" || isLocked(user.lockedUntil)) {
       throw new DomainError(401, "handoff_invalid", "Sign in with your password.");
+    }
+
+    // ID-008: a support ("view as") hand-off: the session ends with its log, is never a
+    // sign-in of the user (no lastLoginAt, no password step) and is audited as the staff member.
+    if (result.impersonationId) {
+      const support = await supportSessionForHandoff(result.impersonationId, tenant.id, user.id);
+      if (!support || support.ttlMs < 1000) throw new DomainError(401, "handoff_invalid", "This support session has ended. Start a new one from the console.");
+      await createSession({ userId: user.id, userType: "TENANT", tenantId: tenant.id, scope: "FULL", ip: meta.ip, userAgent: meta.userAgent, ttlMs: support.ttlMs, impersonation: { id: support.id, readOnly: support.readOnly } });
+      await audit({
+        actorType: "PLATFORM_USER",
+        actorId: support.platformUserId,
+        action: "impersonation.sign_in",
+        tenantId: tenant.id,
+        targetType: "TenantUser",
+        targetId: user.id,
+        after: { impersonationId: support.id, readOnly: support.readOnly, impersonating: user.id },
+        impersonationId: support.id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+      return ok({ redirect: TENANT_HOME });
     }
 
     await prisma.tenantUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });

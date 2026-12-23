@@ -82,6 +82,11 @@ const CAPTURE_MODELS = new Set([
 /** BIL-012: throws when the bound billing state forbids this write. */
 export function assertWriteAllowed(policy: WritePolicy | undefined, model: string, operation: string, now = Date.now()): void {
   if (!policy || !WRITE_OPS.has(operation)) return;
+  // ID-008: a view-only support session may only add to the audit log.
+  if (policy.strict) {
+    if (model === "ActivityLog") return;
+    throw new BillingReadOnlyError(policy.message, { code: policy.strict.code, status: 403 });
+  }
   if (ALWAYS_WRITABLE.has(model)) return;
   // Users can still change their password, profile and push tokens.
   if (model === "TenantUser" && operation === "update") return;

@@ -5,6 +5,7 @@ import { defineMachine, recordTransition } from "@/lib/state/machine";
 import { notifyInApp } from "@/lib/notifications/in-app";
 import { ACTIVE_EXCEPTION_STATUSES, EXCEPTION_RULES, SLA_HOURS, dueAtFor } from "./rules";
 import { checkResolutionFits, postResolution } from "./postings";
+import { applyPumpStep } from "./pump-repair";
 
 /**
  * EXC-001 (L13): the exception lifecycle on tickets. Worker-safe (no next/*).
@@ -38,7 +39,7 @@ export async function actOnException(input: ExceptionInput) {
   const remark = input.remark?.trim() || null;
   const t = await prisma.ticket.findUnique({
     where: { id: input.ticketId },
-    select: { id: true, tenantId: true, stationId: true, status: true, category: true, severity: true, resolvedById: true, resolutionType: true, stationDayId: true, sourceKey: true },
+    select: { id: true, tenantId: true, stationId: true, status: true, category: true, severity: true, resolvedById: true, resolutionType: true, stationDayId: true, sourceKey: true, pumpId: true },
   });
   if (!t || t.tenantId !== input.tenantId) throw new DomainError(404, "not_found", "Exception not found.");
   const to = exceptionMachine.next(t.status, input.action);
@@ -80,9 +81,11 @@ export async function actOnException(input: ExceptionInput) {
     const updated = await tx.ticket.update({ where: { id: t.id }, data });
     // L13: closing posts what the resolution means for the books, in the same transaction.
     const journalId = input.action === "verify" && t.resolutionType ? await postResolution(tx, t, t.resolutionType, input.actorId, now) : null;
+    // EXC-002: an equipment fault moves its pump: repair under way → MAINTENANCE; verified → ACTIVE.
+    const pump = input.action === "triage" ? null : await applyPumpStep(tx, t, input.action === "verify" ? "back_in_service" : "repairing", input.actorId);
     const reason = journalId ? [remark, `Posted journal ${journalId}`].filter(Boolean).join(" · ") : remark;
     await recordTransition(tx, { tenantId: t.tenantId, aggregateType: "Exception", aggregateId: t.id, action: input.action, fromState: t.status, toState: to, actorId: input.actorId, reason });
-    return Object.assign(updated, { journalId });
+    return Object.assign(updated, { journalId, pump });
   });
 }
 

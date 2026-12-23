@@ -2,6 +2,8 @@ import { FormatProvider } from "@/components/format-provider";
 import { requireExistingTenant } from "@/lib/auth/tenant-page";
 import { DEFAULT_FORMAT_PREFS } from "@/lib/format";
 import { tenantFormatPrefs } from "@/lib/format/tenant";
+import { currentSupportBanner } from "@/lib/auth/impersonation-session";
+import { SupportSessionBanner } from "@/components/tenant/support-session-banner";
 
 /**
  * Wraps the entire tenant-admin segment (`admin/auth/*`, `admin/(station)/*`,
@@ -20,5 +22,12 @@ export default async function AdminLayout({
 }) {
   const page = await requireExistingTenant();
   const prefs = page.tenant ? await tenantFormatPrefs(page.tenant.id) : DEFAULT_FORMAT_PREFS;
-  return <FormatProvider prefs={prefs}>{children}</FormatProvider>;
+  // ID-008: OpsTrack support viewing this workspace is always visible.
+  const support = page.tenant ? await currentSupportBanner() : null;
+  return (
+    <FormatProvider prefs={prefs}>
+      {support ? <SupportSessionBanner staff={support.staff} reason={support.reason} readOnly={support.readOnly} expiresAt={support.expiresAt.toISOString()} /> : null}
+      {children}
+    </FormatProvider>
+  );
 }

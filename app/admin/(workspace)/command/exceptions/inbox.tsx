@@ -21,6 +21,7 @@ type Item = {
   id: string; title: string; category: Category; status: string; severity: Severity; dueAt: string; overdue: boolean;
   escalationLevel: number; resolutionType: string | null; resolvedById: string | null; remark: string | null;
   station: { id: string; name: string }; owner: Person | null;
+  pump: { id: string; name: string; status: PumpStatus } | null;
   actions: Action[];
 };
 type FleetItem = {
@@ -28,6 +29,9 @@ type FleetItem = {
   dueAt: string; overdue: boolean; where: string; href: string;
 };
 type Person = { id: string; firstName: string | null; lastName: string | null };
+type PumpStatus = "ACTIVE" | "MAINTENANCE" | "OFFLINE" | "ISSUE";
+/** EXC-002: where an equipment fault's pump stands. */
+const PUMP_STATUS_LABEL: Record<PumpStatus, string> = { ACTIVE: "in service", MAINTENANCE: "under repair", OFFLINE: "offline", ISSUE: "out of service" };
 
 /** One row in the list: a station exception (actionable here) or a fleet item (handled on its own page). */
 type Row =
@@ -120,7 +124,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
     if (!open) return;
     setPending(true);
     const { item, action } = open;
-    const res = await apiPost<{ journalId: string | null }>(`/api/tenant/tickets/${item.id}/exception`, {
+    const res = await apiPost<{ journalId: string | null; pump: { to: PumpStatus } | null }>(`/api/tenant/tickets/${item.id}/exception`, {
       action,
       ...(action === "triage" ? { ownerId: ownerId || null, severity } : {}),
       ...(action === "resolve" ? { resolutionType: resolution } : {}),
@@ -128,7 +132,8 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
     });
     setPending(false);
     if (res.error) { toast.error(res.error.message); return; }
-    toast.success(res.data?.journalId ? `${ACTION_LABEL[action]}: done, and posted to the books` : `${ACTION_LABEL[action]}: done`);
+    const pumpNote = res.data?.pump && item.pump ? ` ${item.pump.name} is now ${PUMP_STATUS_LABEL[res.data.pump.to]}.` : "";
+    toast.success((res.data?.journalId ? `${ACTION_LABEL[action]}: done, and posted to the books.` : `${ACTION_LABEL[action]}: done.`) + pumpNote);
     setOpen(null);
     router.refresh();
   }
@@ -145,6 +150,15 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
   const needsRemark = open && (open.action === "resolve" || open.action === "reject_resolution");
   const verifyNote = open?.action === "verify" && open.item.resolutionType ? POSTS[open.item.resolutionType] : null;
   const resolveNote = open?.action === "resolve" && resolution ? POSTS[resolution] : null;
+  // EXC-002: say what the step does to the faulty pump.
+  const openPump = open && open.item.category === "EQUIPMENT_FAULT" ? open.item.pump : null;
+  const pumpNote = !openPump || (openPump.status !== "ISSUE" && openPump.status !== "MAINTENANCE")
+    ? null
+    : open?.action === "verify"
+      ? `Verifying returns ${openPump.name} to service, unless another fault on it is still open.`
+      : open?.action === "investigate" || open?.action === "resolve" || open?.action === "reject_resolution"
+        ? `${openPump.name} shows as under repair until the fix is verified.`
+        : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -212,6 +226,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                   {r.type === "ticket" ? `${r.item.station.name} · ${name(r.item.owner)} · ` : ""}
                   <span className={r.overdue ? "text-destructive" : undefined} title={formatDateTime(r.dueAt)}>{clock(r.dueAt, nowMs)}</span>
                   {r.type === "ticket" && r.item.resolutionType ? ` · ${RESOLUTION_LABEL[r.item.resolutionType] ?? r.item.resolutionType}` : ""}
+                  {r.type === "ticket" && r.item.category === "EQUIPMENT_FAULT" && r.item.pump ? ` · ${r.item.pump.name} ${PUMP_STATUS_LABEL[r.item.pump.status]}` : ""}
                 </p>
               </div>
               {r.type === "fleet" ? (
@@ -271,6 +286,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                   </div>
                 ) : null}
                 {verifyNote ? <p className="rounded-md border border-border bg-muted/40 p-3 text-sm">{verifyNote}</p> : null}
+                {pumpNote ? <p className="rounded-md border border-border bg-muted/40 p-3 text-sm">{pumpNote}</p> : null}
                 <div className="space-y-1.5">
                   <Label htmlFor="exc-remark">{open.action === "reject_resolution" ? "Why isn't the resolution accepted?" : open.action === "resolve" ? "What was done?" : "Note (optional)"}</Label>
                   <Textarea id="exc-remark" rows={3} value={remark} onChange={(e) => setRemark(e.target.value)} />

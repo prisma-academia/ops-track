@@ -22,15 +22,15 @@ type HandoffUserType = "TENANT" | "CLIENT";
 
 type HandoffDb = {
   handoffCode: {
-    create(args: { data: { id: string; tenantId: string; userId: string; userType: HandoffUserType; uaHash: string | null; expiresAt: Date } }): PromiseLike<unknown>;
+    create(args: { data: { id: string; tenantId: string; userId: string; userType: HandoffUserType; uaHash: string | null; expiresAt: Date; impersonationId?: string | null } }): PromiseLike<unknown>;
     updateMany(args: { where: { id: string; tenantId: string; usedAt: null; expiresAt: { gt: Date } }; data: { usedAt: Date } }): PromiseLike<{ count: number }>;
-    findUnique(args: { where: { id: string } }): PromiseLike<{ userId: string; userType: string; uaHash: string | null } | null>;
+    findUnique(args: { where: { id: string } }): PromiseLike<{ userId: string; userType: string; uaHash: string | null; impersonationId?: string | null } | null>;
   };
 };
 
 export async function mintHandoff(
   db: HandoffDb,
-  input: { tenantId: string; userId: string; userType: HandoffUserType; userAgent: string | null | undefined },
+  input: { tenantId: string; userId: string; userType: HandoffUserType; userAgent: string | null | undefined; /** ID-008: the support session this code opens. */ impersonationId?: string | null },
   now: Date = new Date(),
 ): Promise<string> {
   const code = randomBytes(32).toString("base64url");
@@ -42,12 +42,13 @@ export async function mintHandoff(
       userType: input.userType,
       uaHash: uaHash(input.userAgent),
       expiresAt: new Date(now.getTime() + HANDOFF_TTL_MS),
+      ...(input.impersonationId ? { impersonationId: input.impersonationId } : {}),
     },
   });
   return code;
 }
 
-export type HandoffResult = { ok: true; userId: string; userType: HandoffUserType } | { ok: false; reason: "invalid" | "other_browser" };
+export type HandoffResult = { ok: true; userId: string; userType: HandoffUserType; impersonationId: string | null } | { ok: false; reason: "invalid" | "other_browser" };
 
 /** Claim a code for this tenant. Any failure burns nothing but the claimed code itself. */
 export async function redeemHandoff(
@@ -66,5 +67,5 @@ export async function redeemHandoff(
   const row = await db.handoffCode.findUnique({ where: { id } });
   if (!row) return { ok: false, reason: "invalid" };
   if (row.uaHash && row.uaHash !== uaHash(input.userAgent)) return { ok: false, reason: "other_browser" };
-  return { ok: true, userId: row.userId, userType: row.userType as HandoffUserType };
+  return { ok: true, userId: row.userId, userType: row.userType as HandoffUserType, impersonationId: row.impersonationId ?? null };
 }

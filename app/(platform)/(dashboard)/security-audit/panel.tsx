@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Tenant = { id: string; name: string };
 type AuditRow = { id: string; at: string; tenantName: string | null; tenantId: string | null; actorType: string; actor: string | null; action: string; targetType: string | null; targetId: string | null; ip: string | null };
-type Session = { id: string; staff: string; tenantName: string | null; reason: string; startedAt: string; expiresAt: string; endedAt: string | null; state: "active" | "ended" | "expired"; readOnly: boolean };
+type Session = { id: string; staff: string; tenantName: string | null; reason: string; startedAt: string; expiresAt: string; endedAt: string | null; state: "active" | "ended" | "expired"; readOnly: boolean; platformUserId: string };
 type Dsr = { id: string; reference: string; type: "EXPORT" | "DELETE"; status: string; subjectName: string; subjectKind: string; tenantId: string | null; receivedAt: string; dueAt: string; overdue: boolean; daysLeft: number; identityVerifiedAt: string | null };
 type SignIns = {
   failed: { hours: number; totals: Record<string, number>; accounts: { scope: string; scopeLabel: string; workspace: string | null; who: string; failures: number; lastAt: string | null }[]; topIps: { ip: string | null; failures: number }[] };
@@ -352,7 +352,7 @@ function StartSupportSession({ tenants, onStarted }: { tenants: Tenant[]; onStar
   );
 }
 
-function Impersonations({ canWrite, tenants }: { canWrite: boolean; tenants: Tenant[] }) {
+function Impersonations({ canWrite, tenants, meId }: { canWrite: boolean; tenants: Tenant[]; meId: string }) {
   const [rows, setRows] = useState<Session[]>([]);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
@@ -371,9 +371,16 @@ function Impersonations({ canWrite, tenants }: { canWrite: boolean; tenants: Ten
     if (res.error) setError(res.error.message);
     await load();
   }
+  // ID-008: open the workspace in this browser (single-use, 60 s hand-off; the session ends with this row).
+  async function open(id: string) {
+    setError(null);
+    const res = await apiPost<{ url: string }>(`/api/platform/impersonations/${id}/open`, {});
+    if (res.error || !res.data) return setError(res.error?.message ?? "Couldn't open the workspace.");
+    window.open(res.data.url, "_blank", "noopener");
+  }
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Support &ldquo;view as workspace&rdquo; sessions: who, which workspace, why, and for how long (30 minutes at most, read-only by default). The view-as sign-in itself is not switched on yet; this log is ready for it.</p>
+      <p className="text-sm text-muted-foreground">Support &ldquo;view as workspace&rdquo; sessions: who, which workspace, why, and for how long (30 minutes at most, view only by default). Open the workspace from your own active session: it opens in a new tab with a banner, ends when this session stops or runs out, and everything done in it is logged under your name.</p>
       {canWrite && <StartSupportSession tenants={tenants} onStarted={() => void load()} />}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="rounded-md border">
@@ -400,7 +407,10 @@ function Impersonations({ canWrite, tenants }: { canWrite: boolean; tenants: Ten
                 <TableCell>
                   <Badge variant={r.state === "active" ? "default" : "secondary"}>{r.state}</Badge>
                 </TableCell>
-                <TableCell>{canWrite && r.state !== "ended" && <Button size="sm" variant="outline" onClick={() => void stop(r.id)}>Stop</Button>}</TableCell>
+                <TableCell className="whitespace-nowrap space-x-2">
+                  {canWrite && r.state === "active" && r.platformUserId === meId && <Button size="sm" onClick={() => void open(r.id)}>Open workspace</Button>}
+                  {canWrite && r.state !== "ended" && <Button size="sm" variant="outline" onClick={() => void stop(r.id)}>Stop</Button>}
+                </TableCell>
               </TableRow>
             ))}
             {!rows.length && (
@@ -611,7 +621,7 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
   );
 }
 
-export function SecurityAuditPanel({ tenants, canWrite }: { tenants: Tenant[]; canWrite: boolean }) {
+export function SecurityAuditPanel({ tenants, canWrite, meId }: { tenants: Tenant[]; canWrite: boolean; meId: string }) {
   return (
     <Tabs defaultValue="audit">
       <TabsList>
@@ -624,7 +634,7 @@ export function SecurityAuditPanel({ tenants, canWrite }: { tenants: Tenant[]; c
         <AuditLog tenants={tenants} />
       </TabsContent>
       <TabsContent value="impersonation" className="pt-4">
-        <Impersonations canWrite={canWrite} tenants={tenants} />
+        <Impersonations canWrite={canWrite} tenants={tenants} meId={meId} />
       </TabsContent>
       <TabsContent value="dsr" className="pt-4">
         <DataRequests tenants={tenants} canWrite={canWrite} />

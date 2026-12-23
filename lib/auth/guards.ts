@@ -2,7 +2,8 @@ import { canonicalPermissions } from "@/lib/auth/permission-merge";
 import { headers } from "next/headers";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
-import { runWithContext, enterContext } from "@/lib/db/tenant-context";
+import { runWithContext, enterContext, IMPERSONATION_READ_ONLY } from "@/lib/db/tenant-context";
+import { checkImpersonation, impersonationContext } from "@/lib/auth/impersonation-session";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
@@ -82,8 +83,18 @@ export async function requireTenantActor(
   if (session.scope !== "FULL") {
     throw new AuthError(401, "Must complete password change.");
   }
+  // ID-008: a support ("view as") session lives only as long as its log; view-only writes nothing.
+  const support = await checkImpersonation(session);
+  if (support && "ended" in support) throw new AuthError(401, "The support session has ended.");
+  const impersonation = impersonationContext(support);
+  const supportPolicy = impersonation?.readOnly ? IMPERSONATION_READ_ONLY : undefined;
+  // ID-008: view only means no mutation at all, not just no tenant-table writes (sessions, devices, uploads).
+  const method = (await headers()).get("x-opstrack-method");
+  if (supportPolicy && method && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) {
+    throw new DomainError(403, "impersonation_read_only", supportPolicy.message ?? "This is a view-only support session.");
+  }
   // Bind tenant context for the remainder of this request handler.
-  enterContext({ mode: "tenant-admin", tenantId: session.tenantId });
+  enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy: supportPolicy, impersonation });
   const user = await prisma.tenantUser.findUnique({
     where: { id: session.userId },
   });
@@ -102,8 +113,8 @@ export async function requireTenantActor(
   // TEN-001: the module must also be in the plan (self-serve billing only; cached 30 s).
   if (module) await assertModuleInPlan(session.tenantId, module);
   // BIL-012: rebind with the billing write policy (read-only states).
-  const writePolicy = writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
-  if (writePolicy) enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy });
+  const writePolicy = supportPolicy ?? writePolicyFor(await tenantAccess(session.tenantId), !!tenant.readOnlyAt);
+  if (writePolicy) enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy, impersonation });
 
   const actor: TenantActor = {
     kind: "tenant",

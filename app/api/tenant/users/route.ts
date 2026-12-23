@@ -309,7 +309,8 @@ export async function POST(request: Request) {
         activeModules,
         organizationId: stationOrgId,
         ...(body.stationId ? { stations: { connect: { id: body.stationId } } } : {}),
-        ...(inviteContext === "STATION" ? { stationPermissions: perms } : { fleetPermissions: perms }),
+        // ID-007: remember the template so role drift can be reported later.
+        ...(inviteContext === "STATION" ? { stationPermissions: perms, stationRoleTemplateId: role.id } : { fleetPermissions: perms, fleetRoleTemplateId: role.id }),
       },
     });
     await recordPassword("TENANT", user.id, passwordHash);

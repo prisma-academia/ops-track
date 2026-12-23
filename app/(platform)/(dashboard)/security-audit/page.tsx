@@ -12,7 +12,7 @@ export default async function SecurityAuditPage() {
     <div className="space-y-6">
       <PageHeader title="Security & audit" />
       <p className="text-sm text-muted-foreground">Every recorded action is permanent: the database refuses edits and deletions. Filter and download the log, record support sessions (the workspace owners are told), check failed sign-ins, lockouts and signed-in staff, and track people&apos;s requests for a copy or deletion of their data (answer within 30 days).</p>
-      <SecurityAuditPanel tenants={tenants} canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key)} />
+      <SecurityAuditPanel tenants={tenants} canWrite={hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key)} meId={actor.userId} />
     </div>
   );
 }

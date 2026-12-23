@@ -22,6 +22,7 @@ import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backup
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
+import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -65,4 +66,6 @@ export const JOBS: Job[] = [
   { name: "order-pnl-refresh", schedule: { kind: "every", minutes: 15 }, run: (now) => refreshOrderPnl(now, 30) },
   // DM-008: nightly safety net: order P&L for the last 120 days, and receivables / payables ageing at the new day.
   { name: "read-models-nightly", schedule: { kind: "daily", at: "01:45" }, run: async (now) => ({ orderPnl: await rebuildOrderPnl({ from: new Date(now.getTime() - 120 * 86_400_000).toISOString().slice(0, 10) }), ageing: await rebuildAgeing({ now }) }) },
+  // DM-010: next months' partitions for tables already converted; weekly reminder when one passes ~20M rows.
+  { name: "partition-maintenance", schedule: { kind: "daily", at: "04:15" }, run: (now) => runPartitionMaintenance(now) },
 ];

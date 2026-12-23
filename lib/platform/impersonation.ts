@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { sendEmail } from "@/lib/email/send";
 import { notificationEmail } from "@/lib/email/templates";
+import { revokeSupportSessions } from "@/lib/auth/impersonation-session";
 
 /**
  * CON-012: the impersonation ("view as tenant") log. The console has no
@@ -31,7 +32,10 @@ export function stateOf(row: { endedAt: Date | null; expiresAt: Date }, now = ne
 /** Closes this staff member's sessions that ran out of time without being stopped. */
 async function closeExpired(platformUserId: string, now: Date) {
   const open = await prisma.impersonationLog.findMany({ where: { platformUserId, endedAt: null, expiresAt: { lte: now } }, select: { id: true, expiresAt: true } });
-  for (const o of open) await prisma.impersonationLog.updateMany({ where: { id: o.id, endedAt: null }, data: { endedAt: o.expiresAt, endReason: "expired" } });
+  for (const o of open) {
+    await prisma.impersonationLog.updateMany({ where: { id: o.id, endedAt: null }, data: { endedAt: o.expiresAt, endReason: "expired" } });
+    await revokeSupportSessions(o.id, now); // ID-008
+  }
 }
 
 export async function startImpersonation(
@@ -73,6 +77,8 @@ export async function endImpersonation(id: string, actor: { userId: string; isSu
   const expired = stateOf(row, now) === "expired";
   const r = await prisma.impersonationLog.updateMany({ where: { id, endedAt: null }, data: { endedAt: expired ? row.expiresAt : now, endReason: expired ? "expired" : "ended" } });
   if (r.count === 0) throw new DomainError(409, "impersonation_ended", "This session has already ended.");
+  // ID-008: the workspace tab opened from it is signed out at once.
+  await revokeSupportSessions(id, now);
   return prisma.impersonationLog.findUniqueOrThrow({ where: { id } });
 }
 

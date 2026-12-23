@@ -405,34 +405,37 @@ model PlatformUser {
 }
 
 model TenantUser {
-  id                  String         @id @default(cuid())
-  tenantId            String
-  tenant              Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  email               String
-  passwordHash        String
-  mustChangePassword  Boolean        @default(true)
-  status              UserStatus     @default(ACTIVE)
-  bannedReason        String?
-  firstName           String?
-  lastName            String?
-  otherName           String?
-  phone               String?
-  isOwner             Boolean        @default(false)
-  organizationId      String?
-  organization        Organization?  @relation("OrgUsers", fields: [organizationId], references: [id], onDelete: SetNull)
-  activeModules       AppModule[]    @default([STATION, FLEET])
-  stationPermissions  String[]       @default([])
-  fleetPermissions    String[]       @default([])
+  id                    String         @id @default(cuid())
+  tenantId              String
+  tenant                Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email                 String
+  passwordHash          String
+  mustChangePassword    Boolean        @default(true)
+  status                UserStatus     @default(ACTIVE)
+  bannedReason          String?
+  firstName             String?
+  lastName              String?
+  otherName             String?
+  phone                 String?
+  isOwner               Boolean        @default(false)
+  organizationId        String?
+  organization          Organization?  @relation("OrgUsers", fields: [organizationId], references: [id], onDelete: SetNull)
+  activeModules         AppModule[]    @default([STATION, FLEET])
+  stationPermissions    String[]       @default([])
+  fleetPermissions      String[]       @default([])
+  /// ID-007: the role template last applied per module (copy-at-assignment; drift is reported, never propagated). No FK: a deleted template shows as "template removed".
+  stationRoleTemplateId String?
+  fleetRoleTemplateId   String?
   /// NOT-003: { announcements: {email, push}, alerts: {email, push}, quietHours: {start, end} | null }. Null = defaults.
-  notificationPrefs   Json?
+  notificationPrefs     Json?
   /// ID-002: the largest amount (₦) this user may approve; null = up to the owner threshold. Owners are unlimited.
-  approvalLimit       Decimal?       @db.Decimal(18, 2)
-  createdAt           DateTime       @default(now())
-  lastLoginAt         DateTime?
-  failedLoginAttempts Int            @default(0)
-  lockedUntil         DateTime?
-  expoPushTokens      String[]       @default([])
-  ownedOrganizations  Organization[] @relation("OrgOwner")
+  approvalLimit         Decimal?       @db.Decimal(18, 2)
+  createdAt             DateTime       @default(now())
+  lastLoginAt           DateTime?
+  failedLoginAttempts   Int            @default(0)
+  lockedUntil           DateTime?
+  expoPushTokens        String[]       @default([])
+  ownedOrganizations    Organization[] @relation("OrgOwner")
 
   stations                Station[]             @relation("StationStaff")
   assignedBankAccounts    StationBankAccount[]  @relation("BankAccountAssignedBy")
@@ -763,24 +766,27 @@ model Permission {
 }
 
 model ActivityLog {
-  id         String    @id @default(cuid())
-  tenantId   String?
-  tenant     Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
-  actorType  ActorType
-  actorId    String?
-  module     AppModule @default(STATION)
-  action     String
-  targetType String?
-  targetId   String?
-  beforeJson Json?
-  afterJson  Json?
-  ip         String?
-  userAgent  String?
-  createdAt  DateTime  @default(now())
+  id              String    @id @default(cuid())
+  tenantId        String?
+  tenant          Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  actorType       ActorType
+  actorId         String?
+  module          AppModule @default(STATION)
+  action          String
+  targetType      String?
+  targetId        String?
+  beforeJson      Json?
+  afterJson       Json?
+  ip              String?
+  userAgent       String?
+  createdAt       DateTime  @default(now())
+  /// ID-008: set when the action was taken in an OpsTrack support ("view as") session; actorType is then PLATFORM_USER.
+  impersonationId String?
 
   @@index([tenantId, createdAt])
   @@index([actorId])
   @@index([action])
+  @@index([impersonationId])
 }
 
 model OtpRequest {
@@ -801,27 +807,31 @@ model OtpRequest {
 
 model Session {
   /// SEC-012: "h:" + sha256(token). Never the token itself (pre-hash rows are re-keyed on first use).
-  id           String          @id
-  userId       String
-  userType     SessionUserType
-  tenantId     String?
-  scope        SessionScope    @default(FULL)
-  issuedAt     DateTime        @default(now())
-  expiresAt    DateTime
-  revokedAt    DateTime?
+  id                    String          @id
+  userId                String
+  userType              SessionUserType
+  tenantId              String?
+  scope                 SessionScope    @default(FULL)
+  issuedAt              DateTime        @default(now())
+  expiresAt             DateTime
+  revokedAt             DateTime?
   /// ID-005: last authenticator check on this session (sign-in or step-up).
-  mfaAt        DateTime?
+  mfaAt                 DateTime?
   /// SEC-012: last request seen (throttled); drives the idle timeout.
-  lastSeenAt   DateTime?
-  ip           String?
-  userAgent    String?
+  lastSeenAt            DateTime?
+  ip                    String?
+  userAgent             String?
   /// ID-004: idle limit for this session in seconds (kiosk sessions); null = the default for its user type.
-  idleLimitSec Int?
+  idleLimitSec          Int?
   /// ID-003: the enrolled device this session belongs to (mobile apps); null for browsers.
-  deviceId     String?
-  device       Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  deviceId              String?
+  device                Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  /// ID-008: a support "view as" session opened from this ImpersonationLog row; ends with it.
+  impersonationId       String?
+  impersonationReadOnly Boolean?
 
   @@index([userId, userType])
+  @@index([impersonationId])
   @@index([tenantId])
   @@index([expiresAt])
   @@index([deviceId])
@@ -885,15 +895,17 @@ model RefreshToken {
 /// tenant host (e.g. self-serve sign-up on app. → {slug}.). Valid 60 s.
 model HandoffCode {
   /// "h:" + sha256(code). The code itself is never stored.
-  id        String          @id
-  tenantId  String
-  userId    String
-  userType  SessionUserType
+  id              String          @id
+  tenantId        String
+  userId          String
+  userType        SessionUserType
   /// sha256 of the minting browser's user agent; redemption must match.
-  uaHash    String?
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime        @default(now())
+  uaHash          String?
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime        @default(now())
+  /// ID-008: the support session this code opens (view as); null for ordinary hand-offs.
+  impersonationId String?
 
   @@index([expiresAt])
   @@map("handoff_codes")

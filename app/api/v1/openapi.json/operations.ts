@@ -100,6 +100,10 @@ import * as staffSessionRevoke from "@/app/api/platform/sessions/revoke/route";
 import * as outboxRetryFailed from "@/app/api/platform/operations/outbox/retry-failed/route";
 import * as securitySignIns from "@/app/api/platform/security/sign-ins/route";
 import * as securitySessionRevoke from "@/app/api/platform/security/sessions/[ref]/revoke/route";
+import * as roleDrift from "@/app/api/tenant/users/role-drift/route";
+import * as reapplyRole from "@/app/api/tenant/users/[id]/reapply-role/route";
+import * as impersonationOpen from "@/app/api/platform/impersonations/[id]/open/route";
+import * as supportSession from "@/app/api/tenant/support-session/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -235,4 +239,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/operations/outbox/retry-failed", tag: "Console", summary: "Retry every failed background queue item (optionally of one type) now (step-up)", spec: outboxRetryFailed.POST.spec },
   { method: "GET", path: "/platform/security/sign-ins", tag: "Console", summary: "Failed sign-ins, accounts locked out now and live console staff sessions", spec: securitySignIns.GET.spec },
   { method: "POST", path: "/platform/security/sessions/[ref]/revoke", tag: "Console", summary: "Sign a console staff session out now (reason audited)", spec: securitySessionRevoke.POST.spec },
+  { method: "GET", path: "/tenant/users/role-drift", tag: "Workspace", summary: "Users whose permissions differ from the role template they were given (ID-007)", spec: roleDrift.GET.spec },
+  { method: "POST", path: "/tenant/users/[id]/reapply-role", tag: "Workspace", summary: "Re-apply a user's recorded role template in one module, if the shown difference still holds", spec: reapplyRole.POST.spec },
+  { method: "POST", path: "/platform/impersonations/[id]/open", tag: "Console", summary: "Open the workspace for your own active support session (single-use hand-off link)", spec: impersonationOpen.POST.spec },
+  { method: "DELETE", path: "/tenant/support-session", tag: "Auth", summary: "End the OpsTrack support session this browser is in and sign it out", spec: supportSession.DELETE.spec },
 ];

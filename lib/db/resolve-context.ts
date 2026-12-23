@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { findUsableSession, sessionCookieNames, type SessionKind } from "@/lib/auth/session-token";
-import { getContext, type RequestContext } from "@/lib/db/tenant-context";
+import { getContext, IMPERSONATION_READ_ONLY, type RequestContext } from "@/lib/db/tenant-context";
 import { basePrisma } from "@/lib/db/base-client";
 import { resolveHost } from "@/lib/auth/context";
 
@@ -61,7 +61,9 @@ async function fromSession(): Promise<RequestContext | null> {
   }
   if (hostMode !== "tenant") return null;
   if (s.userType === "TENANT") {
-    return { mode: "tenant-admin", tenantId: s.tenantId };
+    // ID-008: a view-only support session stays view-only even on this fallback path.
+    const viewOnly = !!s.impersonationId && s.impersonationReadOnly !== false;
+    return { mode: "tenant-admin", tenantId: s.tenantId, ...(viewOnly ? { writePolicy: IMPERSONATION_READ_ONLY } : {}) };
   }
   return { mode: "tenant-client", tenantId: s.tenantId };
 }

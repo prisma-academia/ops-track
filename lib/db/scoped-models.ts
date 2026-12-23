@@ -118,6 +118,7 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
   ["PasswordResetToken", "auth infrastructure; looked up by token hash pre-login"],
   ["OtpRequest", "auth infrastructure; looked up pre-login"],
   ["HandoffCode", "auth infrastructure; redeemed by code hash pre-login, always filtered by explicit tenantId"],
+  ["Device", "auth infrastructure (ID-003); found by session or refresh token before any context exists, always filtered by userId"],
   ["TenantModule", "platform-owned entitlement rows; always filtered by explicit tenantId"],
   ["TenantSubscription", "platform-owned billing rows; always filtered by explicit tenantId"],
   ["OutboxEvent", "infrastructure; tenantId set explicitly by enqueue(); the relay is platform-wide"],
@@ -128,7 +129,9 @@ export const SCOPE_EXEMPT: ReadonlyMap<string, string> = new Map([
  * Child tables with NO tenantId column yet. They are only reachable through a
  * scoped parent relation; adding tenantId is tracked as DM migration work.
  */
-export const UNSCOPED_CHILDREN: ReadonlyMap<string, string> = new Map<string, string>([]);
+export const UNSCOPED_CHILDREN: ReadonlyMap<string, string> = new Map<string, string>([
+  ["RefreshToken", "ID-003: child of Device (auth infrastructure); redeemed by token hash before any context exists"],
+]);
 
 /** Platform-wide models with no tenant owner (QA-004 requires a reason). */
 export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([

@@ -27,9 +27,12 @@ export type CreateSessionInput = {
   scope: SessionScope;
   ip?: string | null;
   userAgent?: string | null;
+  /** ID-003: the enrolled device (mobile sign-in and refresh). */
+  deviceId?: string | null;
 };
 
-export async function createSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }> {
+/** Store a new session and return its token, without setting a cookie (mobile refresh). */
+export async function insertSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken();
   const expiresAt = new Date(Date.now() + ABSOLUTE_TTL_MS[input.userType]);
   await prisma.session.create({
@@ -43,8 +46,14 @@ export async function createSession(input: CreateSessionInput): Promise<{ token:
       expiresAt,
       ip: input.ip ?? null,
       userAgent: input.userAgent ?? null,
+      deviceId: input.deviceId ?? null,
     },
   });
+  return { token, expiresAt };
+}
+
+export async function createSession(input: CreateSessionInput): Promise<{ token: string; expiresAt: Date }> {
+  const { token, expiresAt } = await insertSession(input);
   const jar = await cookies();
   // Drop a cookie left under an older name so only the new one is sent.
   for (const name of sessionCookieNames(input.userType)) {

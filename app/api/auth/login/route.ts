@@ -20,19 +20,27 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
+import { DeviceInput, enrolDevice, issueRefreshToken, type DeviceInfo } from "@/lib/auth/devices";
 
 const Body = z.object({
   // SEC-013: one canonical form, so lockout counters cannot be split by case/whitespace.
   email: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.email()),
   password: z.string().min(1),
   surface: z.enum(["tenant_admin", "tenant_client"]).optional(),
+  /** ID-003: the mobile app's install; with it the response carries a refresh token. */
+  device: DeviceInput.optional(),
 });
+
+/** ID-003: enrol the device before the session is made, so the session belongs to it. */
+async function deviceFor(device: DeviceInfo | undefined, who: { userId: string; userType: "TENANT" | "CLIENT"; tenantId: string }, ip: string | null) {
+  return device ? enrolDevice({ ...who, device, ip }) : null;
+}
 
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
     const json = await request.json();
-    const { email, password, surface } = Body.parse(json);
+    const { email, password, surface, device } = Body.parse(json);
     const meta = requestMeta(request);
     await enforceRateLimit(RATE_PRESETS.LOGIN, [meta.ip, email.toLowerCase()]);
 
@@ -49,10 +57,10 @@ export async function POST(request: Request) {
     if (ctx.mode === "tenant") {
       const resolvedSurface = surface ?? "tenant_admin";
       if (resolvedSurface === "tenant_admin") {
-        const result = await loginTenant(ctx.slug, email, password, meta);
+        const result = await loginTenant(ctx.slug, email, password, meta, device);
         return ok(result);
       }
-      const result = await loginClient(ctx.slug, email, password, meta);
+      const result = await loginClient(ctx.slug, email, password, meta, device);
       return ok(result);
     }
     throw new DomainError(404, "not_found", "Unknown context.");
@@ -119,7 +127,7 @@ async function loginPlatform(email: string, password: string, meta: { ip: string
   return { mustChangePassword: user.mustChangePassword, redirect: user.mustChangePassword ? "/auth/change-password" : "/dashboard" };
 }
 
-async function loginTenant(slug: string, email: string, password: string, meta: { ip: string | null; userAgent: string | null }) {
+async function loginTenant(slug: string, email: string, password: string, meta: { ip: string | null; userAgent: string | null }, device?: DeviceInfo) {
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant) throw new DomainError(404, "not_found", "Unknown tenant.");
   if (tenant.status !== "ACTIVE") throw new DomainError(403, "tenant_blocked", "Tenant is not active.");
@@ -160,6 +168,7 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
   });
 
   const scope = user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
+  const enrolled = await deviceFor(device, { userId: user.id, userType: "TENANT", tenantId: tenant.id }, meta.ip);
   const { token } = await createSession({
     userId: user.id,
     userType: "TENANT",
@@ -167,7 +176,9 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
     scope,
     ip: meta.ip,
     userAgent: meta.userAgent,
+    deviceId: enrolled?.id ?? null,
   });
+  const refresh = enrolled ? { deviceId: enrolled.id, ...(await issueRefreshToken(enrolled.id)) } : {};
   await audit({
     actorType: "TENANT_USER",
     actorId: user.id,
@@ -191,6 +202,7 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
     mustChangePassword: user.mustChangePassword, 
     redirect: user.mustChangePassword ? "/admin/auth/change-password" : defaultRedirect,
     token,
+    ...refresh,
     user: {
       id: user.id,
       name: `${user.firstName} ${user.lastName}`,
@@ -208,7 +220,8 @@ async function loginClient(
   slug: string,
   email: string,
   password: string,
-  meta: { ip: string | null; userAgent: string | null }
+  meta: { ip: string | null; userAgent: string | null },
+  device?: DeviceInfo,
 ) {
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant) throw new DomainError(404, "not_found", "Unknown tenant.");
@@ -260,6 +273,7 @@ async function loginClient(
   });
 
   const scope = user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
+  const enrolled = await deviceFor(device, { userId: user.id, userType: "CLIENT", tenantId: tenant.id }, meta.ip);
   const { token } = await createSession({
     userId: user.id,
     userType: "CLIENT",
@@ -267,7 +281,9 @@ async function loginClient(
     scope,
     ip: meta.ip,
     userAgent: meta.userAgent,
+    deviceId: enrolled?.id ?? null,
   });
+  const refresh = enrolled ? { deviceId: enrolled.id, ...(await issueRefreshToken(enrolled.id)) } : {};
   await audit({
     actorType: "CLIENT",
     actorId: user.id,
@@ -289,6 +305,7 @@ async function loginClient(
     mustChangePassword: user.mustChangePassword, 
     redirect,
     token,
+    ...refresh,
     user: {
       id: user.id,
       name: `${user.firstName} ${user.lastName}`,

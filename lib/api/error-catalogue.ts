@@ -96,6 +96,8 @@ export const ERROR_CATALOGUE = {
   location_exists: 409,
   lane_exists: 409,
   rate_card_overlap: 409,
+  invalid_refresh: 401,
+  refresh_reused: 401,
   review_per_payment: 400,
   self_action: 400,
   session_completed: 400,

@@ -18,6 +18,11 @@ import * as locations from "@/app/api/tenant/fleet/locations/route";
 import * as locationClusters from "@/app/api/tenant/fleet/locations/clusters/route";
 import * as lanes from "@/app/api/tenant/fleet/lanes/route";
 import * as rateCards from "@/app/api/tenant/fleet/lanes/[id]/rate-cards/route";
+import * as refresh from "@/app/api/auth/refresh/route";
+import * as tenantDevices from "@/app/api/tenant/devices/route";
+import * as tenantDevice from "@/app/api/tenant/devices/[id]/route";
+import * as clientDevices from "@/app/api/client/devices/route";
+import * as clientDevice from "@/app/api/client/devices/[id]/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -52,4 +57,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/fleet/lanes", tag: "Fleet master data", summary: "Add a lane", spec: lanes.POST.spec },
   { method: "GET", path: "/tenant/fleet/lanes/[id]/rate-cards", tag: "Fleet master data", summary: "The rate in force on a lane", spec: rateCards.GET.spec },
   { method: "POST", path: "/tenant/fleet/lanes/[id]/rate-cards", tag: "Fleet master data", summary: "Add a rate card", spec: rateCards.POST.spec },
+  { method: "POST", path: "/auth/refresh", tag: "Auth", summary: "Trade a refresh token for a new session (mobile)", spec: refresh.POST.spec },
+  { method: "GET", path: "/tenant/devices", tag: "Auth", summary: "Devices signed in as you", spec: tenantDevices.GET.spec },
+  { method: "DELETE", path: "/tenant/devices/[id]", tag: "Auth", summary: "Sign a device out", spec: tenantDevice.DELETE.spec },
+  { method: "GET", path: "/client/devices", tag: "Client portal", summary: "Devices signed in to this account", spec: clientDevices.GET.spec },
+  { method: "DELETE", path: "/client/devices/[id]", tag: "Client portal", summary: "Sign a device out", spec: clientDevice.DELETE.spec },
 ];

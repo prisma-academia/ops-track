@@ -774,10 +774,61 @@ model Session {
   lastSeenAt DateTime?
   ip         String?
   userAgent  String?
+  /// ID-003: the enrolled device this session belongs to (mobile apps); null for browsers.
+  deviceId   String?
+  device     Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
   @@index([userId, userType])
   @@index([tenantId])
   @@index([expiresAt])
+  @@index([deviceId])
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
+  OTHER
+}
+
+/// ID-003: an app install a user signed in on. Revoking it ends its sessions and refresh tokens.
+model Device {
+  id         String          @id @default(uuid())
+  userId     String
+  userType   SessionUserType
+  tenantId   String?
+  /// Random id the app generates once per install.
+  installId  String
+  name       String?
+  platform   DevicePlatform  @default(OTHER)
+  appVersion String?
+  pushToken  String?
+  lastSeenAt DateTime        @default(now())
+  lastIp     String?
+  revokedAt  DateTime?
+  createdAt  DateTime        @default(now())
+
+  sessions      Session[]
+  refreshTokens RefreshToken[]
+
+  @@unique([userType, userId, installId])
+  @@index([tenantId])
+  @@map("devices")
+}
+
+/// ID-003: single-use, rotating refresh token for a device. "h:" + sha256(token); a used token presented again revokes the device.
+model RefreshToken {
+  id        String    @id
+  deviceId  String
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([deviceId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
 }
 
 /// DOM-005: single-use code that carries a sign-in from one host to the

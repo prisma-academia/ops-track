@@ -5,6 +5,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { DomainError } from "@/lib/api/domain-error";
 import { generatorMonthlyReport } from "@/lib/station/generators";
+import { monthChangePct, previousMonth } from "@/lib/station/generator-math";
 import { PageHeader } from "@/components/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,13 +32,18 @@ export default async function PowerReportPage({ searchParams }: { searchParams: 
   const month = sp.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : undefined;
 
   let report: Report | null = null;
+  let prior: Report | null = null;
   let error: string | null = null;
   try {
     report = await generatorMonthlyReport(actor, { month, stationId: sp.stationId || null, orgId });
+    // STN-013: the month before, for the comparison under each figure.
+    prior = await generatorMonthlyReport(actor, { month: previousMonth(report.month), stationId: sp.stationId || null, orgId });
   } catch (e) {
     if (e instanceof DomainError) error = e.message;
     else throw e;
   }
+  const vs = (pick: (r: Report) => number | null, lowerIsBetter = true) =>
+    report && prior ? { pct: monthChangePct(pick(report), pick(prior)), lowerIsBetter, month: monthLabel(prior.month) } : null;
   const csv = report ? `/api/tenant/generators/report?format=csv&month=${report.month}${sp.stationId ? `&stationId=${encodeURIComponent(sp.stationId)}` : ""}` : null;
 
   return (
@@ -72,15 +78,15 @@ export default async function PowerReportPage({ searchParams }: { searchParams: 
       {report ? (
         <>
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Stat label="Hours run">{report.totals.hours.toLocaleString("en-NG")}</Stat>
-            <Stat label="In grid outages">{report.totals.outageHours.toLocaleString("en-NG")} h</Stat>
-            <Stat label="Fuel put in">
+            <Stat label="Hours run" change={vs((r) => r.totals.hours)}>{report.totals.hours.toLocaleString("en-NG")}</Stat>
+            <Stat label="In grid outages" change={vs((r) => r.totals.outageHours)}>{report.totals.outageHours.toLocaleString("en-NG")} h</Stat>
+            <Stat label="Fuel put in" change={vs((r) => r.totals.litres)}>
               <Litres value={report.totals.litres} decimals={0} />
             </Stat>
-            <Stat label="Power cost">
+            <Stat label="Power cost" change={vs((r) => r.totals.cost)}>
               <Money value={report.totals.cost} decimals={0} />
             </Stat>
-            <Stat label="Per litre sold">{report.totals.costPerLitreSold === null ? "—" : <Money value={report.totals.costPerLitreSold} decimals={2} />}</Stat>
+            <Stat label="Per litre sold" change={vs((r) => r.totals.costPerLitreSold)}>{report.totals.costPerLitreSold === null ? "—" : <Money value={report.totals.costPerLitreSold} decimals={2} />}</Stat>
           </dl>
           <p className="text-xs text-muted-foreground">
             {monthLabel(report.month)} ({report.from} to {report.to}, {report.timezone}). Litres per hour is fuel put in over hours run in the month, so a
@@ -181,11 +187,20 @@ export default async function PowerReportPage({ searchParams }: { searchParams: 
   );
 }
 
-function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+type Change = { pct: number | null; lowerIsBetter: boolean; month: string } | null;
+
+function Stat({ label, children, change }: { label: string; children: React.ReactNode; change?: Change }) {
+  const pct = change?.pct ?? null;
+  const better = pct === null || pct === 0 ? null : change!.lowerIsBetter ? pct < 0 : pct > 0;
   return (
     <div className="rounded-lg border p-4">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums">{children}</dd>
+      {change ? (
+        <dd className={`mt-0.5 text-xs tabular-nums ${better === null ? "text-muted-foreground" : better ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+          {pct === null ? `Nothing to compare in ${change.month}` : `${pct > 0 ? "+" : ""}${pct}% on ${change.month}`}
+        </dd>
+      ) : null}
     </div>
   );
 }

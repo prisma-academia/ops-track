@@ -41,6 +41,21 @@ export function monthDays(month: string): { first: BusinessDate; last: BusinessD
   return { first, last: addDays(next, -1) };
 }
 
+/** The YYYY-MM month before `month`. */
+export function previousMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/**
+ * STN-013: change against the month before, as a % of the earlier figure.
+ * Null when there is nothing to compare with (no earlier figure, or it was 0).
+ */
+export function monthChangePct(current: number | null, previous: number | null): number | null {
+  if (current === null || previous === null || previous === 0) return null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+}
+
 type GenIn = { id: string; name: string; status: "ACTIVE" | "RETIRED"; expectedLitresPerHour: number | null };
 type LogIn = { generatorId: string; kind: "RUN" | "REFUEL" | "READING"; startedAt: Date; endedAt: Date | null; hours: number | null; reason: string | null; litres: number | null; amount: number | null };
 

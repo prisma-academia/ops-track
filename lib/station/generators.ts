@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GeneratorLog, GeneratorRunReason } from "@/lib/generated/prisma/client";
+import type { GeneratorLog, GeneratorRunReason, Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { assertOrgAccess } from "@/lib/auth/org-scope";
@@ -84,6 +84,27 @@ export const StopRunInput = z.object({
   endedAt: at.optional(),
   hourMeterEnd: meter.optional().nullable(),
   note: text(500),
+});
+
+/**
+ * STN-013: correct a logged entry in place (managers), instead of removing it
+ * and logging it again. Only the fields of the entry's kind apply; a run that
+ * is still going can't be given a stop time here (stop it instead). The
+ * reason is kept in the audit row.
+ */
+export const EditGeneratorLogInput = z.object({
+  startedAt: at.optional(),
+  endedAt: at.optional(),
+  hourMeterStart: meter.optional().nullable(),
+  /** A run's closing meter, or the meter of a refuel or reading. */
+  hourMeterEnd: meter.optional().nullable(),
+  reason: z.enum(RUN_REASONS).optional(),
+  litres: z.coerce.number().positive().max(100_000).optional(),
+  unitPrice: z.coerce.number().positive().max(1_000_000).optional().nullable(),
+  amount: z.coerce.number().min(0).max(1_000_000_000).optional().nullable(),
+  meterResetReason: text(300),
+  note: text(500),
+  editReason: z.string().trim().min(3, "Say why the entry is being corrected.").max(300),
 });
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -355,6 +376,75 @@ export async function stopGeneratorRun(actor: TenantActor, stationId: string, lo
     await refreshLastMeter(tx, log.generatorId);
     return tx.generatorLog.findUniqueOrThrow({ where: { id: log.id } });
   });
+}
+
+/** Correct a logged entry (managers). Returns the entry before and after, for the audit. */
+export async function editGeneratorLog(actor: TenantActor, stationId: string, logId: string, input: z.infer<typeof EditGeneratorLogInput>) {
+  await stationFor(actor, stationId);
+  const log = await prisma.generatorLog.findFirst({ where: { id: logId, tenantId: actor.tenantId, stationId }, include: { generator: true } });
+  if (!log) throw new DomainError(404, "not_found", "Log entry not found at this station.");
+  const pick = <T>(v: T | undefined, current: T) => (v === undefined ? current : v);
+  const resetReason = input.meterResetReason === undefined ? log.meterResetReason : blank(input.meterResetReason);
+  const note = input.note === undefined ? log.note : blank(input.note);
+  const startedAt = input.startedAt ?? log.startedAt;
+  notFuture(startedAt, log.kind === "RUN" ? "The start time" : "The time");
+
+  let data: Prisma.GeneratorLogUpdateManyMutationInput;
+  if (log.kind === "RUN") {
+    if (!log.endedAt && input.endedAt) throw new DomainError(409, "generator_running", "This run is still going. Stop it to give it a stop time.");
+    if (input.litres !== undefined || input.amount !== undefined || input.unitPrice !== undefined) throw new DomainError(400, "validation_error", "A run has no litres or cost. Correct the refuel instead.");
+    const endedAt = log.endedAt ? (input.endedAt ?? log.endedAt) : null;
+    if (endedAt) notFuture(endedAt, "The stop time");
+    const hourMeterStart = pick(input.hourMeterStart, n(log.hourMeterStart));
+    const hourMeterEnd = endedAt ? pick(input.hourMeterEnd, n(log.hourMeterEnd)) : null;
+    if (!endedAt && input.hourMeterEnd != null) throw new DomainError(400, "validation_error", "Stop the run to give its closing meter reading.");
+    const hours = endedAt ? runHours({ startedAt, endedAt, hourMeterStart, hourMeterEnd, maxHours: MAX_RUN_HOURS }) : null;
+    data = { startedAt, endedAt, hourMeterStart, hourMeterEnd, hours: hours?.hours ?? null, hoursFromMeter: hours?.fromMeter ?? null, reason: input.reason ?? log.reason, meterResetReason: resetReason, note };
+    return saveEdit(log, data, async (tx) => {
+      await assertNoOverlap(tx, log.generatorId, startedAt, endedAt, log.id);
+      await checkMeter(tx, log.generator, startedAt, hourMeterStart, resetReason, log.id);
+      if (endedAt) await checkMeter(tx, log.generator, endedAt, hourMeterEnd, null, log.id);
+    });
+  }
+  if (input.endedAt !== undefined || input.hourMeterStart !== undefined || input.reason !== undefined) {
+    throw new DomainError(400, "validation_error", "Only a run has a stop time, an opening meter reading and a reason.");
+  }
+  const hourMeterEnd = pick(input.hourMeterEnd, n(log.hourMeterEnd));
+  if (log.kind === "READING") {
+    if (hourMeterEnd === null) throw new DomainError(400, "validation_error", "A meter reading needs the hour meter.");
+    if (input.litres !== undefined || input.amount !== undefined || input.unitPrice !== undefined) throw new DomainError(400, "validation_error", "A meter reading has no litres or cost.");
+    data = { startedAt, hourMeterEnd, meterResetReason: resetReason, note };
+  } else {
+    // REFUEL: litres, price and amount stay consistent (amount = price × litres when only one is given).
+    const litres = input.litres ?? Number(log.litres ?? 0);
+    let unitPrice = pick(input.unitPrice, n(log.unitPrice));
+    let amount = pick(input.amount, n(log.amount));
+    if (input.unitPrice !== undefined && input.amount === undefined && unitPrice !== null) amount = r2(unitPrice * litres);
+    else if (input.amount !== undefined && input.unitPrice === undefined && amount !== null && amount > 0) unitPrice = r2(amount / litres);
+    else if (input.litres !== undefined && input.amount === undefined && unitPrice !== null) amount = r2(unitPrice * litres);
+    data = { startedAt, hourMeterEnd, litres, unitPrice, amount, meterResetReason: resetReason, note };
+  }
+  return saveEdit(log, data, async (tx) => {
+    await checkMeter(tx, log.generator, startedAt, hourMeterEnd, resetReason, log.id);
+  });
+}
+
+async function saveEdit(log: GeneratorLog & { generator: { id: string; updatedAt: Date } }, data: Prisma.GeneratorLogUpdateManyMutationInput, checks: (tx: Tx) => Promise<void>) {
+  const after = await prisma.$transaction(async (tx) => {
+    await claim(tx, log.generator);
+    await checks(tx);
+    // Compare-and-set on the entry too, so two managers correcting it at once can't both win.
+    const r = await tx.generatorLog.updateMany({ where: { id: log.id, updatedAt: log.updatedAt }, data });
+    if (!r.count) throw new DomainError(409, "conflict", "Someone else just changed this entry. Refresh and try again.");
+    await refreshLastMeter(tx, log.generatorId);
+    return tx.generatorLog.findUniqueOrThrow({ where: { id: log.id } });
+  });
+  return { before: log, after };
+}
+
+/** What an entry said, for audit rows. */
+export function generatorLogAudit(l: GeneratorLog) {
+  return { generatorId: l.generatorId, kind: l.kind, startedAt: l.startedAt, endedAt: l.endedAt, hourMeterStart: n(l.hourMeterStart), hourMeterEnd: n(l.hourMeterEnd), hours: n(l.hours), reason: l.reason, litres: n(l.litres), unitPrice: n(l.unitPrice), amount: n(l.amount), note: l.note };
 }
 
 /** Remove a wrong entry (managers). The generator's last meter reading follows. */

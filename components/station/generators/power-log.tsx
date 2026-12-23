@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CircleAlert, Play, Square, Trash2, Zap } from "lucide-react";
+import { CircleAlert, Pencil, Play, Square, Trash2, Zap } from "lucide-react";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,6 +61,14 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { day: "nume
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 /** A datetime-local value (local time) as an ISO instant, or undefined when empty. */
 const isoOf = (v: string) => (v ? new Date(v).toISOString() : undefined);
+/** An ISO instant as a datetime-local value (local time). */
+const localOf = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const p = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const str = (v: number | null) => (v === null ? "" : String(v));
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
 type Entry = "RUN" | "REFUEL" | "READING";
@@ -79,6 +87,8 @@ export function PowerLog({ stationId, canOperate, canManage }: { stationId: stri
   const [form, setForm] = useState({ generatorId: "", from: "", to: "", meterStart: "", meterEnd: "", reason: "GRID_OUTAGE" as Reason, litres: "", unitPrice: "", amount: "", expenseId: "", meter: "", resetReason: "", note: "" });
   const [adding, setAdding] = useState(false);
   const [gen, setGen] = useState({ name: "", ratingKva: "", fuel: "DIESEL" as Gen["fuel"], expected: "", meter: "" });
+  // STN-013: correcting an entry in place (managers).
+  const [editFor, setEditFor] = useState<{ log: Log; from: string; to: string; meterStart: string; meterEnd: string; reason: Reason; litres: string; amount: string; resetReason: string; note: string; why: string } | null>(null);
 
   const load = useCallback(async () => {
     const res = await apiGet<Board>(`${base}/generators`);
@@ -152,6 +162,37 @@ export function PowerLog({ stationId, canOperate, canManage }: { stationId: stri
   async function setStatus(g: Gen, status: Gen["status"]) {
     if (status === "RETIRED" && !(await confirm({ title: `Retire ${g.name}?`, description: "It stays in past reports, but nothing new can be logged against it. You can reactivate it later.", confirmLabel: "Retire" }))) return;
     await run(() => apiPatch(`${base}/generators/${g.id}`, { status }), status === "RETIRED" ? `${g.name} retired.` : `${g.name} reactivated.`);
+  }
+
+  function startEdit(l: Log) {
+    setEditFor({
+      log: l,
+      from: localOf(l.startedAt),
+      to: localOf(l.endedAt),
+      meterStart: str(l.hourMeterStart),
+      meterEnd: str(l.hourMeterEnd),
+      reason: l.reason ?? "GRID_OUTAGE",
+      litres: str(l.litres),
+      amount: str(l.amount),
+      resetReason: l.meterResetReason ?? "",
+      note: l.note ?? "",
+      why: "",
+    });
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editFor) return;
+    const l = editFor.log;
+    const common = { startedAt: isoOf(editFor.from), meterResetReason: editFor.resetReason || null, note: editFor.note || null, editReason: editFor.why };
+    const body =
+      l.kind === "RUN"
+        ? { ...common, ...(l.endedAt ? { endedAt: isoOf(editFor.to), hourMeterEnd: num(editFor.meterEnd) } : {}), hourMeterStart: num(editFor.meterStart), reason: editFor.reason }
+        : l.kind === "REFUEL"
+          ? { ...common, litres: Number(editFor.litres), amount: num(editFor.amount), hourMeterEnd: num(editFor.meterEnd) }
+          : { ...common, hourMeterEnd: Number(editFor.meterEnd) };
+    const ok = await run(() => apiPatch(`${base}/generator-logs/${l.id}`, body), "Entry corrected.");
+    if (ok) setEditFor(null);
   }
 
   async function remove(l: Log) {
@@ -389,6 +430,67 @@ export function PowerLog({ stationId, canOperate, canManage }: { stationId: stri
           </form>
         ) : null}
 
+        {editFor ? (
+          <form onSubmit={saveEdit} className="flex flex-wrap items-end gap-3 rounded-md border border-border p-3" aria-label="Correct an entry">
+            <p className="w-full text-sm font-medium">
+              Correct {editFor.log.generator}: {editFor.log.kind === "RUN" ? "run" : editFor.log.kind === "REFUEL" ? "refuel" : "meter reading"} of {when(editFor.log.startedAt)}
+            </p>
+            <Field id={`ed-from-${stationId}`} label={editFor.log.kind === "RUN" ? "Started" : "When"}>
+              <Input id={`ed-from-${stationId}`} type="datetime-local" required className="w-52" value={editFor.from} onChange={(e) => setEditFor((s) => (s ? { ...s, from: e.target.value } : s))} />
+            </Field>
+            {editFor.log.kind === "RUN" ? (
+              <>
+                {editFor.log.endedAt ? (
+                  <Field id={`ed-to-${stationId}`} label="Stopped">
+                    <Input id={`ed-to-${stationId}`} type="datetime-local" required className="w-52" value={editFor.to} onChange={(e) => setEditFor((s) => (s ? { ...s, to: e.target.value } : s))} />
+                  </Field>
+                ) : null}
+                <Field id={`ed-ms-${stationId}`} label="Meter at start">
+                  <Input id={`ed-ms-${stationId}`} className="w-28" inputMode="decimal" value={editFor.meterStart} onChange={(e) => setEditFor((s) => (s ? { ...s, meterStart: e.target.value } : s))} />
+                </Field>
+                {editFor.log.endedAt ? (
+                  <Field id={`ed-me-${stationId}`} label="Meter at stop">
+                    <Input id={`ed-me-${stationId}`} className="w-28" inputMode="decimal" value={editFor.meterEnd} onChange={(e) => setEditFor((s) => (s ? { ...s, meterEnd: e.target.value } : s))} />
+                  </Field>
+                ) : null}
+                <Field id={`ed-reason-${stationId}`} label="Why it ran">
+                  <Select value={editFor.reason} onValueChange={(v) => setEditFor((s) => (s ? { ...s, reason: v as Reason } : s))}>
+                    <SelectTrigger id={`ed-reason-${stationId}`} className="w-36"><SelectValue /></SelectTrigger>
+                    <SelectContent>{Object.entries(REASONS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+                  </Select>
+                </Field>
+              </>
+            ) : (
+              <>
+                {editFor.log.kind === "REFUEL" ? (
+                  <>
+                    <Field id={`ed-l-${stationId}`} label="Litres">
+                      <Input id={`ed-l-${stationId}`} className="w-24" inputMode="decimal" required value={editFor.litres} onChange={(e) => setEditFor((s) => (s ? { ...s, litres: e.target.value } : s))} />
+                    </Field>
+                    <Field id={`ed-amt-${stationId}`} label="Total paid">
+                      <Input id={`ed-amt-${stationId}`} className="w-32" inputMode="decimal" value={editFor.amount} onChange={(e) => setEditFor((s) => (s ? { ...s, amount: e.target.value } : s))} />
+                    </Field>
+                  </>
+                ) : null}
+                <Field id={`ed-m-${stationId}`} label={editFor.log.kind === "READING" ? "Hour meter" : "Hour meter (optional)"}>
+                  <Input id={`ed-m-${stationId}`} className="w-28" inputMode="decimal" required={editFor.log.kind === "READING"} value={editFor.meterEnd} onChange={(e) => setEditFor((s) => (s ? { ...s, meterEnd: e.target.value } : s))} />
+                </Field>
+              </>
+            )}
+            <Field id={`ed-reset-${stationId}`} label="Meter reset reason (if lower)">
+              <Input id={`ed-reset-${stationId}`} className="w-48" maxLength={300} value={editFor.resetReason} onChange={(e) => setEditFor((s) => (s ? { ...s, resetReason: e.target.value } : s))} />
+            </Field>
+            <Field id={`ed-note-${stationId}`} label="Note">
+              <Input id={`ed-note-${stationId}`} className="w-48" maxLength={500} value={editFor.note} onChange={(e) => setEditFor((s) => (s ? { ...s, note: e.target.value } : s))} />
+            </Field>
+            <Field id={`ed-why-${stationId}`} label="Why you're correcting it">
+              <Input id={`ed-why-${stationId}`} className="w-56" required minLength={3} maxLength={300} value={editFor.why} onChange={(e) => setEditFor((s) => (s ? { ...s, why: e.target.value } : s))} />
+            </Field>
+            <Button type="submit" size="sm" disabled={busy || editFor.why.trim().length < 3}>Save correction</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEditFor(null)}>Cancel</Button>
+          </form>
+        ) : null}
+
         {message ? <p role="status" className={message.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>{message.text}</p> : null}
 
         {board.logs.length ? (
@@ -401,7 +503,7 @@ export function PowerLog({ stationId, canOperate, canManage }: { stationId: stri
                   <th className="p-2 font-medium">Entry</th>
                   <th className="p-2 text-right font-medium">Meter</th>
                   <th className="p-2 font-medium">By</th>
-                  {canManage ? <th className="p-2 font-medium"><span className="sr-only">Remove</span></th> : null}
+                  {canManage ? <th className="p-2 font-medium"><span className="sr-only">Correct or remove</span></th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -431,6 +533,7 @@ export function PowerLog({ stationId, canOperate, canManage }: { stationId: stri
                     <td className="p-2">{l.recordedBy}</td>
                     {canManage ? (
                       <td className="p-2 text-right">
+                        <Button size="sm" variant="ghost" aria-label="Correct entry" disabled={busy} onClick={() => startEdit(l)}><Pencil className="size-4" aria-hidden /></Button>
                         <Button size="sm" variant="ghost" aria-label="Remove entry" disabled={busy} onClick={() => remove(l)}><Trash2 className="size-4" aria-hidden /></Button>
                       </td>
                     ) : null}

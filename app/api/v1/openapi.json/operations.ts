@@ -792,4 +792,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/parties/[id]/roles", tag: "Counterparties", summary: "Add a role to a counterparty by hand", spec: partyRoles.POST.spec },
   { method: "PATCH", path: "/tenant/parties/[id]/roles/[roleId]", tag: "Counterparties", summary: "Switch a counterparty role off or on", spec: partyRole.PATCH.spec },
   { method: "POST", path: "/tenant/parties/[id]/unmerge", tag: "Counterparties", summary: "Undo a merge (roles move back; no money moves)", spec: partyUnmerge.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/generator-logs/[logId]", tag: "Station", summary: "Correct a power-log entry in place (managers; audited with the reason)", spec: generatorLog.PATCH.spec },
 ];

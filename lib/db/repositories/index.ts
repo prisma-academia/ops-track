@@ -1,0 +1,16 @@
+/**
+ * ARCH-003: repositories per aggregate. Build one from a `TenantScope`
+ * (`tenantScope()` for reads, `inTenantTransaction()` for writes that must
+ * commit together); route handlers call these or a service, never `prisma`.
+ *
+ *   const repo = fleetNetworkRepo(tenantScope());
+ *   const lanes = await repo.listLanes();
+ *
+ *   await inTenantTransaction(async (scope) => {
+ *     const repo = fleetNetworkRepo(scope);
+ *     ...
+ *   });
+ */
+export { tenantScope, inTenantTransaction, type TenantScope } from "./scope";
+export { fleetNetworkRepo, type FleetNetworkRepo } from "./fleet-network";
+export { tenantUsersRepo, type TenantUsersRepo } from "./tenant-users";

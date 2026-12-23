@@ -18,6 +18,7 @@ import { enterContext } from "@/lib/db/tenant-context";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { consoleIpAllowed, getConsoleSecurity } from "@/lib/platform/console-settings";
 
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
 import { DeviceInput, enrolDevice, issueRefreshToken, type DeviceInfo } from "@/lib/auth/devices";
@@ -70,6 +71,10 @@ export async function POST(request: Request) {
 }
 
 async function loginPlatform(email: string, password: string, meta: { ip: string | null; userAgent: string | null }) {
+  // CON-001: outside the console IP allowlist, don't even check the password.
+  if (!consoleIpAllowed(await getConsoleSecurity(), meta.ip)) {
+    throw new DomainError(403, "ip_not_allowed", "The console can't be reached from this network.");
+  }
   const user = await prisma.platformUser.findUnique({
     where: { email: email.toLowerCase() },
     omit: { passwordHash: false },

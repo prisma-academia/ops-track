@@ -1,5 +1,8 @@
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { clientIpFrom } from "@/lib/net/client-ip";
+import { consoleGate } from "@/lib/auth/console-access";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { gateDecision } from "@/lib/tenant/gate";
 import { prisma } from "@/lib/db/client";
@@ -31,8 +34,13 @@ import {
  * guards, so callers can query immediately after. Fail-closed.
  */
 
+/**
+ * `allowMfaEnrolment` is for the layout and My security only: every other
+ * page sends staff the two-step policy applies to (CON-001) to set it up.
+ */
 export async function requirePlatformPage(
-  permission?: PermissionKey
+  permission?: PermissionKey,
+  opts: { allowMfaEnrolment?: boolean } = {}
 ): Promise<PlatformActor> {
   const session = await getSession(await readSessionToken("PLATFORM"));
   if (!session || session.userType !== "PLATFORM") redirect("/auth/login");
@@ -45,6 +53,10 @@ export async function requirePlatformPage(
     where: { id: session.userId },
   });
   if (!user || user.status !== "ACTIVE") redirect("/auth/login");
+  // CON-001: outside the allowlist the console does not exist (no redirect loop via login).
+  const gate = await consoleGate(user, clientIpFrom(await headers()), opts);
+  if (!gate.ok && gate.reason === "ip_blocked") notFound();
+  if (!gate.ok) redirect("/security?enrol=required");
 
   const actor: PlatformActor = {
     kind: "platform",

@@ -14,6 +14,8 @@ export type PlatformUserRow = {
   lastName: string | null;
   status: string;
   isSuperAdmin: boolean;
+  /** CON-001: console role label. */
+  roleLabel: string;
   lastLoginAt: string | null;
 };
 
@@ -36,7 +38,7 @@ const columns: ColumnDef<PlatformUserRow>[] = [
             {u.isSuperAdmin && (
               <span
                 className="absolute -bottom-1 -right-1 flex items-center justify-center size-4 rounded-full bg-amber-500 text-white shadow-xs ring-2 ring-background cursor-help"
-                title="Super Admin"
+                title="Owner"
               >
                 <AppIcon icon={CrownIcon} size={10} strokeWidth={2.2} />
               </span>
@@ -67,7 +69,7 @@ const columns: ColumnDef<PlatformUserRow>[] = [
               : "border-border/70 bg-muted/40 text-foreground"
           )}
         >
-          {isSuperAdmin ? "Super Admin" : "Platform User"}
+          {row.original.roleLabel}
         </Badge>
       );
     },

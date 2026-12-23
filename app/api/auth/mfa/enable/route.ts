@@ -14,7 +14,7 @@ const Body = z.object({ code: z.string().min(6).max(20) });
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requirePlatformActor();
+    const actor = await requirePlatformActor(undefined, { allowMfaEnrolment: true }); // CON-001
     const { code } = Body.parse(await request.json());
     const session = await getSession(await readSessionToken("PLATFORM"));
     if (!session) throw new DomainError(401, "unauthenticated", "Sign in again.");

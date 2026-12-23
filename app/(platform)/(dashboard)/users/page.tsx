@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
+import { staffRoleLabel } from "@/lib/auth/staff-roles";
 import { PlatformUsersDashboard } from "./users-dashboard";
 
 export default async function PlatformUsersPage() {
@@ -18,12 +19,14 @@ export default async function PlatformUsersPage() {
       lastName: true,
       status: true,
       isSuperAdmin: true,
+      staffRole: true,
       lastLoginAt: true,
     },
   });
 
   const rows = users.map((u) => ({
     ...u,
+    roleLabel: staffRoleLabel(u.staffRole, u.isSuperAdmin),
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
   }));
 

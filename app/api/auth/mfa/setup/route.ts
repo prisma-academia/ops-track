@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     await requireCsrf(request);
-    const actor = await requirePlatformActor();
+    const actor = await requirePlatformActor(undefined, { allowMfaEnrolment: true }); // CON-001
     return ok(await startMfaSetup(actor.userId));
   } catch (e) {
     return handleError(e);

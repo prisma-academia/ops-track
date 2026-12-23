@@ -86,6 +86,7 @@ async function main() {
       data: {
         ...(shouldResetPassword ? { passwordHash } : {}),
         isSuperAdmin: true,
+        staffRole: "OWNER", // CON-001
         status: "ACTIVE",
         permissions: ALL_PLATFORM_PERMISSION_KEYS,
         mustChangePassword: false,
@@ -106,6 +107,7 @@ async function main() {
         lastName: "Super Admin",
         mustChangePassword: false,
         isSuperAdmin: true,
+        staffRole: "OWNER", // CON-001
         status: "ACTIVE",
         permissions: ALL_PLATFORM_PERMISSION_KEYS,
       },

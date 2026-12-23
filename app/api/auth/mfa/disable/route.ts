@@ -5,6 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { getConsoleSecurity, mfaRequiredFor } from "@/lib/platform/console-settings";
 
 export const dynamic = "force-dynamic";
 const Body = z.object({ code: z.string().max(20).optional(), recoveryCode: z.string().max(40).optional() });
@@ -15,6 +16,10 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const actor = await requirePlatformActor();
     const body = Body.parse(await request.json());
+    // CON-001: the console's two-step policy can make it mandatory.
+    if (mfaRequiredFor((await getConsoleSecurity()).mfaPolicy, actor)) {
+      throw new DomainError(409, "mfa_required_by_policy", "Two-step sign-in is required for your account, so it can't be turned off.");
+    }
     if (!(await checkMfa(actor.userId, body))) throw new DomainError(401, "mfa_invalid", "That code did not match.");
     await disableMfa(actor.userId);
     const meta = requestMeta(request);

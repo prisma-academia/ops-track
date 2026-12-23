@@ -353,20 +353,20 @@ model DemoRequest {
 }
 
 model PlatformUser {
-  id                  String         @id @default(cuid())
-  email               String         @unique
+  id                  String            @id @default(cuid())
+  email               String            @unique
   passwordHash        String
-  mustChangePassword  Boolean        @default(true)
-  status              UserStatus     @default(ACTIVE)
+  mustChangePassword  Boolean           @default(true)
+  status              UserStatus        @default(ACTIVE)
   firstName           String?
   lastName            String?
   otherName           String?
   phone               String?
-  isSuperAdmin        Boolean        @default(false)
-  permissions         String[]       @default([])
-  createdAt           DateTime       @default(now())
+  isSuperAdmin        Boolean           @default(false)
+  permissions         String[]          @default([])
+  createdAt           DateTime          @default(now())
   lastLoginAt         DateTime?
-  failedLoginAttempts Int            @default(0)
+  failedLoginAttempts Int               @default(0)
   lockedUntil         DateTime?
   /// ID-005: TOTP secret, AES-GCM encrypted (lib/crypto/secret-box.ts). Set at setup; live once mfaEnabledAt is set.
   mfaSecretEnc        String?
@@ -374,8 +374,10 @@ model PlatformUser {
   /// Last accepted 30 s step, so a code cannot be replayed.
   mfaLastStep         Int?
   /// sha256 of each unused recovery code.
-  mfaRecoveryHashes   String[]       @default([])
-  announcements       Announcement[] @relation("AnnouncementCreatedBy")
+  mfaRecoveryHashes   String[]          @default([])
+  /// CON-001: named console role. OWNER mirrors isSuperAdmin; CUSTOM = hand-picked permissions.
+  staffRole           PlatformStaffRole @default(CUSTOM)
+  announcements       Announcement[]    @relation("AnnouncementCreatedBy")
 }
 
 model TenantUser {
@@ -3756,4 +3758,15 @@ model KioskPin {
 
   @@unique([deviceId, userId])
   @@map("kiosk_pins")
+}
+
+/// CON-001: console staff roles (todov1/22 §2.1). Assigning one copies its permission set.
+enum PlatformStaffRole {
+  OWNER
+  OPS_ADMIN
+  BILLING
+  SUPPORT
+  COMMS
+  READ_ONLY
+  CUSTOM
 }

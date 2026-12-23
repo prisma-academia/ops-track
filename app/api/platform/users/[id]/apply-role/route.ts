@@ -8,6 +8,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
+import { roleForPermissions } from "@/lib/auth/staff-roles";
 
 const Body = z.object({ roleTemplateId: z.string().min(1) });
 
@@ -38,7 +39,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     });
     await prisma.platformUser.update({
       where: { id },
-      data: { permissions: perms },
+      // CON-001: the role label follows the permissions (a hand-edited set is CUSTOM).
+      data: { permissions: perms, staffRole: roleForPermissions(perms, target.isSuperAdmin) },
     });
     await audit({
       actorType: "PLATFORM_USER",

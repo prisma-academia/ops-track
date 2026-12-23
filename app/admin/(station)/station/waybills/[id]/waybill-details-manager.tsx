@@ -346,7 +346,8 @@ export function WaybillDetailsManager({
           const received = a.litersReceived != null ? Number(a.litersReceived) : null;
           const allocationVariance = received !== null ? received - expected : null;
           const isDelivered = a.status === "DELIVERED" || a.status === "COMPLETED";
-          const verifiedCount = [a.truckNumberVerified, a.driverVerified, a.waybillVerified].filter(Boolean).length;
+          const verifiedCount = [a.truckNumberVerified, a.driverVerified, a.waybillVerified, a.sealIntact === true].filter(Boolean).length;
+          const privatePhotos = a.arrivalPhotoCount ?? 0;
 
           return (
             <Card key={a.id} className="shadow-xs border-border/40 bg-card p-0 overflow-hidden rounded-xl">
@@ -682,15 +683,16 @@ export function WaybillDetailsManager({
                           </h3>
                         </div>
                         <span className="text-xs font-semibold text-muted-foreground">
-                          {verifiedCount}/3 Completed
+                          {verifiedCount}/4 Passed
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {[
                           { label: "Truck plate verified", checked: a.truckNumberVerified },
                           { label: "Driver verified", checked: a.driverVerified },
                           { label: "Waybill manifest verified", checked: a.waybillVerified },
+                          { label: a.sealIntact === false ? "Seals NOT intact" : `Seals intact${a.sealNumbers?.length ? ` (${a.sealNumbers.join(", ")})` : ""}`, checked: a.sealIntact === true },
                         ].map((check) => (
                           <div
                             key={check.label}
@@ -713,6 +715,11 @@ export function WaybillDetailsManager({
                           </div>
                         ))}
                       </div>
+                      {a.arrivalNotes ? (
+                        <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
+                          <span className="font-semibold">On arrival: </span>{a.arrivalNotes}
+                        </p>
+                      ) : null}
                     </div>
 
                     {/* Subsection 6: Physical Arrival Photos */}
@@ -721,12 +728,27 @@ export function WaybillDetailsManager({
                         <dt className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">
                           Arrival Photos
                         </dt>
-                        {a.arrivalPictures && a.arrivalPictures.length > 0 && (
+                        {(a.arrivalPictures?.length ?? 0) + privatePhotos > 0 && (
                           <span className="text-xs text-muted-foreground font-mono">
-                            {a.arrivalPictures.length} captured
+                            {(a.arrivalPictures?.length ?? 0) + privatePhotos} captured
                           </span>
                         )}
                       </div>
+                      {privatePhotos > 0 && (
+                        <div className="mb-2 flex items-center gap-2 flex-wrap">
+                          {Array.from({ length: privatePhotos }, (_, idx) => (
+                            <a
+                              key={idx}
+                              href={`/api/tenant/waybills/${a.id}/arrival-photos?index=${idx}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-8 items-center rounded-md border px-2.5 text-xs hover:bg-muted"
+                            >
+                              Photo {idx + 1}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                       {a.arrivalPictures && a.arrivalPictures.length > 0 ? (
                         <div className="flex items-center gap-2 flex-wrap">
                           {a.arrivalPictures.map((pic, idx) => (
@@ -745,7 +767,7 @@ export function WaybillDetailsManager({
                             </button>
                           ))}
                         </div>
-                      ) : (
+                      ) : privatePhotos > 0 ? null : (
                         <div className="flex items-center justify-center h-14 rounded-lg border border-dashed border-border/60 bg-muted/20">
                           <span className="text-xs text-muted-foreground">No arrival photos captured yet</span>
                         </div>

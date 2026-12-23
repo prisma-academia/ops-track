@@ -10,7 +10,9 @@ import { formatHumanReadableDate } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { uploadThroughServer } from "@/lib/client-upload";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
@@ -100,33 +102,94 @@ type RecordedDip = {
   net: number;
 };
 
+type CheckAnswer = boolean | null;
+
+/** A yes / no answer for one arrival check (no answer until chosen). */
+function CheckRow({ id, label, value, onChange }: { id: string; label: string; value: CheckAnswer; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3" role="radiogroup" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`} className="text-sm">{label}</span>
+      <div className="flex gap-1">
+        {([true, false] as const).map((v) => (
+          <Button
+            key={String(v)}
+            type="button"
+            size="sm"
+            role="radio"
+            aria-checked={value === v}
+            variant={value === v ? (v ? "default" : "destructive") : "outline"}
+            onClick={() => onChange(v)}
+            className="h-7 px-3"
+          >
+            {v ? "Yes" : "No"}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * INV-001 (US-5.1): arrival checks before any discharge. Each check is
+ * answered yes or no; a "no" needs a note (and raises an exception). Photos go
+ * to private storage and at least one is needed when storage is set up.
+ */
 export function ConfirmArrivalModal({ allocation, onSuccess }: { allocation: any; onSuccess: () => void }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [truckNumberVerified, setTruckNumberVerified] = useState(allocation.truckNumberVerified || false);
-  const [driverVerified, setDriverVerified] = useState(allocation.driverVerified || false);
-  const [waybillVerified, setWaybillVerified] = useState(allocation.waybillVerified || false);
+  const [truckNumberVerified, setTruckNumberVerified] = useState<CheckAnswer>(null);
+  const [driverVerified, setDriverVerified] = useState<CheckAnswer>(null);
+  const [waybillVerified, setWaybillVerified] = useState<CheckAnswer>(null);
+  const [sealIntact, setSealIntact] = useState<CheckAnswer>(allocation.sealIntact ?? null);
+  const [sealNumbers, setSealNumbers] = useState<string>((allocation.sealNumbers ?? []).join(", "));
+  const [notes, setNotes] = useState<string>(allocation.arrivalNotes ?? "");
+  const [photoCount, setPhotoCount] = useState<number>(Number(allocation.arrivalPhotoCount ?? 0));
+  const [uploading, setUploading] = useState(false);
+  const [storageMissing, setStorageMissing] = useState(false);
+
+  const answers = [truckNumberVerified, driverVerified, waybillVerified, sealIntact];
+  const allAnswered = answers.every((a) => a !== null);
+  const anyFailed = answers.some((a) => a === false);
+  const notesOk = !anyFailed || notes.trim().length >= 5;
+  const photosOk = photoCount > 0 || storageMissing;
+
+  const addPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    const up = await uploadThroughServer(`/api/tenant/waybills/${allocation.id}/arrival-photos`, file);
+    setUploading(false);
+    if (!up.ok) {
+      if (/not configured/i.test(up.message)) setStorageMissing(true);
+      toast.error(up.message);
+      return;
+    }
+    setPhotoCount((n) => n + 1);
+    toast.success("Photo added.");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiPatch<any>(`/api/tenant/waybills/${allocation.id}`, {
+      const res = await apiPatch<unknown>(`/api/tenant/waybills/${allocation.id}`, {
         truckNumberVerified,
         driverVerified,
         waybillVerified,
+        sealIntact,
+        sealNumbers: sealNumbers.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean),
+        arrivalNotes: notes.trim() || null,
         arrivalTime: new Date().toISOString(),
       });
-      
+
       if (res.error) {
         toast.error(res.error.message || "Failed to confirm arrival.");
       } else {
-        toast.success("Arrival confirmed successfully!");
+        toast.success(anyFailed ? "Arrival confirmed. The failed check was raised as an exception." : "Arrival confirmed.");
         setOpen(false);
         onSuccess();
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to confirm arrival.");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to confirm arrival.");
     } finally {
       setLoading(false);
     }
@@ -143,31 +206,43 @@ export function ConfirmArrivalModal({ allocation, onSuccess }: { allocation: any
         <DialogHeader>
           <DialogTitle>Confirm Arrival - {allocation.station.name}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
-          <div className="bg-muted/30 p-4 rounded-lg space-y-4">
-            <h4 className="text-sm font-semibold">Verify Credentials</h4>
-            <p className="text-xs text-muted-foreground pb-2">Please verify the delivery details.</p>
-            <div className="space-y-4">
-              <div className="flex items-center space-x-3">
-                <Checkbox id="truck" checked={truckNumberVerified} onCheckedChange={(c) => setTruckNumberVerified(c as boolean)} />
-                <Label htmlFor="truck" className="font-normal text-sm cursor-pointer">Truck Number Verified</Label>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Checkbox id="driver" checked={driverVerified} onCheckedChange={(c) => setDriverVerified(c as boolean)} />
-                <Label htmlFor="driver" className="font-normal text-sm cursor-pointer">Driver Verified</Label>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Checkbox id="waybill" checked={waybillVerified} onCheckedChange={(c) => setWaybillVerified(c as boolean)} />
-                <Label htmlFor="waybill" className="font-normal text-sm cursor-pointer">Waybill Document Verified</Label>
-              </div>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <p className="text-xs text-muted-foreground">
+            Expected: <strong>{Number(allocation.litersToDispense ?? 0).toLocaleString("en-NG")} L</strong>. Check each item before any dip is taken.
+          </p>
+          <div className="bg-muted/30 p-4 rounded-lg space-y-3">
+            <h4 className="text-sm font-semibold">Arrival checks</h4>
+            <CheckRow id="chk-truck" label="Truck plate matches the waybill" value={truckNumberVerified} onChange={setTruckNumberVerified} />
+            <CheckRow id="chk-driver" label="Driver matches the waybill" value={driverVerified} onChange={setDriverVerified} />
+            <CheckRow id="chk-waybill" label="Waybill document is in order" value={waybillVerified} onChange={setWaybillVerified} />
+            <CheckRow id="chk-seal" label="Seals intact" value={sealIntact} onChange={setSealIntact} />
+            <div className="space-y-1">
+              <Label htmlFor="seal-numbers" className="text-xs text-muted-foreground">Seal numbers (optional, comma separated)</Label>
+              <Input id="seal-numbers" value={sealNumbers} onChange={(e) => setSealNumbers(e.target.value)} maxLength={400} />
             </div>
           </div>
-          
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="arrival-photo" className="text-sm">Arrival photos</Label>
+              <span className="text-xs text-muted-foreground">{photoCount} added</span>
+            </div>
+            <Input id="arrival-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={uploading || photoCount >= 10} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <p className="text-xs text-muted-foreground">
+              {storageMissing ? "Photo storage isn't set up for this workspace, so photos are optional." : "Truck, plate and seals. At least one photo is needed."}
+            </p>
+          </div>
+
+          {anyFailed && (
+            <div className="space-y-1">
+              <Label htmlFor="arrival-notes" className="text-sm">What was wrong?</Label>
+              <Textarea id="arrival-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={1000} />
+              <p className="text-xs text-muted-foreground">The receipt can go ahead; an exception is raised for follow-up.</p>
+            </div>
+          )}
+
           <div className="flex justify-end pt-2">
-            <Button 
-              type="submit" 
-              disabled={loading || !truckNumberVerified || !driverVerified || !waybillVerified}
-            >
+            <Button type="submit" disabled={loading || uploading || !allAnswered || !notesOk || !photosOk}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Confirm Arrival
             </Button>
@@ -723,6 +798,11 @@ export type Allocation = {
   /** INV-001 */
   matchStatus?: "RECONCILED" | "DISPUTED" | null;
   match?: { shortage: number; allowance: number; chargeable: number; attribution: string; reasons: string[]; party: string | null } | null;
+  /** INV-001 (US-5.1): arrival checks. */
+  sealIntact?: boolean | null;
+  sealNumbers?: string[];
+  arrivalNotes?: string | null;
+  arrivalPhotoCount?: number;
   costPerLiter: any;
   transportationCost: any;
   status: string;

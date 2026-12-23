@@ -61,6 +61,12 @@ export async function matchReceipt(tenantId: string, allocationId: string) {
     select: {
       id: true,
       litersToDispense: true,
+      truckNumberVerified: true,
+      driverVerified: true,
+      waybillVerified: true,
+      sealIntact: true,
+      sealNumbers: true,
+      arrivalNotes: true,
       waybill: { select: { id: true, number: true, productType: true, litersLoaded: true, supplier: true, transportCompany: true, allocations: { where: { status: { not: "CANCELLED" } }, select: { litersToDispense: true } } } },
       dippings: { where: { afterLiters: { not: null } }, select: { beforeLiters: true, afterLiters: true } },
       delivery: { select: { transport: { select: { transporter: { select: { name: true } }, oneTimeTransporterName: true, order: { select: { supplierRecord: { select: { name: true, supplierType: true } } } } } } } },
@@ -86,6 +92,8 @@ export async function matchReceipt(tenantId: string, allocationId: string) {
     product,
     supplier: supplierRecord?.name ?? a.waybill.supplier ?? null,
     transporter: a.delivery?.transport?.transporter?.name ?? a.delivery?.transport?.oneTimeTransporterName ?? a.waybill.transportCompany ?? null,
+    // INV-001 (US-5.1): what the station found on arrival, kept as evidence for the attribution.
+    arrival: { truckPlate: a.truckNumberVerified, driver: a.driverVerified, waybillDocument: a.waybillVerified, sealIntact: a.sealIntact, sealNumbers: a.sealNumbers, notes: a.arrivalNotes },
     rule: "Shortage beyond the product's transit-loss tolerance is chargeable: DEPOT → transporter, LOCAL → supplier.",
   };
   await prisma.waybillAllocation.update({ where: { id: a.id }, data: { matchStatus: result.status, matchSnapshot: snapshot as object, matchedAt: new Date() } });

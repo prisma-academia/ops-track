@@ -58,6 +58,13 @@ import * as broadcastTest from "@/app/api/platform/broadcasts/[id]/test/route";
 import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/route";
 import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
 import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
+import * as ledgerPnl from "@/app/api/tenant/ledger/pnl/route";
+import * as ledgerPnlLines from "@/app/api/tenant/ledger/pnl/lines/route";
+import * as ownerDrawings from "@/app/api/tenant/ledger/owner-drawings/route";
+import * as ownerDrawingVoid from "@/app/api/tenant/ledger/owner-drawings/[id]/void/route";
+import * as expenseVoid from "@/app/api/tenant/expenses/[id]/void/route";
+import * as fleetExpenseVoid from "@/app/api/tenant/fleet/expenses/[expenseId]/void/route";
+import * as arrivalPhotos from "@/app/api/tenant/waybills/[id]/arrival-photos/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -139,4 +146,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/broadcasts/[id]/schedule", tag: "Console", summary: "Schedule a draft broadcast (step-up required)", spec: broadcastSchedule.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
+  { method: "GET", path: "/tenant/ledger/pnl", tag: "Finance", summary: "Profit and loss from the books for a month (by station, trip or consolidated) with the months before", spec: ledgerPnl.GET.spec },
+  { method: "GET", path: "/tenant/ledger/pnl/lines", tag: "Finance", summary: "The journal lines behind a profit and loss figure", spec: ledgerPnlLines.GET.spec },
+  { method: "GET", path: "/tenant/ledger/owner-drawings", tag: "Finance", summary: "Owner drawings (owner only)", spec: ownerDrawings.GET.spec },
+  { method: "POST", path: "/tenant/ledger/owner-drawings", tag: "Finance", summary: "Record an owner drawing (its own journal type, not an expense)", spec: ownerDrawings.POST.spec },
+  { method: "POST", path: "/tenant/ledger/owner-drawings/[id]/void", tag: "Finance", summary: "Void an owner drawing (reversing journal, reason required)", spec: ownerDrawingVoid.POST.spec },
+  { method: "POST", path: "/tenant/expenses/[id]/void", tag: "Finance", summary: "Void an approved station expense (reverses its payment and journal)", spec: expenseVoid.POST.spec },
+  { method: "POST", path: "/tenant/fleet/expenses/[expenseId]/void", tag: "Finance", summary: "Void an approved fleet expense (reverses its payment and journal)", spec: fleetExpenseVoid.POST.spec },
+  { method: "POST", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Add an arrival photo to a receipt (private storage, multipart file)", spec: arrivalPhotos.POST.spec },
+  { method: "GET", path: "/tenant/waybills/[id]/arrival-photos", tag: "Receipts", summary: "Open an arrival photo (redirect to a short-lived private link)", spec: arrivalPhotos.GET.spec },
 ];

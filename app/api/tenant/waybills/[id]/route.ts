@@ -6,6 +6,10 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
+import { assessArrival, normaliseSeals } from "@/lib/receiving/arrival-checks";
+import { s3Configured } from "@/lib/storage/s3";
+import { createStationTicket } from "@/lib/tickets/ticket-service";
+import { logger } from "@/lib/logger";
 
 const DeliverWaybillSchema = z.object({
   litersReceived: z.coerce.number().positive().optional().nullable(),
@@ -18,6 +22,10 @@ const DeliverWaybillSchema = z.object({
   driverVerified: z.boolean().optional(),
   waybillVerified: z.boolean().optional(),
   arrivalPictures: z.array(z.string()).optional(),
+  // INV-001 (US-5.1): seals as found and what was wrong if a check failed.
+  sealIntact: z.boolean().optional().nullable(),
+  sealNumbers: z.array(z.string().trim().max(40)).max(12).optional(),
+  arrivalNotes: z.string().trim().max(1000).optional().nullable(),
 });
 
 export async function GET(
@@ -120,6 +128,10 @@ export async function GET(
       truckNumberVerified: allocation.truckNumberVerified,
       driverVerified: allocation.driverVerified,
       waybillVerified: allocation.waybillVerified,
+      sealIntact: allocation.sealIntact,
+      sealNumbers: allocation.sealNumbers,
+      arrivalNotes: allocation.arrivalNotes,
+      arrivalPhotoCount: allocation.arrivalPhotoKeys.length,
       dispatchedAt: allocation.waybill.dispatchedAt.toISOString(),
       deliveredAt: allocation.deliveredAt?.toISOString() ?? null,
       recordedById: allocation.waybill.recordedById,
@@ -165,14 +177,34 @@ export async function PATCH(
     const incomingPictures = Array.isArray(body.pictures) ? body.pictures : [];
     const updatedPictures = [...existingPictures, ...incomingPictures];
 
+    // INV-001 (US-5.1): every arrival check answered, a note for any that failed, and a photo
+    // when private storage is set up. Older apps that send only the three ticks must also send seals.
+    const answers = {
+      truckNumberVerified: body.truckNumberVerified,
+      driverVerified: body.driverVerified,
+      waybillVerified: body.waybillVerified,
+      sealIntact: body.sealIntact !== undefined ? body.sealIntact : existing.sealIntact,
+    };
+    const photos = existing.arrivalPhotoKeys.length + (body.arrivalPictures ?? existing.arrivalPictures ?? []).length;
+    const notes = body.arrivalNotes !== undefined ? body.arrivalNotes : existing.arrivalNotes;
+    const assessment = assessArrival({ ...answers, photos, photosRequired: s3Configured(), notes });
+    if (assessment.error) throw new DomainError(400, assessment.error.code, assessment.error.message);
+
     // INV-002: no "quick complete". Arrival ends at DELIVERED; litres received come only from
     // the discharge dips (before/after per tank), which also move stock. Older apps may still send
     // tankId/litersReceived here; they are ignored.
 
+    // Claim the arrival so two confirmations at once apply once.
+    const claimed = await prisma.waybillAllocation.updateMany({ where: { id, tenantId: actor.tenantId, status: "DISPATCHED" }, data: { status: "DELIVERED" } });
+    if (!claimed.count) throw new DomainError(409, "already_processed", "This arrival was just confirmed by someone else.");
     const allocation = await prisma.waybillAllocation.update({
       where: { id },
       data: {
         status: "DELIVERED",
+        sealIntact: answers.sealIntact,
+        sealNumbers: body.sealNumbers ? normaliseSeals(body.sealNumbers) : existing.sealNumbers,
+        arrivalNotes: notes?.trim() || null,
+        arrivalCheckedById: actor.userId,
         gpsLatitude: body.gpsLatitude !== undefined ? body.gpsLatitude : existing.gpsLatitude,
         gpsLongitude: body.gpsLongitude !== undefined ? body.gpsLongitude : existing.gpsLongitude,
         arrivalTime: body.arrivalTime ? new Date(body.arrivalTime) : existing.arrivalTime,
@@ -240,11 +272,29 @@ export async function PATCH(
         status: allocation.status,
         litersLoaded: Number(allocation.litersToDispense),
         litersReceived: allocation.litersReceived != null ? Number(allocation.litersReceived) : null,
+        checksFailed: assessment.failed,
         variance: Number(allocation.litersToDispense) - (allocation.litersReceived != null ? Number(allocation.litersReceived) : 0),
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+
+    // A failed check doesn't stop the receipt, but someone has to look at it.
+    if (assessment.failed.length) {
+      try {
+        await createStationTicket({
+          tenantId: actor.tenantId,
+          stationId: allocation.stationId,
+          raisedById: actor.userId,
+          origin: "SYSTEM",
+          category: "INCIDENT_REPORT",
+          title: `Arrival check failed: waybill ${allocation.waybill.number}`,
+          description: `On arrival the ${assessment.failed.join(", ")} did not check out. Note: ${(notes ?? "").trim()}`,
+        });
+      } catch (err) {
+        logger.error({ err, allocationId: allocation.id }, "arrival_check_ticket_failed");
+      }
+    }
 
     const transport = allocation.delivery?.transport || (allocation.waybill as any)?.allocations?.find((wa: any) => wa.delivery?.transport)?.delivery?.transport;
     const tInfo = resolveWaybillTransportInfo(transport, allocation.waybill);
@@ -272,6 +322,11 @@ export async function PATCH(
       truckNumberVerified: allocation.truckNumberVerified,
       driverVerified: allocation.driverVerified,
       waybillVerified: allocation.waybillVerified,
+      sealIntact: allocation.sealIntact,
+      sealNumbers: allocation.sealNumbers,
+      arrivalNotes: allocation.arrivalNotes,
+      arrivalPhotoCount: allocation.arrivalPhotoKeys.length,
+      checksFailed: assessment.failed,
       dispatchedAt: allocation.waybill.dispatchedAt.toISOString(),
       deliveredAt: allocation.deliveredAt?.toISOString() ?? null,
       recordedById: allocation.waybill.recordedById,

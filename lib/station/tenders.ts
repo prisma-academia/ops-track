@@ -31,9 +31,12 @@ export async function tenderTotals(dayId: string): Promise<TenderTotals> {
   return { count: rows.length, total: r2(total), byMethod };
 }
 
-async function editableDay(actor: TenantActor, stationId: string, dayId: string) {
+/** ARCH-009: offline sync adds a tender in the same transaction that records the command. */
+type Db = Pick<typeof prisma, "stationDay" | "stationDayTender">;
+
+async function editableDay(actor: TenantActor, stationId: string, dayId: string, db: Db = prisma) {
   if (!hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key)) throw new DomainError(403, "forbidden", "You don't have permission to do that.");
-  const day = await prisma.stationDay.findFirst({ where: { id: dayId, tenantId: actor.tenantId, stationId }, select: { id: true, status: true } });
+  const day = await db.stationDay.findFirst({ where: { id: dayId, tenantId: actor.tenantId, stationId }, select: { id: true, status: true } });
   if (!day) throw new DomainError(404, "not_found", "Station day not found.");
   if (!TENDER_EDITABLE.has(day.status)) {
     throw new DomainError(409, "day_frozen", "Tenders can only change while the day is open, closing, returned or reopened.");
@@ -41,9 +44,9 @@ async function editableDay(actor: TenantActor, stationId: string, dayId: string)
   return day;
 }
 
-export async function addTender(actor: TenantActor, stationId: string, dayId: string, input: z.infer<typeof TenderInput>) {
-  const day = await editableDay(actor, stationId, dayId);
-  return prisma.stationDayTender.create({
+export async function addTender(actor: TenantActor, stationId: string, dayId: string, input: z.infer<typeof TenderInput>, db: Db = prisma) {
+  const day = await editableDay(actor, stationId, dayId, db);
+  return db.stationDayTender.create({
     data: {
       tenantId: actor.tenantId,
       dayId: day.id,

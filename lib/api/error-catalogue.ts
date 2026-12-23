@@ -257,6 +257,10 @@ export const ERROR_CATALOGUE = {
   billing_not_configured: 503,
   signup_paused: 503,
   storage_unconfigured: 503,
+  // ARCH-009: offline sync (command_id_reused and unknown_command are per-command results)
+  command_id_reused: 422,
+  unknown_command: 400,
+  invalid_cursor: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

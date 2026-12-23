@@ -33,6 +33,8 @@ import * as importTemplate from "@/app/api/tenant/imports/[entity]/template/rout
 import * as importPreview from "@/app/api/tenant/imports/[entity]/preview/route";
 import * as importApply from "@/app/api/tenant/imports/[entity]/route";
 import * as onboarding from "@/app/api/tenant/onboarding/route";
+import * as syncCommands from "@/app/api/tenant/sync/commands/route";
+import * as syncChanges from "@/app/api/tenant/sync/changes/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -84,4 +86,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/imports/[entity]", tag: "Onboarding", summary: "Apply an import (all rows or none; idempotent)", spec: importApply.POST.spec },
   { method: "GET", path: "/tenant/onboarding", tag: "Onboarding", summary: "Go-live checklist", spec: onboarding.GET.spec },
   { method: "POST", path: "/tenant/onboarding", tag: "Onboarding", summary: "Skip or resume a checklist step", spec: onboarding.POST.spec },
+  { method: "POST", path: "/tenant/sync/commands", tag: "Offline sync", summary: "Send queued offline commands (per-command result; resends return the stored result)", spec: syncCommands.POST.spec },
+  { method: "GET", path: "/tenant/sync/changes", tag: "Offline sync", summary: "Station snapshot, or what changed since a cursor (paged)", spec: syncChanges.GET.spec },
 ];

@@ -364,6 +364,13 @@ export const ERROR_CATALOGUE = {
   invite_invalid: 400,
   // COM-005: a forged, foreign or unreadable offline allowance
   offline_allowance_invalid: 422,
+  // ID-007: role drift re-apply
+  role_not_recorded: 409,
+  role_drift_changed: 409,
+  // ID-008: support "view as" sessions
+  impersonation_read_only: 403,
+  impersonation_not_active: 409,
+  impersonation_no_user: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

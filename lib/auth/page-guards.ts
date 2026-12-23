@@ -9,7 +9,8 @@ import { gateDecision } from "@/lib/tenant/gate";
 import { moduleInPlan, planEntitlements } from "@/lib/tenant/entitlements";
 import { prisma } from "@/lib/db/client";
 import { getSession, readSessionToken } from "@/lib/auth/session";
-import { enterContext } from "@/lib/db/tenant-context";
+import { enterContext, IMPERSONATION_READ_ONLY } from "@/lib/db/tenant-context";
+import { checkImpersonation, impersonationContext } from "@/lib/auth/impersonation-session";
 
 /**
  * ARCH-010: layout and page both call requireTenantPage in one render; these
@@ -82,7 +83,11 @@ export async function requireTenantPage(
   if (session.scope === "MUST_CHANGE_PASSWORD") {
     redirect("/admin/auth/change-password");
   }
-  enterContext({ mode: "tenant-admin", tenantId: session.tenantId });
+  // ID-008: support ("view as") sessions end with their log and stay view-only on pages too.
+  const support = await checkImpersonation(session);
+  if (support && "ended" in support) redirect("/admin/auth/login?error=support_ended");
+  const impersonation = impersonationContext(support);
+  enterContext({ mode: "tenant-admin", tenantId: session.tenantId, writePolicy: impersonation?.readOnly ? IMPERSONATION_READ_ONLY : undefined, impersonation });
   const user = await tenantUserById(session.userId);
   if (!user || user.status !== "ACTIVE" || user.tenantId !== session.tenantId) {
     redirect("/admin/auth/login");

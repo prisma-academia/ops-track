@@ -33,6 +33,8 @@ export type CreateSessionInput = {
   ttlMs?: number;
   /** ID-004: end the session after this long without a request (kiosk sessions). */
   idleLimitMs?: number;
+  /** ID-008: a support "view as" session opened from this ImpersonationLog row. */
+  impersonation?: { id: string; readOnly: boolean } | null;
 };
 
 /** Store a new session and return its token, without setting a cookie (mobile refresh). */
@@ -53,6 +55,8 @@ export async function insertSession(input: CreateSessionInput): Promise<{ token:
       userAgent: input.userAgent ?? null,
       deviceId: input.deviceId ?? null,
       idleLimitSec: input.idleLimitMs ? Math.max(60, Math.round(input.idleLimitMs / 1000)) : null,
+      impersonationId: input.impersonation?.id ?? null,
+      impersonationReadOnly: input.impersonation ? input.impersonation.readOnly : null,
     },
   });
   return { token, expiresAt };
@@ -118,6 +122,8 @@ export type LoadedSession = {
   expiresAt: Date;
   /** ID-005: last authenticator check on this session. */
   mfaAt: Date | null;
+  /** ID-008: set on an OpsTrack support ("view as") session. */
+  impersonationId: string | null;
 };
 
 export async function getSession(token: string | null | undefined): Promise<LoadedSession | null> {
@@ -132,6 +138,7 @@ export async function getSession(token: string | null | undefined): Promise<Load
     scope: s.scope,
     expiresAt: s.expiresAt,
     mfaAt: s.mfaAt ?? null,
+    impersonationId: s.impersonationId ?? null,
   };
 }
 

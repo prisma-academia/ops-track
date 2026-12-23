@@ -30,6 +30,8 @@ export async function listExceptions(scope: { tenantId: string; userId: string; 
       escalationLevel: true, resolutionType: true, resolvedById: true, remark: true,
       station: { select: { id: true, name: true } },
       owner: { select: { id: true, firstName: true, lastName: true } },
+      // EXC-002: the pump an equipment fault keeps out of service.
+      pump: { select: { id: true, name: true, status: true } },
     },
     orderBy: { createdAt: "asc" },
     take: 2000,

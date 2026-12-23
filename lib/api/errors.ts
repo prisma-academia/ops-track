@@ -65,7 +65,7 @@ export function describeError(err: unknown, requestId?: string | null): { status
     return { status: 400, code: "validation_error", message: `${first?.path.join(".") ?? "input"}: ${first?.message ?? "invalid"}` };
   }
   if (err instanceof DomainError) return { status: err.status, code: err.code, message: err.message };
-  if (err instanceof BillingReadOnlyError) return { status: 402, code: err.code, message: err.message };
+  if (err instanceof BillingReadOnlyError) return { status: err.status, code: err.code, message: err.message };
   const mapped = knownErrorResponse(err);
   if (mapped) {
     logger.warn({ err, requestId }, "known_error_mapped");

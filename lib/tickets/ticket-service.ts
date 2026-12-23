@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
+import { applyPumpStep } from "@/lib/exceptions/pump-repair";
 import { DomainError } from "@/lib/api/domain-error";
 import { sendPushNotification } from "@/lib/notifications";
 import { TICKET_INCLUDE } from "@/lib/tickets/includes";
@@ -108,11 +109,14 @@ export async function resolveTicket(params: {
     }
 
     if (params.action === "REJECT") {
-      return tx.ticket.update({
+      const rejected = await tx.ticket.update({
         where: { id: ticket.id },
         data: { status: "REJECTED", remark, approvedById: params.actorUserId },
         include: TICKET_INCLUDE,
       });
+      // EXC-002: a rejected (false) fault report hands its pump back, unless another fault holds it.
+      await applyPumpStep(tx, ticket, "back_in_service", params.actorUserId);
+      return rejected;
     }
 
     if (params.action === "RESOLVE") {

@@ -12,12 +12,28 @@ export type WritePolicy = {
   captureUntil?: number;
   /** CON-003: shown instead of the billing wording (console read-only switch). */
   message?: string;
+  /**
+   * ID-008: no exceptions at all (view-only support session): only the audit
+   * log may be written. Refused writes carry this code (403).
+   */
+  strict?: { code: string };
+};
+
+/** ID-008: the OpsTrack support ("view as") session this request runs in. */
+export type ImpersonationContext = { id: string; platformUserId: string; readOnly: boolean };
+
+/** ID-008: the write policy of a view-only support session (nothing but the audit log is written). */
+export const IMPERSONATION_READ_ONLY: WritePolicy = {
+  access: "read_only",
+  strict: { code: "impersonation_read_only" },
+  message: "This is a view-only OpsTrack support session. Nothing can be changed.",
 };
 
 export type RequestContext = {
   mode: ContextMode;
   tenantId: string | null;
   writePolicy?: WritePolicy;
+  impersonation?: ImpersonationContext;
 };
 
 const storage = new AsyncLocalStorage<RequestContext>();

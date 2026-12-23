@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DrillForm } from "./drill-form";
+import { PARTITION_MONTHS_AHEAD, PARTITION_ROW_THRESHOLD, partitionStatus } from "@/lib/maintenance/partitions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ function Tone({ tone, label }: { tone: "ok" | "bad" | "off"; label: string }) {
 export default async function BackupsPage() {
   const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_ACTIVITY_READ.key);
   const canWrite = hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
-  const o = await backupsOverview();
+  const [o, tables] = await Promise.all([backupsOverview(), partitionStatus()]);
   const f = o.freshness;
   const fr = FRESHNESS[f.status];
 
@@ -139,6 +140,52 @@ export default async function BackupsPage() {
       </Card>
 
       {canWrite ? <DrillForm suggestedKey={f.latest?.key ?? ""} suggestedTakenAt={f.latest?.takenAt ?? null} /> : null}
+
+      {/* DM-010: growth of the append-only tables and their monthly partitions. */}
+      <Card className="py-0 shadow-xs">
+        <CardHeader className="px-4 pt-4">
+          <CardTitle className="text-base">Large tables and partitions</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            A table is converted to monthly partitions once it passes about {(PARTITION_ROW_THRESHOLD / 1_000_000).toFixed(0)} million rows (runbook: docs/runbooks/partitioning.md).
+            Every night at 04:15 the worker adds this month&apos;s and the next {PARTITION_MONTHS_AHEAD} months&apos; partitions to converted tables. Row counts are the planner&apos;s estimate.
+          </p>
+        </CardHeader>
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Table</TableHead>
+                <TableHead className="text-right">Rows (est.)</TableHead>
+                <TableHead className="text-right">Size</TableHead>
+                <TableHead>Partitioned</TableHead>
+                <TableHead>Notes</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tables.map((t) => (
+                <TableRow key={t.table}>
+                  <TableCell>
+                    <p className="text-sm">{t.label}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{t.table}{t.key ? ` · by ${t.key}` : ""}</p>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{t.exists ? (t.estimatedRows < 0 ? "not analysed" : t.estimatedRows.toLocaleString("en-NG")) : "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{t.exists ? bytes(t.totalBytes) : "—"}</TableCell>
+                  <TableCell>
+                    {t.partitioned ? (
+                      <Tone tone="ok" label={`Yes, ${t.partitions} months`} />
+                    ) : t.overThreshold ? (
+                      <Tone tone="bad" label="Time to convert" />
+                    ) : (
+                      <Tone tone="off" label="Not yet needed" />
+                    )}
+                  </TableCell>
+                  <TableCell className="max-w-md text-xs text-muted-foreground">{t.partitioned && t.newestBound ? `Newest: ${t.newestBound}` : t.note ?? ""}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   );
 }

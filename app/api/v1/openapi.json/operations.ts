@@ -123,6 +123,10 @@ import * as clientInvite from "@/app/api/auth/client-invite/route";
 import * as clientStatementExport from "@/app/api/client/statement/export/route";
 import * as offlineAllowances from "@/app/api/tenant/clients/offline-allowances/route";
 import * as priceMarginImpact from "@/app/api/tenant/stations/[id]/prices/margin-impact/route";
+import * as roleDrift from "@/app/api/tenant/users/role-drift/route";
+import * as reapplyRole from "@/app/api/tenant/users/[id]/reapply-role/route";
+import * as impersonationOpen from "@/app/api/platform/impersonations/[id]/open/route";
+import * as supportSession from "@/app/api/tenant/support-session/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -287,4 +291,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/client/statement/export", tag: "Client portal", summary: "The account statement as CSV (finance, admin, owner)", spec: clientStatementExport.GET.spec },
   { method: "GET", path: "/tenant/clients/offline-allowances", tag: "Commercial", summary: "Signed per-vehicle offline allowances for a station device to cache (prepaid clients)", spec: offlineAllowances.GET.spec },
   { method: "GET", path: "/tenant/stations/[id]/prices/margin-impact", tag: "Station", summary: "Price periods with litres, margin per litre and change against the previous price, plus simulator inputs", spec: priceMarginImpact.GET.spec },
+  { method: "GET", path: "/tenant/users/role-drift", tag: "Workspace", summary: "Users whose permissions differ from the role template they were given (ID-007)", spec: roleDrift.GET.spec },
+  { method: "POST", path: "/tenant/users/[id]/reapply-role", tag: "Workspace", summary: "Re-apply a user's recorded role template in one module, if the shown difference still holds", spec: reapplyRole.POST.spec },
+  { method: "POST", path: "/platform/impersonations/[id]/open", tag: "Console", summary: "Open the workspace for your own active support session (single-use hand-off link)", spec: impersonationOpen.POST.spec },
+  { method: "DELETE", path: "/tenant/support-session", tag: "Auth", summary: "End the OpsTrack support session this browser is in and sign it out", spec: supportSession.DELETE.spec },
 ];

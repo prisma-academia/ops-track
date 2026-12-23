@@ -186,6 +186,9 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "stationUsers", title: "Station users", soloTitle: "Users", pair: "users", href: "/admin/station/users", icon: "UserAccountIcon", module: "STATION", feature: "users", permission: P.TENANT_STATION_USERS_READ.key },
           { key: "fleetRoles", title: "Fleet roles", soloTitle: "Roles & Permissions", pair: "roles", href: "/admin/fleet/role-templates", icon: "Shield01Icon", module: "FLEET", permission: P.TENANT_ROLES_READ.key },
           { key: "stationRoles", title: "Station roles", soloTitle: "Roles & Permissions", pair: "roles", href: "/admin/station/role-templates", icon: "Shield01Icon", module: "STATION", feature: "roles", permission: P.TENANT_STATION_ROLES_READ.key },
+          // ID-007: people whose permissions differ from their role template (re-apply with a diff).
+          { key: "fleetRoleDrift", title: "Fleet role drift", soloTitle: "Role drift", pair: "roleDrift", href: "/admin/workspace/role-drift?module=FLEET", icon: "Shield01Icon", module: "FLEET", permission: P.TENANT_USERS_READ.key },
+          { key: "stationRoleDrift", title: "Station role drift", soloTitle: "Role drift", pair: "roleDrift", href: "/admin/workspace/role-drift?module=STATION", icon: "Shield01Icon", module: "STATION", feature: "users", permission: P.TENANT_STATION_USERS_READ.key },
           // ID-004: shared station phones and the PINs on them.
           { key: "stationKiosks", title: "Station kiosks", href: "/admin/station/kiosks", icon: "ShieldCheckIcon", module: "STATION", feature: "users", permission: P.TENANT_STATION_USERS_READ.key },
         ],

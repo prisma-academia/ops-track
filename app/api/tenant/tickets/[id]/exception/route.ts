@@ -26,10 +26,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await audit({
       actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId,
       action: `exception.${body.action}`, targetType: "Ticket", targetId: id,
-      after: { status: ticket.status, severity: ticket.severity, resolutionType: ticket.resolutionType, journalId: ticket.journalId },
+      after: { status: ticket.status, severity: ticket.severity, resolutionType: ticket.resolutionType, journalId: ticket.journalId, pump: ticket.pump },
       ip: meta.ip, userAgent: meta.userAgent,
     });
-    return ok({ ticket, journalId: ticket.journalId });
+    return ok({ ticket, journalId: ticket.journalId, pump: ticket.pump });
   } catch (e) {
     return handleError(e);
   }

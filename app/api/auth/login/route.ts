@@ -23,6 +23,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { consoleIpAllowed, getConsoleSecurity } from "@/lib/platform/console-settings";
 
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
+import { TENANT_HOME } from "@/lib/workspace/routes";
 import { DeviceInput, enrolDevice, issueRefreshToken, type DeviceInfo } from "@/lib/auth/devices";
 
 const Body = z.object({
@@ -196,13 +197,12 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
     ip: meta.ip,
     userAgent: meta.userAgent,
   });
+  // UX-004: everyone lands on their role home ("Today"), which works for
+  // station, fleet and mixed tenants alike.
   let defaultRedirect = "/admin";
   const availableModules = user.activeModules.filter((m) => tenant.activeModules.includes(m));
-  
-  if (availableModules.includes("FLEET")) {
-    defaultRedirect = "/admin";
-  } else if (availableModules.includes("STATION")) {
-    defaultRedirect = "/admin/station";
+  if (availableModules.includes("FLEET") || availableModules.includes("STATION")) {
+    defaultRedirect = TENANT_HOME;
   }
 
   return { 

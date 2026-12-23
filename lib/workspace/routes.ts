@@ -15,6 +15,9 @@
  * Pure (no Next imports) so it is unit-testable and safe in the proxy.
  */
 
+/** UX-004: where a tenant user lands after signing in (the role home, "Today"). */
+export const TENANT_HOME = "/admin/command/today";
+
 export type RouteAlias = {
   /** New public URL prefix (what users see). */
   canonical: string;

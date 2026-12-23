@@ -10,6 +10,7 @@ import { enforceRateLimit, isLocked, RATE_PRESETS } from "@/lib/auth/rate-limit"
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { TENANT_HOME } from "@/lib/workspace/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,8 @@ export async function POST(request: Request) {
     });
 
     const modules = user.activeModules.filter((m) => tenant.activeModules.includes(m));
-    const home = modules.includes("FLEET") ? "/admin" : modules.includes("STATION") ? "/admin/station" : "/admin";
+    // UX-004: land on the role home ("Today") whichever modules the person has.
+    const home = modules.includes("FLEET") || modules.includes("STATION") ? TENANT_HOME : "/admin";
     return ok({ redirect: user.mustChangePassword ? "/admin/auth/change-password" : home });
   } catch (e) {
     return handleError(e);

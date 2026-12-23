@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, PERMISSIONS, type PermissionKey, type PlatformActor } from "@/lib/auth/permissions";
 import { applyTenantTransitionTx } from "@/lib/tenant/lifecycle";
+import { assignStaffRole, platformActorFromDb, type AssignableStaffRole } from "@/lib/auth/staff-role-assign";
+import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, type StaffRole } from "@/lib/auth/staff-roles";
 
 /**
  * CON-003: four-eyes approval for destructive console actions (todov1/22 §2.1).
@@ -12,8 +14,8 @@ import { applyTenantTransitionTx } from "@/lib/tenant/lifecycle";
  * longer allowed (the workspace moved on), approving fails and the request
  * stays open for the requester to withdraw.
  *
- * Kinds are registered below; refunds, plan price changes and staff role
- * changes can join later with their own executor.
+ * Kinds are registered below; refunds and plan price changes can join later
+ * with their own executor. CON-001: staff role changes (`staff.set_role`).
  */
 export const APPROVAL_TTL_HOURS = 72;
 
@@ -33,6 +35,18 @@ export const APPROVAL_KINDS = {
         now,
       })) as Executor,
   },
+  // CON-001 / todov1/22 §2.1: a staff role change needs a second approver. It runs as the
+  // approver, so they need the same rights the change needs (an owner for owner changes).
+  "staff.set_role": {
+    label: "Change a staff member's console role",
+    permission: PERMISSIONS.PLATFORM_USERS_WRITE.key,
+    execute: (async (tx, a, approverId) => {
+      const role = (a.payload as { role?: string } | null)?.role;
+      if (!role || !(ASSIGNABLE_STAFF_ROLES as readonly string[]).includes(role)) throw new DomainError(409, "approval_closed", "This request no longer names a valid role.");
+      const approver = await platformActorFromDb(approverId, tx);
+      return assignStaffRole(approver, a.targetId, role as AssignableStaffRole, tx);
+    }) as Executor,
+  },
 } satisfies Record<string, { label: string; permission: PermissionKey; execute: Executor }>;
 
 export type ApprovalKind = keyof typeof APPROVAL_KINDS;
@@ -48,7 +62,7 @@ export function approvalLabel(kind: string): string {
 
 /** Pure: who may take a decision on a request. Returns an error to throw, or null. */
 export function decisionError(
-  approval: Pick<PlatformApproval, "kind" | "status" | "requestedById" | "expiresAt">,
+  approval: Pick<PlatformApproval, "kind" | "status" | "requestedById" | "expiresAt"> & { targetType?: string; targetId?: string },
   decision: ApprovalDecision,
   actor: PlatformActor,
   now: Date,
@@ -63,6 +77,10 @@ export function decisionError(
   }
   if (approval.requestedById === actor.userId) {
     return new DomainError(403, "four_eyes_same_actor", decision === "approve" ? "A different staff member has to approve your own request." : "Withdraw your own request instead of rejecting it.");
+  }
+  // A staff member can't approve a change to their own account.
+  if (approval.targetType === "PlatformUser" && approval.targetId === actor.userId) {
+    return new DomainError(403, "four_eyes_same_actor", "Someone else has to decide a change to your own account.");
   }
   const kind = isApprovalKind(approval.kind) ? APPROVAL_KINDS[approval.kind] : null;
   if (!kind) return new DomainError(409, "approval_closed", "This kind of request can no longer be decided.");
@@ -151,7 +169,7 @@ export async function listApprovals(filter: { status?: PlatformApproval["status"
     orderBy: { requestedAt: "desc" },
     take: Math.min(filter.take ?? 50, 200),
   });
-  const staffIds = [...new Set(rows.flatMap((r) => [r.requestedById, r.decidedById]).filter((v): v is string => !!v))];
+  const staffIds = [...new Set(rows.flatMap((r) => [r.requestedById, r.decidedById, r.targetType === "PlatformUser" ? r.targetId : null]).filter((v): v is string => !!v))];
   const tenantIds = [...new Set(rows.map((r) => r.tenantId).filter((v): v is string => !!v))];
   const [staff, tenants] = await Promise.all([
     staffIds.length ? prisma.platformUser.findMany({ where: { id: { in: staffIds } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [],
@@ -167,6 +185,9 @@ export async function listApprovals(filter: { status?: PlatformApproval["status"
     tenantName: r.tenantId ? (ws.get(r.tenantId)?.name ?? null) : null,
     targetType: r.targetType,
     targetId: r.targetId,
+    /** CON-001: the staff member a role change is for, and the role asked for. */
+    targetName: r.targetType === "PlatformUser" ? (who.get(r.targetId) ?? r.targetId) : null,
+    detail: detailOf(r),
     reason: r.reason,
     status: r.status,
     requestedById: r.requestedById,
@@ -177,4 +198,15 @@ export async function listApprovals(filter: { status?: PlatformApproval["status"
     decidedAt: r.decidedAt?.toISOString() ?? null,
     decisionNote: r.decisionNote,
   }));
+}
+
+function detailOf(r: PlatformApproval): string | null {
+  if (r.kind === "staff.set_role") {
+    const role = (r.payload as { role?: string; fromRole?: string } | null) ?? {};
+    const label = (k?: string) => (k && k in STAFF_ROLE_INFO ? STAFF_ROLE_INFO[k as StaffRole].label : null);
+    const to = label(role.role);
+    const from = label(role.fromRole);
+    return to ? (from ? `${from} → ${to}` : `New role: ${to}`) : null;
+  }
+  return null;
 }

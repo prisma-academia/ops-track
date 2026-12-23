@@ -28,7 +28,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const body = Body.parse(await request.json());
     if (body.decision === "approve") await requirePlatformStepUp(actor.userId); // ID-005
 
-    const { approval, before } = await decideApproval({ id, decision: body.decision, actor, note: body.note });
+    const { approval, before, result } = await decideApproval({ id, decision: body.decision, actor, note: body.note });
     if (approval.tenantId) invalidateTenant(approval.tenantId);
 
     const meta = requestMeta(request);
@@ -44,6 +44,22 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+    // CON-001: an approved staff role change is also logged on the staff member it changed.
+    if (body.decision === "approve" && before.kind === "staff.set_role" && result && typeof result === "object" && "after" in result) {
+      const r = result as { before: object; after: { staffRole: string; isSuperAdmin: boolean; permissions: string[] } };
+      await audit({
+        actorType: "PLATFORM_USER",
+        actorId: actor.userId,
+        action: "platform_user.set_staff_role",
+        tenantId: null,
+        targetType: "PlatformUser",
+        targetId: before.targetId,
+        before: r.before,
+        after: { ...r.after, requestedById: before.requestedById, approvalId: approval.id, reason: before.reason },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
     return ok({ approval });
   } catch (e) {
     return handleError(e);

@@ -1,0 +1,163 @@
+import { DomainError } from "@/lib/api/domain-error";
+import { moneyString, roundMoney, sumMoney, toDecimal, type DecimalInput, type Money } from "@/lib/shared/money";
+import type { LineDimensions } from "./journal-rules";
+
+/**
+ * DM-003: posting rules (`09` §4.3). Each business event maps to journal
+ * lines by account code, as pure functions: no database, no clock. Every rule
+ * returns a balanced set of lines for any valid input (property-tested), and
+ * drops zero lines. `postEvent` (events.ts) resolves the codes and posts.
+ *
+ * Dimensions (station, trip, order, party, product, litres) go on the lines
+ * rather than into per-station sub-accounts, so reports can slice by them
+ * without the chart growing with every station.
+ */
+
+export type RuleLine = LineDimensions & { code: string; debit?: string; credit?: string };
+export type RuleOutput = { sourceType: string; description: string; lines: RuleLine[] };
+
+const amt = (v: DecimalInput | null | undefined, what: string): Money => {
+  const d = roundMoney(v ?? 0);
+  if (d.isNegative()) throw new DomainError(400, "validation_error", `${what} can't be negative.`);
+  return d;
+};
+const dr = (code: string, v: Money, dims: LineDimensions = {}): RuleLine => ({ ...dims, code, debit: moneyString(v) });
+const cr = (code: string, v: Money, dims: LineDimensions = {}): RuleLine => ({ ...dims, code, credit: moneyString(v) });
+const nonZero = (lines: RuleLine[]) => lines.filter((l) => !toDecimal(l.debit ?? 0).isZero() || !toDecimal(l.credit ?? 0).isZero());
+
+function out(sourceType: string, description: string, lines: RuleLine[]): RuleOutput {
+  const kept = nonZero(lines);
+  const d = sumMoney(kept.map((l) => l.debit ?? 0));
+  const c = sumMoney(kept.map((l) => l.credit ?? 0));
+  // A rule bug, not bad input: fail loudly before the database does.
+  if (!d.equals(c)) throw new Error(`posting rule ${sourceType} is unbalanced: ${d.toFixed(2)} vs ${c.toFixed(2)}`);
+  return { sourceType, description, lines: kept };
+}
+
+// ── Station day ─────────────────────────────────────────────────────────────
+
+export type StationDaySalesInput = {
+  stationId: string;
+  /** Per product: litres sold, sales value, weighted-average cost of those litres. */
+  products: { productCode: string; litres: DecimalInput; revenue: DecimalInput; cost: DecimalInput }[];
+  tenders: { cash?: DecimalInput; pos?: DecimalInput; transfer?: DecimalInput; clientAccount?: DecimalInput; creditSale?: DecimalInput; prepaid?: DecimalInput; voucher?: DecimalInput };
+};
+
+/**
+ * Station day approved. Dr tenders (cash 1000, POS 1150, transfers 1100,
+ * client account and credit sales 1200, prepaid wallets and vouchers 2100),
+ * Cr retail sales 4000 per product. Tenders short of sales → Dr staff
+ * receivable 1210; over → Cr cash over 4910. Then COGS: Dr 5000, Cr 1300.
+ */
+export function stationDaySales(i: StationDaySalesInput): RuleOutput {
+  const s = { stationId: i.stationId };
+  const t = i.tenders;
+  const tenderLines = [
+    dr("1000", amt(t.cash, "Cash"), s),
+    dr("1150", amt(t.pos, "POS"), s),
+    dr("1100", amt(t.transfer, "Transfers"), s),
+    dr("1200", amt(t.clientAccount, "Client account").plus(amt(t.creditSale, "Credit sales")), s),
+    dr("2100", amt(t.prepaid, "Prepaid").plus(amt(t.voucher, "Vouchers")), s),
+  ];
+  const tendered = sumMoney(tenderLines.map((l) => l.debit));
+  const revenue = sumMoney(i.products.map((p) => amt(p.revenue, "Sales")));
+  const diff = tendered.minus(revenue);
+  const lines: RuleLine[] = [
+    ...tenderLines,
+    ...i.products.map((p) => cr("4000", amt(p.revenue, "Sales"), { ...s, productCode: p.productCode, litres: p.litres })),
+    diff.isNegative() ? dr("1210", diff.negated(), { ...s, memo: "Cash shortage" }) : cr("4910", diff, { ...s, memo: "Cash over" }),
+  ];
+  for (const p of i.products) {
+    const cost = amt(p.cost, "Cost");
+    lines.push(dr("5000", cost, { ...s, productCode: p.productCode, litres: p.litres }), cr("1300", cost, { ...s, productCode: p.productCode, litres: p.litres }));
+  }
+  return out("StationDay", "Station day sales", lines);
+}
+
+/** Tank variance written off at cost: loss Dr 5200 / Cr 1300; gain Dr 1300 / Cr 4900. */
+export function tankVariance(i: { stationId: string; productCode: string; litres: DecimalInput; value: DecimalInput; direction: "loss" | "gain" }): RuleOutput {
+  const v = amt(i.value, "Variance value");
+  const dims = { stationId: i.stationId, productCode: i.productCode, litres: i.litres };
+  return i.direction === "loss"
+    ? out("TankVariance", "Tank variance written off", [dr("5200", v, dims), cr("1300", v, dims)])
+    : out("TankVariance", "Tank stock gain", [dr("1300", v, dims), cr("4900", v, dims)]);
+}
+
+// ── Cash custody ────────────────────────────────────────────────────────────
+
+/** Lodgement made: Dr cash in transit 1010 / Cr cash on hand 1000. */
+export const lodgementMade = (i: { stationId: string; amount: DecimalInput }): RuleOutput =>
+  out("CashMovement", "Lodgement to bank", [dr("1010", amt(i.amount, "Amount"), { stationId: i.stationId }), cr("1000", amt(i.amount, "Amount"), { stationId: i.stationId })]);
+
+/** Lodgement confirmed by the bank: Dr bank 1100 / Cr cash in transit 1010. */
+export const lodgementCleared = (i: { stationId: string; amount: DecimalInput }): RuleOutput =>
+  out("CashMovement", "Lodgement cleared", [dr("1100", amt(i.amount, "Amount"), { stationId: i.stationId }), cr("1010", amt(i.amount, "Amount"), { stationId: i.stationId })]);
+
+// ── Expenses ────────────────────────────────────────────────────────────────
+
+/** Expense paid: Dr operating expenses 6000 (or owner drawings 3100 when personal) / Cr cash 1000 or bank 1100. */
+export function expensePaid(i: { amount: DecimalInput; paidFrom: "cash" | "bank"; personal?: boolean; stationId?: string | null; memo?: string }): RuleOutput {
+  const v = amt(i.amount, "Amount");
+  const dims = { stationId: i.stationId ?? null, memo: i.memo ?? null };
+  return out("Expense", i.personal ? "Owner drawing" : "Expense paid", [dr(i.personal ? "3100" : "6000", v, dims), cr(i.paidFrom === "cash" ? "1000" : "1100", v, dims)]);
+}
+
+// ── Fleet and supply ────────────────────────────────────────────────────────
+
+/** Supplier paid in advance: Dr supplier prepayments 1400 / Cr bank 1100. */
+export const supplierPrepayment = (i: { amount: DecimalInput; supplierId: string; orderId?: string }): RuleOutput =>
+  out("SupplierPayment", "Supplier prepayment", [dr("1400", amt(i.amount, "Amount"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null }), cr("1100", amt(i.amount, "Amount"), { orderId: i.orderId ?? null })]);
+
+/** Product lifted at depot (trip loaded): Dr in transit 1310 / Cr prepayment 1400 (or payable 2000 when bought on credit). */
+export function productLifted(i: { landedCost: DecimalInput; litres: DecimalInput; supplierId: string; tripId: string; orderId?: string; productCode: string; prepaid: boolean }): RuleOutput {
+  const v = amt(i.landedCost, "Landed cost");
+  const dims = { tripId: i.tripId, orderId: i.orderId ?? null, productCode: i.productCode, litres: i.litres };
+  return out("Trip", "Product lifted", [dr("1310", v, dims), cr(i.prepaid ? "1400" : "2000", v, { ...dims, partyType: "Supplier", partyId: i.supplierId })]);
+}
+
+/** Delivered into an own station's tank: Dr station inventory 1300 / Cr in transit 1310. */
+export const stationReceipt = (i: { value: DecimalInput; litres: DecimalInput; stationId: string; tripId: string; productCode: string }): RuleOutput =>
+  out("Receipt", "Station receipt", [
+    dr("1300", amt(i.value, "Value"), { stationId: i.stationId, tripId: i.tripId, productCode: i.productCode, litres: i.litres }),
+    cr("1310", amt(i.value, "Value"), { tripId: i.tripId, productCode: i.productCode, litres: i.litres }),
+  ]);
+
+/** Transit loss at cost, charged to the transporter (Dr 1220) or absorbed (Dr 5200) / Cr in transit 1310. */
+export const transitLoss = (i: { value: DecimalInput; litres: DecimalInput; tripId: string; productCode: string; chargedTo: "transporter" | "company"; transporterId?: string }): RuleOutput =>
+  out("Trip", "Transit loss", [
+    dr(i.chargedTo === "transporter" ? "1220" : "5200", amt(i.value, "Value"), { tripId: i.tripId, productCode: i.productCode, litres: i.litres, ...(i.chargedTo === "transporter" ? { partyType: "Transporter", partyId: i.transporterId ?? null } : {}) }),
+    cr("1310", amt(i.value, "Value"), { tripId: i.tripId, productCode: i.productCode, litres: i.litres }),
+  ]);
+
+/**
+ * Trip settled (FLT-005 formula: net = gross − deductions). Dr transport cost
+ * 5100 gross; Cr each deduction (shortage recoveries reduce product losses
+ * 5200, everything else reduces transport cost 5100); Cr transporter payable
+ * 2010 with the net, or, when deductions exceed the fee, Dr transporter
+ * receivable 1220 with the shortfall.
+ */
+export function tripSettled(i: { tripId: string; transporterId: string; gross: DecimalInput; deductions: { cause: string; amount: DecimalInput }[] }): RuleOutput {
+  const gross = amt(i.gross, "Gross fee");
+  const party = { tripId: i.tripId, partyType: "Transporter", partyId: i.transporterId };
+  const deds = i.deductions.map((d) => ({ cause: d.cause, v: amt(d.amount, "Deduction") }));
+  const net = gross.minus(sumMoney(deds.map((d) => d.v)));
+  return out("TripSettlement", "Trip settled", [
+    dr("5100", gross, { tripId: i.tripId }),
+    ...deds.map((d) => cr(d.cause === "shortage" ? "5200" : "5100", d.v, { tripId: i.tripId, memo: `Deduction: ${d.cause}` })),
+    net.isNegative() ? dr("1220", net.negated(), party) : cr("2010", net, party),
+  ]);
+}
+
+/** Transporter paid: Dr transporter payable 2010 / Cr bank 1100. */
+export const transporterPaid = (i: { amount: DecimalInput; transporterId: string }): RuleOutput =>
+  out("TransportPayment", "Transporter paid", [dr("2010", amt(i.amount, "Amount"), { partyType: "Transporter", partyId: i.transporterId }), cr("1100", amt(i.amount, "Amount"))]);
+
+// ── Clients ─────────────────────────────────────────────────────────────────
+
+/** Prepaid client top-up: Dr bank 1100 / Cr customer deposits 2100. */
+export const prepaidTopUp = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
+  out("ClientTopUp", "Client wallet top-up", [dr("1100", amt(i.amount, "Amount")), cr("2100", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
+
+/** Client pays an invoice: Dr bank 1100 / Cr receivables 1200. */
+export const invoicePayment = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
+  out("InvoicePayment", "Invoice payment", [dr("1100", amt(i.amount, "Amount")), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);

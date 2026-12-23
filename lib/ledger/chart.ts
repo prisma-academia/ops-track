@@ -1,0 +1,46 @@
+import type { LedgerAccountType } from "@/lib/generated/prisma/client";
+
+/**
+ * DM-003: the default chart of accounts (`09` §4.2), seeded per tenant the
+ * first time the tenant posts (and editable afterwards: names can change,
+ * system accounts cannot be deleted). Codes are stable: posting rules refer
+ * to them. Station, bank and party sub-accounts are created on demand as
+ * `<code>-<dimension id>` under their parent.
+ */
+export type ChartEntry = { code: string; name: string; type: LedgerAccountType; subtype?: string; isControl?: boolean };
+
+export const DEFAULT_CHART: readonly ChartEntry[] = [
+  { code: "1000", name: "Cash on hand", type: "ASSET", subtype: "cash" },
+  { code: "1010", name: "Cash in transit (lodgements pending)", type: "ASSET", subtype: "cash" },
+  { code: "1100", name: "Bank accounts", type: "ASSET", subtype: "bank" },
+  { code: "1150", name: "POS settlement receivable", type: "ASSET", subtype: "receivable" },
+  { code: "1200", name: "Accounts receivable: customers and clients", type: "ASSET", subtype: "receivable", isControl: true },
+  { code: "1210", name: "Staff receivables (cash shortages)", type: "ASSET", subtype: "receivable" },
+  { code: "1220", name: "Transporter receivables", type: "ASSET", subtype: "receivable" },
+  { code: "1300", name: "Inventory: station tanks", type: "ASSET", subtype: "inventory" },
+  { code: "1310", name: "Inventory: in transit", type: "ASSET", subtype: "inventory" },
+  { code: "1320", name: "Inventory: depot (paid, not lifted)", type: "ASSET", subtype: "inventory" },
+  { code: "1400", name: "Supplier prepayments and deposits", type: "ASSET", subtype: "prepayment" },
+  { code: "2000", name: "Accounts payable: suppliers", type: "LIABILITY", subtype: "payable", isControl: true },
+  { code: "2010", name: "Transporter payables", type: "LIABILITY", subtype: "payable" },
+  { code: "2100", name: "Customer deposits and wallets", type: "LIABILITY", subtype: "deposit" },
+  { code: "2200", name: "VAT output", type: "LIABILITY", subtype: "tax" },
+  { code: "2210", name: "WHT payable", type: "LIABILITY", subtype: "tax" },
+  { code: "3000", name: "Owner's equity", type: "EQUITY" },
+  { code: "3100", name: "Owner drawings", type: "EQUITY" },
+  { code: "3900", name: "Opening balance equity", type: "EQUITY" },
+  { code: "4000", name: "Fuel sales: retail", type: "REVENUE", subtype: "sales" },
+  { code: "4010", name: "Fuel sales: wholesale and deliveries", type: "REVENUE", subtype: "sales" },
+  { code: "4100", name: "Haulage income", type: "REVENUE" },
+  { code: "4900", name: "Stock gains", type: "REVENUE" },
+  { code: "4910", name: "Cash over", type: "REVENUE" },
+  { code: "5000", name: "Cost of fuel sold", type: "EXPENSE", subtype: "cogs" },
+  { code: "5100", name: "Transport cost", type: "EXPENSE" },
+  { code: "5200", name: "Product losses", type: "EXPENSE" },
+  { code: "6000", name: "Operating expenses", type: "EXPENSE", subtype: "opex" },
+];
+
+export type AccountCode = (typeof DEFAULT_CHART)[number]["code"];
+
+const BY_CODE = new Map(DEFAULT_CHART.map((a) => [a.code, a]));
+export const chartEntry = (code: string): ChartEntry | undefined => BY_CODE.get(code);

@@ -1,0 +1,40 @@
+import { prisma } from "@/lib/db/client";
+import { DomainError } from "@/lib/api/domain-error";
+import { DEFAULT_CHART } from "./chart";
+import { postJournal, type PostedJournal, type Tx } from "./post";
+import type { RuleOutput } from "./posting-rules";
+
+/**
+ * DM-003: seed the default chart for a tenant (idempotent: existing codes,
+ * including renamed ones, are left alone) and post a rule's output.
+ */
+export async function ensureChart(tx: Tx, tenantId: string): Promise<Map<string, string>> {
+  const existing = await tx.ledgerAccount.findMany({ where: { tenantId }, select: { id: true, code: true } });
+  const have = new Set(existing.map((a) => a.code));
+  const missing = DEFAULT_CHART.filter((a) => !have.has(a.code));
+  if (missing.length) {
+    await tx.ledgerAccount.createMany({
+      data: missing.map((a) => ({ tenantId, code: a.code, name: a.name, type: a.type, subtype: a.subtype ?? null, isControl: a.isControl ?? false, isSystem: true })),
+      skipDuplicates: true,
+    });
+    const all = await tx.ledgerAccount.findMany({ where: { tenantId }, select: { id: true, code: true } });
+    return new Map(all.map((a) => [a.code, a.id]));
+  }
+  return new Map(existing.map((a) => [a.code, a.id]));
+}
+
+export type PostEventInput = { tenantId: string; businessDate: string; idempotencyKey: string; sourceId?: string | null; createdById?: string | null; description?: string };
+
+/** Post a posting rule's lines (codes → this tenant's accounts). Joins `tx` when given. */
+export async function postEvent(rule: RuleOutput, input: PostEventInput, tx?: Tx): Promise<PostedJournal> {
+  const run = async (t: Tx) => {
+    const ids = await ensureChart(t, input.tenantId);
+    const lines = rule.lines.map(({ code, ...rest }) => {
+      const accountId = ids.get(code);
+      if (!accountId) throw new DomainError(400, "ledger_account_not_found", `Account ${code} is missing from the chart of accounts.`);
+      return { ...rest, accountId };
+    });
+    return postJournal({ tenantId: input.tenantId, businessDate: input.businessDate, sourceType: rule.sourceType, sourceId: input.sourceId ?? null, description: input.description ?? rule.description, idempotencyKey: input.idempotencyKey, createdById: input.createdById ?? null, lines }, t);
+  };
+  return tx ? run(tx) : prisma.$transaction(run);
+}

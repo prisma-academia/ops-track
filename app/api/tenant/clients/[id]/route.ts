@@ -16,6 +16,10 @@ const UpdateClientSchema = z.object({
   billingModel: z.enum(["PREPAID", "POSTPAID"]).optional(),
   creditLimit: z.number().min(0).optional(),
   billingCycleDays: z.number().min(1).max(365).optional(),
+  /** FIN-001 (D-63): days from issue to due date. */
+  paymentTermsDays: z.number().int().min(0).max(180).optional(),
+  /** FIN-003 (D-64): days past due before the automatic credit hold. */
+  holdAfterDays: z.number().int().min(1).max(90).optional(),
   approvalRequirement: z.enum(["MANAGER_ONLY", "CLIENT_ADMIN_ALWAYS", "OVER_THRESHOLD_ONLY"]).optional(),
   approvalThresholdLiters: z.number().min(0).optional().nullable(),
   dailyMaxLiters: z.number().min(0).optional().nullable(),
@@ -112,6 +116,8 @@ export async function PATCH(
           billingModel: body.billingModel ?? existing.billingModel,
           creditLimit: body.creditLimit !== undefined ? body.creditLimit : existing.creditLimit,
           billingCycleDays: body.billingCycleDays ?? existing.billingCycleDays,
+          paymentTermsDays: body.paymentTermsDays ?? existing.paymentTermsDays,
+          holdAfterDays: body.holdAfterDays ?? existing.holdAfterDays,
           approvalRequirement: body.approvalRequirement ?? existing.approvalRequirement,
           approvalThresholdLiters:
             body.approvalThresholdLiters !== undefined ? body.approvalThresholdLiters : existing.approvalThresholdLiters,

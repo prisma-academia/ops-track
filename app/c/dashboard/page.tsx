@@ -7,6 +7,7 @@ import { ClientPortalDashboard } from "./client-portal-dashboard";
 import { AccountApplication } from "./account-application";
 import { FillApprovals } from "./fill-approvals";
 import { DriverPumpAccess } from "./driver-pump-access";
+import { ClientInvoices } from "./client-invoices";
 
 export default async function ClientDashboardPage() {
   const actor = await requireClientPage();
@@ -107,6 +108,7 @@ export default async function ClientDashboardPage() {
           <DriverPumpAccess drivers={client.drivers.map((d) => ({ id: d.id, fullName: d.fullName }))} />
         </>
       ) : null}
+      {client.billingModel === "POSTPAID" ? <ClientInvoices tenantId={actor.tenantId} clientId={client.id} tenantName={tenant.name} /> : null}
       <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} />
     </div>
   );

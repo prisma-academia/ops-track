@@ -1,9 +1,12 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { formatDate, formatDecimal, formatMoney } from "@/lib/format";
 import { InvoiceActions } from "../actions";
+import { RecordPayment } from "../../[id]/record-payment";
+import { PAYABLE_INVOICE_STATUSES } from "@/lib/commercial/client-payments";
 import { INVOICE_STATUS_LABEL, clientName } from "../labels";
 
 export const metadata = { title: "Invoice" };
@@ -15,16 +18,23 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const [inv, tenant] = await Promise.all([
     prisma.clientInvoice.findFirst({
       where: { id, tenantId: actor.tenantId },
-      include: { client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } } },
+      include: { client: { select: { id: true, billingModel: true, companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } } },
     }),
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, companyEmail: true } }),
   ]);
   if (!inv) notFound();
-  const balance = Number(inv.totalAmount) - Number(inv.amountPaid);
+  const balance = Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
+  const canWrite = hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key);
+  const payable = PAYABLE_INVOICE_STATUSES.includes(inv.status) && balance > 0;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      {hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} /> : null}
+      {canWrite ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} />
+          {payable ? <RecordPayment clientId={inv.client.id} billingModel={inv.client.billingModel} invoice={{ id: inv.id, number: inv.invoiceNumber, balance }} /> : null}
+        </div>
+      ) : null}
       <article className="rounded-xl border border-border bg-card p-6 print:border-0 print:p-0">
         <header className="flex flex-wrap justify-between gap-4 border-b border-border pb-4">
           <div>
@@ -76,7 +86,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <h2 className="mb-2 text-xs font-medium text-muted-foreground">Payments</h2>
             <ul className="flex flex-col gap-1">
               {inv.allocations.map((a) => (
-                <li key={a.id} className="flex justify-between gap-4"><span>{formatDate(a.createdAt)} · {a.reference}</span><span className="tabular-nums">{formatMoney(a.amount.toString())}</span></li>
+                <li key={a.id} className="flex justify-between gap-4"><span>{formatDate(a.createdAt)} · <Link href={`/admin/station/clients/invoices/receipts/${encodeURIComponent(a.reference)}`} className="hover:underline print:no-underline">{a.reference.startsWith("CREDIT-") ? "Wallet credit applied" : a.reference}</Link></span><span className="tabular-nums">{formatMoney(a.amount.toString())}</span></li>
               ))}
             </ul>
           </section>

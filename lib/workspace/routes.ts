@@ -71,6 +71,7 @@ export const ROUTE_ALIASES: readonly RouteAlias[] = [
   { canonical: "/admin/finance/bank-accounts", physical: "/admin/bank-accounts" },
   { canonical: "/admin/finance/expenses", physical: "/admin/station/expenses" },
   { canonical: "/admin/finance/invoices", physical: "/admin/station/clients/invoices" },
+  { canonical: "/admin/finance/collections", physical: "/admin/station/clients/collections" },
   { canonical: "/admin/finance/profit-and-loss", physical: "/admin/station/profit-and-loss" },
   { canonical: "/admin/finance/close", physical: "/admin/station/month-end" },
 

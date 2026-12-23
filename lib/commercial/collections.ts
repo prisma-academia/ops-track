@@ -43,7 +43,7 @@ export async function runCollections(now = new Date(), scope: { tenantId?: strin
       html: notificationEmail({
         name: name(inv.client),
         title,
-        body: `${formatMoney(owed)} is still owed on invoice ${inv.invoiceNumber}, which was due on ${formatDate(inv.dueAt!)}.\nPlease pay from your client portal or contact ${inv.tenant.name}.${stage === REMINDER_DAYS.length ? "\nThis is the final reminder; fuelling on credit is on hold until the account is settled." : ""}`,
+        body: `${formatMoney(owed)} is still owed on invoice ${inv.invoiceNumber}, which was due on ${formatDate(inv.dueAt!)}.\nPlease pay ${inv.tenant.name} by transfer or at the station, quoting ${inv.invoiceNumber}, or contact them if you think this is wrong.${stage === REMINDER_DAYS.length ? "\nThis is the final reminder; fuelling on credit is on hold until the account is settled." : ""}`,
         moduleLabel: "Billing",
       }),
     });
@@ -53,7 +53,7 @@ export async function runCollections(now = new Date(), scope: { tenantId?: strin
   // Holds: per postpaid client, from the open invoices' due dates.
   const clients = await prisma.client.findMany({
     where: { billingModel: "POSTPAID", ...(scope.tenantId ? { tenantId: scope.tenantId } : {}), OR: [{ creditHoldAt: null }, { creditHoldSource: "AUTO" }] },
-    select: { id: true, creditHoldAt: true },
+    select: { id: true, creditHoldAt: true, holdAfterDays: true },
     take: 10_000,
   });
   const dueByClient = new Map<string, Date[]>();
@@ -61,9 +61,9 @@ export async function runCollections(now = new Date(), scope: { tenantId?: strin
   let held = 0;
   let released = 0;
   for (const c of clients) {
-    const hold = shouldHold(dueByClient.get(c.id) ?? [], now);
+    const hold = shouldHold(dueByClient.get(c.id) ?? [], now, c.holdAfterDays);
     if (hold && !c.creditHoldAt) {
-      await prisma.client.update({ where: { id: c.id }, data: { creditHoldAt: now, creditHoldSource: "AUTO", creditHoldReason: "An invoice is more than 7 days overdue." } });
+      await prisma.client.update({ where: { id: c.id }, data: { creditHoldAt: now, creditHoldSource: "AUTO", creditHoldReason: `An invoice is ${c.holdAfterDays} or more days overdue.` } });
       held++;
     } else if (!hold && c.creditHoldAt) {
       await prisma.client.update({ where: { id: c.id }, data: { creditHoldAt: null, creditHoldSource: null, creditHoldReason: null } });

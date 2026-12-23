@@ -16,6 +16,18 @@ export function reminderStage(dueAt: Date, now: Date) {
   return REMINDER_DAYS.filter((t) => d >= t).length;
 }
 
-export function shouldHold(openDueDates: Date[], now: Date) {
-  return openDueDates.some((d) => daysPastDue(d, now) >= HOLD_AFTER_DAYS);
+/** `holdAfterDays`: the client's own setting (D-64), HOLD_AFTER_DAYS when unset. */
+export function shouldHold(openDueDates: Date[], now: Date, holdAfterDays: number = HOLD_AFTER_DAYS) {
+  return openDueDates.some((d) => daysPastDue(d, now) >= holdAfterDays);
+}
+
+export type CollectionStage = "due" | "overdue" | "hold" | "final";
+
+/** Where an open invoice sits in collections, for the worklist. Pure. */
+export function collectionStage(dueAt: Date, now: Date, holdAfterDays: number = HOLD_AFTER_DAYS): CollectionStage {
+  const d = daysPastDue(dueAt, now);
+  if (d < 1) return "due";
+  if (d >= REMINDER_DAYS[REMINDER_DAYS.length - 1]) return "final";
+  if (d >= holdAfterDays) return "hold";
+  return "overdue";
 }

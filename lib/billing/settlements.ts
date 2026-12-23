@@ -266,3 +266,65 @@ export async function reviewSettlement(id: string, actorId: string, note: string
   await prisma.billingSettlement.update({ where: { id }, data: { status: "REVIEWED", reviewedAt: now, reviewedById: actorId, reviewNote: note.trim() } });
   return { before: { status: s.status }, after: { status: "REVIEWED" as const } };
 }
+
+export const SETTLEMENT_CSV_HEADER = [
+  "Statement", "Mode", "Settled at", "Statement status", "Settlement account",
+  "Provider transaction", "Reference", "Amount (NGN)", "Fee (NGN)", "Net (NGN)", "Result", "Note", "Workspace", "Invoice",
+] as const;
+
+const nairaCell = (k: bigint) => {
+  const neg = k < ZERO;
+  const a = neg ? -k : k;
+  return `${neg ? "-" : ""}${a / BigInt(100)}.${(a % BigInt(100)).toString().padStart(2, "0")}`;
+};
+
+/**
+ * BIL-015: settlement lines as CSV rows (one per line, statement fields
+ * repeated), for finance to reconcile against the bank. Filters: settled (or
+ * received) date range and statement status. Pulled 200 statements at a time.
+ */
+export async function* settlementCsvRows(input: { from?: Date; to?: Date; status?: SettlementStatus }): AsyncGenerator<unknown[]> {
+  const where: Prisma.BillingSettlementWhereInput = {
+    ...(input.status ? { status: input.status } : {}),
+    ...(input.from || input.to ? { createdAt: { ...(input.from ? { gte: input.from } : {}), ...(input.to ? { lt: input.to } : {}) } } : {}),
+  };
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await prisma.billingSettlement.findMany({
+      where,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      omit: { payload: true },
+      include: { lines: { orderBy: { id: "asc" } } },
+    });
+    if (!page.length) return;
+    const tenantIds = [...new Set(page.flatMap((s) => s.lines.map((l) => l.tenantId)).filter((x): x is string => !!x))];
+    const invoiceIds = [...new Set(page.flatMap((s) => s.lines.map((l) => l.invoiceId)).filter((x): x is string => !!x))];
+    const [tenants, invoices] = await Promise.all([
+      tenantIds.length ? prisma.tenant.findMany({ where: { id: { in: tenantIds } }, select: { id: true, name: true } }) : [],
+      invoiceIds.length ? prisma.billingInvoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true } }) : [],
+    ]);
+    const tName = new Map(tenants.map((t) => [t.id, t.name]));
+    const iNum = new Map(invoices.map((i) => [i.id, i.number]));
+    for (const s of page) {
+      const head = [s.providerSettlementId, s.mode, (s.settledAt ?? s.createdAt).toISOString(), s.status, s.settlementAccount ?? ""];
+      if (!s.lines.length) yield [...head, "", "", nairaCell(s.grossKobo), nairaCell(s.feeKobo), nairaCell(s.netKobo), "", s.problems.join("; "), "", ""];
+      for (const l of s.lines) {
+        yield [
+          ...head,
+          l.providerTxnId ?? "",
+          l.reference ?? "",
+          nairaCell(l.amountKobo),
+          nairaCell(l.feeKobo),
+          nairaCell(l.netKobo),
+          l.result,
+          l.note ?? "",
+          l.tenantId ? (tName.get(l.tenantId) ?? "Deleted workspace") : "",
+          l.invoiceId ? (iNum.get(l.invoiceId) ?? "") : "",
+        ];
+      }
+    }
+    cursor = page[page.length - 1]!.id;
+  }
+}

@@ -17,7 +17,14 @@ export type { StaffSessionRow };
 
 const handleOf = (sessionId: string) => createHash("sha256").update(`staff-session:${sessionId}`).digest("hex").slice(0, 24);
 
-export const RevokeStaffSessionInput = z.strictObject({ handle: z.string().trim().regex(/^[a-f0-9]{24}$/, "Not a session handle.") });
+/** The public handle of a staff session (shared by the Settings and Security & audit screens). */
+export const staffSessionHandle = handleOf;
+
+export const RevokeStaffSessionInput = z.strictObject({
+  handle: z.string().trim().regex(/^[a-f0-9]{24}$/, "Not a session handle."),
+  /** Optional on Settings; the Security & audit screen always asks for one. Audited. */
+  reason: z.string().trim().min(5, "Say why (at least 5 characters).").max(300).optional(),
+});
 
 /** The session id of the staff member making this request (cookie), if any. */
 export async function currentPlatformSessionId(): Promise<string | null> {

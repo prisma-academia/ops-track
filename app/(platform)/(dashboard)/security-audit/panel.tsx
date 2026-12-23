@@ -163,7 +163,7 @@ function SignInsTab({ canWrite }: { canWrite: boolean }) {
   async function revoke(ref: string, staff: string) {
     const reason = prompt(`Sign ${staff} out of this session now? Say why (recorded in the audit log).`);
     if (!reason) return;
-    const res = await apiPost(`/api/platform/security/sessions/${ref}/revoke`, { reason });
+    const res = await apiPost("/api/platform/sessions/revoke", { handle: ref, reason });
     if (res.error) setError(res.error.message);
     await load();
   }

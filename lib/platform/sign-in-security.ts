@@ -1,6 +1,5 @@
-import crypto from "node:crypto";
 import { prisma } from "@/lib/db/client";
-import { DomainError } from "@/lib/api/domain-error";
+import { staffSessionHandle } from "@/lib/platform/staff-sessions";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { maskEmail } from "@/lib/shared/mask";
 
@@ -87,13 +86,6 @@ export async function lockedAccounts(now = new Date()) {
   return [...staff.map((u) => row("PLATFORM", u)), ...users.map((u) => row("TENANT", u)), ...clients.map((u) => row("CLIENT", u))];
 }
 
-/**
- * A stable handle for a session that is not its id: session ids are token
- * hashes, and rows from before hashing still hold the raw token, so the id
- * itself never leaves the server.
- */
-const sessionRef = (id: string) => crypto.createHash("sha256").update(`session-ref:${id}`).digest("hex").slice(0, 24);
-
 async function liveStaffSessions(now: Date) {
   return prisma.session.findMany({
     where: { userType: "PLATFORM", revokedAt: null, expiresAt: { gt: now } },
@@ -110,7 +102,7 @@ export async function staffSessions(currentSessionId: string | null, now = new D
     (await prisma.platformUser.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, email: true } })).map((u) => [u.id, u.email]),
   );
   return rows.map((r) => ({
-    ref: sessionRef(r.id),
+    ref: staffSessionHandle(r.id), // revoke: POST /api/platform/sessions/revoke { handle: ref }
     userId: r.userId,
     staff: staff.get(r.userId) ?? r.userId,
     scope: r.scope,
@@ -122,14 +114,4 @@ export async function staffSessions(currentSessionId: string | null, now = new D
     userAgent: r.userAgent,
     current: currentSessionId !== null && r.id === currentSessionId,
   }));
-}
-
-/** Sign a staff session out now. Your own current session cannot be revoked here (use Sign out). */
-export async function revokeStaffSession(ref: string, currentSessionId: string | null, now = new Date()) {
-  const row = (await liveStaffSessions(now)).find((r) => sessionRef(r.id) === ref);
-  if (!row) throw new DomainError(404, "not_found", "That session has already ended.");
-  if (currentSessionId && row.id === currentSessionId) throw new DomainError(409, "session_is_current", "This is your own session. Use Sign out instead.");
-  const r = await prisma.session.updateMany({ where: { id: row.id, revokedAt: null }, data: { revokedAt: now } });
-  if (!r.count) throw new DomainError(404, "not_found", "That session has already ended.");
-  return { ref, userId: row.userId, ip: row.ip, issuedAt: row.issuedAt.toISOString() };
 }

@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db/client";
-import { purgeTenant } from "@/lib/db/repositories/tenant-deletion";
+import { purgeExpiredRetainedInvoices, purgeTenant } from "@/lib/db/repositories/tenant-deletion";
+import { sendEmail } from "@/lib/email/send";
+import { platformNoticeEmail } from "@/lib/email/templates";
 import { DomainError } from "@/lib/api/domain-error";
 import { audit } from "@/lib/auth/audit";
 import { logger } from "@/lib/logger";
@@ -19,7 +21,10 @@ import { invalidateTenant } from "./gate-cache";
  *     the console refuses cancel_deletion (409 deletion_in_progress),
  *   - purges in one transaction (lib/db/repositories/tenant-deletion.ts):
  *     issued invoices kept as anonymised records, everything else removed,
- *   - deletes the stored export archives, then marks the row COMPLETED.
+ *   - deletes the stored export archives, then marks the row COMPLETED,
+ *   - e-mails the former owners that the workspace is closed (best effort:
+ *     their addresses are read before the purge and not kept anywhere),
+ *   - removes retained invoices whose retention period has ended.
  * A failure rolls the purge back and marks the row FAILED with the error; it
  * is retried on the next runs up to MAX_ATTEMPTS, then waits for a person
  * (console: Security & audit → Workspace deletions → Retry).
@@ -74,7 +79,7 @@ export async function deleteDueTenants(now = new Date()) {
     orderBy: { deletionDueAt: "asc" },
     take: BATCH,
   });
-  const report = { due: due.length, deleted: 0, failed: 0, skipped: 0 };
+  const report = { due: due.length, deleted: 0, failed: 0, skipped: 0, closedNoticesSent: 0, retainedInvoicesPurged: 0 };
   for (const t of due) {
     const c = await claim(t, now);
     if (!c) {
@@ -82,6 +87,8 @@ export async function deleteDueTenants(now = new Date()) {
       continue;
     }
     try {
+      // Read before the purge: once it commits, the owners' rows are gone.
+      const owners = await prisma.tenantUser.findMany({ where: { tenantId: t.id, isOwner: true, status: "ACTIVE" }, select: { email: true, firstName: true } });
       const r = await purgeTenant(t.id, now);
       if (!r.deleted) {
         // Cancelled or restored meanwhile: nothing was removed.
@@ -108,6 +115,7 @@ export async function deleteDueTenants(now = new Date()) {
       await invalidateTenantAccess(t.id);
       await audit({ actorType: "SYSTEM", actorId: SYSTEM_ACTOR, tenantId: null, action: "tenant.deleted", targetType: "Tenant", targetId: t.id, after: { slug: t.slug, retainedInvoices: r.retainedInvoices } });
       report.deleted++;
+      report.closedNoticesSent += await sendWorkspaceClosedNotices(t.name, owners);
     } catch (err) {
       const message = err instanceof Error ? err.message.slice(0, 1000) : String(err);
       logger.error({ err, tenantId: t.id, attempt: c.attempts }, "tenant_deletion_failed");
@@ -115,7 +123,42 @@ export async function deleteDueTenants(now = new Date()) {
       report.failed++;
     }
   }
+  try {
+    report.retainedInvoicesPurged = await purgeExpiredRetainedInvoices(now);
+  } catch (err) {
+    logger.error({ err }, "retained_invoice_purge_failed");
+  }
   return report;
+}
+
+/** TEN-004: "your workspace is closed" to each former owner. A failed send is logged, never retried (the data is gone). */
+export function workspaceClosedEmail(workspaceName: string, name: string | null) {
+  return {
+    subject: `${workspaceName} has been deleted`,
+    html: platformNoticeEmail({
+      title: "Your workspace has been deleted",
+      name,
+      paragraphs: [
+        `The workspace ${workspaceName} was deleted today, at the end of its 30-day cooling-off period. Its data has been removed and cannot be restored.`,
+        "Issued invoices are kept, without your name, for as long as the tax rules require. Nothing else is kept.",
+        "If you did not expect this, contact OpsTrack support.",
+      ],
+    }),
+  };
+}
+
+async function sendWorkspaceClosedNotices(workspaceName: string, owners: ReadonlyArray<{ email: string; firstName: string | null }>): Promise<number> {
+  let sent = 0;
+  for (const o of owners) {
+    try {
+      const m = workspaceClosedEmail(workspaceName, o.firstName);
+      await sendEmail({ to: o.email, subject: m.subject, html: m.html });
+      sent++;
+    } catch (err) {
+      logger.warn({ err }, "workspace_closed_notice_failed");
+    }
+  }
+  return sent;
 }
 
 /** Console: workspaces waiting for deletion and what the job did. */

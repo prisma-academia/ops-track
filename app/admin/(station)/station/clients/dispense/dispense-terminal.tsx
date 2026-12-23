@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
 import { Card } from "@/components/shell";
 import { WaitingFills } from "./waiting-fills";
+import { QrScanButton } from "./qr-scan";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
@@ -48,7 +49,7 @@ interface StationOption {
   prices: Array<{ productType: string; price: number }>;
 }
 
-export function ClientDispenseTerminal({ stations }: { stations: StationOption[] }) {
+export function ClientDispenseTerminal({ stations, canVoid = false }: { stations: StationOption[]; canVoid?: boolean }) {
   const router = useRouter();
   const [selectedStationId, setSelectedStationId] = useState<string>(stations[0]?.id || "");
   const [stationOpen, setStationOpen] = useState(false);
@@ -451,16 +452,19 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               )}
             </FormField>
 
-            <FormField label="Driver PIN or code" htmlFor="driverProof" description="The driver's 4–5 digit PIN, or the 6-digit code on their phone. Needed when the client has set one up.">
-              <TextInput
-                id="driverProof"
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={6}
-                value={driverProof}
-                onChange={(e) => setDriverProof(e.target.value.replace(/\D/g, ""))}
-                className="text-base font-mono tracking-widest"
-              />
+            <FormField label="Driver PIN or code" htmlFor="driverProof" description="The driver's 4–5 digit PIN, or scan the QR on their phone (or type its 6-digit code). Needed when the client has set one up.">
+              <div className="flex gap-2">
+                <TextInput
+                  id="driverProof"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={driverProof}
+                  onChange={(e) => setDriverProof(e.target.value.replace(/\D/g, ""))}
+                  className="text-base font-mono tracking-widest"
+                />
+                <QrScanButton onCode={setDriverProof} />
+              </div>
             </FormField>
 
             {/* Liters & Unit Price */}
@@ -581,7 +585,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
       {pendingNotice ? (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{pendingNotice}</p>
       ) : null}
-      <WaitingFills stationId={selectedStationId} />
+      <WaitingFills stationId={selectedStationId} canVoid={canVoid} />
 
       {/* 4. SUCCESS RECEIPT MODAL */}
       {successReceipt && (

@@ -62,6 +62,8 @@ enum ClientFuelOrderStatus {
   APPROVED
   DISPENSED
   CANCELLED
+  /// COM-002 (L14): a dispensed fill reversed by a supervisor with a reason; the money went back.
+  VOIDED
 }
 
 enum ClientWalletLedgerType {
@@ -611,6 +613,10 @@ model ClientFuelOrder {
   decidedAt       DateTime?
   decisionNote    String?
   dispensedAt     DateTime?
+  /// COM-002: supervisor void of a dispensed fill (reason required, reversal in the wallet ledger).
+  voidedAt        DateTime?
+  voidedById      String?
+  voidReason      String?
 
   createdAt   DateTime           @default(now())
   invoiceLine ClientInvoiceLine?

@@ -31,6 +31,12 @@ export function tenantUsersRepo(scope: TenantScope) {
       return user.notificationPrefs;
     },
 
+    /** "First Last", else the email, else "User" (dashboard greetings). */
+    async displayName(id: string) {
+      const user = await db.tenantUser.findFirst({ where: { id, tenantId }, select: { firstName: true, lastName: true, email: true } });
+      return [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "User";
+    },
+
     async setNotificationPrefs(id: string, prefs: Prisma.InputJsonValue) {
       await db.tenantUser.update({ where: { id, tenantId }, data: { notificationPrefs: prefs }, select: { id: true } });
     },

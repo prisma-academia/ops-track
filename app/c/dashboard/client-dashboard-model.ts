@@ -57,45 +57,15 @@ export function orderTotals(orders: FuelOrderLike[] | null | undefined) {
   };
 }
 
-const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-// Shown when the last week has no fills, so the chart is not empty.
-const PLACEHOLDER_HEIGHTS = [25, 45, 38, 92, 48, 55, 62];
-
-/**
- * Litres per weekday over the last 7 days (Monday first), as bar heights in
- * percent. Uses the clock zone of whoever calls it, so call it in the browser.
- */
-export function weeklyVolume(orders: FuelOrderLike[] | null | undefined, now: Date) {
-  const dayTotals = [0, 0, 0, 0, 0, 0, 0];
-  for (const o of orders ?? []) {
-    const orderDate = new Date(o.createdAt);
-    const diffDays = Math.floor((now.getTime() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
-    if (diffDays >= 0 && diffDays < 7) {
-      dayTotals[(orderDate.getDay() + 6) % 7] += Number(o.liters) || 0;
-    }
-  }
-
-  const maxVal = Math.max(...dayTotals, 100);
-  let peakIdx = 3;
-  let maxFound = -1;
-  dayTotals.forEach((val, i) => {
-    if (val > maxFound) {
-      maxFound = val;
-      peakIdx = i;
-    }
-  });
-
-  return DAYS.map((day, idx) => {
-    const liters = dayTotals[idx];
-    const hasRealData = liters > 0;
-    return {
-      day,
-      liters,
-      heightPercent: hasRealData ? Math.max(16, Math.round((liters / maxVal) * 100)) : PLACEHOLDER_HEIGHTS[idx],
-      isPeak: hasRealData ? idx === peakIdx : idx === 3,
-    };
-  });
-}
+export {
+  weeklyActivity,
+  weekChange,
+  EMPTY_WEEKLY_ACTIVITY,
+  type FillLike,
+  type WeekTotals,
+  type WeekChange,
+  type WeeklyActivity,
+} from "@/lib/client-portal/weekly";
 
 /** Prepaid clients see their deposit, postpaid clients their debt. */
 export function balanceAmount(client: { billingModel: string; depositBalance: number | string; outstandingDebt: number | string }) {

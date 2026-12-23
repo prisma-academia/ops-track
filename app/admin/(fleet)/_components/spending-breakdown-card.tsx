@@ -13,12 +13,8 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatShortCurrency } from "@/lib/utils";
+import { useFormat } from "@/components/format-provider";
 import type { SpendingBreakdownPoint } from "../types";
-
-function formatFullCurrency(value: number) {
-  return `₦${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function segmentKey(index: number) {
   return `segment-${index}`;
@@ -29,6 +25,10 @@ export function SpendingBreakdownCard({
 }: {
   segments: SpendingBreakdownPoint[];
 }) {
+  // UX-007: tenant currency, fixed locale (server and browser print the same text).
+  const fmt = useFormat();
+  const formatShortCurrency = (value: number) => fmt.money(value, { compact: true });
+  const formatFullCurrency = (value: number) => fmt.money(value);
   const total = segments.reduce((sum, item) => sum + item.amount, 0);
 
   const chartConfig = useMemo(() => {

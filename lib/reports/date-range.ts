@@ -76,3 +76,21 @@ export function zonedRangeBounds(range: Pick<ReportRange, "from" | "to">, timeZo
   next.setUTCDate(next.getUTCDate() + 1);
   return { start: zonedDayStart(range.from, timeZone), endExclusive: zonedDayStart(next.toISOString().slice(0, 10), timeZone) };
 }
+
+/**
+ * UX-007: inclusive instant bounds for a dashboard date filter
+ * (`?from=YYYY-MM-DD&to=YYYY-MM-DD`) in the tenant's time zone. A missing
+ * `to` is today there; a missing `from` is `defaultDays` days back. Before,
+ * pages called `setHours(0, 0, 0, 0)` in the server's zone (UTC), so a
+ * Lagos day started an hour late and the first hour of each day fell into
+ * the previous one. No span cap, unlike `resolveReportRange` lists.
+ */
+export function zonedDashboardRange(
+  input: { from?: string | string[]; to?: string | string[] },
+  timeZone: string,
+  opts: { defaultDays?: number; now?: Date } = {},
+): { from: Date; to: Date; days: Pick<ReportRange, "from" | "to"> } {
+  const range = resolveReportRange(input, todayIn(timeZone, opts.now), { defaultDays: opts.defaultDays ?? DEFAULT_REPORT_DAYS, maxDays: Number.MAX_SAFE_INTEGER });
+  const { start, endExclusive } = zonedRangeBounds(range, timeZone);
+  return { from: start, to: new Date(endExclusive.getTime() - 1), days: { from: range.from, to: range.to } };
+}

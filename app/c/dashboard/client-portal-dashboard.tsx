@@ -1,6 +1,7 @@
 // Server component (UX-008): the client portal dashboard. Read-only sections
 // render here; the fleet lists, tabs, modals and chart are client islands.
-import { balanceAmount, orderTotals } from "./client-dashboard-model";
+import { DEFAULT_TIME_ZONE } from "@/lib/format";
+import { balanceAmount, EMPTY_WEEKLY_ACTIVITY, orderTotals, type WeeklyActivity } from "./client-dashboard-model";
 import { ClientDashboardBanner, ClientMetricCards, type HeroClient } from "./client-dashboard-hero";
 import { ClientInsightsCard } from "./client-insights-card";
 import { ClientDashboardTabs } from "./client-dashboard-tabs";
@@ -20,7 +21,8 @@ export type PortalClient = HeroClient &
   };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export function ClientPortalDashboard({ client, tenantName }: { client: PortalClient; tenantName: string }) {
+export function ClientPortalDashboard({ client, tenantName, weekly }: { client: PortalClient; tenantName: string; weekly?: WeeklyActivity }) {
+  const week = weekly ?? EMPTY_WEEKLY_ACTIVITY(new Date(), DEFAULT_TIME_ZONE);
   const totals = orderTotals(client.fuelOrders);
   const balance = balanceAmount(client);
   const stationCount = client.allowedStations?.length || 0;
@@ -36,8 +38,8 @@ export function ClientPortalDashboard({ client, tenantName }: { client: PortalCl
         <ClientDashboardBanner client={client} tenantName={tenantName} balance={balance} totalVolume={totals.volume} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <ClientMetricCards client={client} balance={balance} orderCount={orderCount} totalVolume={totals.volume} />
-          <ClientInsightsCard orders={client.fuelOrders || []} stationCount={stationCount} dailyMaxLiters={client.dailyMaxLiters ?? null} />
+          <ClientMetricCards client={client} balance={balance} weekly={week} />
+          <ClientInsightsCard orders={client.fuelOrders || []} weekly={week} stationCount={stationCount} dailyMaxLiters={client.dailyMaxLiters ?? null} />
         </div>
 
         <ClientDashboardTabs

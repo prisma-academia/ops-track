@@ -7,6 +7,7 @@ import { FleetStatGroupCard } from "../_components/overview/fleet-stat-group-car
 import type { FleetStatGroup } from "../types";
 import { formatDestination, formatTruckLabel } from "@/lib/utils";
 import { resolveDeliveryCreatedAtFilter } from "@/lib/fleet/delivery-sales-metrics";
+import { tenantFormatPrefs } from "@/lib/format/tenant";
 import {
   b2bDeliveryWhere,
   managedStationDeliveryWhere,
@@ -96,7 +97,7 @@ export default async function SalesPage({
       ...(maxVol ? { lte: Number(maxVol) } : {}),
     };
   }
-  where.createdAt = resolveDeliveryCreatedAtFilter(from, to);
+  where.createdAt = resolveDeliveryCreatedAtFilter(from, to, (await tenantFormatPrefs(actor.tenantId)).timeZone);
 
   const audienceWhere =
     view === "stations"

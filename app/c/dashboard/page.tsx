@@ -8,6 +8,8 @@ import { AccountApplication } from "./account-application";
 import { FillApprovals } from "./fill-approvals";
 import { DriverPumpAccess } from "./driver-pump-access";
 import { ClientInvoices } from "./client-invoices";
+import { clientWeeklyActivity } from "@/lib/client-portal/weekly-activity";
+import { tenantFormatPrefs } from "@/lib/format/tenant";
 
 export default async function ClientDashboardPage() {
   const actor = await requireClientPage();
@@ -56,6 +58,10 @@ export default async function ClientDashboardPage() {
   ]);
 
   if (!client || !tenant) redirect("/auth/login");
+
+  // UX-007 / UX-008: real week-on-week figures, in the tenant time zone.
+  const { timeZone } = await tenantFormatPrefs(actor.tenantId);
+  const weekly = await clientWeeklyActivity(actor.tenantId, client.id, timeZone);
 
   const serializedClient = {
     ...client,
@@ -109,7 +115,7 @@ export default async function ClientDashboardPage() {
         </>
       ) : null}
       {client.billingModel === "POSTPAID" ? <ClientInvoices tenantId={actor.tenantId} clientId={client.id} tenantName={tenant.name} /> : null}
-      <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} />
+      <ClientPortalDashboard client={serializedClient} tenantName={tenant.name} weekly={weekly} />
     </div>
   );
 }

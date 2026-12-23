@@ -9,6 +9,7 @@ import { runWithContext } from "@/lib/db/tenant-context";
 import { postEvent } from "@/lib/ledger/events";
 import { expensePaid } from "@/lib/ledger/posting-rules";
 import { trialBalance } from "@/lib/ledger/post";
+import { feeVarianceReport, signFeeVariance } from "@/lib/ledger/fee-variance";
 import { asPlatform, makeTenant, prisma, uniq } from "./helpers";
 
 type Line = { code: string; side: "debit" | "credit"; amount: string; label: string; memo?: string };
@@ -51,6 +52,8 @@ describe("DM-009 ledger cut-over", () => {
     expect(proposal.data.cutoverDate).toBeNull();
     const by = (code: string) => proposal.data.lines.filter((l) => l.code === code).map((l) => l.amount);
     expect({ bank: by("1100"), owes: by("1200"), wallet: by("2100"), transporter: by("2010"), stock: by("1300"), supplier: by("2000"), deposit: by("1400") }).toEqual({ bank: ["0.00"], owes: ["50000.00"], wallet: ["10000.00"], transporter: ["100000.00"], stock: ["1800000.00"], supplier: ["120000.00"], deposit: ["25000.00"] });
+    // The 1,000 L order has not been lifted: at the depot at order cost (₦820/L); nothing is on the road.
+    expect({ depot: by("1320"), transit: by("1310") }).toEqual({ depot: ["820000.00"], transit: [] });
 
     // The owner fills in the bank statement balance and posts.
     const lines = proposal.data.lines.map((p: Line & { source?: string }) => {
@@ -59,10 +62,17 @@ describe("DM-009 ledger cut-over", () => {
       delete l.source;
       return p.code === "1100" ? { ...l, amount: "200000.00" } : l;
     });
+    // The trip's fee recomputes to 33,000 L × ₦3 = ₦99,000 against ₦100,000 approved: sign-off comes first.
+    expect(((await (await POST(req("POST", { asOf: "2026-11-30", lines }))).json()) as { error: { code: string } }).error.code).toBe("cutover_variance_unsigned");
+    await asPlatform(async () => {
+      const report = await feeVarianceReport(t.id, "2026-11-30" as never);
+      expect(report.rows.map((r) => [r.net, r.recorded, r.variance])).toEqual([[99000, 100000, -1000]]);
+      await signFeeVariance({ tenantId: t.id, asOf: "2026-11-30" as never, userId: ids.owner.id, fingerprint: report.fingerprint });
+    });
     const posted = await POST(req("POST", { asOf: "2026-11-30", lines }));
     expect(posted.status).toBe(201);
     const tb = await asPlatform(() => trialBalance(t.id));
-    expect(Object.fromEntries(tb.rows.map((r) => [r.code, Number(r.balance)]))).toMatchObject({ "1100": 200000, "1200": 50000, "2100": 10000, "2010": 100000, "1300": 1800000, "2000": 120000, "1400": 25000, "3900": 1845000 });
+    expect(Object.fromEntries(tb.rows.map((r) => [r.code, Number(r.balance)]))).toMatchObject({ "1100": 200000, "1200": 50000, "2100": 10000, "2010": 100000, "1300": 1800000, "2000": 120000, "1400": 25000, "1320": 820000, "3900": 2665000 });
     expect(tb.debit).toBe(tb.credit);
 
     // Once only; and the ledger now starts at the cut-over.

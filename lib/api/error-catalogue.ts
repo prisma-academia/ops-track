@@ -326,6 +326,9 @@ export const ERROR_CATALOGUE = {
   exception_posting_blocked: 409,
   /** COM-002: a fill already on an invoice is corrected with a credit note, not a void. */
   fill_invoiced: 409,
+  // DM-009: cut-over sign-off of the transporter fee variance report
+  cutover_variance_unsigned: 409,
+  variance_report_changed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

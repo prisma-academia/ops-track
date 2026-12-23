@@ -74,6 +74,9 @@ import * as workspaceExportDownload from "@/app/api/tenant/workspace/exports/[id
 import * as workspaceDelete from "@/app/api/tenant/workspace/delete/route";
 import * as registerPlans from "@/app/api/auth/register/plans/route";
 import * as registerSlug from "@/app/api/auth/register/slug/route";
+import * as ageing from "@/app/api/tenant/ageing/route";
+import * as feeVariance from "@/app/api/tenant/ledger/fee-variance/route";
+import * as rateSuggestion from "@/app/api/tenant/fleet/rate-suggestion/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -174,4 +177,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/workspace/delete", tag: "Workspace", summary: "Delete the workspace: password and typed address; closes now, deleted after the cooling-off (owner)", spec: workspaceDelete.POST.spec },
   { method: "GET", path: "/auth/register/plans", tag: "Auth", summary: "Sign-up wizard: plans on sale and the one suggested for the given modules, stations and trucks", spec: registerPlans.GET.spec },
   { method: "GET", path: "/auth/register/slug", tag: "Auth", summary: "Sign-up wizard: is a workspace address free (with alternatives when it is not)", spec: registerSlug.GET.spec },
+  { method: "GET", path: "/tenant/ageing", tag: "Finance", summary: "Receivables and payables by counterparty and age (read model)", spec: ageing.GET.spec },
+  { method: "POST", path: "/tenant/ageing", tag: "Finance", summary: "Work the ageing out again now", spec: ageing.POST.spec },
+  { method: "GET", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Transporter fees recomputed against their records and payments, with the sign-off status", spec: feeVariance.GET.spec },
+  { method: "POST", path: "/tenant/ledger/fee-variance", tag: "Finance", summary: "Sign off the fee variance report as reviewed (needed before opening balances)", spec: feeVariance.POST.spec },
+  { method: "GET", path: "/tenant/fleet/rate-suggestion", tag: "Fleet master data", summary: "The lane and rate card dispatch should pre-fill for a trip", spec: rateSuggestion.GET.spec },
 ];

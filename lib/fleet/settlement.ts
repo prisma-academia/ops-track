@@ -7,7 +7,8 @@ import { assertApproval } from "@/lib/auth/approvals";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { tripFleetSettings } from "@/lib/fleet/trip";
-import { computeSettlement, type SettlementLine } from "@/lib/fleet/settlement-formula";
+import { computeSettlement, type SettlementLine, type SettlementResult } from "@/lib/fleet/settlement-formula";
+import type { FleetSettings } from "@/lib/fleet/fleet-settings";
 import { fleetLedgerWhere } from "@/lib/finance/fleet-ledger";
 
 /**
@@ -25,25 +26,18 @@ export const settlementMachine = defineMachine<"NONE" | "COMPUTED" | "APPROVED" 
 
 type Actor = { tenantId: string; userId: string; isOwner: boolean; permissions: ReadonlySet<string> };
 
-export async function prepareSettlement(actor: Actor, transportId: string, now = new Date()) {
-  const trip = await prisma.transport.findFirst({
-    where: { id: transportId, tenantId: actor.tenantId },
-    include: {
-      settlement: { select: { id: true, status: true } },
-      order: { select: { pricePerLitre: true, loadingCostPerLitre: true, supplierShortageLiters: true, supplierRecord: { select: { supplierType: true } } } },
-      lossLogs: true,
-      deliveries: { select: { id: true, litersDespatched: true, litersReceived: true, litersReturned: true, shortageDeducted: true, transportRate: true, transportCost: true, amountPerLiter: true, station: { select: { name: true } }, customer: { select: { name: true } } } },
-    },
-  });
-  if (!trip) throw new DomainError(404, "not_found", "Transport not found.");
-  if (trip.status !== "COMPLETED" && trip.status !== "LOSS") {
-    throw new DomainError(409, "trip_not_finished", "Settle a trip once it is completed or closed as a loss.");
-  }
-  const from = trip.settlement?.status ?? "NONE";
-  settlementMachine.next(from, "prepare");
+/** What the settlement formula needs from a trip (also used by the DM-009 fee variance report). */
+export const SETTLEMENT_TRIP_INCLUDE = {
+  settlement: { select: { id: true, status: true } },
+  order: { select: { pricePerLitre: true, loadingCostPerLitre: true, supplierShortageLiters: true, supplierRecord: { select: { supplierType: true } } } },
+  lossLogs: true,
+  deliveries: { select: { id: true, litersDespatched: true, litersReceived: true, litersReturned: true, shortageDeducted: true, transportRate: true, transportCost: true, amountPerLiter: true, station: { select: { name: true } }, customer: { select: { name: true } } } },
+} satisfies Prisma.TransportInclude;
 
-  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } });
-  const tenantSettings = parseTenantSettings(tenant?.settingsJson);
+type SettlementTrip = Prisma.TransportGetPayload<{ include: typeof SETTLEMENT_TRIP_INCLUDE }>;
+
+/** Run the one settlement formula on a trip under the tenant settings (the trip keeps its own fleet-settings snapshot). */
+export function settleTrip(trip: SettlementTrip, tenantSettings: ReturnType<typeof parseTenantSettings>): { fleet: FleetSettings; result: SettlementResult } {
   const fleet = tripFleetSettings(trip.fleetSettingsSnapshot, tenantSettings.fleet);
   const result = computeSettlement({
     litersCarried: Number(trip.litersCarried),
@@ -57,6 +51,24 @@ export async function prepareSettlement(actor: Actor, transportId: string, now =
     order: { pricePerLitre: Number(trip.order?.pricePerLitre ?? 0), loadingCostPerLitre: Number(trip.order?.loadingCostPerLitre ?? 0), supplierShortageLiters: Number(trip.order?.supplierShortageLiters ?? 0) },
     fleet,
   });
+  return { fleet, result };
+}
+
+export async function prepareSettlement(actor: Actor, transportId: string, now = new Date()) {
+  const trip = await prisma.transport.findFirst({
+    where: { id: transportId, tenantId: actor.tenantId },
+    include: SETTLEMENT_TRIP_INCLUDE,
+  });
+  if (!trip) throw new DomainError(404, "not_found", "Transport not found.");
+  if (trip.status !== "COMPLETED" && trip.status !== "LOSS") {
+    throw new DomainError(409, "trip_not_finished", "Settle a trip once it is completed or closed as a loss.");
+  }
+  const from = trip.settlement?.status ?? "NONE";
+  settlementMachine.next(from, "prepare");
+
+  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } });
+  const tenantSettings = parseTenantSettings(tenant?.settingsJson);
+  const { fleet, result } = settleTrip(trip, tenantSettings);
 
   const data = {
     transporterId: trip.transporterId,

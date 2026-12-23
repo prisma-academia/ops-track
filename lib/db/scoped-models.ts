@@ -114,6 +114,11 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "CommsMessage",
   // BIL-011 / TEN-004: owner-requested workspace exports (the worker builds them in platform context).
   "WorkspaceExport",
+  // DM-008: read models; DM-009: cut-over sign-offs
+  "OrderPnlSnapshot",
+  "PartyAgeing",
+  "AiFactsDaily",
+  "CutoverSignOff",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

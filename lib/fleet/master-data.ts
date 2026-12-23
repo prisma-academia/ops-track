@@ -95,16 +95,25 @@ export async function proposeClusters(tenantId: string) {
   };
 }
 
+/** The location a name refers to (key, near spelling or alias), without creating one. */
+export async function findLocation(db: Db, tenantId: string, rawName: string) {
+  const name = rawName.trim();
+  if (!name) return null;
+  const key = matchKey(name);
+  const exact = await db.location.findUnique({ where: { tenantId_matchKey: { tenantId, matchKey: key } } });
+  if (exact) return exact;
+  const candidates = await db.location.findMany({ where: { tenantId, active: true }, select: { id: true, matchKey: true, aliases: true } });
+  const near = candidates.find((l) => sameKey(key, l.matchKey) || l.aliases.some((a) => matchKey(a) === key));
+  return near ? db.location.findUniqueOrThrow({ where: { id: near.id } }) : null;
+}
+
 /** Find the location for a name (key or alias), or create one. New trips always end up linked to a location. */
 export async function resolveLocation(db: Db, input: { tenantId: string; name: string; kind?: LocationKind }) {
   const name = input.name.trim();
   if (!name) throw new DomainError(400, "validation_error", "A place name is required.");
   const key = matchKey(name);
-  const exact = await db.location.findUnique({ where: { tenantId_matchKey: { tenantId: input.tenantId, matchKey: key } } });
-  if (exact) return exact;
-  const candidates = await db.location.findMany({ where: { tenantId: input.tenantId, active: true }, select: { id: true, matchKey: true, aliases: true } });
-  const near = candidates.find((l) => sameKey(key, l.matchKey) || l.aliases.some((a) => matchKey(a) === key));
-  if (near) return db.location.findUniqueOrThrow({ where: { id: near.id } });
+  const found = await findLocation(db, input.tenantId, name);
+  if (found) return found;
   const depot = input.kind === "DEPOT" ? await db.depot.findFirst({ where: { tenantId: input.tenantId, name: { equals: name, mode: "insensitive" } }, select: { id: true } }) : null;
   return db.location.upsert({
     where: { tenantId_matchKey: { tenantId: input.tenantId, matchKey: key } },
@@ -117,6 +126,23 @@ export async function resolveLocation(db: Db, input: { tenantId: string; name: s
 export function findLane(db: Db, tenantId: string, originId: string | null, destinationId: string | null) {
   if (!originId || !destinationId) return Promise.resolve(null);
   return db.lane.findUnique({ where: { tenantId_originId_destinationId: { tenantId, originId, destinationId } } });
+}
+
+/**
+ * DM-007: what dispatch should offer for a trip from `origin` to
+ * `destination` (free text as typed, matched like any other place name):
+ * the lane between the two places and the rate in force on it, or nulls.
+ */
+export async function suggestRate(db: Db, input: { tenantId: string; origin?: string | null; destination: string; transporterId?: string | null; productType?: ProductType | null; at?: Date }) {
+  const [origin, destination] = await Promise.all([input.origin ? findLocation(db, input.tenantId, input.origin) : null, findLocation(db, input.tenantId, input.destination)]);
+  const lane = await findLane(db, input.tenantId, origin?.id ?? null, destination?.id ?? null);
+  const card = lane ? await rateFor(db, { tenantId: input.tenantId, laneId: lane.id, transporterId: input.transporterId, productType: input.productType, at: input.at }) : null;
+  return {
+    origin: origin ? { id: origin.id, name: origin.name } : null,
+    destination: destination ? { id: destination.id, name: destination.name } : null,
+    lane: lane ? { id: lane.id, distanceKm: lane.distanceKm === null ? null : Number(lane.distanceKm), standardTransitHours: lane.standardTransitHours === null ? null : Number(lane.standardTransitHours) } : null,
+    rate: card ? { id: card.id, ratePerLiter: Number(card.ratePerLiter), transporterSpecific: card.transporterId !== null, productSpecific: card.productType !== null, effectiveFrom: card.effectiveFrom.toISOString().slice(0, 10) } : null,
+  };
 }
 
 /** The rate in force on a lane for a transporter and product: a transporter's own card beats the default, a product card beats an any-product card. */

@@ -13,6 +13,8 @@ import { flagOverdueLodgements } from "@/lib/station/cash";
 import { archiveLongSuspended } from "@/lib/tenant/lifecycle";
 import { escalateOverdue } from "@/lib/exceptions/service";
 import { rebuildKpis } from "@/lib/read-models/kpi";
+import { rebuildOrderPnl, refreshOrderPnl } from "@/lib/read-models/order-pnl";
+import { rebuildAgeing } from "@/lib/read-models/ageing";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
 import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
@@ -58,4 +60,8 @@ export const JOBS: Job[] = [
   { name: "tenant-deletion-warnings", schedule: { kind: "daily", at: "08:30" }, run: (now) => sendDeletionWarnings(now) },
   // BIL-011: build workspace exports the owners asked for (e-mailed as a signed link).
   { name: "workspace-exports", schedule: { kind: "every", minutes: 2 }, run: (now) => runQueuedExports(now) },
+  // DM-008: order P&L snapshots for orders whose trips, deliveries, losses or payments changed (30 min window; overlapping runs are harmless).
+  { name: "order-pnl-refresh", schedule: { kind: "every", minutes: 15 }, run: (now) => refreshOrderPnl(now, 30) },
+  // DM-008: nightly safety net: order P&L for the last 120 days, and receivables / payables ageing at the new day.
+  { name: "read-models-nightly", schedule: { kind: "daily", at: "01:45" }, run: async (now) => ({ orderPnl: await rebuildOrderPnl({ from: new Date(now.getTime() - 120 * 86_400_000).toISOString().slice(0, 10) }), ageing: await rebuildAgeing({ now }) }) },
 ];

@@ -257,6 +257,11 @@ export const ERROR_CATALOGUE = {
   billing_not_configured: 503,
   signup_paused: 503,
   storage_unconfigured: 503,
+  // CON-012: impersonation log and data subject requests
+  impersonation_active: 409,
+  impersonation_ended: 409,
+  dsr_closed: 409,
+  dsr_identity_unverified: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

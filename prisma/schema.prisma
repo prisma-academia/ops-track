@@ -3757,3 +3757,87 @@ model KioskPin {
   @@unique([deviceId, userId])
   @@map("kiosk_pins")
 }
+
+/// CON-012: support "view as tenant" sessions. Kept even after the tenant is
+/// gone (no foreign keys), so the record of who looked at what survives.
+/// Rows can't be deleted; the only update allowed is ending an open one.
+model ImpersonationLog {
+  id             String    @id @default(cuid())
+  platformUserId String
+  tenantId       String
+  /// The tenant user being viewed as; null = the workspace in general.
+  targetUserId   String?
+  reason         String
+  readOnly       Boolean   @default(true)
+  startedAt      DateTime  @default(now())
+  expiresAt      DateTime
+  endedAt        DateTime?
+  /// "ended" (staff stopped it) or "expired" (closed after its time box).
+  endReason      String?
+  ip             String?
+  userAgent      String?
+
+  @@index([tenantId, startedAt])
+  @@index([platformUserId, startedAt])
+  @@map("impersonation_logs")
+}
+
+enum DsrType {
+  EXPORT
+  DELETE
+}
+
+enum DsrStatus {
+  RECEIVED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+/// CON-012: data subject requests (NDPA export / delete), due 30 days after receipt.
+/// tenantId null = data OpsTrack holds as controller (staff, leads, billing contacts).
+model DataSubjectRequest {
+  id                 String                     @id @default(cuid())
+  reference          String                     @unique
+  tenantId           String?
+  type               DsrType
+  status             DsrStatus                  @default(RECEIVED)
+  subjectName        String
+  subjectEmail       String?
+  subjectPhone       String?
+  /// Who the person is to us: TENANT_USER, CLIENT, DRIVER, PLATFORM_USER, LEAD or OTHER.
+  subjectKind        String
+  /// The record id when known (tenant user, client, driver...).
+  subjectRef         String?
+  details            String?
+  receivedAt         DateTime                   @default(now())
+  dueAt              DateTime
+  identityVerifiedAt DateTime?
+  closedAt           DateTime?
+  outcome            String?
+  createdById        String
+  assignedToId       String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  actions            DataSubjectRequestAction[]
+
+  @@index([status, dueAt])
+  @@index([tenantId, receivedAt])
+  @@map("data_subject_requests")
+}
+
+/// CON-012: what was done on a request, append-only.
+model DataSubjectRequestAction {
+  id         String             @id @default(cuid())
+  requestId  String
+  request    DataSubjectRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  kind       String
+  fromStatus DsrStatus?
+  toStatus   DsrStatus?
+  note       String?
+  actorId    String
+  createdAt  DateTime           @default(now())
+
+  @@index([requestId, createdAt])
+  @@map("data_subject_request_actions")
+}

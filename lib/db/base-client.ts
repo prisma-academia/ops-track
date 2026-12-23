@@ -27,6 +27,8 @@ function makeBase() {
       clientMember: { passwordHash: true, inviteTokenHash: true },
       // COM-002: driver PIN hashes and rotating-code seeds.
       clientDriver: { pinCodeHash: true, authSecretEnc: true },
+      // FLT-012: transporter portal logins' password and set-password link hashes.
+      transporterMember: { passwordHash: true, inviteTokenHash: true },
     },
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });

@@ -14,6 +14,7 @@ const SECURITY: Record<RouteSpec["auth"]["kind"], Record<string, string[]>[]> = 
   client: [{ clientSession: [] }, { bearer: [] }],
   platform: [{ platformSession: [] }],
   public: [],
+  transporter: [{ transporterSession: [] }],
 };
 
 const schemaOf = (s: z.ZodType, io: "input" | "output" = "input") => {
@@ -71,6 +72,7 @@ export function buildOpenApi(ops: Operation[], info: { version: string; serverUr
         tenantSession: { type: "apiKey", in: "cookie", name: "__Host-mt-tenant", description: "Browser sessions; set by sign-in." },
         clientSession: { type: "apiKey", in: "cookie", name: "__Host-mt-client", description: "Browser sessions; set by sign-in." },
         platformSession: { type: "apiKey", in: "cookie", name: "__Host-mt-platform", description: "Console sessions; set by sign-in." },
+        transporterSession: { type: "apiKey", in: "cookie", name: "__Host-mt-transporter", description: "Transporter portal sessions (FLT-012); set by the portal sign-in." },
       },
       parameters: { IdempotencyKey: { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 200 } } },
       schemas: {

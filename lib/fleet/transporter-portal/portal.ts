@@ -1,0 +1,482 @@
+import { prisma } from "@/lib/db/client";
+import { DomainError } from "@/lib/api/domain-error";
+import { audit } from "@/lib/auth/audit";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { recordTransition } from "@/lib/state/machine";
+import { parseTenantSettings } from "@/lib/tenant/settings";
+import { notifyInApp } from "@/lib/notifications/in-app";
+import { logger } from "@/lib/logger";
+import { sendEmail } from "@/lib/email/send";
+import { notificationEmail } from "@/lib/email/templates";
+import { emailBrandFromTenant } from "@/lib/email/branding";
+import { portalLink } from "@/lib/fleet/transporter-portal/members";
+import { assertDispatchable, businessToday, docStatus, daysLeft, DOC_LABEL, BLOCKING, type DocStatus } from "@/lib/fleet/compliance";
+import { assertAssignable } from "@/lib/fleet/dispatch";
+import { assertOrderLinkCapacity, asOrderLookupClient } from "@/lib/fleet/transport-order";
+import { findLane, resolveLocation } from "@/lib/fleet/master-data";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { settlementMachine, transporterBalance, transporterStatement } from "@/lib/fleet/settlement";
+import type { SettlementLine } from "@/lib/fleet/settlement-formula";
+import type { TransporterActor } from "@/lib/auth/transporter-actor";
+
+/**
+ * FLT-012 (US-10.3, `13` F3): what a transporter sees and does in its portal.
+ * Every read is filtered by the signed-in login's transporter, so a login
+ * never sees another transporter's trucks, trips, money or offers. Order
+ * prices, margins and customer details stay out: the transporter sees the
+ * haulage side only (litres, destination, rate, its fee and deductions).
+ */
+
+type Meta = { ip: string | null; userAgent: string | null };
+
+const num = (v: unknown) => Number(v ?? 0);
+const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/** Staff who should hear about an answer to an offer or a dispute (owners + the given fleet permission). */
+async function staffWith(tenantId: string, permission: string) {
+  const users = await prisma.tenantUser.findMany({
+    where: { tenantId, status: "ACTIVE", OR: [{ isOwner: true }, { fleetPermissions: { has: permission } }] },
+    select: { id: true },
+  });
+  return users.map((u) => u.id);
+}
+
+async function tellStaff(tenantId: string, permission: string, title: string, body: string) {
+  try {
+    const userIds = await staffWith(tenantId, permission);
+    if (userIds.length) await notifyInApp({ tenantId, module: "FLEET", title, body, userIds });
+  } catch (err) {
+    logger.warn({ err, tenantId }, "transporter_portal_notice_failed");
+  }
+}
+
+async function transporterName(actor: TransporterActor) {
+  const t = await prisma.transporter.findFirst({ where: { id: actor.transporterId, tenantId: actor.tenantId }, select: { name: true } });
+  return t?.name ?? "A transporter";
+}
+
+/* --------------------------------- overview -------------------------------- */
+
+export async function portalOverview(actor: TransporterActor, now = new Date()) {
+  const where = { tenantId: actor.tenantId, transporterId: actor.transporterId };
+  const [transporter, offers, onTheRoad, finished, awaiting, disputed, balance] = await Promise.all([
+    prisma.transporter.findFirst({ where: { id: actor.transporterId, tenantId: actor.tenantId }, select: { id: true, name: true, phone: true, email: true } }),
+    prisma.transportInvitation.count({ where: { ...where, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } }),
+    prisma.transport.count({ where: { ...where, status: "IN_TRANSIT" } }),
+    prisma.transport.count({ where: { ...where, status: { in: ["COMPLETED", "LOSS"] }, completedAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } } }),
+    prisma.tripSettlement.count({ where: { ...where, status: "COMPUTED" } }),
+    prisma.tripSettlement.count({ where: { ...where, status: "DISPUTED" } }),
+    transporterBalance(actor.tenantId, actor.transporterId, now),
+  ]);
+  if (!transporter) throw new DomainError(404, "not_found", "Transporter not found.");
+  const fleet = await portalFleet(actor);
+  return {
+    transporter,
+    pendingOffers: offers,
+    tripsOnTheRoad: onTheRoad,
+    tripsFinished30Days: finished,
+    settlementsAwaitingApproval: awaiting,
+    settlementsDisputed: disputed,
+    balance,
+    trucksBlocked: fleet.trucks.filter((t) => t.blocked).length,
+    driversBlocked: fleet.drivers.filter((d) => d.blocked).length,
+  };
+}
+
+/* ------------------------------ trucks & drivers ---------------------------- */
+
+export type PortalDocument = { type: string; label: string; number: string | null; expiresAt: string; status: DocStatus; daysLeft: number; blocking: boolean };
+
+/** The transporter's trucks and drivers, each with its latest document per type and whether it can be dispatched. */
+export async function portalFleet(actor: TransporterActor, today = businessToday()) {
+  const where = { tenantId: actor.tenantId, transporterId: actor.transporterId };
+  const [trucks, drivers, busy] = await Promise.all([
+    prisma.truck.findMany({
+      where,
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, plateNumber: true, truckType: true, capacityLiters: true, status: true, isActive: true, complianceDocuments: { orderBy: { expiresAt: "desc" }, select: { type: true, number: true, expiresAt: true } } },
+    }),
+    prisma.driver.findMany({
+      where,
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      select: { id: true, firstName: true, lastName: true, phone: true, licenseExpiryDate: true, status: true, isActive: true, complianceDocuments: { orderBy: { expiresAt: "desc" }, select: { type: true, number: true, expiresAt: true } } },
+    }),
+    prisma.transport.findMany({ where: { ...where, status: "IN_TRANSIT" }, select: { truckId: true, driverId: true, destination: true } }),
+  ]);
+  const latest = (docs: Array<{ type: keyof typeof DOC_LABEL; number: string | null; expiresAt: Date }>): PortalDocument[] => {
+    const seen = new Set<string>();
+    const out: PortalDocument[] = [];
+    for (const d of docs) {
+      if (seen.has(d.type)) continue; // newest expiry first
+      seen.add(d.type);
+      out.push({ type: d.type, label: DOC_LABEL[d.type], number: d.number, expiresAt: d.expiresAt.toISOString(), status: docStatus(d.expiresAt, today), daysLeft: daysLeft(d.expiresAt, today), blocking: BLOCKING.has(d.type) });
+    }
+    return out;
+  };
+  const busyTruck = new Map(busy.filter((b) => b.truckId).map((b) => [b.truckId!, b.destination]));
+  const busyDriver = new Map(busy.filter((b) => b.driverId).map((b) => [b.driverId!, b.destination]));
+  return {
+    trucks: trucks.map((t) => {
+      const documents = latest(t.complianceDocuments);
+      return {
+        id: t.id,
+        name: t.name,
+        plateNumber: t.plateNumber,
+        truckType: t.truckType,
+        capacityLiters: num(t.capacityLiters),
+        active: t.isActive && t.status === "ACTIVE",
+        onTripTo: busyTruck.get(t.id) ?? null,
+        documents,
+        blocked: documents.some((d) => d.blocking && d.status === "expired"),
+      };
+    }),
+    drivers: drivers.map((d) => {
+      const documents = latest(d.complianceDocuments);
+      // A licence expiry typed on the driver record counts until a licence document exists (FLT-007).
+      const typedLicenceExpired = !documents.some((x) => x.type === "DRIVER_LICENCE") && !!d.licenseExpiryDate && d.licenseExpiryDate < today;
+      return {
+        id: d.id,
+        name: `${d.firstName} ${d.lastName}`.trim(),
+        phone: d.phone,
+        active: d.isActive && d.status === "ACTIVE",
+        onTripTo: busyDriver.get(d.id) ?? null,
+        licenceExpiry: iso(d.licenseExpiryDate),
+        documents,
+        blocked: typedLicenceExpired || documents.some((x) => x.blocking && x.status === "expired"),
+      };
+    }),
+  };
+}
+
+/* ----------------------------------- trips ---------------------------------- */
+
+const TRIP_STATUSES = ["IN_TRANSIT", "COMPLETED", "LOSS", "CANCELLED"] as const;
+export type PortalTripStatus = (typeof TRIP_STATUSES)[number];
+export const PORTAL_PAGE_SIZE = 25;
+
+export async function portalTrips(actor: TransporterActor, input: { status?: PortalTripStatus; page?: number }) {
+  const page = Math.max(1, Math.floor(input.page ?? 1));
+  const where = { tenantId: actor.tenantId, transporterId: actor.transporterId, ...(input.status ? { status: input.status } : {}) };
+  const [total, rows] = await Promise.all([
+    prisma.transport.count({ where }),
+    prisma.transport.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * PORTAL_PAGE_SIZE,
+      take: PORTAL_PAGE_SIZE,
+      select: {
+        id: true,
+        destination: true,
+        productType: true,
+        status: true,
+        litersCarried: true,
+        litersDelivered: true,
+        ratePerLiter: true,
+        createdAt: true,
+        loadedAt: true,
+        departedAt: true,
+        arrivedAt: true,
+        completedAt: true,
+        cancelledAt: true,
+        order: { select: { productType: true } },
+        truck: { select: { name: true, plateNumber: true } },
+        driver: { select: { firstName: true, lastName: true } },
+        settlement: { select: { id: true, status: true, feeNet: true } },
+        _count: { select: { deliveries: true } },
+      },
+    }),
+  ]);
+  return {
+    page,
+    pageSize: PORTAL_PAGE_SIZE,
+    total,
+    trips: rows.map((t) => ({
+      id: t.id,
+      destination: t.destination,
+      product: t.productType ?? t.order?.productType ?? null,
+      status: t.status,
+      litersCarried: num(t.litersCarried),
+      litersDelivered: t.litersDelivered == null ? null : num(t.litersDelivered),
+      ratePerLiter: num(t.ratePerLiter),
+      truck: t.truck ? t.truck.plateNumber || t.truck.name : null,
+      driver: t.driver ? `${t.driver.firstName} ${t.driver.lastName}`.trim() : null,
+      drops: t._count.deliveries,
+      dispatchedAt: t.createdAt.toISOString(),
+      loadedAt: iso(t.loadedAt),
+      departedAt: iso(t.departedAt),
+      arrivedAt: iso(t.arrivedAt),
+      finishedAt: iso(t.completedAt ?? t.cancelledAt),
+      settlement: t.settlement ? { id: t.settlement.id, status: t.settlement.status, net: num(t.settlement.feeNet) } : null,
+    })),
+  };
+}
+
+export function parseTripStatus(v: string | undefined | null): PortalTripStatus | undefined {
+  return (TRIP_STATUSES as readonly string[]).includes(v ?? "") ? (v as PortalTripStatus) : undefined;
+}
+
+/* -------------------------------- settlements ------------------------------- */
+
+export async function portalSettlements(actor: TransporterActor, input: { page?: number }) {
+  const page = Math.max(1, Math.floor(input.page ?? 1));
+  const where = { tenantId: actor.tenantId, transporterId: actor.transporterId };
+  const [total, rows] = await Promise.all([
+    prisma.tripSettlement.count({ where }),
+    prisma.tripSettlement.findMany({
+      where,
+      orderBy: [{ computedAt: "desc" }],
+      skip: (page - 1) * PORTAL_PAGE_SIZE,
+      take: PORTAL_PAGE_SIZE,
+      select: {
+        id: true,
+        status: true,
+        feeGross: true,
+        deductionsTotal: true,
+        feeNet: true,
+        lines: true,
+        computedAt: true,
+        approvedAt: true,
+        disputeReason: true,
+        disputedAt: true,
+        disputedByMemberId: true,
+        transport: { select: { id: true, destination: true, litersCarried: true, completedAt: true, truck: { select: { name: true, plateNumber: true } } } },
+      },
+    }),
+  ]);
+  return {
+    page,
+    pageSize: PORTAL_PAGE_SIZE,
+    total,
+    settlements: rows.map((s) => {
+      const lines = (s.lines ?? {}) as { gross?: SettlementLine[]; deductions?: SettlementLine[] };
+      return {
+        id: s.id,
+        status: s.status,
+        gross: num(s.feeGross),
+        deductions: num(s.deductionsTotal),
+        net: num(s.feeNet),
+        grossLines: lines.gross ?? [],
+        deductionLines: lines.deductions ?? [],
+        computedAt: s.computedAt.toISOString(),
+        approvedAt: iso(s.approvedAt),
+        disputeReason: s.disputeReason,
+        disputedAt: iso(s.disputedAt),
+        disputedByYou: !!s.disputedByMemberId,
+        trip: { id: s.transport.id, destination: s.transport.destination, litersCarried: num(s.transport.litersCarried), finishedAt: iso(s.transport.completedAt), truck: s.transport.truck ? s.transport.truck.plateNumber || s.transport.truck.name : null },
+        canDispute: settlementMachine.can(s.status, "dispute"),
+      };
+    }),
+  };
+}
+
+/**
+ * Dispute a settlement while it waits for approval (FLT-005 machine:
+ * COMPUTED → DISPUTED). Staff see the reason on the trip and recompute;
+ * an approved settlement is final here (adjustments are a later step).
+ */
+export async function disputeSettlement(actor: TransporterActor, settlementId: string, reason: string, meta: Meta, now = new Date()) {
+  const s = await prisma.tripSettlement.findFirst({ where: { id: settlementId, tenantId: actor.tenantId, transporterId: actor.transporterId }, select: { id: true, status: true, transportId: true, feeNet: true } });
+  if (!s) throw new DomainError(404, "not_found", "Settlement not found.");
+  const to = settlementMachine.next(s.status, "dispute");
+  const text = reason.trim();
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.tripSettlement.update({ where: { id: s.id }, data: { status: "DISPUTED", disputeReason: text, disputedAt: now, disputedByMemberId: actor.userId }, select: { id: true, status: true, disputeReason: true, disputedAt: true } });
+    await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "TripSettlement", aggregateId: s.id, action: "dispute", fromState: s.status, toState: to, actorId: actor.userId, reason: text });
+    return updated;
+  });
+  await audit({ module: "FLEET", actorType: "TRANSPORTER", actorId: actor.userId, action: "settlement.dispute", tenantId: actor.tenantId, targetType: "TripSettlement", targetId: s.id, before: { status: s.status }, after: { status: "DISPUTED", reason: text, transporterId: actor.transporterId }, ip: meta.ip, userAgent: meta.userAgent });
+  const name = await transporterName(actor);
+  await tellStaff(actor.tenantId, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, `${name} disputed a trip settlement`, `Reason: ${text}\nOpen the trip (${s.transportId}) to check the deductions and prepare the settlement again.`);
+  return { settlement: { ...row, disputedAt: iso(row.disputedAt) } };
+}
+
+/* --------------------------------- statement -------------------------------- */
+
+export function monthRange(month?: string | null) {
+  const m = month && /^\d{4}-\d{2}$/.test(month) ? month : new Date().toISOString().slice(0, 7);
+  const [y, mo] = m.split("-").map(Number);
+  return { month: m, from: new Date(Date.UTC(y, mo - 1, 1)), to: new Date(Date.UTC(y, mo, 1)), prev: new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7), next: new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7) };
+}
+
+/** US-10.2 through the portal: the same statement staff see, for the signed-in transporter only. */
+export async function portalStatement(actor: TransporterActor, month?: string | null) {
+  const r = monthRange(month);
+  const [statement, now] = await Promise.all([transporterStatement(actor.tenantId, actor.transporterId, r.from, r.to), transporterBalance(actor.tenantId, actor.transporterId)]);
+  return { month: r.month, prev: r.prev, next: r.next, statement, balanceToday: now.balance };
+}
+
+/* ---------------------------------- offers ---------------------------------- */
+
+const OFFER_SELECT = {
+  id: true,
+  status: true,
+  destination: true,
+  litersRequested: true,
+  ratePerLiter: true,
+  message: true,
+  createdAt: true,
+  expiresAt: true,
+  respondedAt: true,
+  rejectionReason: true,
+  transportId: true,
+  truckId: true,
+  driverId: true,
+  truck: { select: { name: true, plateNumber: true } },
+  driver: { select: { firstName: true, lastName: true } },
+  order: { select: { productType: true, sourceDepot: true } },
+} as const;
+
+/** Pending offers (an offer past its expiry is marked expired here) and the last 30 days of answered ones. */
+export async function portalOffers(actor: TransporterActor, now = new Date()) {
+  const where = { tenantId: actor.tenantId, transporterId: actor.transporterId };
+  await prisma.transportInvitation.updateMany({ where: { ...where, status: "PENDING", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
+  const [pending, answered] = await Promise.all([
+    prisma.transportInvitation.findMany({ where: { ...where, status: "PENDING" }, orderBy: { createdAt: "asc" }, select: OFFER_SELECT }),
+    prisma.transportInvitation.findMany({ where: { ...where, status: { not: "PENDING" }, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 50, select: OFFER_SELECT }),
+  ]);
+  const shape = (o: (typeof pending)[number]) => ({
+    id: o.id,
+    status: o.status,
+    destination: o.destination,
+    depot: o.order.sourceDepot,
+    product: o.order.productType,
+    litersRequested: num(o.litersRequested),
+    ratePerLiter: o.ratePerLiter == null ? null : num(o.ratePerLiter),
+    message: o.message,
+    offeredAt: o.createdAt.toISOString(),
+    expiresAt: iso(o.expiresAt),
+    respondedAt: iso(o.respondedAt),
+    declineReason: o.rejectionReason,
+    tripId: o.transportId,
+    truck: o.truck ? { id: o.truckId!, label: o.truck.plateNumber || o.truck.name } : null,
+    driver: o.driver ? { id: o.driverId!, label: `${o.driver.firstName} ${o.driver.lastName}`.trim() } : null,
+  });
+  return { pending: pending.map(shape), answered: answered.map(shape) };
+}
+
+async function pendingOffer(actor: TransporterActor, offerId: string, now: Date) {
+  const offer = await prisma.transportInvitation.findFirst({
+    where: { id: offerId, tenantId: actor.tenantId, transporterId: actor.transporterId },
+    select: { id: true, status: true, orderId: true, destination: true, litersRequested: true, ratePerLiter: true, expiresAt: true, truckId: true, driverId: true },
+  });
+  if (!offer) throw new DomainError(404, "not_found", "Offer not found.");
+  if (offer.status === "PENDING" && offer.expiresAt && offer.expiresAt <= now) {
+    await prisma.transportInvitation.updateMany({ where: { id: offer.id, status: "PENDING" }, data: { status: "EXPIRED" } });
+    throw new DomainError(409, "offer_expired", "This offer has expired. Ask the dispatch team to send it again.");
+  }
+  if (offer.status !== "PENDING") throw new DomainError(409, "offer_not_pending", `This offer was already ${offer.status.toLowerCase()}.`);
+  return offer;
+}
+
+/**
+ * Accept an offer: the transporter names the truck and driver (its own;
+ * the ones on the offer when staff picked them) and the trip is created
+ * through the same dispatch checks staff go through: order still open with
+ * litres left (FLT-001), documents valid (FLT-007), truck capacity and one
+ * trip at a time (FLT-003). The trip keeps the fleet settings in force
+ * (FLT-002) and starts "dispatched"; the driver link records loading and
+ * departure.
+ */
+export async function acceptOffer(actor: TransporterActor, offerId: string, input: { truckId?: string | null; driverId?: string | null }, meta: Meta, now = new Date()) {
+  const offer = await pendingOffer(actor, offerId, now);
+  const truckId = input.truckId || offer.truckId;
+  const driverId = input.driverId || offer.driverId;
+  if (!truckId || !driverId) throw new DomainError(400, "offer_truck_required", "Choose the truck and the driver for this trip.");
+  const [truck, driver] = await Promise.all([
+    prisma.truck.findFirst({ where: { id: truckId, tenantId: actor.tenantId, transporterId: actor.transporterId }, select: { id: true, isActive: true, status: true } }),
+    prisma.driver.findFirst({ where: { id: driverId, tenantId: actor.tenantId, transporterId: actor.transporterId }, select: { id: true, isActive: true, status: true } }),
+  ]);
+  if (!truck || !truck.isActive || truck.status !== "ACTIVE") throw new DomainError(404, "not_found", "That truck isn't one of your active trucks.");
+  if (!driver || !driver.isActive || driver.status !== "ACTIVE") throw new DomainError(404, "not_found", "That driver isn't one of your active drivers.");
+
+  const tenantRow = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } });
+  const fleetSettingsSnapshot = parseTenantSettings(tenantRow?.settingsJson).fleet as object;
+  const liters = num(offer.litersRequested);
+  const assignment = { truckId, driverId, litersCarried: liters };
+
+  const trip = await prisma.$transaction(
+    async (tx) => {
+      // Only one answer wins: the offer must still be pending when we claim it.
+      const claimed = await tx.transportInvitation.updateMany({ where: { id: offer.id, status: "PENDING" }, data: { status: "ACCEPTED", respondedAt: now, respondedByMemberId: actor.userId, truckId, driverId } });
+      if (claimed.count !== 1) throw new DomainError(409, "offer_not_pending", "This offer was answered a moment ago.");
+      await assertOrderLinkCapacity(asOrderLookupClient(tx), actor.tenantId, offer.orderId, liters);
+      await assertDispatchable(tx, actor.tenantId, [assignment]);
+      await assertAssignable(tx, actor.tenantId, [assignment]);
+      const order = await tx.order.findFirst({ where: { id: offer.orderId, tenantId: actor.tenantId }, select: { sourceDepot: true, productType: true } });
+      const origin = order?.sourceDepot ? await resolveLocation(tx as never, { tenantId: actor.tenantId, name: order.sourceDepot, kind: "DEPOT" }) : null;
+      const destination = await resolveLocation(tx as never, { tenantId: actor.tenantId, name: offer.destination });
+      const lane = await findLane(tx as never, actor.tenantId, origin?.id ?? null, destination.id);
+      const t = await tx.transport.create({
+        data: {
+          tenantId: actor.tenantId,
+          orderId: offer.orderId,
+          transporterId: actor.transporterId,
+          truckId,
+          driverId,
+          destination: offer.destination,
+          originLocationId: origin?.id ?? null,
+          destinationLocationId: destination.id,
+          laneId: lane?.id ?? null,
+          productType: order?.productType ?? null,
+          litersCarried: liters,
+          ratePerLiter: num(offer.ratePerLiter),
+          fleetSettingsSnapshot,
+          status: "IN_TRANSIT",
+        },
+        select: { id: true, destination: true, litersCarried: true },
+      });
+      await tx.transportInvitation.update({ where: { id: offer.id }, data: { transportId: t.id } });
+      return t;
+    },
+    { maxWait: 5000, timeout: 20000 },
+  );
+
+  // Audit after commit (audit() writes through its own connection).
+  await audit({ module: "FLEET", actorType: "TRANSPORTER", actorId: actor.userId, action: "invitation.accept", tenantId: actor.tenantId, targetType: "TransportInvitation", targetId: offer.id, before: { status: "PENDING" }, after: { status: "ACCEPTED", transportId: trip.id, truckId, driverId, via: "transporter_portal" }, ip: meta.ip, userAgent: meta.userAgent });
+  await audit({ module: "FLEET", actorType: "TRANSPORTER", actorId: actor.userId, action: "transport.create", tenantId: actor.tenantId, targetType: "Transport", targetId: trip.id, after: { destination: trip.destination, litersCarried: num(trip.litersCarried), invitationId: offer.id }, ip: meta.ip, userAgent: meta.userAgent });
+  await syncOrderStatus(offer.orderId);
+  const name = await transporterName(actor);
+  await tellStaff(actor.tenantId, PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key, `${name} accepted a trip offer`, `${liters.toLocaleString("en-NG")} L to ${offer.destination}. The trip is on the dispatch board.`);
+  return { tripId: trip.id };
+}
+
+export async function declineOffer(actor: TransporterActor, offerId: string, reason: string | null | undefined, meta: Meta, now = new Date()) {
+  const offer = await pendingOffer(actor, offerId, now);
+  const text = reason?.trim() || null;
+  const claimed = await prisma.transportInvitation.updateMany({ where: { id: offer.id, status: "PENDING" }, data: { status: "REJECTED", respondedAt: now, respondedByMemberId: actor.userId, rejectionReason: text } });
+  if (claimed.count !== 1) throw new DomainError(409, "offer_not_pending", "This offer was answered a moment ago.");
+  await audit({ module: "FLEET", actorType: "TRANSPORTER", actorId: actor.userId, action: "invitation.decline", tenantId: actor.tenantId, targetType: "TransportInvitation", targetId: offer.id, before: { status: "PENDING" }, after: { status: "REJECTED", reason: text, via: "transporter_portal" }, ip: meta.ip, userAgent: meta.userAgent });
+  const name = await transporterName(actor);
+  await tellStaff(actor.tenantId, PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key, `${name} declined a trip offer`, `${num(offer.litersRequested).toLocaleString("en-NG")} L to ${offer.destination}.${text ? `\nReason: ${text}` : ""}\nOffer it to another transporter from the order.`);
+  return { declined: true };
+}
+
+/**
+ * A new offer: the transporter's active portal logins get an e-mail with a
+ * link to the offers page. Best effort: the offer is already saved.
+ */
+export async function announceOffer(tenantId: string, offerId: string) {
+  try {
+    const offer = await prisma.transportInvitation.findFirst({ where: { id: offerId, tenantId }, select: { transporterId: true, destination: true, litersRequested: true, ratePerLiter: true, expiresAt: true } });
+    if (!offer) return;
+    const [tenant, members] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: tenantId } }),
+      prisma.transporterMember.findMany({ where: { tenantId, transporterId: offer.transporterId, status: "ACTIVE", role: { in: ["ADMIN", "OPERATIONS"] } }, select: { email: true, fullName: true } }),
+    ]);
+    if (!tenant || !members.length) return;
+    const title = `New trip offer from ${tenant.name}`;
+    const rate = offer.ratePerLiter == null ? "" : ` at ${num(offer.ratePerLiter).toLocaleString("en-NG")} per litre`;
+    const until = offer.expiresAt ? `\nAnswer before ${offer.expiresAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}.` : "";
+    const body = `${num(offer.litersRequested).toLocaleString("en-NG")} L to ${offer.destination}${rate}.${until}\nOpen the transporter portal to accept it with a truck and driver, or decline it.`;
+    const link = portalLink(tenant.slug, "/partner/offers");
+    await Promise.all(
+      members.map((m) =>
+        sendEmail({ to: m.email, subject: title, html: notificationEmail({ name: m.fullName, title, body, moduleLabel: tenant.name, brand: emailBrandFromTenant(tenant), action: { label: "See the offer", url: link } }) }).catch((err) =>
+          logger.warn({ err, tenantId, offerId }, "transporter_offer_email_failed"),
+        ),
+      ),
+    );
+  } catch (err) {
+    logger.warn({ err, tenantId, offerId }, "transporter_offer_notice_failed");
+  }
+}

@@ -420,6 +420,11 @@ export const ERROR_CATALOGUE = {
   wht_exceeds_debt: 400,
   einvoice_not_issued: 409,
   einvoice_disabled: 409,
+  // FLT-012: transporter portal
+  transporter_role_forbidden: 403,
+  offer_not_pending: 409,
+  offer_expired: 409,
+  offer_truck_required: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

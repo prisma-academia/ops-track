@@ -41,7 +41,7 @@ async function fromSession(): Promise<RequestContext | null> {
   } catch {
     return null;
   }
-  const kinds: SessionKind[] = hostMode === "platform" ? ["PLATFORM"] : hostMode === "tenant" ? ["TENANT", "CLIENT"] : [];
+  const kinds: SessionKind[] = hostMode === "platform" ? ["PLATFORM"] : hostMode === "tenant" ? ["TENANT", "CLIENT", "TRANSPORTER"] : [];
   let token: string | undefined;
   for (const kind of kinds) {
     for (const name of sessionCookieNames(kind)) {

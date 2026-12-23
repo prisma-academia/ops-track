@@ -183,6 +183,25 @@ import * as taxRules from "@/app/api/tenant/finance/tax/rules/route";
 import * as taxRule from "@/app/api/tenant/finance/tax/rules/[id]/route";
 import * as taxReport from "@/app/api/tenant/finance/tax/report/route";
 import * as invoiceEInvoice from "@/app/api/tenant/clients/invoices/[id]/e-invoice/route";
+// FLT-012: transporter portal
+import * as partnerLogin from "@/app/api/partner/login/route";
+import * as partnerLogout from "@/app/api/partner/logout/route";
+import * as partnerAcceptInvite from "@/app/api/partner/accept-invite/route";
+import * as partnerOverview from "@/app/api/partner/overview/route";
+import * as partnerFleet from "@/app/api/partner/fleet/route";
+import * as partnerTrips from "@/app/api/partner/trips/route";
+import * as partnerSettlements from "@/app/api/partner/settlements/route";
+import * as partnerSettlementDispute from "@/app/api/partner/settlements/[id]/dispute/route";
+import * as partnerStatement from "@/app/api/partner/statement/route";
+import * as partnerOffers from "@/app/api/partner/offers/route";
+import * as partnerOfferAccept from "@/app/api/partner/offers/[id]/accept/route";
+import * as partnerOfferDecline from "@/app/api/partner/offers/[id]/decline/route";
+import * as partnerMembers from "@/app/api/partner/members/route";
+import * as partnerMember from "@/app/api/partner/members/[id]/route";
+import * as partnerMemberLink from "@/app/api/partner/members/[id]/link/route";
+import * as transporterPortalMembers from "@/app/api/tenant/fleet/transporters/[id]/portal-members/route";
+import * as transporterPortalMember from "@/app/api/tenant/fleet/transporters/[id]/portal-members/[memberId]/route";
+import * as transporterPortalMemberLink from "@/app/api/tenant/fleet/transporters/[id]/portal-members/[memberId]/link/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -423,4 +442,25 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/finance/tax/rules/[id]", tag: "Finance", summary: "Switch a tax rule off or on (owner)", spec: taxRule.PATCH.spec },
   { method: "GET", path: "/tenant/finance/tax/report", tag: "Finance", summary: "Tax report for a month: VAT charged, WHT withheld by clients and from suppliers (csv or xlsx)", spec: taxReport.GET.spec },
   { method: "POST", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "Send an issued invoice to NRS for its IRN and QR, or retry a failed submission", spec: invoiceEInvoice.POST.spec },
+  { method: "POST", path: "/partner/login", tag: "Transporter portal", summary: "Transporter portal sign-in (sets the transporter session cookie)", spec: partnerLogin.POST.spec },
+  { method: "POST", path: "/partner/logout", tag: "Transporter portal", summary: "Sign out of the transporter portal", spec: partnerLogout.POST.spec },
+  { method: "GET", path: "/partner/accept-invite", tag: "Transporter portal", summary: "Who a transporter portal set-password link is for", spec: partnerAcceptInvite.GET.spec },
+  { method: "POST", path: "/partner/accept-invite", tag: "Transporter portal", summary: "Set the password from a transporter portal invite or reset link", spec: partnerAcceptInvite.POST.spec },
+  { method: "GET", path: "/partner/overview", tag: "Transporter portal", summary: "Offers waiting, trips on the road, settlements to check, balance and blocked trucks", spec: partnerOverview.GET.spec },
+  { method: "GET", path: "/partner/fleet", tag: "Transporter portal", summary: "The transporter's trucks and drivers with document status", spec: partnerFleet.GET.spec },
+  { method: "GET", path: "/partner/trips", tag: "Transporter portal", summary: "The transporter's trips (status filter, 25 a page)", spec: partnerTrips.GET.spec },
+  { method: "GET", path: "/partner/settlements", tag: "Transporter portal", summary: "The transporter's trip settlements with fee and deduction lines", spec: partnerSettlements.GET.spec },
+  { method: "POST", path: "/partner/settlements/[id]/dispute", tag: "Transporter portal", summary: "Dispute a settlement waiting for approval", spec: partnerSettlementDispute.POST.spec },
+  { method: "GET", path: "/partner/statement", tag: "Transporter portal", summary: "The transporter's monthly statement and today's balance", spec: partnerStatement.GET.spec },
+  { method: "GET", path: "/partner/offers", tag: "Transporter portal", summary: "Trip offers waiting for an answer and those answered in 30 days", spec: partnerOffers.GET.spec },
+  { method: "POST", path: "/partner/offers/[id]/accept", tag: "Transporter portal", summary: "Accept a trip offer with a truck and driver (creates the trip through the dispatch checks)", spec: partnerOfferAccept.POST.spec },
+  { method: "POST", path: "/partner/offers/[id]/decline", tag: "Transporter portal", summary: "Decline a trip offer", spec: partnerOfferDecline.POST.spec },
+  { method: "GET", path: "/partner/members", tag: "Transporter portal", summary: "The transporter's portal logins", spec: partnerMembers.GET.spec },
+  { method: "POST", path: "/partner/members", tag: "Transporter portal", summary: "A portal admin invites a colleague", spec: partnerMembers.POST.spec },
+  { method: "PATCH", path: "/partner/members/[id]", tag: "Transporter portal", summary: "Change a colleague's role or switch their login on or off", spec: partnerMember.PATCH.spec },
+  { method: "POST", path: "/partner/members/[id]/link", tag: "Transporter portal", summary: "Send a colleague a fresh set-password link", spec: partnerMemberLink.POST.spec },
+  { method: "GET", path: "/tenant/fleet/transporters/[id]/portal-members", tag: "Fleet", summary: "A transporter's portal logins", spec: transporterPortalMembers.GET.spec },
+  { method: "POST", path: "/tenant/fleet/transporters/[id]/portal-members", tag: "Fleet", summary: "Give someone at a transporter a portal login (e-mailed set-password link)", spec: transporterPortalMembers.POST.spec },
+  { method: "PATCH", path: "/tenant/fleet/transporters/[id]/portal-members/[memberId]", tag: "Fleet", summary: "Change a transporter portal login's role or switch it on or off", spec: transporterPortalMember.PATCH.spec },
+  { method: "POST", path: "/tenant/fleet/transporters/[id]/portal-members/[memberId]/link", tag: "Fleet", summary: "Send a transporter portal login a fresh set-password link", spec: transporterPortalMemberLink.POST.spec },
 ];

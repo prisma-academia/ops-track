@@ -217,7 +217,7 @@ function handlePlatform(request: NextRequest) {
   const cfg = hostConfigFromEnv();
 
   // DOM-002: the console host never serves tenant workspace or client portal pages.
-  if (path === "/admin" || path.startsWith("/admin/") || path === "/c" || path.startsWith("/c/")) {
+  if (path === "/admin" || path.startsWith("/admin/") || path === "/c" || path.startsWith("/c/") || path === "/partner" || path.startsWith("/partner/")) {
     return notFound(request);
   }
   if (path === "/") {
@@ -245,7 +245,19 @@ function handleTenant(request: NextRequest) {
   if (isAdmin) return handleAdmin(request);
   // UX-010: the page a document's QR code opens is public and lives outside the client portal.
   if (path.startsWith("/verify/")) return pass(request);
+  // FLT-012: the transporter portal has its own sign-in and session.
+  if (path === "/partner" || path.startsWith("/partner/")) return handlePartner(request);
   return handleClient(request);
+}
+
+/** FLT-012: the sign-in and set-password pages of the transporter portal need no session. */
+const PUBLIC_PARTNER = ["/partner/login", "/partner/accept-invite"];
+
+function handlePartner(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (inList(path, PUBLIC_PARTNER)) return pass(request);
+  if (!hasSessionCookie(request, "TRANSPORTER")) return redirectSameHost(request, "/partner/login");
+  return pass(request);
 }
 
 function handleAdmin(request: NextRequest) {

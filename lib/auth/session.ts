@@ -169,7 +169,7 @@ export async function revokeAllSessionsForTenant(tenantId: string): Promise<void
   await prisma.session.updateMany({
     where: {
       tenantId,
-      userType: { in: ["TENANT", "CLIENT"] },
+      userType: { in: ["TENANT", "CLIENT", "TRANSPORTER"] },
       revokedAt: null,
     },
     data: { revokedAt: new Date() },

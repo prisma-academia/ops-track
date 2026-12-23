@@ -146,6 +146,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "TaxRule",
   "TaxEntry",
   "EInvoiceSubmission",
+  // FLT-012: transporter portal logins
+  "TransporterMember",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

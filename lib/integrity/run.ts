@@ -2,7 +2,23 @@ import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { logger } from "@/lib/logger";
 import { reportError } from "@/lib/observability/glitchtip";
+import { COMPOSITE_TENANT_FKS } from "@/lib/db/rls-contexts";
+import { validatedCompositeFks } from "@/lib/db/tenant-walls";
 import { defaultChecks, type Check } from "./checks";
+import type { TenantRef } from "./tenant-refs.generated";
+
+/** ARCH-012: the relations a validated composite tenant FK covers. A catalogue read that fails covers nothing (scan everything). */
+async function coveredByCompositeFk(): Promise<(ref: TenantRef) => boolean> {
+  let validated: Set<string>;
+  try {
+    validated = await validatedCompositeFks();
+  } catch (e) {
+    logger.warn({ err: e instanceof Error ? e.message : String(e) }, "integrity composite fk lookup failed");
+    return () => false;
+  }
+  const covered = new Set(COMPOSITE_TENANT_FKS.filter((f) => validated.has(f.constraint)).map((f) => `${f.table}.${f.column}`));
+  return (ref) => covered.has(`${ref.table}.${ref.column}`);
+}
 
 /**
  * DM-011: run every integrity check, record findings, and resolve the ones a
@@ -11,7 +27,7 @@ import { defaultChecks, type Check } from "./checks";
  * open findings stay open. Runs in platform context (job runner / cron route).
  */
 export async function runIntegrity(now: Date = new Date(), only?: Check[]) {
-  const checks = only ?? defaultChecks();
+  const checks = only ?? defaultChecks(await coveredByCompositeFk());
   const tenantIds = (await prisma.tenant.findMany({ select: { id: true }, orderBy: { createdAt: "asc" } })).map((t) => t.id);
   const report = { checks: 0, failed: [] as string[], found: 0, newFindings: 0, resolved: 0, open: 0, newCriticalRules: [] as string[] };
   const newCritical = new Set<string>();

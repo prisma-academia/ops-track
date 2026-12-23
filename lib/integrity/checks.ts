@@ -185,6 +185,11 @@ export const tripVolumeUnaccounted: Check = {
   },
 };
 
-export function defaultChecks(): Check[] {
-  return [tankNegativeStock, tankOverCapacity, tankBookDrift, transportOverDespatched, tripVolumeUnaccounted, ...TENANT_REFS.map(crossTenantCheck)];
+/**
+ * `covered`: relations the database already guards with a validated
+ * composite (tenantId, parentId) FK (ARCH-012). Scanning them finds nothing,
+ * so they are left out; their old findings then resolve as a rule no longer run.
+ */
+export function defaultChecks(covered: (ref: TenantRef) => boolean = () => false): Check[] {
+  return [tankNegativeStock, tankOverCapacity, tankBookDrift, transportOverDespatched, tripVolumeUnaccounted, ...TENANT_REFS.filter((r) => !covered(r)).map(crossTenantCheck)];
 }

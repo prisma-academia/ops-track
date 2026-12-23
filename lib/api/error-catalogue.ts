@@ -274,6 +274,15 @@ export const ERROR_CATALOGUE = {
   impersonation_ended: 409,
   dsr_closed: 409,
   dsr_identity_unverified: 409,
+  // CON-001 / CON-014: console staff roles, security policy, legal versions
+  invalid_cidr: 400,
+  ip_not_allowed: 403,
+  mfa_enrolment_required: 403,
+  owner_only: 403,
+  allowlist_excludes_you: 409,
+  enrol_mfa_first: 409,
+  mfa_required_by_policy: 409,
+  legal_version_exists: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

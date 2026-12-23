@@ -6,6 +6,7 @@ import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
 import { StepUpDialog } from "@/components/auth/step-up-dialog";
 import { COMPANY_NAME, COMPANY_LOGO } from "@/lib/branding";
+import { staffRoleLabel } from "@/lib/auth/staff-roles";
 
 const NAV = [
   { href: "/dashboard", title: "Dashboard", icon: "DashboardSquare01Icon", permission: null },
@@ -22,7 +23,7 @@ const NAV = [
   { href: "/health", title: "System Health", icon: "Activity02Icon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/integrity", title: "Data Integrity", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/security", title: "My Security", icon: "ShieldCheckIcon", permission: null },
-  { href: "/settings", title: "Settings", icon: "Settings01Icon", permission: null },
+  { href: "/settings", title: "Settings", icon: "Settings01Icon", permission: PERMISSIONS.PLATFORM_SETTINGS_WRITE.key },
 ];
 
 export default async function PlatformDashboardLayout({ children }: { children: React.ReactNode }) {
@@ -30,7 +31,7 @@ export default async function PlatformDashboardLayout({ children }: { children: 
 
   const user = await prisma.platformUser.findUnique({
     where: { id: actor.userId },
-    select: { email: true, firstName: true, lastName: true },
+    select: { email: true, firstName: true, lastName: true, staffRole: true, isSuperAdmin: true },
   });
   if (!user) redirect("/auth/login");
 
@@ -46,7 +47,7 @@ export default async function PlatformDashboardLayout({ children }: { children: 
       logoUrl={COMPANY_LOGO.icon}
       navItems={filteredNav}
       user={{ name: label, email: user.email }}
-      roleLabel="Super Admin"
+      roleLabel={staffRoleLabel(user.staffRole, user.isSuperAdmin)}
       logoutEndpoint="/api/auth/logout"
       logoutRedirect="/auth/login"
       logoutContext="platform"

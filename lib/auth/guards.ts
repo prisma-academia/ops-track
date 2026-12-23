@@ -7,6 +7,9 @@ import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
 import { assertTenantOpen } from "@/lib/tenant/gate";
+import { DomainError } from "@/lib/api/domain-error";
+import { clientIpFrom } from "@/lib/net/client-ip";
+import { consoleGate } from "@/lib/auth/console-access";
 import {
   PERMISSIONS,
   hasPermission,
@@ -24,9 +27,14 @@ export class AuthError extends Error {
   }
 }
 
-export async function requirePlatformActor(permission?: PermissionKey): Promise<PlatformActor> {
+/**
+ * `allowMfaEnrolment`: only for the two-step setup routes, so staff the MFA
+ * policy applies to can still set it up (CON-001).
+ */
+export async function requirePlatformActor(permission?: PermissionKey, opts: { allowMfaEnrolment?: boolean } = {}): Promise<PlatformActor> {
+  const h = await headers();
   // DOM-002: the platform console and its API only answer on PLATFORM_HOST.
-  if (resolveHost((await headers()).get("host")).mode !== "platform") {
+  if (resolveHost(h.get("host")).mode !== "platform") {
     throw new AuthError(404, "Not found.");
   }
   const token = await readSessionToken("PLATFORM");
@@ -43,6 +51,10 @@ export async function requirePlatformActor(permission?: PermissionKey): Promise<
     where: { id: session.userId },
   });
   if (!user || user.status !== "ACTIVE") throw new AuthError(401, "User not found or inactive.");
+  // CON-001: IP allowlist and the two-step sign-in policy.
+  const gate = await consoleGate(user, clientIpFrom(h), opts);
+  if (!gate.ok && gate.reason === "ip_blocked") throw new DomainError(403, "ip_not_allowed", "The console can't be reached from this network.");
+  if (!gate.ok) throw new DomainError(403, "mfa_enrolment_required", "Set up two-step sign-in in My security to continue.");
 
   const actor: PlatformActor = {
     kind: "platform",

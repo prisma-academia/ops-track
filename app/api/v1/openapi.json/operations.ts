@@ -127,6 +127,16 @@ import * as roleDrift from "@/app/api/tenant/users/role-drift/route";
 import * as reapplyRole from "@/app/api/tenant/users/[id]/reapply-role/route";
 import * as impersonationOpen from "@/app/api/platform/impersonations/[id]/open/route";
 import * as supportSession from "@/app/api/tenant/support-session/route";
+import * as bankStatements from "@/app/api/tenant/finance/bank-statements/route";
+import * as bankReconciliation from "@/app/api/tenant/finance/bank-reconciliation/route";
+import * as bankReconLine from "@/app/api/tenant/finance/bank-reconciliation/lines/[id]/route";
+import * as bankReconAuto from "@/app/api/tenant/finance/bank-reconciliation/auto/route";
+import * as posTerminals from "@/app/api/tenant/pos-terminals/route";
+import * as posTerminal from "@/app/api/tenant/pos-terminals/[id]/route";
+import * as posSettlements from "@/app/api/tenant/pos-terminals/settlements/route";
+import * as clientPaymentCode from "@/app/api/tenant/clients/[id]/payment-code/route";
+import * as accountingExports from "@/app/api/tenant/finance/exports/route";
+import * as accountMapping from "@/app/api/tenant/finance/account-mapping/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -295,4 +305,16 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/users/[id]/reapply-role", tag: "Workspace", summary: "Re-apply a user's recorded role template in one module, if the shown difference still holds", spec: reapplyRole.POST.spec },
   { method: "POST", path: "/platform/impersonations/[id]/open", tag: "Console", summary: "Open the workspace for your own active support session (single-use hand-off link)", spec: impersonationOpen.POST.spec },
   { method: "DELETE", path: "/tenant/support-session", tag: "Auth", summary: "End the OpsTrack support session this browser is in and sign it out", spec: supportSession.DELETE.spec },
+  { method: "POST", path: "/tenant/finance/bank-statements", tag: "Finance", summary: "Import a bank statement (CSV) into an account's reconciliation", spec: bankStatements.POST.spec },
+  { method: "GET", path: "/tenant/finance/bank-reconciliation", tag: "Finance", summary: "An account's statement lines with match suggestions, totals and recent imports", spec: bankReconciliation.GET.spec },
+  { method: "POST", path: "/tenant/finance/bank-reconciliation/lines/[id]", tag: "Finance", summary: "Match, explain, set aside or unmatch a statement line", spec: bankReconLine.POST.spec },
+  { method: "POST", path: "/tenant/finance/bank-reconciliation/auto", tag: "Finance", summary: "Apply every confident, unambiguous match on an account", spec: bankReconAuto.POST.spec },
+  { method: "GET", path: "/tenant/pos-terminals", tag: "Finance", summary: "The POS terminal register", spec: posTerminals.GET.spec },
+  { method: "POST", path: "/tenant/pos-terminals", tag: "Finance", summary: "Register a POS terminal (station and settlement account)", spec: posTerminals.POST.spec },
+  { method: "PATCH", path: "/tenant/pos-terminals/[id]", tag: "Finance", summary: "Change a POS terminal or take it out of use", spec: posTerminal.PATCH.spec },
+  { method: "GET", path: "/tenant/pos-terminals/settlements", tag: "Finance", summary: "POS takings per station and day against what reached the bank", spec: posSettlements.GET.spec },
+  { method: "POST", path: "/tenant/clients/[id]/payment-code", tag: "Commercial", summary: "The client's bank transfer code (create, or issue a new one)", spec: clientPaymentCode.POST.spec },
+  { method: "GET", path: "/tenant/finance/exports", tag: "Finance", summary: "Journal, trial balance or chart of accounts for a month as CSV or XLSX (audited)", spec: accountingExports.GET.spec },
+  { method: "GET", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Ledger accounts with the accountant's own codes", spec: accountMapping.GET.spec },
+  { method: "PATCH", path: "/tenant/finance/account-mapping", tag: "Finance", summary: "Save the accountant's codes for ledger accounts (owner)", spec: accountMapping.PATCH.spec },
 ];

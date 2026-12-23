@@ -12,6 +12,30 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "organizations"
   },
   {
+    model: "BankStatement",
+    table: "bank_statements",
+    column: "bankAccountId",
+    relation: "bankAccount",
+    parentModel: "BankAccount",
+    parentTable: "bank_accounts"
+  },
+  {
+    model: "BankStatementLine",
+    table: "bank_statement_lines",
+    column: "bankAccountId",
+    relation: "bankAccount",
+    parentModel: "BankAccount",
+    parentTable: "bank_accounts"
+  },
+  {
+    model: "BankStatementLine",
+    table: "bank_statement_lines",
+    column: "statementId",
+    relation: "statement",
+    parentModel: "BankStatement",
+    parentTable: "bank_statements"
+  },
+  {
     model: "BillingInvoice",
     table: "billing_invoices",
     column: "couponRedemptionId",
@@ -522,6 +546,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "party",
     parentModel: "Party",
     parentTable: "parties"
+  },
+  {
+    model: "PosTerminal",
+    table: "pos_terminals",
+    column: "bankAccountId",
+    relation: "bankAccount",
+    parentModel: "BankAccount",
+    parentTable: "bank_accounts"
+  },
+  {
+    model: "PosTerminal",
+    table: "pos_terminals",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
   },
   {
     model: "PriceChange",

@@ -164,6 +164,11 @@ import * as entitySearch from "@/app/api/tenant/search/route";
 import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
 import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
 import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
+import * as stationGenerators from "@/app/api/tenant/stations/[id]/generators/route";
+import * as stationGenerator from "@/app/api/tenant/stations/[id]/generators/[generatorId]/route";
+import * as generatorLogs from "@/app/api/tenant/stations/[id]/generator-logs/route";
+import * as generatorLog from "@/app/api/tenant/stations/[id]/generator-logs/[logId]/route";
+import * as generatorReport from "@/app/api/tenant/generators/report/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -379,4 +384,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
   { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
   { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
+  { method: "GET", path: "/tenant/stations/[id]/generators", tag: "Station", summary: "A station's generators, what is running now, this month so far and the recent power log", spec: stationGenerators.GET.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generators", tag: "Station", summary: "Add a generator to a station (optionally with its hour meter today)", spec: stationGenerators.POST.spec },
+  { method: "PATCH", path: "/tenant/stations/[id]/generators/[generatorId]", tag: "Station", summary: "Rename a generator, set its expected burn, or retire / reactivate it", spec: stationGenerator.PATCH.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generator-logs", tag: "Station", summary: "Log a generator run (start now or a finished run), a refuel or an hour-meter reading", spec: generatorLogs.POST.spec },
+  { method: "POST", path: "/tenant/stations/[id]/generator-logs/[logId]", tag: "Station", summary: "Stop a generator run that is going (closing hour meter optional)", spec: generatorLog.POST.spec },
+  { method: "DELETE", path: "/tenant/stations/[id]/generator-logs/[logId]", tag: "Station", summary: "Remove a wrong power-log entry (audited)", spec: generatorLog.DELETE.spec },
+  { method: "GET", path: "/tenant/generators/report", tag: "Station", summary: "Monthly power report: hours, outage hours, fuel, litres per hour, power cost per litre sold (format=csv)", spec: generatorReport.GET.spec },
 ];

@@ -141,6 +141,9 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "TankForecast",
   // NOT-005: approval links sent in notifications
   "ActionLink",
+  // STN-013: generators and the power log
+  "Generator",
+  "GeneratorLog",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

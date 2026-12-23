@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@opstrack/contracts": ["./packages/contracts/src/index.ts"],
+      "@opstrack/contracts/*": ["./packages/contracts/src/*"]
     }
   },
   "include": [

@@ -1,5 +1,5 @@
 import { permissionsForClients } from "@/lib/auth/permission-merge";
-import { z } from "zod";
+import { LoginBody } from "@opstrack/contracts/auth";
 import { assertTenantOpen } from "@/lib/tenant/gate";
 import { globalMaintenance } from "@/lib/ops/flags";
 import { headers } from "next/headers";
@@ -24,16 +24,13 @@ import { consoleIpAllowed, getConsoleSecurity } from "@/lib/platform/console-set
 
 import { clientProfileIncomplete } from "@/lib/auth/client-profile";
 import { TENANT_HOME } from "@/lib/workspace/routes";
-import { DeviceInput, enrolDevice, issueRefreshToken, type DeviceInfo } from "@/lib/auth/devices";
+import { enrolDevice, issueRefreshToken, type DeviceInfo } from "@/lib/auth/devices";
 
-const Body = z.object({
-  // SEC-013: one canonical form, so lockout counters cannot be split by case/whitespace.
-  email: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.email()),
-  password: z.string().min(1),
-  surface: z.enum(["tenant_admin", "tenant_client"]).optional(),
-  /** ID-003: the mobile app's install; with it the response carries a refresh token. */
-  device: DeviceInput.optional(),
-});
+/**
+ * ARCH-011: the body is the shared mobile contract (SEC-013 canonical e-mail;
+ * ID-003 optional `device`, with which the response carries a refresh token).
+ */
+const Body = LoginBody;
 
 /** ID-003: enrol the device before the session is made, so the session belongs to it. */
 async function deviceFor(device: DeviceInfo | undefined, who: { userId: string; userType: "TENANT" | "CLIENT"; tenantId: string }, ip: string | null) {

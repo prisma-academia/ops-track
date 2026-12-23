@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { FILE_REF_PREFIX, isStorageKey } from "@opstrack/contracts/common";
 
 /**
  * OPS-009: what a record stores for an uploaded file. New uploads are kept
@@ -13,25 +13,13 @@ import { z } from "zod";
  *
  * Safe to import from client components (no server-only imports).
  */
-export const FILE_REF_PREFIX = "/api/tenant/files/";
-
-/** Keys look like tenants/<slug>-<tenantId>/<kind>/<16 hex>.<ext> (lib/storage/s3.ts). */
-const KEY_RE = /^tenants\/[a-z0-9-]*\/[a-z-]+\/[a-f0-9]{16}\.[a-z0-9]+$/;
-
-export const isStorageKey = (key: string): boolean => KEY_RE.test(key);
+// ARCH-011: the reference format and its zod check (zUploadedFile) live in the
+// shared mobile contracts, so the apps validate uploads the same way.
+export { FILE_REF_PREFIX, isFileRef, isStorageKey, keyOfFileRef, zUploadedFile } from "@opstrack/contracts/common";
 
 export function fileRefForKey(key: string): string {
   return `${FILE_REF_PREFIX}${key}`;
 }
-
-/** The object key inside a file reference, or null for anything else (old URLs included). */
-export function keyOfFileRef(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith(FILE_REF_PREFIX)) return null;
-  const key = value.slice(FILE_REF_PREFIX.length);
-  return isStorageKey(key) ? key : null;
-}
-
-export const isFileRef = (value: string | null | undefined): boolean => keyOfFileRef(value) !== null;
 
 /** Whether a key was issued for this tenant and kind. */
 export function keyIsFor(key: string, tenantId: string, kind: string): boolean {
@@ -39,9 +27,3 @@ export function keyIsFor(key: string, tenantId: string, kind: string): boolean {
   const [, owner, k] = key.split("/");
   return owner.endsWith(`-${tenantId}`) && k === kind;
 }
-
-const isHttpUrl = (v: string) => /^https?:\/\//i.test(v) && URL.canParse(v);
-
-/** zod: an uploaded file, as a file reference (new) or an http(s) URL (older rows). */
-export const zUploadedFile = (max = 2048) =>
-  z.string().trim().max(max).refine((v) => isFileRef(v) || isHttpUrl(v), { message: "Upload the file again." });

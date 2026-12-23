@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
+import { SYNC_COMMAND_TYPES, SYNC_COMMANDS, SyncBatchInput, type SyncBatch, type SyncCommandType, type SyncOutcome, type SyncResult } from "@opstrack/contracts/sync";
 import type { Prisma, SyncCommand, SyncCommandStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
@@ -9,13 +10,13 @@ import type { TenantActor } from "@/lib/auth/permissions";
 import { logger } from "@/lib/logger";
 import { actOnDay, openDay } from "@/lib/station/day";
 import { serialiseDay } from "@/lib/station/day-api";
-import { CloseShiftInput, closeShift, OpenShiftInput, openShift } from "@/lib/station/shifts";
-import { RecordDipInput, recordDip } from "@/lib/station/dips";
+import { closeShift, openShift } from "@/lib/station/shifts";
+import { recordDip } from "@/lib/station/dips";
 import { businessDateOf } from "@/lib/shared/time";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
-import { addTender, TenderInput } from "@/lib/station/tenders";
-import { OfflineFillInput, recordOfflineFill } from "@/lib/commercial/offline-allowance";
+import { addTender } from "@/lib/station/tenders";
+import { recordOfflineFill } from "@/lib/commercial/offline-allowance";
 
 /**
  * ARCH-009 (`08` §8): offline devices queue commands and send them in order.
@@ -25,54 +26,12 @@ import { OfflineFillInput, recordOfflineFill } from "@/lib/commercial/offline-al
  * and are never overwritten.
  */
 
-const id = z.string().trim().min(1).max(64);
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date.");
-
-/** The commands a station app can send today. Each maps onto an existing service. */
-export const SYNC_COMMANDS = {
-  "day.open": z.object({ stationId: id, businessDate: isoDate.optional() }),
-  "day.transition": z.object({
-    dayId: id,
-    action: z.enum(["start_close", "cancel_close", "submit"]),
-    /** The day's version the device last saw (required: a transition on a stale day is a conflict). */
-    expectedVersion: z.number().int().positive(),
-    reason: z.string().trim().max(500).optional().nullable(),
-  }),
-  "tender.add": TenderInput.extend({ stationId: id, dayId: id, expectedVersion: z.number().int().positive().optional() }),
-  "shift.close": CloseShiftInput.extend({ stationId: id, shiftId: id }),
-  /** Opening meter reading for a nozzle (`RecordMeter` in 08 §8). */
-  "shift.open": OpenShiftInput.extend({ stationId: id }),
-  /** A tank dip (`RecordDip` in 08 §8). */
-  "dip.record": z.intersection(RecordDipInput, z.object({ stationId: id })),
-  /** COM-005: a prepaid client fill pumped offline under a cached, signed allowance (07 W5). */
-  "client_fill.offline": OfflineFillInput,
-} as const;
-export type SyncCommandType = keyof typeof SYNC_COMMANDS;
-const TYPES = Object.keys(SYNC_COMMANDS) as SyncCommandType[];
-
-export const SyncBatchInput = z.object({
-  /** The app's install id, kept with each command for support. */
-  deviceId: z.string().trim().min(1).max(120).optional(),
-  commands: z
-    .array(
-      z.object({
-        /** A ULID (or any unique id) the device made when the command was captured. */
-        clientCommandId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/, "Use letters, digits, - or _."),
-        type: z.string().trim().min(1).max(40),
-        occurredAt: z.iso.datetime({ offset: true }).optional(),
-        payload: z.record(z.string(), z.unknown()).default({}),
-      }),
-    )
-    .min(1)
-    .max(50),
-});
-export type SyncBatch = z.infer<typeof SyncBatchInput>;
+// ARCH-011: the command payloads, the batch and the result shape are part of
+// the shared mobile contracts (packages/contracts/src/sync.ts).
+export { SYNC_COMMANDS, SyncBatchInput, type SyncBatch, type SyncCommandType, type SyncOutcome, type SyncResult };
+const TYPES = SYNC_COMMAND_TYPES;
 type Command = SyncBatch["commands"][number];
-
-export type SyncOutcome = "applied" | "duplicate" | "conflict" | "rejected" | "in_progress" | "failed";
-type Warning = { code: string; message: string };
-type Stored = { data?: unknown; error?: { code: string; message: string }; current?: unknown; exceptionId?: string; warnings?: Warning[] };
-export type SyncResult = { clientCommandId: string; type: string; status: SyncOutcome; originalStatus?: "applied" | "conflict" | "rejected" } & Stored;
+type Stored = Omit<SyncResult, "clientCommandId" | "type" | "status" | "originalStatus">;
 
 /** A device's write lost to a newer server state: report it with what the server has now. */
 const CONFLICT_CODES = new Set(["stale_version", "day_frozen", "already_closed"]);

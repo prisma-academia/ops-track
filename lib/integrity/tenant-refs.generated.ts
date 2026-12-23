@@ -436,6 +436,38 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "fleet_trucks"
   },
   {
+    model: "Generator",
+    table: "generators",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "GeneratorLog",
+    table: "generator_logs",
+    column: "expenseId",
+    relation: "expense",
+    parentModel: "Expense",
+    parentTable: "expenses"
+  },
+  {
+    model: "GeneratorLog",
+    table: "generator_logs",
+    column: "generatorId",
+    relation: "generator",
+    parentModel: "Generator",
+    parentTable: "generators"
+  },
+  {
+    model: "GeneratorLog",
+    table: "generator_logs",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
     model: "Journal",
     table: "journals",
     column: "reversalOfId",
@@ -884,12 +916,6 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "tanks"
   },
   {
-    model: "SupportTicketMessage",
-    table: "support_ticket_messages",
-    column: "ticketId",
-    relation: "ticket",
-    parentModel: "SupportTicket",
-    parentTable: "support_tickets"
     model: "StockTransfer",
     table: "stock_transfers",
     column: "fromStationId",
@@ -920,6 +946,14 @@ export const TENANT_REFS: readonly TenantRef[] = [
     relation: "toTank",
     parentModel: "Tank",
     parentTable: "tanks"
+  },
+  {
+    model: "SupportTicketMessage",
+    table: "support_ticket_messages",
+    column: "ticketId",
+    relation: "ticket",
+    parentModel: "SupportTicket",
+    parentTable: "support_tickets"
   },
   {
     model: "Tank",

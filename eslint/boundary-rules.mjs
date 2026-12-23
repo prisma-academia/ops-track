@@ -7,6 +7,7 @@
  *   lib/db/     → the only place the un-extended Prisma clients may be imported
  *   pure rules  → lib/shared, posting rules, journal rules, state machines and
  *                 the settlement formula take no database and no Next.js
+ *   packages/contracts → zod only (shared with the mobile app, ARCH-011)
  *
  * Tenant isolation (AGENTS.md) depends on every query going through the
  * extended client in lib/db/client.ts; the raw and base clients bypass it.
@@ -43,6 +44,11 @@ const NEXT = {
   group: ["next/*", "next"],
   allowTypeImports: true,
   message: "Pure rules don't depend on Next.js.",
+};
+
+const CONTRACTS_ONLY_ZOD = {
+  group: ["@/*", "node:*", "react", "react-native", "expo", "expo-*", "@prisma/*"],
+  message: "packages/contracts is shared with the mobile app: import zod and sibling contract files only.",
 };
 
 /** A second PrismaClient would bypass the tenant extension; the enums and the Prisma namespace are fine. */
@@ -101,4 +107,6 @@ export const boundaryRulesConfig = [
   { files: ["components/**/*.{ts,tsx}"], rules: rule(DB) },
   { files: ["lib/**/*.{ts,tsx}"], ignores: ["lib/db/**", "**/*.test.ts"], rules: rule(UI, UNEXTENDED) },
   { files: PURE_FILES, ignores: ["**/*.test.ts"], rules: rule(UI, DB, NEXT) },
+  // ARCH-011: the shared mobile contracts take zod and nothing else, so the Expo app can use them as they are.
+  { files: ["packages/contracts/**/*.ts"], rules: rule(CONTRACTS_ONLY_ZOD, NEXT) },
 ];

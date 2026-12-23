@@ -95,6 +95,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "deliveryPnl", title: "Waybill Profit Report", href: "/admin/station/delivery-pnl", icon: "TruckDeliveryIcon", module: "STATION", feature: "operations", permission: P.TENANT_STOCK_REPORTS_READ.key },
           // STN-012: per-attendant short/over, share of shortages and speed, with reasons.
           { key: "scorecards", title: "Attendant scorecards", href: "/admin/station/scorecards", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_SHIFTS_READ.key },
+          // STN-013: generator hours, fuel and power cost per litre sold, by month.
+          { key: "powerReport", title: "Generator & power", href: "/admin/station/power-report", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
         ],
       },
       // TENANT_TICKETS_READ is preferred; existing roles keep waybills access via the page fallback.

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { z } from "zod";
+import type { DeviceInfo } from "@opstrack/contracts/auth";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { hashSessionToken } from "@/lib/auth/session-token";
@@ -19,14 +19,8 @@ import { unregisterPushToken } from "@/lib/notifications/push-tokens";
  */
 export const REFRESH_TTL_MS = 30 * 24 * 3600_000;
 
-export const DeviceInput = z.object({
-  installId: z.string().trim().min(8).max(100),
-  name: z.string().trim().max(100).optional(),
-  platform: z.enum(["IOS", "ANDROID", "WEB", "OTHER"]).optional(),
-  appVersion: z.string().trim().max(40).optional(),
-  pushToken: z.string().trim().max(400).optional(),
-});
-export type DeviceInfo = z.infer<typeof DeviceInput>;
+// ARCH-011: the device schema is part of the shared mobile contracts.
+export { DeviceInput, type DeviceInfo } from "@opstrack/contracts/auth";
 
 const newToken = () => randomBytes(32).toString("base64url");
 

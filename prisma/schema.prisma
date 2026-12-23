@@ -335,6 +335,8 @@ model Tenant {
   supportTickets         SupportTicket[]
   supportTicketMessages  SupportTicketMessage[]
   actionLinks            ActionLink[]
+  generators             Generator[]
+  generatorLogs          GeneratorLog[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -1221,6 +1223,8 @@ model Station {
   shiftHandovers  ShiftHandover[]
   litreTests      LitreTest[]
   tankForecasts   TankForecast[]
+  generators      Generator[]
+  generatorLogs   GeneratorLog[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1804,6 +1808,9 @@ model Expense {
   voidedAt   DateTime?
   voidedById String?
   voidReason String?   @db.Text
+
+  /// STN-013: the generator refuel this expense paid for, when linked.
+  generatorRefuel GeneratorLog?
 
   @@index([tenantId])
   @@index([stationId])
@@ -5361,4 +5368,105 @@ model ActionLink {
   @@index([tenantId, kind, targetId])
   @@index([userId, expiresAt])
   @@map("action_links")
+}
+
+// STN-013 (`todov1/13` S8): generators and the power log per station: each
+// run (hour-meter readings, why it ran), fuel put in (litres and cost) and
+// standalone meter readings. The monthly report works out hours, litres per
+// hour and power cost per litre sold.
+enum GeneratorStatus {
+  ACTIVE
+  RETIRED
+}
+
+enum GeneratorFuel {
+  DIESEL
+  PETROL
+  GAS
+}
+
+enum GeneratorLogKind {
+  /// The generator ran (open while endedAt is null).
+  RUN
+  /// Fuel put into the generator.
+  REFUEL
+  /// A standalone hour-meter reading (e.g. at month end).
+  READING
+}
+
+enum GeneratorRunReason {
+  GRID_OUTAGE
+  SCHEDULED
+  TEST
+  MAINTENANCE
+  OTHER
+}
+
+model Generator {
+  id                    String          @id @default(uuid())
+  tenantId              String
+  tenant                Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId             String
+  station               Station         @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  name                  String
+  ratingKva             Decimal?        @db.Decimal(8, 2)
+  fuel                  GeneratorFuel   @default(DIESEL)
+  /// Expected burn in litres per hour; months well above it are flagged in the report.
+  expectedLitresPerHour Decimal?        @db.Decimal(8, 2)
+  status                GeneratorStatus @default(ACTIVE)
+  /// Latest hour-meter reading seen (from runs, refuels and readings).
+  lastHourMeter         Decimal?        @db.Decimal(12, 2)
+  note                  String?
+  createdById           String
+  retiredAt             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  logs                  GeneratorLog[]
+
+  @@unique([stationId, name])
+  @@index([tenantId, stationId])
+  @@map("generators")
+}
+
+model GeneratorLog {
+  id               String              @id @default(uuid())
+  tenantId         String
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stationId        String
+  station          Station             @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  generatorId      String
+  generator        Generator           @relation(fields: [generatorId], references: [id], onDelete: Cascade)
+  kind             GeneratorLogKind
+  /// RUN: when it started; REFUEL / READING: when it happened.
+  startedAt        DateTime
+  /// RUN only: when it stopped (null while running).
+  endedAt          DateTime?
+  /// RUN: hour meter at start.
+  hourMeterStart   Decimal?            @db.Decimal(12, 2)
+  /// RUN: hour meter at stop; READING / REFUEL: the meter at the time.
+  hourMeterEnd     Decimal?            @db.Decimal(12, 2)
+  /// RUN: hours run (meter difference when both readings are there, else clock time).
+  hours            Decimal?            @db.Decimal(8, 2)
+  /// Whether hours came from the meter (true) or the clock (false).
+  hoursFromMeter   Boolean?
+  reason           GeneratorRunReason?
+  /// REFUEL: litres put in.
+  litres           Decimal?            @db.Decimal(10, 2)
+  /// REFUEL: price per litre and total paid.
+  unitPrice        Decimal?            @db.Decimal(10, 2)
+  amount           Decimal?            @db.Decimal(18, 2)
+  /// REFUEL: the generator-fuel expense that paid for it, when linked.
+  expenseId        String?             @unique
+  expense          Expense?            @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  /// Why the hour meter went below the last reading (meter replaced or reset).
+  meterResetReason String?
+  note             String?
+  recordedById     String
+  endedById        String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([tenantId, stationId, startedAt])
+  @@index([generatorId, startedAt])
+  @@map("generator_logs")
 }

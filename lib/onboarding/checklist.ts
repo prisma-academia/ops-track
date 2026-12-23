@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db/client";
  * skipped (kept in the tenant's settings) and resumed later.
  */
 export const STEPS = [
-  { key: "organisation", title: "Organisation", href: "/admin/settings", module: null },
+  { key: "organisation", title: "Organisation", href: "/admin/workspace/settings", module: null },
   { key: "stations", title: "Stations", href: "/admin/station/stations", module: "STATION" },
   { key: "tanks", title: "Tanks", href: "/admin/station/stations", module: "STATION" },
   { key: "pumps", title: "Pumps and nozzles", href: "/admin/station/stations", module: "STATION" },

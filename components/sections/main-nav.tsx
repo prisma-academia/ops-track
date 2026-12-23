@@ -55,6 +55,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { Activity as Activity01Icon, ChartNoAxesCombined as Activity02Icon, ChartColumn as Analytics01Icon, TrendingUp as AnalyticsUpIcon, Landmark as BankIcon, Building as Building01Icon, Building2 as Building02Icon, Calculator as Calculator01Icon, Contact as Contact01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Network as DistributionIcon, Factory as Factory01Icon, FileSpreadsheet as FileSpreadsheetIcon, FileText as FileTextIcon, Fuel as FuelStationIcon, Inbox as InboxIcon, ReceiptText as Invoice01Icon, Receipt as Invoice02Icon, MapPin as MapPinIcon, Bell as Notification01Icon, Receipt as ReceiptDollarIcon, Route as Route01Icon, Settings as Settings01Icon, Shield as Shield01Icon, ShieldCheck as ShieldCheckIcon, ShoppingCart as ShoppingCart01Icon, Gauge as SteeringIcon, Store as Store01Icon, Table as TableIcon, Container as TankerTruckIcon, Ticket as Ticket01Icon, Truck as TruckDeliveryIcon, Truck as TruckIcon, CircleUser as UserAccountIcon, Users as UserGroup02Icon, Users as UserGroupIcon, Wallet as Wallet01Icon, WalletCards as Wallet02Icon } from "lucide-react";
 import type { AppIconType } from "@/components/ui/app-icon";
+import { canonicalHref } from "@/lib/workspace/routes";
 
 export function createHugeIcon(Icon: AppIconType) {
   const Component = React.forwardRef<
@@ -252,7 +253,9 @@ export function flattenNavForSearch(items: NavItem[], defaultGroup = "Pages"): S
 }
 
 export function NavMain({ items }: { items: NavItem[] }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  // UX-003: old URLs (redirected) and new ones name the same page.
+  const pathname = rawPathname ? canonicalHref(rawPathname) : rawPathname;
   const searchParams = useSearchParams();
 
   const [activeParent, setActiveParent] = React.useState<string | null>(null);
@@ -440,7 +443,7 @@ function NavMainItem({
                 isParentActive ? "bg-primary! text-primary-foreground!" : ""
               )}
             >
-              <Link href={item.href || "#"} className="flex items-center gap-2.5">
+              <Link href={item.href || "#"} aria-current={isParentActive ? "page" : undefined} className="flex items-center gap-2.5">
                 <NavIconBadge icon={Icon} isActive={isParentActive} />
                 <span>{item.title}</span>
               </Link>
@@ -530,7 +533,7 @@ function NavMainSubItem({
             setActiveChild(item.title!);
           }}
         >
-          <Link href={item.href || "#"} className="flex items-center w-full px-2 gap-2.5">
+          <Link href={item.href || "#"} aria-current={isSubActive ? "page" : undefined} className="flex items-center w-full px-2 gap-2.5">
             <NavIconBadge icon={Icon} isActive={isSubActive} isSubItem />
             <span>{item.title}</span>
           </Link>

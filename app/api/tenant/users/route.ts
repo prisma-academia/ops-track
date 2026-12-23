@@ -12,7 +12,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
-import { cookies } from "next/headers";
+import { requestedScopeId } from "@/lib/workspace/scope-server";
 import {
   assertRoleUsable,
   canManageFleetUsers,
@@ -69,8 +69,8 @@ export async function GET(request: Request) {
       requireAnyPermission(actor, canManageFleetUsers(actor));
     }
 
-    const jar = await cookies();
-    const activeStationId = jar.get("active-station-id")?.value || "all";
+    // UX-003: the workspace scope (looked up tenant-scoped below).
+    const activeStationId = await requestedScopeId();
 
     const whereClause: Record<string, unknown> = {
       tenantId: actor.tenantId,

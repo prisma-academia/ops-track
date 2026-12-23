@@ -27,7 +27,7 @@ export async function onboardingSteps(tenantId: string, module: "STATION" | "FLE
       { key: "prices", title: "Set your selling prices", hint: "Per product and station; staff can't open sessions without them.", href: "/admin/station/prices/update", done: prices > 0 },
       { key: "bank", title: "Add a station bank account", hint: "Where POS, transfers and lodgements land.", href: "/admin/station/bank-accounts", done: banks > 0 },
       { key: "staff", title: "Invite your staff", hint: "Managers, cashiers and attendants, each with their own login.", href: "/admin/station/users/new", done: staff > 0 },
-      { key: "policy", title: "Review your operating policies", hint: "Tolerances, approval limits and lock windows.", href: "/admin/settings?tab=policies", done: policy > 0 },
+      { key: "policy", title: "Review your operating policies", hint: "Tolerances, approval limits and lock windows.", href: "/admin/workspace/settings?tab=policies", done: policy > 0 },
       { key: "first-day", title: "Submit your first station day", hint: "Close the day with tenders; it goes to review.", href: "/admin/station/stations", done: days > 0 },
     ];
   }

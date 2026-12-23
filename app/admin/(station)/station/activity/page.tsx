@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { requestedScope } from "@/lib/workspace/scope-server";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -63,8 +63,9 @@ export default async function StationActivityPage({
     });
   }
 
-  const jar = await cookies();
-  const cookieStationId = jar.get("active-station-id")?.value;
+  // UX-003: the scope chip's station (checked against allowedStations below).
+  const scope = await requestedScope();
+  const cookieStationId = scope && (scope.kind === "station" || scope.kind === "id") ? scope.id : undefined;
   let activeStationId = resolvedParams.stationId || cookieStationId || "";
 
   // Verify that activeStationId is valid and allowed

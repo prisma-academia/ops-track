@@ -8,6 +8,16 @@ function hasSessionCookie(request: NextRequest, kind: SessionKind): boolean {
   return sessionCookieNames(kind).some((name) => !!request.cookies.get(name)?.value);
 }
 import { apiAllowedOnHost } from "@/lib/routing/api-host-policy";
+import { workspaceRedirect, workspaceRewrite } from "@/lib/workspace/routes";
+import {
+  LEGACY_SCOPE_COOKIE,
+  SCOPE_COOKIE,
+  SCOPE_COOKIE_MAX_AGE,
+  SCOPE_HEADER,
+  SCOPE_PARAM,
+  formatScope,
+  parseScopeParam,
+} from "@/lib/workspace/scope";
 
 const PUBLIC_PLATFORM = [
   "/",
@@ -56,6 +66,8 @@ export function proxy(request: NextRequest) {
     }
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-request-id", requestId);
+    // UX-003: the scope header is set by this proxy only, never by the caller.
+    requestHeaders.delete(SCOPE_HEADER);
     const res = NextResponse.next({ request: { headers: requestHeaders } });
     res.headers.set("x-request-id", requestId);
     return res;
@@ -192,10 +204,46 @@ function handleAdmin(request: NextRequest) {
   if (inList(path, PUBLIC_ADMIN)) {
     return NextResponse.next();
   }
+  // UX-003: old workspace URLs move to their lens (301; 307 for the landing page).
+  const moved = workspaceRedirect(path);
+  if (moved) {
+    const status = !moved.permanent ? 307 : request.method === "GET" || request.method === "HEAD" ? 301 : 308;
+    return NextResponse.redirect(new URL(`${moved.location}${url.search}`, publicOrigin(request)), status);
+  }
   if (!hasSession) {
     return redirectSameHost(request, "/admin/auth/login");
   }
-  return NextResponse.next();
+  return withWorkspaceScope(request, workspaceRewrite(path));
+}
+
+/**
+ * UX-003: serve a new lens URL from the page that lives at the old place, and
+ * remember a scope chosen in the URL (`?scope=`) in a server-set cookie. The
+ * shape is checked here; the ids are checked on the server against what the
+ * person may see.
+ */
+function withWorkspaceScope(request: NextRequest, rewriteTo: string | null) {
+  const url = request.nextUrl;
+  const scope = parseScopeParam(url.searchParams.get(SCOPE_PARAM));
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete(SCOPE_HEADER); // never trust a client-sent copy
+  if (scope) requestHeaders.set(SCOPE_HEADER, formatScope(scope));
+  const init = { request: { headers: requestHeaders } };
+  const res = rewriteTo
+    ? NextResponse.rewrite(new URL(`${rewriteTo}${url.search}`, url), init)
+    : NextResponse.next(init);
+  if (scope) {
+    res.cookies.set(SCOPE_COOKIE, formatScope(scope), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: hostConfigFromEnv().secure,
+      path: "/",
+      maxAge: SCOPE_COOKIE_MAX_AGE,
+    });
+    // The browser-written cookie it replaces (no SameSite/Secure/max-age).
+    if (request.cookies.get(LEGACY_SCOPE_COOKIE)) res.cookies.delete(LEGACY_SCOPE_COOKIE);
+  }
+  return res;
 }
 
 function handleClient(request: NextRequest) {

@@ -16,6 +16,9 @@ import { classifyHost, originFor, type HostConfig } from "@/lib/hosts";
 export const MARKETING_PAGES: readonly { path: string; changeFrequency: "weekly" | "monthly"; priority: number }[] = [
   { path: "/", changeFrequency: "weekly", priority: 1 },
   { path: "/demo", changeFrequency: "monthly", priority: 0.8 },
+  // The documents behind them are published in the console (CON-014).
+  { path: "/terms", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/privacy", changeFrequency: "monthly", priority: 0.3 },
 ];
 
 export function isIndexableHost(host: string | null | undefined, cfg: HostConfig): boolean {

@@ -276,7 +276,7 @@ export function CreateOrderForm({ fleetSettings }: { fleetSettings: FleetSetting
       return;
     }
     if (res.data?.order.id) {
-      router.push(`/admin/orders`);
+      router.push(`/admin/fleet/orders`);
       router.refresh();
     }
   });
@@ -366,7 +366,7 @@ export function CreateOrderForm({ fleetSettings }: { fleetSettings: FleetSetting
                 variant="outline"
                 size="icon"
                 className="h-10 w-10 shrink-0"
-                onClick={() => router.push("/admin/orders")}
+                onClick={() => router.push("/admin/fleet/orders")}
               >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
@@ -529,7 +529,7 @@ export function CreateOrderForm({ fleetSettings }: { fleetSettings: FleetSetting
               <Button 
                 type="button" 
                 variant="outline" 
-                onClick={() => router.push("/admin/orders")}
+                onClick={() => router.push("/admin/fleet/orders")}
                 className="h-10 rounded-full px-5"
               >
                 Cancel

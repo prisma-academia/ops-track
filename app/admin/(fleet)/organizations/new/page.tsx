@@ -10,7 +10,7 @@ export default async function NewOrganizationPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_ORGANIZATIONS_WRITE.key);
 
   if (actor.organizationId) {
-    redirect("/admin/organizations"); // Only fleet-wide admins can create orgs
+    redirect("/admin/workspace/organizations"); // Only fleet-wide admins can create orgs
   }
 
   const users = await prisma.tenantUser.findMany({
@@ -23,7 +23,7 @@ export default async function NewOrganizationPage() {
     <div>
       <div className="mb-8 flex items-center gap-3">
         <Link
-          href="/admin/organizations"
+          href="/admin/workspace/organizations"
           className="flex h-9 w-9 items-center justify-center rounded-md border border-stone-200 dark:border-stone-800 bg-transparent hover:bg-stone-100 dark:hover:bg-stone-800 shrink-0 transition-colors"
           aria-label="Back to organizations"
         >

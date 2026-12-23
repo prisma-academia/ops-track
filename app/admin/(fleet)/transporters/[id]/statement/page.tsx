@@ -32,7 +32,7 @@ export default async function TransporterStatementPage({ params, searchParams }:
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm"><Link href={`?month=${r.prev}`}>Previous month</Link></Button>
           <Button asChild variant="outline" size="sm"><Link href={`?month=${r.next}`}>Next month</Link></Button>
-          <Button asChild variant="ghost" size="sm"><Link href={`/admin/transporters/${id}`}>Back</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link href={`/admin/fleet/transporters/${id}`}>Back</Link></Button>
         </div>
       </div>
       <Card>
@@ -59,7 +59,7 @@ export default async function TransporterStatementPage({ params, searchParams }:
                 <tr key={i} className="border-t">
                   <td className="py-1.5">{day(e.date)}</td>
                   <td className="py-1.5">
-                    {e.transportId ? <Link className="underline-offset-2 hover:underline" href={`/admin/transports/${e.transportId}`}>{e.label}</Link> : e.label}
+                    {e.transportId ? <Link className="underline-offset-2 hover:underline" href={`/admin/fleet/transports/${e.transportId}`}>{e.label}</Link> : e.label}
                     {e.lines?.deductions.length ? <span className="text-muted-foreground"> · {e.lines.deductions.length} deduction{e.lines.deductions.length === 1 ? "" : "s"}</span> : null}
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{naira(e.amount)}</td>

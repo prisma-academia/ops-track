@@ -304,7 +304,7 @@ export function TransportReportDetailsManager({
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
           <Button variant="outline" size="icon" asChild className="h-9 w-9 shrink-0">
-            <Link href="/admin/reports/transport">
+            <Link href="/admin/fleet/reports/transport">
               <ChevronLeft className="h-4 w-4" />
             </Link>
           </Button>

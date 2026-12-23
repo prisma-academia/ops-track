@@ -112,7 +112,7 @@ export default async function TodayPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">{multi ? "Your stations" : stations.rows[0]!.name}</CardTitle>
-            <Link href="/admin/station/day-review" className="text-sm text-primary hover:underline">Station days</Link>
+            <Link href="/admin/command/approvals" className="text-sm text-primary hover:underline">Station days</Link>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">

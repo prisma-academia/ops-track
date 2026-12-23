@@ -63,7 +63,7 @@ export function CreateDriverForm({
         setError(res.error.message);
         return;
       }
-      router.push(`/admin/drivers/${driver.id}`);
+      router.push(`/admin/fleet/drivers/${driver.id}`);
       router.refresh();
     } else {
       const res = await apiPost<{ driver: { id: string } }>("/api/tenant/fleet/drivers", values);
@@ -72,7 +72,7 @@ export function CreateDriverForm({
         return;
       }
       if (res.data?.driver.id) {
-        router.push(`/admin/drivers`);
+        router.push(`/admin/fleet/drivers`);
         router.refresh();
       }
     }
@@ -87,7 +87,7 @@ export function CreateDriverForm({
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-full"
-            onClick={() => router.push("/admin/drivers")}
+            onClick={() => router.push("/admin/fleet/drivers")}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -233,7 +233,7 @@ export function CreateDriverForm({
         <Button 
           type="button" 
           variant="outline" 
-          onClick={() => router.push("/admin/drivers")}
+          onClick={() => router.push("/admin/fleet/drivers")}
           className="h-10 rounded-full px-5"
         >
           Cancel

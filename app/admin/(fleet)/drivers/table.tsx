@@ -183,7 +183,7 @@ const columns: ColumnDef<DriverRow>[] = [
       return (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Button variant="ghost" size="icon" asChild>
-            <Link href={`/admin/drivers/${driver.id}/edit`}>
+            <Link href={`/admin/fleet/drivers/${driver.id}/edit`}>
               <Edit className="w-4 h-4 text-muted-foreground" />
             </Link>
           </Button>
@@ -215,7 +215,7 @@ export function DriversTable({ data, serverPagination, filterNode, headerAction 
     <DataTable
       columns={columns}
       data={data}
-      rowHref={(s) => `/admin/drivers/${s.id}`}
+      rowHref={(s) => `/admin/fleet/drivers/${s.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name…"
       filterNode={filterNode}

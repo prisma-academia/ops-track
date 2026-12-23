@@ -48,7 +48,7 @@ export function SupplierOrdersTable({
         accessorKey: "reference",
         header: "Order",
         cell: ({ row }) => (
-          <Link href={`/admin/orders/${row.original.id}`} className="font-medium hover:underline">
+          <Link href={`/admin/fleet/orders/${row.original.id}`} className="font-medium hover:underline">
             {row.original.reference || row.original.id.slice(0, 8)}
           </Link>
         ),
@@ -136,7 +136,7 @@ export function SupplierOrdersTable({
           row.original.balance > 0 ? (
             <Button variant="outline" size="sm" asChild>
               <Link
-                href={`/admin/payments/new/outgoing?supplierId=${supplierId}&orderId=${row.original.id}`}
+                href={`/admin/finance/payments/new/outgoing?supplierId=${supplierId}&orderId=${row.original.id}`}
               >
                 Pay
               </Link>

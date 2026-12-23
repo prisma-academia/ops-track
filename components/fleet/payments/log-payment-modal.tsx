@@ -17,7 +17,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 
 const ACTIONS = [
   {
-    href: "/admin/payments/new/outgoing",
+    href: "/admin/finance/payments/new/outgoing",
     label: "Pay",
     sublabel: "Outgoing",
     icon: ArrowUpRight01Icon,
@@ -25,7 +25,7 @@ const ACTIONS = [
       "bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-400 ring-rose-500/20",
   },
   {
-    href: "/admin/payments/new/incoming",
+    href: "/admin/finance/payments/new/incoming",
     label: "Receive",
     sublabel: "Incoming",
     icon: ArrowDownLeft01Icon,

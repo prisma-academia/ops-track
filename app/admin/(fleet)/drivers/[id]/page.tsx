@@ -31,7 +31,7 @@ export default async function DriverDetailPage({
   });
 
   if (!driver || driver.tenantId !== actor.tenantId) {
-    redirect("/admin/drivers");
+    redirect("/admin/fleet/drivers");
   }
 
   const serializedDriver = JSON.parse(JSON.stringify(driver));

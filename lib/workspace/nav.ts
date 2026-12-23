@@ -34,16 +34,45 @@ export type NavDef = {
   flag?: "billing" | "ai";
   /**
    * Items that exist once per module until the areas are merged (users,
-   * roles, activity…). When only one of a pair is visible it shows `soloTitle`.
+   * roles…). When only one of a pair is visible it shows `soloTitle`.
    */
   pair?: string;
   soloTitle?: string;
+  /**
+   * A merged Workspace page with a fleet and a station half: shown when the
+   * person passes any of these gates (`module`, `permission` and `feature`
+   * on the item itself are then ignored).
+   */
+  anyOf?: readonly NavGate[];
   children?: NavDef[];
 };
+
+/** What one module half of a page checks: module, station feature switch, permission. */
+export type NavGate = { module: Exclude<ModuleGate, "ANY">; permission?: string | null; feature?: string | null };
+
+export type WorkspaceModule = NavGate["module"];
 
 type LensDef = { id: LensId; title: string; items: NavDef[] };
 
 const P = PERMISSIONS;
+
+/**
+ * UX-003 follow-up: Workspace pages that used to exist once per module and
+ * are now one page with a module tab. The gates are what each half's page
+ * guard (and the old nav item) checked.
+ */
+export const MERGED_PAGES = {
+  activity: [
+    { module: "FLEET", permission: P.TENANT_FLEET_ACTIVITY_READ.key },
+    { module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
+  ],
+  notifications: [
+    { module: "FLEET", permission: P.TENANT_FLEET_NOTIFICATIONS_READ.key },
+    { module: "STATION", feature: "operations", permission: P.TENANT_NOTIFICATIONS_READ.key },
+  ],
+} as const satisfies Record<string, readonly NavGate[]>;
+
+export type MergedPage = keyof typeof MERGED_PAGES;
 
 export const LENS_CATALOGUE: readonly LensDef[] = [
   {
@@ -210,26 +239,9 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
         ],
       },
       { key: "organizations", title: "Organisations", href: "/admin/workspace/organizations", icon: "FuelStationIcon", module: "FLEET", permission: P.TENANT_FLEET_ORGANIZATIONS_READ.key },
-      {
-        key: "notificationsGroup",
-        title: "Notifications",
-        icon: "Notification01Icon",
-        module: "ANY",
-        children: [
-          { key: "fleetNotifications", title: "Fleet notifications", soloTitle: "Notifications", pair: "notifications", href: "/admin/fleet/notifications", icon: "Notification01Icon", module: "FLEET", permission: P.TENANT_FLEET_NOTIFICATIONS_READ.key },
-          { key: "stationNotifications", title: "Station notifications", soloTitle: "Notifications", pair: "notifications", href: "/admin/station/notifications", icon: "Notification01Icon", module: "STATION", feature: "operations", permission: P.TENANT_NOTIFICATIONS_READ.key },
-        ],
-      },
-      {
-        key: "activityGroup",
-        title: "Activity & Audit",
-        icon: "Activity01Icon",
-        module: "ANY",
-        children: [
-          { key: "fleetActivity", title: "Fleet activity", soloTitle: "Activity", pair: "activity", href: "/admin/fleet/activity", icon: "Activity01Icon", module: "FLEET", permission: P.TENANT_FLEET_ACTIVITY_READ.key },
-          { key: "stationActivity", title: "Station activity", soloTitle: "Activity", pair: "activity", href: "/admin/station/activity", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
-        ],
-      },
+      // UX-003 follow-up: one page each, with a Fleet / Station tab when both apply.
+      { key: "notifications", title: "Notifications", href: "/admin/workspace/notifications", icon: "Notification01Icon", module: "ANY", anyOf: MERGED_PAGES.notifications },
+      { key: "activity", title: "Activity & Audit", href: "/admin/workspace/activity", icon: "Activity01Icon", module: "ANY", anyOf: MERGED_PAGES.activity },
       // PLAT-003: go-live checklist and spreadsheet imports.
       { key: "setup", title: "Setup & imports", href: "/admin/workspace/setup", icon: "TableIcon", module: "ANY", ownerOnly: true },
       // ARCH-014: outbound webhooks (signed events to the tenant's own systems).
@@ -257,15 +269,25 @@ export type NavAccess = {
   flags: { billing: boolean; ai: boolean };
 };
 
+function passesGate(gate: { module: ModuleGate; permission?: string | null; feature?: string | null }, access: NavAccess): boolean {
+  if (gate.module === "FLEET" && !access.hasFleet) return false;
+  if (gate.module === "STATION" && !access.hasStation) return false;
+  if (gate.feature && !access.enabledFeatures.includes(gate.feature)) return false;
+  if (!gate.permission || access.isOwner) return true;
+  const set = gate.module === "FLEET" ? access.fleetPermissions : access.permissions;
+  return set.has(gate.permission);
+}
+
+/** The module halves of a merged Workspace page this person may open, fleet first. */
+export function mergedPageModules(page: MergedPage, access: NavAccess): WorkspaceModule[] {
+  return MERGED_PAGES[page].filter((gate) => passesGate(gate, access)).map((gate) => gate.module);
+}
+
 function visible(def: NavDef, access: NavAccess): boolean {
-  if (def.module === "FLEET" && !access.hasFleet) return false;
-  if (def.module === "STATION" && !access.hasStation) return false;
-  if (def.feature && !access.enabledFeatures.includes(def.feature)) return false;
   if (def.flag && !access.flags[def.flag]) return false;
   if (def.ownerOnly && !access.isOwner) return false;
-  if (!def.permission || access.isOwner) return true;
-  const set = def.module === "FLEET" ? access.fleetPermissions : access.permissions;
-  return set.has(def.permission);
+  if (def.anyOf) return def.anyOf.some((gate) => passesGate(gate, access));
+  return passesGate(def, access);
 }
 
 function filterItems(defs: NavDef[], access: NavAccess): NavDef[] {

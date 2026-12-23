@@ -65,7 +65,7 @@ export default async function DriversPage({
         description="Licensed drivers and logistics operators."
         action={
           <Button asChild>
-            <Link href="/admin/drivers/new">
+            <Link href="/admin/fleet/drivers/new">
               <Plus className="mr-2 h-4 w-4" />
               Add Driver
             </Link>

@@ -33,7 +33,7 @@ export default async function TrucksPage({
         description="Registered fleet vehicles and haulage capacity."
         action={
           <Button asChild>
-            <Link href="/admin/trucks/new">
+            <Link href="/admin/fleet/trucks/new">
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Add truck
             </Link>

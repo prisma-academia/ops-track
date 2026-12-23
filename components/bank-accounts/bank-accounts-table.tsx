@@ -139,7 +139,7 @@ export function BankAccountsTable({
           if (detailBase) return `${detailBase}/${row.id}`;
           return scopeFilter === "STATION"
             ? `/admin/station/bank-accounts/${row.id}`
-            : `/admin/bank-accounts/${row.id}`;
+            : `/admin/finance/bank-accounts/${row.id}`;
         }}
         headerAction={
           <Button onClick={() => {

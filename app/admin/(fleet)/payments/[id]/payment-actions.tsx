@@ -56,7 +56,7 @@ export function PaymentActions({
           <Button
             className="w-full"
             size={"icon-lg"}
-            onClick={() => router.push("/admin/payments")}
+            onClick={() => router.push("/admin/finance/payments")}
           >
             <ChevronLeft className="mr-2 h-4 w-4" />
             Back to Payments

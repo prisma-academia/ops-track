@@ -168,7 +168,7 @@ export function PartiesScreen({ initialItems, initialTotal, pageSize, suggestion
               {items.map((p) => (
                 <tr key={p.id} className="border-t">
                   <td className="px-3 py-2">
-                    <Link href={`/admin/parties/${p.id}`} className="font-medium hover:underline">{p.legalName}</Link>
+                    <Link href={`/admin/fleet/parties/${p.id}`} className="font-medium hover:underline">{p.legalName}</Link>
                     {p.tradingName && <div className="text-xs text-muted-foreground">Trading as {p.tradingName}</div>}
                   </td>
                   <td className="px-3 py-2"><RoleBadges roles={p.roles} /></td>
@@ -204,7 +204,7 @@ export function PartiesScreen({ initialItems, initialTotal, pageSize, suggestion
               <div className="grid gap-3 sm:grid-cols-2">
                 {[pair.a, pair.b].map((s) => (
                   <div key={s.id} className="rounded-md bg-muted/40 p-2 text-sm">
-                    <Link href={`/admin/parties/${s.id}`} className="font-medium hover:underline">{s.legalName}</Link>
+                    <Link href={`/admin/fleet/parties/${s.id}`} className="font-medium hover:underline">{s.legalName}</Link>
                     <div className="mt-1"><RoleBadges roles={s.roles} /></div>
                     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-xs text-muted-foreground">
                       {s.tin && <><dt>TIN</dt><dd>{s.tin}</dd></>}

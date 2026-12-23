@@ -116,7 +116,7 @@ export function InviteTenantUserForm({
       return;
     }
     if (res.data?.user.id) {
-      router.push(successRedirect ? `${successRedirect}/${res.data.user.id}` : `/admin/users/${res.data.user.id}`);
+      router.push(successRedirect ? `${successRedirect}/${res.data.user.id}` : `/admin/fleet/users/${res.data.user.id}`);
     }
   });
 

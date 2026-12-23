@@ -125,7 +125,7 @@ export function TenantUsersTable({
   initialData,
   initialMeta,
   moduleContext,
-  detailBase = "/admin/users",
+  detailBase = "/admin/fleet/users",
 }: {
   initialData: TenantUserRow[];
   initialMeta: any;

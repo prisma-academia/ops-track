@@ -11,7 +11,7 @@ export default async function FleetBankAccountDetailPage({
 }) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_BANK_ACCOUNTS_READ.key, "FLEET");
   if (!hasPermission(actor, PERMISSIONS.TENANT_FLEET_BANK_ACCOUNTS_READ.key)) {
-    redirect("/admin/unauthorized");
+    redirect("/admin/fleet/unauthorized");
   }
 
   const { id } = await params;
@@ -28,13 +28,13 @@ export default async function FleetBankAccountDetailPage({
 
   const canViewAccount = details.account.scope === "FLEET";
   if (!canViewAccount) {
-    redirect("/admin/unauthorized");
+    redirect("/admin/fleet/unauthorized");
   }
 
   return (
     <BankAccountDetailsView
       initialDetails={details}
-      backUrl="/admin/bank-accounts"
+      backUrl="/admin/finance/bank-accounts"
     />
   );
 }

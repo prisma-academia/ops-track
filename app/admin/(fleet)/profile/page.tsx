@@ -68,7 +68,7 @@ export default async function FleetProfilePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My Profile" backHref="/admin" />
+      <PageHeader title="My Profile" backHref="/admin/fleet" />
       <TenantProfileView initialUser={initialUser} />
       <NotificationPreferences />
       <SessionsDevices />

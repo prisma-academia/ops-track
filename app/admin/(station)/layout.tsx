@@ -140,7 +140,7 @@ export default async function StationDashboardLayout({ children }: { children: R
   // Check if Station is enabled
   if (!tenant.activeModules.includes("STATION")) {
     if (tenant.activeModules.includes("FLEET")) {
-      redirect("/admin");
+      redirect("/admin/fleet");
     } else {
       redirect("/admin/auth/login?error=no_access");
     }

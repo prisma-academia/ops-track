@@ -222,7 +222,7 @@ export function RoleDetailEditor({
       setError(res.error.message);
       return;
     }
-    router.push(endpoint.includes("platform") ? "/role-templates" : "/admin/role-templates");
+    router.push(endpoint.includes("platform") ? "/role-templates" : "/admin/fleet/role-templates");
     router.refresh();
   }
 

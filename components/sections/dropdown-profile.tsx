@@ -53,7 +53,7 @@ const itemClass = "px-4 py-2.5 text-sm cursor-pointer gap-3";
 const ProfileDropdown = ({ trigger, defaultOpen, align = "end", user, onLogout, profileHref }: Props) => {
   const pathname = usePathname();
   const isStation = pathname === "/admin/station" || pathname?.startsWith("/admin/station/");
-  const defaultProfileHref = isStation ? "/admin/station/profile" : "/admin/profile";
+  const defaultProfileHref = isStation ? "/admin/station/profile" : "/admin/fleet/profile";
   const targetProfileHref = profileHref || defaultProfileHref;
 
   return (

@@ -206,7 +206,7 @@ export function CreateTransportForm({
       return;
     }
     toast.success("Transport(s) dispatched successfully");
-    router.push(`/admin/transports`);
+    router.push(`/admin/fleet/transports`);
     router.refresh();
   });
 
@@ -215,7 +215,7 @@ export function CreateTransportForm({
       <Card>
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => router.push("/admin/transports")}>
+            <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => router.push("/admin/fleet/transports")}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
@@ -675,7 +675,7 @@ export function CreateTransportForm({
       </div>
 
       <div className="max-w-6xl pt-6 mt-8 border-t border-border flex justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => router.push("/admin/transports")} className="h-10 rounded-full px-5">
+        <Button type="button" variant="outline" onClick={() => router.push("/admin/fleet/transports")} className="h-10 rounded-full px-5">
           Cancel
         </Button>
         <Button type="submit" disabled={formState.isSubmitting || isOverAllocated} className="h-10 rounded-full px-5 gap-2 min-w-[140px]">

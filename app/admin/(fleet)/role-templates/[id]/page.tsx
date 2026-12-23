@@ -23,7 +23,7 @@ export default async function TenantRoleDetailPage({
   const readOnly = !canEdit || edit !== "1";
   return (
     <div>
-      <PageHeader title={role.name} backHref="/admin/role-templates" />
+      <PageHeader title={role.name} backHref="/admin/fleet/role-templates" />
       <Card>
         <RoleDetailEditor
           id={role.id}
@@ -35,7 +35,7 @@ export default async function TenantRoleDetailPage({
           moduleContext="FLEET"
           readOnly={readOnly}
           canEdit={canEdit}
-          editHref={`/admin/role-templates/${role.id}?edit=1`}
+          editHref={`/admin/fleet/role-templates/${role.id}?edit=1`}
         />
       </Card>
     </div>

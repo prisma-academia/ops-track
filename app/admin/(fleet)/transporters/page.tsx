@@ -62,7 +62,7 @@ export default async function TransportersPage({
         description="Logistics companies and transport partners in your fleet network."
         action={
           <Button asChild>
-            <Link href="/admin/transporters/new">
+            <Link href="/admin/fleet/transporters/new">
               <Plus className="mr-2 h-4 w-4" />
               Add Transporter
             </Link>

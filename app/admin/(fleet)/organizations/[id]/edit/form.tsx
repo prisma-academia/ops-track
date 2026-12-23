@@ -163,7 +163,7 @@ export function EditOrgForm({
       toast("Organization updated", {
         description: "The organization profile has been successfully saved.",
       });
-      router.push(`/admin/organizations/${organization.id}`);
+      router.push(`/admin/workspace/organizations/${organization.id}`);
       router.refresh();
     } catch (error: any) {
       setErrorMsg(error.message);

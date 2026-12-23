@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db/client";
 import type { WorkspaceNotice } from "@/lib/tenant/workspace-state";
 import { selfServeBillingEnabled, tenantAccess } from "./access";
 
-const BILLING = { href: "/admin/billing", label: "Billing" };
+const BILLING = { href: "/admin/workspace/billing", label: "Billing" };
 
 /**
  * SS-005/BIL-012: the workspace banner for the billing state. `handled`

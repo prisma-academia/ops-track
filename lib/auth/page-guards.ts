@@ -106,12 +106,12 @@ export async function requireTenantPage(
     if (module === "FLEET") {
       redirect(tenant.activeModules.includes("STATION") ? "/admin/station" : "/admin/auth/login?error=no_access");
     } else {
-      redirect(tenant.activeModules.includes("FLEET") ? "/admin" : "/admin/auth/login?error=no_access");
+      redirect(tenant.activeModules.includes("FLEET") ? "/admin/fleet" : "/admin/auth/login?error=no_access");
     }
   }
   // TEN-001: switched on but not in the plan → Billing, which explains and offers the upgrade.
   if (module && !moduleInPlan(await planEntitlements(user.tenantId), module)) {
-    redirect(`/admin/billing?upsell=${module}`);
+    redirect(`/admin/workspace/billing?upsell=${module}`);
   }
 
   const actor: TenantActor = {
@@ -136,7 +136,7 @@ export async function requireTenantPage(
     // Fleet-only pages know their area; other pages default to the Fleet
     // home (the primary /admin surface) since we can't cheaply resolve
     // which module the caller belongs to at this layer.
-    redirect(module === "STATION" ? "/admin/station/unauthorized" : "/admin/unauthorized");
+    redirect(module === "STATION" ? "/admin/station/unauthorized" : "/admin/fleet/unauthorized");
   }
   return actor;
 }

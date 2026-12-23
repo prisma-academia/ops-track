@@ -289,11 +289,11 @@ export default async function OrganizationDetailPage({
     <div className="space-y-6">
       <PageHeader
         title={org.name}
-        backHref="/admin/organizations"
+        backHref="/admin/workspace/organizations"
         action={
           !actor.organizationId ? (
             <Button asChild>
-              <Link href={`/admin/organizations/${org.id}/edit`}>
+              <Link href={`/admin/workspace/organizations/${org.id}/edit`}>
                 <Pencil className="h-4 w-4" />
                 Edit
               </Link>

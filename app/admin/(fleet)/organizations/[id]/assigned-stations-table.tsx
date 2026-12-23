@@ -105,7 +105,7 @@ export function AssignedStationsTable({ data }: { data: AssignedStationRow[] }) 
     <DataTable
       columns={columns}
       data={data}
-      rowHref={(s) => `/admin/deliveries?customerStationId=s-${s.id}`}
+      rowHref={(s) => `/admin/fleet/deliveries?customerStationId=s-${s.id}`}
       filterColumnId="name"
       searchPlaceholder="Search stations…"
       empty="No stations assigned to this organization yet."

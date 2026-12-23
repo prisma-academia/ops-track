@@ -214,7 +214,7 @@ export function OrderPnlDetailsManager({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card text-card-foreground p-4 rounded-xl border shadow-sm">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" asChild className="shrink-0 h-9 w-9">
-            <Link href="/admin/fleet-pnl-report">
+            <Link href="/admin/fleet/fleet-pnl-report">
               <ChevronLeft className="size-4" />
             </Link>
           </Button>

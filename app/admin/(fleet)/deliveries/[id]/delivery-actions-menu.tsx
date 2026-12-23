@@ -89,13 +89,13 @@ export function DeliveryActionsMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild>
-            <Link href={`/admin/deliveries/${delivery.id}/waybill`}>
+            <Link href={`/admin/fleet/deliveries/${delivery.id}/waybill`}>
               <Printer className="w-4 h-4 mr-2 text-muted-foreground" />
               <span>Print Waybill</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href={`/admin/deliveries/${delivery.id}/print`}>
+            <Link href={`/admin/fleet/deliveries/${delivery.id}/print`}>
               <FileText className="w-4 h-4 mr-2 text-muted-foreground" />
               <span>Print Invoice</span>
             </Link>

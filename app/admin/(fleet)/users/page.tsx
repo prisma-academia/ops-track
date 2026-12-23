@@ -61,7 +61,7 @@ export default async function TenantUsersPage() {
 
   return (
     <div>
-      <DataTableToolbar title="Users" createHref="/admin/users/new" createLabel="Invite user" />
+      <DataTableToolbar title="Users" createHref="/admin/fleet/users/new" createLabel="Invite user" />
       <PlanLimitNotice tenantId={actor.tenantId} limit="users" isOwner={actor.isOwner} className="mb-4" />
       <TenantUsersTable initialData={rows} initialMeta={initialMeta} moduleContext="FLEET" />
     </div>

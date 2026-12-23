@@ -189,7 +189,7 @@ export default async function OrganizationDeliveryInvoicePage({
     qrCodeDataUrl,
   };
 
-  const backHref = `/admin/organizations/${orgId}`;
+  const backHref = `/admin/workspace/organizations/${orgId}`;
 
   return (
     <div className="space-y-6">

@@ -138,7 +138,7 @@ export function StationActivitySnapshot({ stationId }: { stationId: string }) {
         icon={<Wallet size={15} className="text-amber-500" />}
         title="Recent Expenses"
         description="Last 3 recorded expenses"
-        href={`/admin/station/expenses${q}`}
+        href={`/admin/finance/expenses${q}`}
         moreLabel="View more expenses"
         loading={loading}
         empty={expenses.length === 0}

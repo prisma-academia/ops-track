@@ -109,11 +109,11 @@ export function DashboardLayoutShell({
     const hrefs = lenses.flatMap((l) => allHrefs(l.items));
     const todayHref = hrefs.find((h) => h === "/admin/command/today") ?? activeLens?.home ?? lenses[0]?.home ?? "/admin";
     const inboxHref =
-      hrefs.find((h) => h === `/admin/${workspace?.defaultLens}/notifications`) ??
+      hrefs.find((h) => h === "/admin/workspace/notifications") ??
       hrefs.find((h) => h.endsWith("/notifications")) ??
       null;
     return { todayHref, inboxHref };
-  }, [lenses, activeLens, workspace?.defaultLens]);
+  }, [lenses, activeLens]);
   const scopeChip = workspace?.scope ? (
     <ScopeChip active={workspace.scope.active} stations={workspace.scope.stations} orgs={workspace.scope.orgs} />
   ) : null;

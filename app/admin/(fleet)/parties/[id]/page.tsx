@@ -16,7 +16,7 @@ const SOURCE_LABEL: Record<string, string> = { Customer: "Customer record", Clie
 /** DM-004: a counterparty, the legacy records behind it, and its balances read from the ledger. */
 export default async function PartyPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireTenantPage();
-  if (!PARTY_READ_ANY_OF.some((k) => hasPermission(actor, k))) redirect("/admin/unauthorized");
+  if (!PARTY_READ_ANY_OF.some((k) => hasPermission(actor, k))) redirect("/admin/fleet/unauthorized");
   const { id } = await params;
   const data = await getParty(actor.tenantId, id).catch((e) => {
     if (e instanceof DomainError && e.status === 404) return null;
@@ -38,11 +38,11 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="space-y-6">
-      <PageHeader title={party.legalName} backHref="/admin/parties" />
+      <PageHeader title={party.legalName} backHref="/admin/fleet/parties" />
 
       {party.status === "MERGED" && party.mergedInto && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-          Merged into <Link className="font-medium underline" href={`/admin/parties/${party.mergedInto.id}`}>{party.mergedInto.legalName}</Link>
+          Merged into <Link className="font-medium underline" href={`/admin/fleet/parties/${party.mergedInto.id}`}>{party.mergedInto.legalName}</Link>
           {party.mergedAt && <> on {formatDateTime(party.mergedAt)}</>}.
         </div>
       )}
@@ -105,7 +105,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
           <h2 className="mb-2 text-sm font-semibold">Merged into this record</h2>
           <ul className="text-sm">
             {party.mergedFrom.map((m) => (
-              <li key={m.id}><Link className="hover:underline" href={`/admin/parties/${m.id}`}>{m.legalName}</Link>{m.mergedAt && <span className="text-muted-foreground"> · {formatDateTime(m.mergedAt)}</span>}</li>
+              <li key={m.id}><Link className="hover:underline" href={`/admin/fleet/parties/${m.id}`}>{m.legalName}</Link>{m.mergedAt && <span className="text-muted-foreground"> · {formatDateTime(m.mergedAt)}</span>}</li>
             ))}
           </ul>
         </section>

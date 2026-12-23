@@ -126,7 +126,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <h2 className="mb-2 text-xs font-medium text-muted-foreground">Payments</h2>
             <ul className="flex flex-col gap-1">
               {inv.allocations.map((a) => (
-                <li key={a.id} className="flex justify-between gap-4"><span>{formatDate(a.createdAt)} · <Link href={`/admin/station/clients/invoices/receipts/${encodeURIComponent(a.reference)}`} className="hover:underline print:no-underline">{a.reference.startsWith("CREDIT-") ? "Wallet credit applied" : a.reference}</Link></span><span className="tabular-nums">{formatMoney(a.amount.toString())}</span></li>
+                <li key={a.id} className="flex justify-between gap-4"><span>{formatDate(a.createdAt)} · <Link href={`/admin/finance/invoices/receipts/${encodeURIComponent(a.reference)}`} className="hover:underline print:no-underline">{a.reference.startsWith("CREDIT-") ? "Wallet credit applied" : a.reference}</Link></span><span className="tabular-nums">{formatMoney(a.amount.toString())}</span></li>
               ))}
             </ul>
           </section>

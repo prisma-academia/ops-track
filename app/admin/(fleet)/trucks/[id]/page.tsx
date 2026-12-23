@@ -34,7 +34,7 @@ export default async function TruckDetailPage({
   });
 
   if (!truck || truck.tenantId !== actor.tenantId) {
-    redirect("/admin/trucks");
+    redirect("/admin/fleet/trucks");
   }
 
   const serializedTruck = JSON.parse(JSON.stringify(truck));

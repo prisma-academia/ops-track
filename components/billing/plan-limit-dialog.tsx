@@ -42,7 +42,7 @@ export function PlanLimitDialog({ canManageBilling }: { canManageBilling: boolea
           <AlertDialogCancel>Not now</AlertDialogCancel>
           {canManageBilling ? (
             <AlertDialogAction asChild>
-              <Link href="/admin/billing">Open billing</Link>
+              <Link href="/admin/workspace/billing">Open billing</Link>
             </AlertDialogAction>
           ) : null}
         </AlertDialogFooter>

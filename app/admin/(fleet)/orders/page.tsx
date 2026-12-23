@@ -201,7 +201,7 @@ export default async function OrdersPage({
     <div className="space-y-6">
       <DataTableToolbar
         title="Procurement Orders"
-        createHref="/admin/orders/new"
+        createHref="/admin/fleet/orders/new"
         createLabel="Add Order"
         description="Manage bulk procurement from NNPC and private depots."
       />

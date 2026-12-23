@@ -61,7 +61,7 @@ export default async function OrderDetailPage({
   });
 
   if (!order || order.tenantId !== actor.tenantId) {
-    redirect("/admin/orders");
+    redirect("/admin/fleet/orders");
   }
 
   const [suppliers, depots, tenant] = await Promise.all([

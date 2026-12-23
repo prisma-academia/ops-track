@@ -13,7 +13,7 @@ export const GET = defineRoute({
   rateLimit: RATE_PRESETS.SIGNUP_LOOKUP,
   query: z.object({ slug: z.string().max(64).default(""), name: z.string().max(200).optional() }),
   handler: async ({ query }) => {
-    const result = await checkSlug(query.slug);
+    const result = await checkSlug(query.slug, Date.now(), { selfServe: true });
     const suggestions = result.available || result.reason === "missing" ? [] : await suggestSlugs(result.slug, query.name);
     return { ...result, suggestions };
   },

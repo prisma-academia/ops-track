@@ -1,16 +1,13 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
 import { validatePolicy } from "@/lib/auth/password";
 import { issueOtp } from "@/lib/auth/otp";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import { assertSignupAllowed } from "@/lib/auth/signup-guard";
 import { clientIpFrom } from "@/lib/net/client-ip";
-
-const QUARANTINE_DAYS = 90;
 
 /** SS-002: what the workspace wizard asks about the business. */
 export const BUSINESS_TYPES = ["station_operator", "haulage", "station_and_haulage", "distributor", "other"] as const;
@@ -54,20 +51,8 @@ export async function POST(request: Request) {
     const policy = validatePolicy(body.password);
     if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-    const existing = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existing) {
-      if (existing.status === "ARCHIVED" && existing.archivedAt) {
-        const cutoff = new Date(existing.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined and brand-like addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: true });
 
     const result = await issueOtp({
       identifier: body.email.toLowerCase(),

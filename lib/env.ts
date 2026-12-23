@@ -36,7 +36,7 @@ const schema = z.object({
   GOOGLE_DRIVE_FOLDER_ID: z.string().optional(),
   GOOGLE_CREDENTIALS_JSON: z.string().optional(),
   S3_ENDPOINT: z.url().optional(),
-  /** Public S3/MinIO URL used only for presigned PUT links (must match what browsers/mobile can reach). */
+  /** Public S3/MinIO URL used for short-lived signed read links (must match what browsers/mobile can reach). */
   S3_PUBLIC_ENDPOINT: z.url().optional(),
   S3_PUBLIC_BASE_URL: z.url().optional(),
   /** D-65: bucket for personal documents (KYC). No public access; read through signed links. Falls back to S3_BUCKET. */

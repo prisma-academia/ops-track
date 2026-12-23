@@ -5,7 +5,7 @@ import { newOpaqueToken } from "@/lib/auth/tokens";
 import { sendOwnerActivationLink } from "@/lib/auth/activation-link";
 import { assertOwnerPassword, createWorkspaceDefaults } from "@/lib/tenant/provision-defaults";
 import { verifyOtp } from "@/lib/auth/otp";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
@@ -19,8 +19,6 @@ import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { requestMeta } from "@/lib/auth/audit";
 import { PlatformRegisterBody } from "../start/route";
 import { urls } from "@/lib/hosts";
-
-const QUARANTINE_DAYS = 90;
 
 const VerifyBody = PlatformRegisterBody.extend({
   code: z.string().regex(/^\d{6}$/, "Verification code must be 6 digits"),
@@ -37,21 +35,8 @@ export async function POST(request: Request) {
 
     assertOwnerPassword(body);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-
-    const existingTenant = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existingTenant) {
-      if (existingTenant.status === "ARCHIVED" && existingTenant.archivedAt) {
-        const cutoff = new Date(existingTenant.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: false });
 
     const otp = await verifyOtp({
       identifier: body.email.toLowerCase(),

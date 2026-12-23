@@ -1,4 +1,4 @@
-import { escapeHtml } from "@/lib/email/templates";
+import { platformNoticeEmail } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
 import { requireCron } from "@/lib/api/cron-auth";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         await sendEmail({
           to: owner.email,
           subject: `Your OpsTrack trial expires ${label}`,
-          html: `<p>Hi ${escapeHtml(owner.firstName ?? "there")},</p><p>Your trial for <strong>${escapeHtml(tenant.name)}</strong> expires <strong>${label}</strong>. Contact us to keep access.</p>`,
+          html: platformNoticeEmail({ title: `Your trial expires ${label}`, name: owner.firstName ?? null, paragraphs: [`Your trial for ${tenant.name} expires ${label}. Contact us to keep access.`] }),
         });
       } catch { /* ignore */ }
     }

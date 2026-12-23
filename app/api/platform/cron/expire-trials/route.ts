@@ -1,4 +1,4 @@
-import { escapeHtml } from "@/lib/email/templates";
+import { platformNoticeEmail } from "@/lib/email/templates";
 import { NextResponse } from "next/server";
 import { requireCron } from "@/lib/api/cron-auth";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
         await sendEmail({
           to: owner.email,
           subject: "Your OpsTrack trial has ended",
-          html: `<p>Hi ${escapeHtml(owner.firstName ?? "there")},</p><p>Your OpsTrack trial for <strong>${escapeHtml(tenant.name)}</strong> has ended. Please contact us to continue using the platform.</p>`,
+          html: platformNoticeEmail({ title: "Your trial has ended", name: owner.firstName ?? null, paragraphs: [`Your OpsTrack trial for ${tenant.name} has ended. Please contact us to continue using the platform.`] }),
         });
       } catch { /* ignore email errors */ }
     }

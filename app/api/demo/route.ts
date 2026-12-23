@@ -8,7 +8,7 @@ import { clientIpFrom } from "@/lib/net/client-ip";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { verifyCaptcha } from "@/lib/auth/signup-guard";
 import { DomainError } from "@/lib/api/domain-error";
-import { escapeHtml as e } from "@/lib/email/templates";
+import { demoRequestStaffEmail } from "@/lib/email/templates";
 import { urls } from "@/lib/hosts";
 
 // PLAT-002: shared (Redis-backed) limiter, 3 submissions per IP per hour.
@@ -72,18 +72,21 @@ export async function POST(request: Request) {
       await sendEmail({
         to: env.PLATFORM_ADMIN_EMAIL ?? "admin@opstrack.app",
         subject: `New Demo Request — ${body.companyName.replace(/[\r\n]+/g, " ").slice(0, 120)}`,
-        html: `
-          <h2>New Demo Request</h2>
-          <p><strong>Company:</strong> ${e(body.companyName)}</p>
-          <p><strong>Contact:</strong> ${e(body.contactName)} (${e(body.email)})</p>
-          <p><strong>Phone:</strong> ${e(body.phone ?? "—")}</p>
-          <p><strong>Size:</strong> ${e(body.companySize ?? "—")}</p>
-          <p><strong>Industry:</strong> ${e(body.industry ?? "—")}</p>
-          <p><strong>Country:</strong> ${e(body.country ?? "—")}</p>
-          <p><strong>Interested in:</strong> ${e(body.interestedIn.join(", ") || "—")}</p>
-          <p><strong>Message:</strong> ${e(body.message ?? "—")}</p>
-          <p><a href="${e(urls.platform(`/demo-requests/${demoRequest.id}`))}">View in the console →</a></p>
-        `,
+        html: demoRequestStaffEmail({
+          fields: [
+            ["Company", body.companyName],
+            ["Contact", `${body.contactName} (${body.email})`],
+            ["Phone", body.phone],
+            ["Size", body.companySize],
+            ["Industry", body.industry],
+            ["Country", body.country],
+            ["Interested in", body.interestedIn.join(", ")],
+            ["Stations", body.stationCount != null ? String(body.stationCount) : null],
+            ["Trucks", body.truckCount != null ? String(body.truckCount) : null],
+          ],
+          message: body.message,
+          consoleUrl: urls.platform(`/demo-requests/${demoRequest.id}`),
+        }),
       });
     } catch {
       // Email failure should not block the response

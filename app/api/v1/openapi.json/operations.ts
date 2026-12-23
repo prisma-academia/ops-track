@@ -90,6 +90,8 @@ import * as tenantSession from "@/app/api/tenant/sessions/[id]/route";
 import * as clientSessions from "@/app/api/client/sessions/route";
 import * as clientSession from "@/app/api/client/sessions/[id]/route";
 import * as kioskDevice from "@/app/api/auth/kiosk/device/route";
+import * as reservedSlugs from "@/app/api/platform/reserved-slugs/route";
+import * as reservedSlug from "@/app/api/platform/reserved-slugs/[slug]/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -214,4 +216,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/kiosks/[id]", tag: "Kiosk", summary: "A kiosk: who has a PIN, who is locked out, who could get one", spec: kiosk.GET.spec },
   { method: "DELETE", path: "/tenant/kiosks/[id]/pins", tag: "Kiosk", summary: "Take a staff member's PIN off a kiosk", spec: kioskPins.DELETE.spec },
   { method: "POST", path: "/auth/kiosk/device", tag: "Kiosk", summary: "The kiosk reports its push token and app version (x-kiosk-key)", spec: kioskDevice.POST.spec },
+  { method: "GET", path: "/platform/reserved-slugs", tag: "Console", summary: "Workspace addresses blocked from sign-up and the console", spec: reservedSlugs.GET.spec },
+  { method: "POST", path: "/platform/reserved-slugs", tag: "Console", summary: "Block a workspace address (reason audited)", spec: reservedSlugs.POST.spec },
+  { method: "DELETE", path: "/platform/reserved-slugs/[slug]", tag: "Console", summary: "Release a blocked workspace address", spec: reservedSlug.DELETE.spec },
 ];

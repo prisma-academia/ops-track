@@ -24,6 +24,7 @@ import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
 import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
+import { runSupportAlerts } from "@/lib/platform/support-alerts";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
@@ -84,4 +85,6 @@ export const JOBS: Job[] = [
   { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
   // DM-004: a counterparty for every new customer, client, organization, supplier and transporter (until create paths dual-write); the report lists workspaces left unlinked.
   { name: "parties-sync", schedule: { kind: "daily", at: "02:30" }, run: () => syncAllParties() },
+  // CON-009: e-mail staff about new support tickets and tickets past their SLA target (once each).
+  { name: "support-alerts", schedule: { kind: "every", minutes: 10 }, run: (now) => runSupportAlerts(now) },
 ];

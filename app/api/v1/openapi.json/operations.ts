@@ -105,6 +105,7 @@ import * as billingSettlementReview from "@/app/api/platform/billing/settlements
 import * as billingSettlementsExport from "@/app/api/platform/billing/settlements/export/route";
 import * as billingRevenue from "@/app/api/platform/billing/revenue/route";
 import * as billingRevenueExport from "@/app/api/platform/billing/revenue/export/route";
+import * as securityUnlockAccount from "@/app/api/platform/security/locked-accounts/unlock/route";
 import * as aiOps from "@/app/api/platform/ai-ops/route";
 import * as tenantSupportTickets from "@/app/api/tenant/support/tickets/route";
 import * as tenantSupportTicket from "@/app/api/tenant/support/tickets/[id]/route";
@@ -796,4 +797,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/billing/settlements/export", tag: "Console", summary: "Settlement statements line by line as CSV (date range, status; audited)", spec: billingSettlementsExport.GET.spec },
   { method: "GET", path: "/platform/billing/revenue", tag: "Console", summary: "Revenue report: MRR by plan, and invoiced, collected and MRR movement per month", spec: billingRevenue.GET.spec },
   { method: "GET", path: "/platform/billing/revenue/export", tag: "Console", summary: "The month-by-month revenue report as CSV (audited)", spec: billingRevenueExport.GET.spec },
+  { method: "POST", path: "/platform/security/locked-accounts/unlock", tag: "Console", summary: "Lift a sign-in lockout (staff, workspace user or customer; reason audited)", spec: securityUnlockAccount.POST.spec },
 ];

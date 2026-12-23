@@ -43,7 +43,8 @@ async function postHandler(
 
     const paystack = await initializeTransaction({
       email: invoice.client.email,
-      amountInNaira: Number(invoice.totalAmount),
+      // FIN-002: what is still owed on it, not the original total.
+      amountInNaira: Math.round((Number(invoice.totalAmount) - Number(invoice.amountPaid)) * 100) / 100,
       callbackUrl,
       metadata: {
         purpose: "INVOICE_PAYMENT",

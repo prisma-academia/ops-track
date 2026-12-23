@@ -259,6 +259,7 @@ model Tenant {
   kpiTenantDays          KpiTenantDay[]
   clientInvoiceLines     ClientInvoiceLine[]
   clientInvoiceCounter   ClientInvoiceCounter?
+  clientInvoicePayments  ClientInvoicePayment[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -584,29 +585,30 @@ model ClientWalletLedger {
 }
 
 model ClientInvoice {
-  id            String              @id @default(cuid())
+  id            String                 @id @default(cuid())
   tenantId      String
-  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   clientId      String
-  client        Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client        Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
   /// FIN-001: per-tenant sequence (INV-000001), assigned when issued; drafts carry DRAFT-<id>.
   invoiceNumber String
   periodStart   DateTime
   periodEnd     DateTime
   /// FIN-001: subtotal + VAT = total.
-  subtotal      Decimal             @default(0) @db.Decimal(18, 2)
-  vatAmount     Decimal             @default(0) @db.Decimal(18, 2)
-  totalAmount   Decimal             @db.Decimal(18, 2)
-  amountPaid    Decimal             @default(0) @db.Decimal(18, 2)
-  status        ClientInvoiceStatus @default(UNPAID)
+  subtotal      Decimal                @default(0) @db.Decimal(18, 2)
+  vatAmount     Decimal                @default(0) @db.Decimal(18, 2)
+  totalAmount   Decimal                @db.Decimal(18, 2)
+  amountPaid    Decimal                @default(0) @db.Decimal(18, 2)
+  status        ClientInvoiceStatus    @default(UNPAID)
   issuedAt      DateTime?
   issuedById    String?
   dueAt         DateTime?
   paystackRef   String?
   paidAt        DateTime?
   lines         ClientInvoiceLine[]
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  allocations   ClientInvoicePayment[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
 
   @@unique([tenantId, invoiceNumber])
   @@index([tenantId, status, dueAt])
@@ -3475,4 +3477,20 @@ model ClientInvoiceCounter {
   last     Int    @default(0)
 
   @@map("client_invoice_counters")
+}
+
+/// FIN-002: how much of a payment (by provider reference) went to an invoice.
+model ClientInvoicePayment {
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice   ClientInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  reference String
+  amount    Decimal       @db.Decimal(18, 2)
+  createdAt DateTime      @default(now())
+
+  @@unique([tenantId, reference, invoiceId])
+  @@index([invoiceId])
+  @@map("client_invoice_payments")
 }

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { env } from "@/lib/env";
 import { isPaystackPurpose, planWalletEffect, verifyPaystackSignature } from "@/lib/payments/paystack-webhook";
+import { applyToInvoices } from "@/lib/payments/allocation";
 
 /**
  * SEC-009: Paystack charge webhook.
@@ -109,12 +110,10 @@ export async function POST(request: Request) {
             },
           });
         }
-        if (invoice && plan.markInvoicePaid) {
-          await tx.clientInvoice.update({
-            where: { id: invoice.id },
-            data: { status: "PAID", amountPaid: invoice.totalAmount, paystackRef: reference, paidAt: new Date() },
-          });
-        }
+        // FIN-002: the part that reduced debt settles open invoices (the chosen one
+        // first, then oldest first); part payments leave an invoice PART_PAID.
+        const toDebt = plan.lines.filter((l) => l.type !== "PAYSTACK_DEPOSIT").reduce((sum, l) => sum + l.amount, 0);
+        await applyToInvoices(tx, { tenantId, clientId, reference, amount: toDebt, chosenInvoiceId: invoice?.id ?? null });
         return { status: 200 as const };
       }),
     );

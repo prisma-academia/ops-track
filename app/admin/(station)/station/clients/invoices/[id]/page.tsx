@@ -15,7 +15,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const [inv, tenant] = await Promise.all([
     prisma.clientInvoice.findFirst({
       where: { id, tenantId: actor.tenantId },
-      include: { client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } } },
+      include: { client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } } },
     }),
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, companyEmail: true } }),
   ]);
@@ -71,6 +71,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid.toString())}</dd>
           <dt className="font-semibold">Balance due</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(balance)}</dd>
         </dl>
+        {inv.allocations.length ? (
+          <section className="mt-6 border-t border-border pt-4 text-sm">
+            <h2 className="mb-2 text-xs font-medium text-muted-foreground">Payments</h2>
+            <ul className="flex flex-col gap-1">
+              {inv.allocations.map((a) => (
+                <li key={a.id} className="flex justify-between gap-4"><span>{formatDate(a.createdAt)} · {a.reference}</span><span className="tabular-nums">{formatMoney(a.amount.toString())}</span></li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </article>
     </div>
   );

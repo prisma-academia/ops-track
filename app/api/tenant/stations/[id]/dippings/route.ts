@@ -10,14 +10,19 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { idempotent } from "@/lib/api/idempotency";
 import { findPriceAt, pricesMatch } from "@/lib/pricing/current-price";
 import { isPriceAdmin, setPriceInline } from "@/lib/pricing/price-service";
+import { volumesFromDip } from "@/lib/station/strapping-service";
 
 const CreateDippingSchema = z.object({
   tankId: z.string().min(1),
-  dippingLiters: z.coerce.number().nonnegative(),
+  /** Litres, or (STN-002) the dip in cm with the tank's strapping chart. */
+  dippingLiters: z.coerce.number().nonnegative().optional(),
+  dipCm: z.coerce.number().nonnegative().max(2000).optional(),
+  waterCm: z.coerce.number().nonnegative().max(2000).optional(),
+  temperatureC: z.coerce.number().min(-10).max(60).optional(),
   dippingType: z.enum(["OPENING", "CLOSING"]).optional(),
   reason: z.string().min(1),
   pricePerLiter: z.coerce.number().positive().optional(),
-});
+}).refine((b) => b.dippingLiters !== undefined || b.dipCm !== undefined, { message: "Enter the dip in litres or in centimetres.", path: ["dippingLiters"] });
 
 async function postHandler(
   request: Request,
@@ -57,6 +62,12 @@ async function postHandler(
     if (!tank || tank.stationId !== stationId || tank.tenantId !== actor.tenantId) {
       throw new DomainError(404, "not_found", "Tank not found.");
     }
+
+    // STN-002: a dip in cm becomes litres through the tank's strapping chart (water removed); the book holds those litres.
+    const measured = body.dipCm !== undefined
+      ? await volumesFromDip({ tenantId: actor.tenantId, tankId: tank.id, product: tank.productType, dipCm: body.dipCm, waterCm: body.waterCm, temperatureC: body.temperatureC })
+      : null;
+    const dippingLiters = measured ? measured.netLiters : body.dippingLiters!;
 
     // Validate that no active/ongoing shifts are running on nozzles connected to this tank
     const activeShifts = await prisma.shiftLog.findMany({
@@ -185,9 +196,9 @@ async function postHandler(
          throw new DomainError(404, "not_found", "Tank not found.");
       }
       
-      const newLevel = body.dippingLiters;
+      const newLevel = dippingLiters;
       if (newLevel > Number(latestTank.capacity)) {
-        throw new DomainError(400, "capacity_exceeded", `Dipping volume (${body.dippingLiters} L) would push tank "${latestTank.name}" to ${newLevel.toLocaleString()} L, exceeding capacity of ${Number(latestTank.capacity).toLocaleString()} L.`);
+        throw new DomainError(400, "capacity_exceeded", `Dipping volume (${dippingLiters} L) would push tank "${latestTank.name}" to ${newLevel.toLocaleString()} L, exceeding capacity of ${Number(latestTank.capacity).toLocaleString()} L.`);
       }
 
       // Create TankDipping record
@@ -196,14 +207,15 @@ async function postHandler(
           tenantId: actor.tenantId,
           tankId: body.tankId,
           dippingType: resolvedDippingType ?? null,
-          dippingLiters: body.dippingLiters,
+          dippingLiters,
+          ...(measured ? { dipCm: body.dipCm, waterCm: body.waterCm ?? null, waterLiters: measured.waterLiters, temperatureC: body.temperatureC ?? null, liters15: measured.liters15, strappingChartId: measured.chartId } : {}),
           reason: resolvedReason,
           recordedAt: new Date(),
         },
       });
 
       // Set the book to the physical dip (DM-005: through the stock ledger)
-      await StockMovementService.setTankLevel(tx as never, { tankId: body.tankId, target: body.dippingLiters, referenceType: "Dipping", referenceId: dipping.id, recordedById: actor.userId });
+      await StockMovementService.setTankLevel(tx as never, { tankId: body.tankId, target: dippingLiters, referenceType: "Dipping", referenceId: dipping.id, recordedById: actor.userId });
 
       return dipping;
     });
@@ -217,7 +229,8 @@ async function postHandler(
       targetId: result.id,
       after: {
         tankId: body.tankId,
-        dippingLiters: body.dippingLiters,
+        dippingLiters,
+        ...(measured ? { dipCm: body.dipCm, liters15: measured.liters15, chartVersion: measured.chartVersion } : {}),
         reason: body.reason,
         priceUpdated,
       } as object,

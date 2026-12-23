@@ -279,6 +279,7 @@ model Tenant {
   clientInvoiceCounter   ClientInvoiceCounter?
   clientInvoicePayments  ClientInvoicePayment[]
   clientKycDocuments     ClientKycDocument[]
+  tankStrappingCharts    TankStrappingChart[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -1054,6 +1055,7 @@ model Tank {
   dippingSessions DippingSession[]
   varianceLogs    VarianceLog[]
   stockMovements  StockMovement[]
+  strappingCharts TankStrappingChart[]
 
   @@index([tenantId])
   @@index([stationId])
@@ -1260,6 +1262,13 @@ model TankDipping {
   shift              DipShift? // MORNING or EVENING
   dippingType        DippingType? // OPENING or CLOSING
   dippingLiters      Decimal           @db.Decimal(12, 2)
+  /// STN-002: when dipped in cm, what was read and how the litres were worked out (strapping chart, water, temperature).
+  dipCm              Decimal?          @db.Decimal(8, 2)
+  waterCm            Decimal?          @db.Decimal(8, 2)
+  waterLiters        Decimal?          @db.Decimal(12, 2)
+  temperatureC       Decimal?          @db.Decimal(5, 2)
+  liters15           Decimal?          @db.Decimal(12, 2)
+  strappingChartId   String?
   reason             String?
   recordedAt         DateTime          @default(now())
 
@@ -3556,4 +3565,25 @@ model ClientKycDocument {
 
   @@index([tenantId, clientId])
   @@map("client_kyc_documents")
+}
+
+/// STN-002 (US-3.10): a tank's calibration (strapping) chart, dip cm → litres. Versions are kept; the latest applies.
+model TankStrappingChart {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tankId      String
+  tank        Tank     @relation(fields: [tankId], references: [id], onDelete: Cascade)
+  version     Int
+  /// [[cm, litres], …] with both columns strictly increasing.
+  points      Json
+  maxCm       Decimal  @db.Decimal(8, 2)
+  maxLiters   Decimal  @db.Decimal(12, 2)
+  sourceName  String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tankId, version])
+  @@index([tenantId])
+  @@map("tank_strapping_charts")
 }

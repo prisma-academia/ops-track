@@ -6,6 +6,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { getTenantPolicy, PolicySchema, resolvePolicy, saveTenantPolicy } from "@/lib/tenant/policy";
+import { assertModeChange } from "@/lib/station/measurement-mode";
 
 /** TEN-003: the policy in force, plus recent versions. */
 export async function GET() {
@@ -34,7 +35,7 @@ export async function GET() {
   }
 }
 
-const Body = z.object({ policy: PolicySchema, note: z.string().trim().max(200).optional().nullable() });
+const Body = z.object({ policy: PolicySchema, note: z.string().trim().max(200).optional().nullable(), modeOverrideReason: z.string().trim().max(500).optional().nullable() });
 
 /** Owners only: save a new version, in force immediately. */
 export async function PUT(request: Request) {
@@ -44,7 +45,10 @@ export async function PUT(request: Request) {
     if (!actor.isOwner) throw new AuthError(403, "Only the account owner can change operating policies.");
     const body = Body.parse(await request.json());
     const before = await getTenantPolicy(actor.tenantId);
-    const row = await saveTenantPolicy({ tenantId: actor.tenantId, policy: body.policy, createdById: actor.userId, note: body.note });
+    // STN-010: the measurement mode moves one step at a time, forward only on dual-run evidence (or an owner's reason).
+    const gate = await assertModeChange({ tenantId: actor.tenantId, from: before.measurementMode, to: body.policy.measurementMode, isOwner: actor.isOwner, overrideReason: body.modeOverrideReason });
+    const note = gate.overridden ? [body.note, `Measurement mode override: ${body.modeOverrideReason}`].filter(Boolean).join(" · ").slice(0, 200) : body.note;
+    const row = await saveTenantPolicy({ tenantId: actor.tenantId, policy: body.policy, createdById: actor.userId, note });
     const meta = requestMeta(request);
     await audit({
       actorType: "TENANT_USER",

@@ -57,6 +57,7 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "ClientInvoiceCounter",
   "ClientInvoicePayment",
   "ClientKycDocument",
+  "TankStrappingChart",
   // SEC-003: fleet & inventory core (previously unguarded).
   "VarianceLog",
   "WaybillDipping",

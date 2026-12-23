@@ -26,7 +26,8 @@ export async function POST(request: Request) {
   }
   try {
     await requireCsrf(request);
-    const actor = await requireTenantActor();
+    // ID-008: outside the proxy, so the method header is not ours: refuse view-only support sessions explicitly.
+    const actor = await requireTenantActor(undefined, undefined, { mutation: true });
     const kindParam = new URL(request.url).searchParams.get("kind") ?? "receipt";
     if (!isUploadKind(kindParam)) throw new DomainError(400, "invalid_kind", "Unknown upload kind.");
     if (kindParam === "logo") {

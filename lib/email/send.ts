@@ -1,11 +1,12 @@
 import { FROM, getTransport } from "./transport";
-import { htmlToText } from "./html";
+import { htmlToText, type EmailDocument } from "./html";
 import { logger } from "@/lib/logger";
 
 export type SendInput = {
   to: string;
   subject: string;
-  html: string;
+  /** SEC-017: built by a template in lib/email/templates.ts (or `emailDocument(html\`...\`)`), never by hand. */
+  html: EmailDocument;
   text?: string;
 };
 

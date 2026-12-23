@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
-import { logger } from "@/lib/logger";
-import { sendEmail } from "@/lib/email/send";
-import { notificationEmail } from "@/lib/email/templates";
+import { enqueue } from "@/lib/outbox";
+import { drainSoon } from "@/lib/outbox/run";
+import { NOTIFICATION_EVENT } from "@/lib/notifications/dispatch";
 import { revokeSupportSessions } from "@/lib/auth/impersonation-session";
 
 /**
@@ -86,8 +86,8 @@ export async function endImpersonation(id: string, actor: { userId: string; isSu
  * CON-012: the workspace is told when OpsTrack support opens it (`22` §2.1:
  * "impersonate with reason, audited, time-boxed, tenant notified"). Active
  * owners get an in-app inbox item and an e-mail with who, why and until when.
- * Best effort: a failed e-mail is logged and never blocks the support session
- * (the in-app item and the audit log still record it).
+ * ID-008: the e-mail is queued on the outbox (retried there, never blocks the
+ * support session; the in-app item and the audit log record it at once).
  */
 export async function notifyImpersonationStart(row: { id: string; tenantId: string; platformUserId: string; reason: string; readOnly: boolean; expiresAt: Date; targetUserId: string | null }) {
   const [tenant, staff, owners, target] = await Promise.all([
@@ -114,7 +114,7 @@ export async function notifyImpersonationStart(row: { id: string; tenantId: stri
         module: tenant.activeModules.includes("FLEET") ? "FLEET" : "STATION",
         title,
         body,
-        channels: ["IN_APP"],
+        channels: ["IN_APP", "EMAIL"],
         audienceType: "USERS",
         audienceIds: owners.map((o) => o.id),
         audienceActorType: "TENANT_USER",
@@ -124,19 +124,16 @@ export async function notifyImpersonationStart(row: { id: string; tenantId: stri
       },
     });
     await tx.notificationDelivery.createMany({
-      data: owners.map((o) => ({ tenantId: row.tenantId, messageId: message.id, userId: o.id, actorType: "TENANT_USER" as const, channel: "IN_APP" as const, status: "SENT" as const, sentAt: now })),
+      data: [
+        ...owners.map((o) => ({ tenantId: row.tenantId, messageId: message.id, userId: o.id, actorType: "TENANT_USER" as const, channel: "IN_APP" as const, status: "SENT" as const, sentAt: now })),
+        // ID-008: the e-mail goes through the outbox (retried, and settled on the message) instead of inline.
+        ...owners.map((o) => ({ tenantId: row.tenantId, messageId: message.id, userId: o.id, actorType: "TENANT_USER" as const, channel: "EMAIL" as const, status: "PENDING" as const })),
+      ],
     });
+    await enqueue(tx, { type: NOTIFICATION_EVENT, tenantId: row.tenantId, aggregateType: "NotificationMessage", aggregateId: message.id, payload: { messageId: message.id }, dedupeKey: `notification:${message.id}` });
   });
-  let emailed = 0;
-  for (const o of owners) {
-    try {
-      await sendEmail({ to: o.email, subject: title, html: notificationEmail({ name: o.firstName, title, body, moduleLabel: "Security" }) });
-      emailed++;
-    } catch (err) {
-      logger.warn({ err, impersonationId: row.id }, "impersonation notice e-mail failed");
-    }
-  }
-  return { notified: owners.length, emailed };
+  drainSoon();
+  return { notified: owners.length, emailQueued: owners.length };
 }
 
 export const ImpersonationQuery = z.object({

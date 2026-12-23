@@ -18,6 +18,8 @@ export function PortalShell({ actor, title, postpaid, children }: { actor: Clien
     { href: "/payments", label: "Payments" },
     { href: "/analytics", label: "Analytics" },
     ...(clientCan(actor, "users") ? [{ href: "/users", label: "Users" }] : []),
+    // ID-003: where this login is signed in (every role, for its own sign-ins).
+    { href: "/security", label: "Security" },
   ];
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">

@@ -22,6 +22,18 @@ function wrap(value: string): SafeHtml {
   return { [SAFE]: true, value, toString: () => value };
 }
 
+declare const EMAIL_DOCUMENT: unique symbol;
+/**
+ * SEC-017: a finished e-mail document. Only `emailDocument()` makes one, and
+ * `sendEmail` accepts nothing else, so a hand-built HTML string can't reach
+ * an inbox: the type check refuses it.
+ */
+export type EmailDocument = string & { readonly [EMAIL_DOCUMENT]: true };
+
+export function emailDocument(doc: SafeHtml): EmailDocument {
+  return doc.value as EmailDocument;
+}
+
 export function isSafeHtml(v: unknown): v is SafeHtml {
   return typeof v === "object" && v !== null && (v as { [SAFE]?: boolean })[SAFE] === true;
 }

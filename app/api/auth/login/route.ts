@@ -172,7 +172,10 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
     data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
 
-  const scope = user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
+  // ID-005: with an authenticator on, the password alone only reaches the code screen.
+  // The app gets the pending session's token and no refresh token until the code is entered.
+  const mfaRequired = !!user.mfaEnabledAt;
+  const scope = mfaRequired ? "MFA_PENDING" : user.mustChangePassword ? "MUST_CHANGE_PASSWORD" : "FULL";
   const enrolled = await deviceFor(device, { userId: user.id, userType: "TENANT", tenantId: tenant.id }, meta.ip);
   const { token } = await createSession({
     userId: user.id,
@@ -183,7 +186,7 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
     userAgent: meta.userAgent,
     deviceId: enrolled?.id ?? null,
   });
-  const refresh = enrolled ? { deviceId: enrolled.id, ...(await issueRefreshToken(enrolled.id)) } : {};
+  const refresh = enrolled && !mfaRequired ? { deviceId: enrolled.id, ...(await issueRefreshToken(enrolled.id)) } : {};
   await audit({
     actorType: "TENANT_USER",
     actorId: user.id,
@@ -200,6 +203,9 @@ async function loginTenant(slug: string, email: string, password: string, meta: 
   const availableModules = user.activeModules.filter((m) => tenant.activeModules.includes(m));
   if (availableModules.includes("FLEET") || availableModules.includes("STATION")) {
     defaultRedirect = TENANT_HOME;
+  }
+  if (mfaRequired) {
+    return { mfaRequired: true, mustChangePassword: user.mustChangePassword, redirect: "/admin/auth/mfa", token, ...(enrolled ? { deviceId: enrolled.id } : {}) };
   }
 
   return { 

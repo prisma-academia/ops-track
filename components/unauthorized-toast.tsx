@@ -17,6 +17,9 @@ function UnauthorizedToastInner() {
       toast.error("No permission to access");
     } else if (error === "no_access") {
       toast.error("You don't have access to any modules. Contact your administrator.");
+    } else if (error === "support_ended") {
+      // ID-008: an OpsTrack support ("view as") session was stopped or ran out.
+      toast.info("The OpsTrack support session has ended. Start a new one from the console to continue.", { duration: 10_000 });
     } else {
       return;
     }

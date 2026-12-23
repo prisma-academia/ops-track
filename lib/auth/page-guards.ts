@@ -80,6 +80,8 @@ export async function requireTenantPage(
   if (!session || session.userType !== "TENANT" || !session.tenantId) {
     redirect("/admin/auth/login");
   }
+  // ID-005: password accepted, authenticator code still to come.
+  if (session.scope === "MFA_PENDING") redirect("/admin/auth/mfa");
   if (session.scope === "MUST_CHANGE_PASSWORD") {
     redirect("/admin/auth/change-password");
   }

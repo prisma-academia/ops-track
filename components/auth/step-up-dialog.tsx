@@ -6,7 +6,7 @@ import { MfaCodeForm } from "@/components/auth/mfa-code-form";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /** ID-005: prompts for an authenticator code when an action needs a recent one. */
-export function StepUpDialog() {
+export function StepUpDialog({ loginPath }: { loginPath?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -30,7 +30,7 @@ export function StepUpDialog() {
               : "This action needs a fresh code from your authenticator app."}
           </DialogDescription>
         </DialogHeader>
-        {done ? null : <MfaCodeForm submitLabel="Confirm" onVerified={() => setDone(true)} />}
+        {done ? null : <MfaCodeForm submitLabel="Confirm" loginPath={loginPath} onVerified={() => setDone(true)} />}
       </DialogContent>
     </Dialog>
   );

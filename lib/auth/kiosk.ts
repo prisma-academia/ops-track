@@ -37,8 +37,8 @@ export function assertPinShape(pin: string) {
 }
 
 /** Enrol a shared phone for a station. Returns the kiosk key once; only its hash is kept. */
-export async function enrolKiosk(input: { tenantId: string; stationId: string; managerId: string; device: DeviceInfo; ip?: string | null }) {
-  const station = await prisma.station.findFirst({ where: { id: input.stationId, tenantId: input.tenantId }, select: { id: true, name: true } });
+export async function enrolKiosk(input: { tenantId: string; stationId: string; managerId: string; device: DeviceInfo; ip?: string | null; organizationId?: string | null }) {
+  const station = await prisma.station.findFirst({ where: { id: input.stationId, tenantId: input.tenantId, ...(input.organizationId ? { organizationId: input.organizationId } : {}) }, select: { id: true, name: true } });
   if (!station) throw new DomainError(404, "not_found", "Station not found.");
   const kioskKey = randomBytes(32).toString("base64url");
   const device = await prisma.device.upsert({
@@ -64,9 +64,9 @@ async function assertStationStaff(tenantId: string, stationId: string, userId: s
   if (!u) throw new DomainError(404, "not_found", "This person doesn't work at this station.");
 }
 
-export async function setKioskPin(input: { tenantId: string; deviceId: string; userId: string; pin: string; setById: string }) {
+export async function setKioskPin(input: { tenantId: string; deviceId: string; userId: string; pin: string; setById: string; organizationId?: string | null }) {
   assertPinShape(input.pin);
-  const device = await prisma.device.findFirst({ where: { id: input.deviceId, tenantId: input.tenantId, kioskStationId: { not: null }, revokedAt: null } });
+  const device = await prisma.device.findFirst({ where: { id: input.deviceId, tenantId: input.tenantId, kioskStationId: { not: null }, revokedAt: null, ...(await kioskOrgFilter(input.tenantId, input.organizationId)) } });
   if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
   await assertStationStaff(input.tenantId, device.kioskStationId!, input.userId);
   const pinHash = await hashPassword(input.pin);
@@ -179,10 +179,28 @@ export async function updateKioskDevice(key: string, input: { pushToken?: string
 
 const fullName = (u: { firstName: string | null; lastName: string | null }) => [u.firstName, u.lastName].filter(Boolean).join(" ") || "Staff";
 
+/**
+ * ID-004: an org-scoped manager only sees and manages the kiosks of their
+ * organisation's stations. Returns a `kioskStationId` filter, or {} for
+ * workspace-wide managers.
+ */
+export async function kioskOrgFilter(tenantId: string, organizationId: string | null | undefined) {
+  if (!organizationId) return {};
+  const stations = await prisma.station.findMany({ where: { tenantId, organizationId }, select: { id: true } });
+  return { kioskStationId: { in: stations.map((s) => s.id) } };
+}
+
+/** Throws 404 unless the kiosk is in the workspace and, for an org-scoped manager, at one of their organisation's stations. */
+export async function assertKioskInScope(tenantId: string, deviceId: string, organizationId: string | null | undefined) {
+  const device = await prisma.device.findFirst({ where: { id: deviceId, tenantId, kioskStationId: { not: null }, ...(await kioskOrgFilter(tenantId, organizationId)) }, select: { id: true } });
+  if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
+  return device;
+}
+
 /** The business's kiosks for the management screen: station, who is on it now, how many PINs. */
-export async function listKiosks(tenantId: string) {
+export async function listKiosks(tenantId: string, organizationId?: string | null) {
   const kiosks = await prisma.device.findMany({
-    where: { tenantId, kioskStationId: { not: null }, revokedAt: null },
+    where: { tenantId, kioskStationId: { not: null }, revokedAt: null, ...(await kioskOrgFilter(tenantId, organizationId)) },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, platform: true, appVersion: true, kioskStationId: true, currentUserId: true, lastSeenAt: true, createdAt: true, pushToken: true, _count: { select: { kioskPins: true } } },
   });
@@ -203,8 +221,8 @@ export async function listKiosks(tenantId: string) {
 }
 
 /** One kiosk: who has a PIN on it (and whether they are locked out), and who could be given one. */
-export async function kioskDetail(tenantId: string, deviceId: string) {
-  const device = await prisma.device.findFirst({ where: { id: deviceId, tenantId, kioskStationId: { not: null }, revokedAt: null }, select: { id: true, name: true, kioskStationId: true, currentUserId: true } });
+export async function kioskDetail(tenantId: string, deviceId: string, organizationId?: string | null) {
+  const device = await prisma.device.findFirst({ where: { id: deviceId, tenantId, kioskStationId: { not: null }, revokedAt: null, ...(await kioskOrgFilter(tenantId, organizationId)) }, select: { id: true, name: true, kioskStationId: true, currentUserId: true } });
   if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
   const [pins, staff] = await Promise.all([
     prisma.kioskPin.findMany({ where: { deviceId: device.id }, select: { userId: true, lockedUntil: true, lastUsedAt: true, updatedAt: true } }),
@@ -225,8 +243,8 @@ export async function kioskDetail(tenantId: string, deviceId: string) {
 }
 
 /** Take someone's PIN off a kiosk (they left the station, or the PIN leaked). Signs them out of it if they are on it. */
-export async function removeKioskPin(input: { tenantId: string; deviceId: string; userId: string }) {
-  const device = await prisma.device.findFirst({ where: { id: input.deviceId, tenantId: input.tenantId, kioskStationId: { not: null } }, select: { id: true, currentUserId: true } });
+export async function removeKioskPin(input: { tenantId: string; deviceId: string; userId: string; organizationId?: string | null }) {
+  const device = await prisma.device.findFirst({ where: { id: input.deviceId, tenantId: input.tenantId, kioskStationId: { not: null }, ...(await kioskOrgFilter(input.tenantId, input.organizationId)) }, select: { id: true, currentUserId: true } });
   if (!device) throw new DomainError(404, "not_found", "Kiosk not found.");
   const removed = await prisma.kioskPin.deleteMany({ where: { deviceId: device.id, userId: input.userId } });
   if (device.currentUserId === input.userId) await lockKiosk(device.id);

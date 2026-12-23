@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { BillingView } from "./billing-view";
+import { WorkspaceData } from "./workspace-exit";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ const UPSELL: Record<string, string> = { STATION: "Station", FLEET: "Fleet" };
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ upsell?: string }> }) {
   const actor = await requireTenantPage();
   const upsell = UPSELL[(await searchParams).upsell ?? ""];
-  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, activeModules: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, slug: true, activeModules: true } });
   const backHref = tenant?.activeModules.includes("FLEET") ? "/admin" : "/admin/station";
 
   return (
@@ -47,6 +48,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       ) : (
         <BillingView />
       )}
+      {/* BIL-011: export and deletion work with or without self-serve billing. */}
+      {actor.isOwner && tenant ? (
+        <section className="mt-8">
+          <WorkspaceData slug={tenant.slug} />
+        </section>
+      ) : null}
     </main>
   );
 }

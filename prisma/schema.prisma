@@ -198,6 +198,7 @@ model Tenant {
   notes String?
 
   stationDayTenders          StationDayTender[]
+  workspaceExports           WorkspaceExport[]
   stateTransitions           StateTransition[]
   stationDays                StationDay[]
   policies                   TenantPolicy[]
@@ -3988,6 +3989,35 @@ enum DsrStatus {
   IN_PROGRESS
   COMPLETED
   REJECTED
+}
+
+/// BIL-011 / TEN-004: a full workspace export the owner asked for (CSV per entity + manifest, zipped).
+/// Built by the worker; stored in private object storage (or inline in `content` when none is configured).
+model WorkspaceExport {
+  id            String    @id @default(cuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// TenantUser who asked (kept as a plain id: the export outlives user changes).
+  requestedById String?
+  /// QUEUED | RUNNING | READY | FAILED
+  status        String    @default("QUEUED")
+  objectKey     String?
+  /// Fallback storage when object storage is not configured (small workspaces only).
+  content       Bytes?
+  sizeBytes     Int?
+  /// { entities: [{ name, rows, truncated }], attachments: n, generatedAt }
+  manifest      Json?
+  error         String?
+  attempts      Int       @default(0)
+  requestedAt   DateTime  @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  /// The download link stops working after this.
+  expiresAt     DateTime?
+
+  @@index([tenantId, requestedAt])
+  @@index([status, requestedAt])
+  @@map("workspace_exports")
 }
 
 /// CON-012: data subject requests (NDPA export / delete), due 30 days after receipt.

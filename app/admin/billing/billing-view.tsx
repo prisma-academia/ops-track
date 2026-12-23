@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { CancelSubscriptionDialog } from "./workspace-exit";
 
 type Invoice = {
   id: string;
@@ -182,6 +183,7 @@ export function BillingView() {
   const [payInvoiceId, setPayInvoiceId] = useState<string | null>(null);
   const [topUp, setTopUp] = useState("");
   const [topUpIns, setTopUpIns] = useState<Instructions | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const apply = useCallback((r: Awaited<ReturnType<typeof apiGet<Overview>>>) => {
     setLoading(false);
@@ -212,14 +214,9 @@ export function BillingView() {
     else setPayInvoiceId(r.data?.invoiceId ?? null);
     await load();
   }
-  async function cancel() {
-    if (!window.confirm("Cancel the subscription? A paid period runs to its end and you can export your data at any time.")) return;
-    setBusy("cancel");
-    const r = await apiPost("/api/tenant/billing/cancel", { reason: "other" });
-    setBusy(null);
-    if (r.error) return toast.error(r.error.message);
-    toast.success("Cancellation recorded.");
-    await load();
+  // BIL-011: the reason survey lives in CancelSubscriptionDialog.
+  function cancel() {
+    setCancelling(true);
   }
   async function resume() {
     setBusy("resume");
@@ -282,12 +279,13 @@ export function BillingView() {
                 </Button>
               ) : (
                 sub && sub.status !== "CANCELLED" && (
-                  <Button variant="ghost" size="sm" onClick={cancel} disabled={busy === "cancel"}>
+                  <Button variant="ghost" size="sm" onClick={cancel}>
                     Cancel subscription
                   </Button>
                 )
               )}
             </div>
+            <CancelSubscriptionDialog open={cancelling} onOpenChange={setCancelling} periodEnd={sub?.status === "ACTIVE" ? sub.currentPeriodEnd : null} onDone={load} />
           </CardContent>
         </Card>
 

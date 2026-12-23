@@ -59,6 +59,9 @@ import * as broadcastSchedule from "@/app/api/platform/broadcasts/[id]/schedule/
 import * as broadcastCancel from "@/app/api/platform/broadcasts/[id]/cancel/route";
 import * as broadcastDuplicate from "@/app/api/platform/broadcasts/[id]/duplicate/route";
 import * as entitlements from "@/app/api/tenant/entitlements/route";
+import * as workspaceExports from "@/app/api/tenant/workspace/exports/route";
+import * as workspaceExportDownload from "@/app/api/tenant/workspace/exports/[id]/download/route";
+import * as workspaceDelete from "@/app/api/tenant/workspace/delete/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -141,4 +144,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/broadcasts/[id]/cancel", tag: "Console", summary: "Cancel a broadcast; what was sent stays sent", spec: broadcastCancel.POST.spec },
   { method: "POST", path: "/platform/broadcasts/[id]/duplicate", tag: "Console", summary: "Copy a broadcast into a new draft", spec: broadcastDuplicate.POST.spec },
   { method: "GET", path: "/tenant/entitlements", tag: "Workspace", summary: "What the workspace may do: modules, plan limits with usage, features, switches, billing access", spec: entitlements.GET.spec },
+  { method: "GET", path: "/tenant/workspace/exports", tag: "Workspace", summary: "Recent workspace exports (owner)", spec: workspaceExports.GET.spec },
+  { method: "POST", path: "/tenant/workspace/exports", tag: "Workspace", summary: "Ask for a full workspace export; a download link is e-mailed when ready (owner)", spec: workspaceExports.POST.spec },
+  { method: "GET", path: "/tenant/workspace/exports/[id]/download", tag: "Workspace", summary: "Download an export (signed link from the e-mail, or the signed-in owner)", spec: workspaceExportDownload.GET.spec },
+  { method: "POST", path: "/tenant/workspace/delete", tag: "Workspace", summary: "Delete the workspace: password and typed address; closes now, deleted after the cooling-off (owner)", spec: workspaceDelete.POST.spec },
 ];

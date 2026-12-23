@@ -62,6 +62,8 @@ const ALWAYS_WRITABLE = new Set([
   "TenantCreditEntry",
   "NotificationMessage",
   "NotificationDelivery",
+  // BIL-011: export stays available in every billing state (todov1/23 §1).
+  "WorkspaceExport",
 ]);
 
 /** Field capture stays open during the SUSPENDED grace ("never block a forecourt"). */

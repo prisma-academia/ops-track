@@ -19,6 +19,7 @@ import {
 import { idempotent } from "@/lib/api/idempotency";
 import { pickRule, taxOn, loadRules } from "@/lib/tax/rules";
 import { postTaxEntryQuietly, recordTaxEntry } from "@/lib/tax/entries";
+import { postFleetPaymentQuietly } from "@/lib/ledger/fleet-payments";
 import { businessDateOf } from "@/lib/shared/time";
 
 const OutflowSupplierSchema = z.object({
@@ -244,6 +245,8 @@ async function postHandler(request: Request) {
 
     // FIN-011: Dr supplier prepayments / Cr WHT payable, after the payment commits.
     await postTaxEntryQuietly(taxEntryId);
+    // FIN-011: the cash part too: Dr supplier prepayments / Cr bank (or cash).
+    await postFleetPaymentQuietly(transaction.id);
     // FLT-001: order status follows its trips and payments.
     await syncOrderStatus(transaction.orderId);
     return ok({ transaction, whtWithheld: wht, cashPaid });

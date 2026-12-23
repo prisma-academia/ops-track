@@ -186,6 +186,8 @@ export async function pnlJournalLines(input: {
   section?: PnlSection;
   stationIds?: string[];
   limit?: number;
+  /** Highest limit allowed (the page caps at 1,000; the CSV export goes higher). */
+  maxLimit?: number;
 }): Promise<{ lines: PnlJournalLine[]; truncated: boolean }> {
   const accounts = await prisma.ledgerAccount.findMany({ where: { tenantId: input.tenantId, type: { in: ["REVENUE", "EXPENSE"] } }, select: { id: true, code: true, name: true, type: true, subtype: true } });
   const wanted = accounts.filter((a) => {
@@ -194,7 +196,7 @@ export async function pnlJournalLines(input: {
   });
   if (!wanted.length) return { lines: [], truncated: false };
   const byId = new Map(wanted.map((a) => [a.id, a]));
-  const limit = Math.min(Math.max(input.limit ?? 300, 1), 1000);
+  const limit = Math.min(Math.max(input.limit ?? 300, 1), input.maxLimit ?? 1000);
   const scope = input.scope;
   const scoped =
     scope === "all" ? (input.stationIds ? { stationId: { in: input.stationIds } } : {})

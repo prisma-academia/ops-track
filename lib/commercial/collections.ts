@@ -1,9 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
-import { sendEmail } from "@/lib/email/send";
-import { notificationEmail } from "@/lib/email/templates";
-import { formatDate, formatMoney } from "@/lib/format";
-import { REMINDER_DAYS, daysPastDue, reminderStage, shouldHold } from "./dunning-rules";
+import { sendReminderEmail } from "@/lib/finance/reminders";
+import { REMINDER_DAYS, reminderStage, shouldHold } from "./dunning-rules";
 
 /**
  * FIN-003 (W6): payment reminders and credit holds for postpaid clients.
@@ -12,9 +10,6 @@ import { REMINDER_DAYS, daysPastDue, reminderStage, shouldHold } from "./dunning
  * stay until someone releases them.
  */
 const OVERDUE_STATUSES = ["OVERDUE", "PART_PAID", "ISSUED", "UNPAID"] as const;
-
-const name = (c: { companyName: string | null; firstName: string | null; lastName: string | null }) =>
-  c.companyName || [c.firstName, c.lastName].filter(Boolean).join(" ") || "there";
 
 export async function runCollections(now = new Date(), scope: { tenantId?: string } = {}) {
   const open = await prisma.clientInvoice.findMany({
@@ -34,19 +29,8 @@ export async function runCollections(now = new Date(), scope: { tenantId?: strin
     // Claim the stage first so a concurrent run can't send it twice.
     const claimed = await prisma.clientInvoice.updateMany({ where: { id: inv.id, remindersSent: inv.remindersSent }, data: { remindersSent: stage, lastReminderAt: now } });
     if (!claimed.count) continue;
-    const owed = Number(inv.totalAmount) - Number(inv.amountPaid);
-    const days = daysPastDue(inv.dueAt!, now);
-    const title = `Invoice ${inv.invoiceNumber} is ${days} day${days === 1 ? "" : "s"} overdue`;
-    await sendEmail({
-      to: inv.client.email,
-      subject: `${inv.tenant.name}: ${title}`,
-      html: notificationEmail({
-        name: name(inv.client),
-        title,
-        body: `${formatMoney(owed)} is still owed on invoice ${inv.invoiceNumber}, which was due on ${formatDate(inv.dueAt!)}.\nPlease pay ${inv.tenant.name} by transfer or at the station, quoting ${inv.invoiceNumber}, or contact them if you think this is wrong.${stage === REMINDER_DAYS.length ? "\nThis is the final reminder; fuelling on credit is on hold until the account is settled." : ""}`,
-        moduleLabel: "Billing",
-      }),
-    });
+    // FIN-009: the reminder says where to pay and which code to quote.
+    await sendReminderEmail({ ...inv, dueAt: inv.dueAt! }, { now, final: stage === REMINDER_DAYS.length });
     reminders++;
   }
 

@@ -1,5 +1,6 @@
 import { loadPortalPage } from "@/lib/client-portal/portal-context";
 import { clientPayments } from "@/lib/client-portal/statement";
+import { paymentInstructions } from "@/lib/finance/pay-instructions";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { PortalShell } from "../_components/portal-shell";
 
@@ -11,7 +12,7 @@ export const metadata = { title: "Payments" };
  */
 export default async function ClientPaymentsPage() {
   const { actor, tenant, timeZone, postpaid } = await loadPortalPage();
-  const { payments, payTo } = await clientPayments(actor.tenantId, actor.clientId);
+  const [{ payments, payTo }, pay] = await Promise.all([clientPayments(actor.tenantId, actor.clientId), paymentInstructions(actor.tenantId, actor.clientId)]);
   return (
     <PortalShell actor={actor} title={tenant.name} postpaid={postpaid}>
       <section className="rounded-xl border border-border bg-card p-4">
@@ -22,6 +23,12 @@ export default async function ClientPaymentsPage() {
             : `Top up by bank transfer or at the station and quote your company name.`}{" "}
           {tenant.name} records the payment and it shows below. Payments are not taken in this portal.
         </p>
+        {/* FIN-009: the client's transfer code lets the bank statement match the payment to this account. */}
+        {pay.paymentCode ? (
+          <p className="mt-2 text-sm">
+            Your transfer code: <span className="font-mono font-semibold">{pay.paymentCode}</span>. Put it in the transfer narration{postpaid ? " (or the invoice number)" : ""} so the payment is matched to your account.
+          </p>
+        ) : null}
         {payTo.length ? (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {payTo.map((a) => (

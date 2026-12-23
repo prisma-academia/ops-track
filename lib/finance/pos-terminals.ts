@@ -153,3 +153,58 @@ export async function settlementReport(tenantId: string, from: BusinessDate, to:
   }), { expected: 0, settled: 0, fees: 0, overdue: 0, overdueCount: 0 });
   return { from, to, rows, totals, terminals: terminals.length };
 }
+
+/**
+ * FIN-008 job: POS takings still not settled after the terminal's lag plus
+ * three days become an exception (once per station × account × sale date).
+ * Only where a statement for the settlement account has been imported past
+ * the due date, so a workspace that hasn't imported its statements yet isn't
+ * flooded with false alarms. Category OTHER: a missing settlement is chased
+ * with the acquirer, not booked as a cash shortage.
+ */
+export async function flagOverduePosSettlements(now = new Date(), lookbackDays = 21) {
+  const tenants = await prisma.posTerminal.findMany({ where: { isActive: true }, select: { tenantId: true }, distinct: ["tenantId"], take: 5000 });
+  let checked = 0;
+  let flagged = 0;
+  for (const { tenantId } of tenants) {
+    const policy = await getTenantPolicy(tenantId, now);
+    const today = businessDateOf(now, policy.timezone);
+    const report = await settlementReport(tenantId, addDays(today, -lookbackDays), addDays(today, -2));
+    const overdue = report.rows.filter((r) => r.status === "OVERDUE");
+    checked += report.rows.length;
+    if (!overdue.length) continue;
+    const owner = await prisma.tenantUser.findFirst({ where: { tenantId, isOwner: true, status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (!owner) continue;
+    const lastLine = new Map<string, string | null>();
+    for (const r of overdue) {
+      const bankAccountId = r.key.split(":")[1];
+      if (!lastLine.has(bankAccountId)) {
+        const l = await prisma.bankStatementLine.findFirst({ where: { tenantId, bankAccountId }, orderBy: { valueDate: "desc" }, select: { valueDate: true } });
+        lastLine.set(bankAccountId, l ? fromDbDate(l.valueDate) : null);
+      }
+      const coveredTo = lastLine.get(bankAccountId);
+      const terminal = await prisma.posTerminal.findFirst({ where: { tenantId, stationId: r.stationId, bankAccountId, isActive: true }, orderBy: { settlementLagDays: "asc" }, select: { settlementLagDays: true } });
+      const due = addDays(r.saleDate as BusinessDate, (terminal?.settlementLagDays ?? 1) + 3);
+      if (!coveredTo || coveredTo <= due) continue;
+      const sourceKey = `pos-settlement-overdue:${r.key}`;
+      const existing = await prisma.ticket.findUnique({ where: { sourceKey }, select: { id: true } });
+      if (existing) continue;
+      await prisma.ticket.create({
+        data: {
+          tenantId,
+          stationId: r.stationId,
+          raisedById: owner.id,
+          category: "OTHER",
+          severity: "MEDIUM",
+          origin: "SYSTEM",
+          title: `POS takings of ₦${r.expected.toLocaleString("en-NG")} from ${r.saleDate} not settled`,
+          description: `${r.stationName}: POS takings of ${r.saleDate} (${r.payments} payment${r.payments === 1 ? "" : "s"}, terminals ${r.terminals.join(", ")}) haven't reached ${r.bankAccountLabel}. The statement imported up to ${coveredTo} shows no matching credit. Check with the acquirer, or match the credit on the bank reconciliation page.`,
+          status: "OPEN",
+          sourceKey,
+        },
+      });
+      flagged++;
+    }
+  }
+  return { checked, flagged };
+}

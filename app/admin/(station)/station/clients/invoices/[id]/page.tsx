@@ -14,6 +14,7 @@ import { getTaxProfile, loadRules, pickRule, taxOn } from "@/lib/tax/rules";
 import { eInvoiceFor } from "@/lib/tax/einvoice/service";
 import { businessDateOf } from "@/lib/shared/time";
 import { EInvoiceRetry } from "./e-invoice-retry";
+import { paymentInstructions } from "@/lib/finance/pay-instructions";
 
 export const metadata = { title: "Invoice" };
 
@@ -30,7 +31,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   ]);
   if (!inv) notFound();
   // FIN-011: the business TIN, the NRS e-invoice (IRN and QR), and the WHT the client may withhold.
-  const [taxProfile, eInvoice, whtRules] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES")]);
+  // FIN-009: where to pay and which code to quote, printed on the invoice.
+  const [taxProfile, eInvoice, whtRules, pay] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES"), paymentInstructions(actor.tenantId, inv.client.id)]);
   const whtRule = pickRule(whtRules, { kind: "WHT", appliesTo: "SALES", day: businessDateOf(new Date()) });
   const qrSvg = eInvoice?.qrData ? await QRCode.toString(eInvoice.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 112 }) : null;
   const balance = Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
@@ -101,6 +103,19 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid.toString())}</dd>
           <dt className="font-semibold">Balance due</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(balance)}</dd>
         </dl>
+        {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && balance > 0 && (pay.accounts.length || pay.paymentCode) ? (
+          <section className="mt-6 border-t border-border pt-4 text-sm">
+            <h2 className="mb-2 text-xs font-medium text-muted-foreground">How to pay</h2>
+            {pay.accounts.length ? (
+              <ul className="flex flex-col gap-0.5">
+                {pay.accounts.map((a) => <li key={`${a.bankName}-${a.accountNumber}`}>{a.bankName} · {a.accountName} · <span className="font-mono">{a.accountNumber}</span></li>)}
+              </ul>
+            ) : null}
+            <p className="mt-2">
+              Quote {pay.paymentCode ? <><span className="font-mono font-medium">{pay.paymentCode}</span> or </> : null}<span className="font-mono font-medium">{inv.invoiceNumber}</span> in the transfer narration so the payment is matched to your account.
+            </p>
+          </section>
+        ) : null}
         {eInvoice || (taxProfile.eInvoiceEnabled && inv.status !== "DRAFT" && inv.status !== "CANCELLED") ? (
           <section className="mt-6 flex flex-wrap items-start justify-between gap-4 border-t border-border pt-4 text-sm">
             <div className="flex flex-col gap-1">

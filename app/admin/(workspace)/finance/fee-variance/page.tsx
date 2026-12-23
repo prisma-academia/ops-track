@@ -44,6 +44,9 @@ export default async function FeeVariancePage({ searchParams }: { searchParams: 
           <input type="date" name="asOf" defaultValue={asOf} max={today} className="h-9 rounded-md border bg-background px-3" />
         </label>
         <button type="submit" className="h-9 rounded-md border bg-background px-3 text-sm hover:bg-muted">Recalculate</button>
+        {/* DM-009: the report as a file for the accountant. */}
+        <a href={`/api/tenant/ledger/fee-variance/export?asOf=${asOf}&format=xlsx`} className="self-center text-sm text-muted-foreground underline-offset-2 hover:underline">Download (Excel)</a>
+        <a href={`/api/tenant/ledger/fee-variance/export?asOf=${asOf}`} className="self-center text-sm text-muted-foreground underline-offset-2 hover:underline">CSV</a>
       </form>
 
       {cutover.cutoverDate ? (

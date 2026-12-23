@@ -7,7 +7,9 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf, fromDbDate, toDbDate, addDays, type BusinessDate } from "@/lib/shared/time";
 import { decideCash } from "@/lib/station/cash";
 import { recordClientPayment, PAYABLE_INVOICE_STATUSES } from "@/lib/commercial/client-payments";
+import { postPosSettlementQuietly } from "@/lib/ledger/pos-settlement";
 import { parseBankStatementCsv } from "./bank-statement-csv";
+import { assertPeriodOpen } from "./periods";
 import { DEFAULT_POS_FEE, confidentMatches, scoreCandidate, squash, suggestMatches, type MatchCandidate, type MatchSuggestion } from "./bank-match";
 
 /**
@@ -292,6 +294,8 @@ async function loadOpenLine(actor: TenantActor, lineId: string): Promise<LineRow
 const CLEARED = { status: "UNMATCHED" as const, matchKind: null, matchTargetType: null, matchTargetId: null, matchDetail: Prisma.DbNull, matchConfidence: null, matchedById: null, matchedAt: null, note: null };
 
 async function claim(line: LineRow, data: { status: "MATCHED" | "IGNORED"; matchKind?: "LODGEMENT" | "POS_SETTLEMENT" | "TRANSFER" | "CLIENT_PAYMENT" | "OTHER"; matchTargetType?: string; matchTargetId?: string; matchDetail?: object; matchConfidence?: number; matchedById: string; note?: string | null }) {
+  // FIN-007: lines dated in a closed month are locked (FIN-005); reopen the month to change them.
+  await assertPeriodOpen(line.tenantId, fromDbDate(line.valueDate));
   try {
     const res = await prisma.bankStatementLine.updateMany({ where: { id: line.id, tenantId: line.tenantId, status: "UNMATCHED" }, data: { ...data, matchedAt: new Date() } });
     if (res.count === 0) throw new DomainError(409, "line_already_matched", "Someone else has just matched this line.");
@@ -336,6 +340,8 @@ async function applySuggestion(actor: TenantActor, line: LineRow, s: MatchSugges
     status: "MATCHED", matchKind: s.kind, matchTargetType: s.targetType, matchTargetId: s.targetId, matchConfidence: s.confidence, matchedById: actor.userId, note,
     matchDetail: { label: s.label, reasons: s.reasons, difference: s.difference, ...(s.detail ?? {}) },
   });
+  // FIN-007/FIN-008: the bank credit clears POS receivable; the acquirer's cut goes to card charges.
+  if (s.kind === "POS_SETTLEMENT") await postPosSettlementQuietly(line.id);
   if (s.kind === "LODGEMENT" && (s.detail as { lodgementStatus?: string } | undefined)?.lodgementStatus !== "CONFIRMED") {
     try {
       await decideCash(actor, s.targetId, "confirm", note || `Matched to the bank statement line of ${valueDate}.`);
@@ -372,8 +378,10 @@ export async function unmatchLine(actor: TenantActor, lineId: string) {
   await bankAccountFor(actor, line.bankAccountId, true);
   if (line.status === "UNMATCHED") return { lineId: line.id, previous: null };
   if (line.matchKind === "CLIENT_PAYMENT") throw new DomainError(409, "match_locked", "This line recorded a client payment. Reverse the payment on the client's account; the line stays matched to it.");
+  await assertPeriodOpen(line.tenantId, fromDbDate(line.valueDate));
   const res = await prisma.bankStatementLine.updateMany({ where: { id: line.id, status: line.status }, data: { ...CLEARED } });
   if (res.count === 0) throw new DomainError(409, "line_already_matched", "This line changed while you were looking. Refresh.");
+  if (line.matchKind === "POS_SETTLEMENT") await postPosSettlementQuietly(line.id);
   return { lineId: line.id, previous: { status: line.status, kind: line.matchKind, targetType: line.matchTargetType, targetId: line.matchTargetId } };
 }
 

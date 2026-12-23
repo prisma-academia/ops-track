@@ -20,6 +20,11 @@ const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateStri
 const naira = (v: string) => formatMoney(v);
 const tone = (v: string) => (v.startsWith("-") ? "text-destructive" : "");
 const drillHref = (month: string, scope: string, section?: PnlSection) => `?month=${month}&lines=${encodeURIComponent(scope)}${section ? `&section=${section}` : ""}#journal-lines`;
+/** FIN-006: CSV download of what the page shows. */
+const exportHref = (q: Record<string, string | undefined>) => `/api/tenant/ledger/pnl/export?${new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString()}`;
+function Download({ href, label = "Download CSV" }: { href: string; label?: string }) {
+  return <a href={href} className="text-sm text-muted-foreground underline-offset-2 hover:underline">{label}</a>;
+}
 
 function Table({ caption, rows, label, month }: { caption: string; rows: Array<PnlBlock & { name: string; scope: string }>; label: string; month: string }) {
   if (!rows.length) return null;
@@ -59,12 +64,17 @@ function Table({ caption, rows, label, month }: { caption: string; rows: Array<P
 }
 
 /** FIN-006: the same figures for the months before, with the change in net profit. */
-function MonthlyComparison({ months, current }: { months: PnlMonth[]; current: string }) {
+function MonthlyComparison({ months, current, scopeName, download, compare }: { months: PnlMonth[]; current: string; scopeName: string | null; download: string; compare?: string }) {
   if (!months.some((m) => m.lines.length)) return null;
   return (
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
-        <caption className="px-4 py-3 text-left font-medium">Month by month</caption>
+        <caption className="px-4 py-3 text-left font-medium">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span>Month by month{scopeName ? `: ${scopeName}` : ""}</span>
+            <Download href={download} />
+          </span>
+        </caption>
         <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="p-3">Month</th>
@@ -80,7 +90,7 @@ function MonthlyComparison({ months, current }: { months: PnlMonth[]; current: s
           {[...months].reverse().map((m) => (
             <tr key={m.month} className={m.month === current ? "bg-muted/30" : undefined}>
               <th scope="row" className="p-3 text-left font-medium">
-                <Link href={`?month=${m.month}`} className="underline-offset-2 hover:underline">{monthLabel(m.month)}</Link>
+                <Link href={`?month=${m.month}${compare ? `&compare=${encodeURIComponent(compare)}` : ""}`} className="underline-offset-2 hover:underline">{monthLabel(m.month)}</Link>
               </th>
               <td className="p-3 text-right tabular-nums">{naira(m.revenue)}</td>
               <td className={cn("p-3 text-right tabular-nums", tone(m.grossProfit))}>{naira(m.grossProfit)}</td>
@@ -99,12 +109,15 @@ function MonthlyComparison({ months, current }: { months: PnlMonth[]; current: s
 }
 
 /** FIN-006 drill-down: the journal lines behind a figure. */
-function JournalLines({ title, lines, truncated, month }: { title: string; lines: PnlJournalLine[]; truncated: boolean; month: string }) {
+function JournalLines({ title, lines, truncated, month, download }: { title: string; lines: PnlJournalLine[]; truncated: boolean; month: string; download: string }) {
   return (
     <section id="journal-lines" aria-labelledby="journal-lines-title" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="journal-lines-title" className="text-base font-semibold">{title}</h2>
-        <Link href={`?month=${month}`} className="text-sm text-muted-foreground hover:underline">Close</Link>
+        <span className="flex items-center gap-4">
+          <Download href={download} />
+          <Link href={`?month=${month}`} className="text-sm text-muted-foreground hover:underline">Close</Link>
+        </span>
       </div>
       {lines.length ? (
         <div className="overflow-x-auto rounded-xl border">
@@ -134,13 +147,13 @@ function JournalLines({ title, lines, truncated, month }: { title: string; lines
       ) : (
         <p className="text-sm text-muted-foreground">No journal lines for this figure.</p>
       )}
-      {truncated ? <p className="text-xs text-muted-foreground">Showing the newest {lines.length} lines.</p> : null}
+      {truncated ? <p className="text-xs text-muted-foreground">Showing the newest {lines.length} lines. The CSV has up to 20,000.</p> : null}
     </section>
   );
 }
 
 /** FIN-006: P&L from the ledger by station, by trip and consolidated, for a month. */
-export default async function ProfitAndLossPage({ searchParams }: { searchParams: Promise<{ month?: string; lines?: string; section?: string }> }) {
+export default async function ProfitAndLossPage({ searchParams }: { searchParams: Promise<{ month?: string; lines?: string; section?: string; compare?: string }> }) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_PROFIT_REPORTS_READ.key);
   const orgId = await resolveActiveOrgId(actor);
   const policy = await getTenantPolicy(actor.tenantId);
@@ -151,6 +164,8 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
 
   const stations = await prisma.station.findMany({ where: { tenantId: actor.tenantId, ...(orgId ? { organizationId: orgId } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const stationIds = orgId ? stations.map((s) => s.id) : undefined;
+  // FIN-006: the month-by-month comparison for one station.
+  const compare = params.compare && stations.some((s) => s.id === params.compare) ? params.compare : undefined;
   // Within an organisation, drill only into its own stations (or all of them together).
   const drillScope = params.lines ? parsePnlScope(params.lines.slice(0, 80)) : null;
   const drillAllowed = !!drillScope && (!stationIds || drillScope === "all" || (typeof drillScope === "object" && "stationId" in drillScope && stationIds.includes(drillScope.stationId)));
@@ -158,7 +173,7 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
     profitAndLoss({ tenantId: actor.tenantId, ...range, by: "station", stationIds }),
     actor.activeModules?.includes("FLEET") && !orgId ? profitAndLoss({ tenantId: actor.tenantId, ...range, by: "trip" }) : Promise.resolve(null),
     profitAndLoss({ tenantId: actor.tenantId, ...range, by: "none", stationIds }),
-    profitAndLossByMonth({ tenantId: actor.tenantId, month, count: 6, stationIds }),
+    profitAndLossByMonth({ tenantId: actor.tenantId, month, count: 6, stationIds: compare ? [compare] : stationIds }),
     drillScope && drillAllowed ? pnlJournalLines({ tenantId: actor.tenantId, ...range, scope: drillScope, section, stationIds }) : Promise.resolve(null),
   ]);
   const stationName = new Map(stations.map((s) => [s.id, s.name]));
@@ -183,7 +198,17 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
           <span className="text-muted-foreground">Month</span>
           <input type="month" name="month" defaultValue={month} className="h-9 rounded-md border bg-background px-3" />
         </label>
+        {stations.length > 1 ? (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted-foreground">Month by month for</span>
+            <select name="compare" defaultValue={compare ?? ""} className="h-9 rounded-md border bg-background px-3">
+              <option value="">{orgId ? "The whole organisation" : "All stations and fleet"}</option>
+              {stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        ) : null}
         <button type="submit" className="h-9 rounded-md border px-4 text-sm hover:bg-muted">Show</button>
+        <span className="ml-auto self-center"><Download href={exportHref({ month, kind: "summary" })} label="Download this month (CSV)" /></span>
       </form>
       <p className="text-sm text-muted-foreground">
         From the books: approved station days, approved expenses, client payments and approved trip settlements. Deliveries to your own stations are stock transfers at landed cost, so they aren&apos;t counted as sales twice. Select a figure to see the journal lines behind it.
@@ -207,7 +232,7 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
         ))}
       </section>
 
-      {drill ? <JournalLines title={drillTitle} lines={drill.lines} truncated={drill.truncated} month={month} /> : null}
+      {drill ? <JournalLines title={drillTitle} lines={drill.lines} truncated={drill.truncated} month={month} download={exportHref({ month, kind: "lines", scope: params.lines?.slice(0, 80), section })} /> : null}
 
       {byStation.blocks.length || byTrip?.blocks.length ? (
         <>
@@ -219,7 +244,7 @@ export default async function ProfitAndLossPage({ searchParams }: { searchParams
         <EmptyState title="Nothing in the books for this month yet" description="Station days post when they're approved; earlier days can be brought in with the ledger sync." />
       )}
 
-      <MonthlyComparison months={months} current={month} />
+      <MonthlyComparison months={months} current={month} compare={compare} scopeName={compare ? (stationName.get(compare) ?? "station") : null} download={exportHref({ month, kind: "months", station: compare })} />
     </div>
   );
 }

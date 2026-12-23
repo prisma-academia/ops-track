@@ -9,6 +9,8 @@ import { notifyStationDay, STATION_DAY_EVENTS } from "@/lib/station/day-events";
 import { projectStationDayEvent } from "@/lib/read-models/kpi";
 import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
 import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
+import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
+import { fanoutWebhooks } from "@/lib/webhooks/fanout";
 
 /**
  * ARCH-005: event type → subscribers. Add a subscriber here; never call side
@@ -38,6 +40,12 @@ export function outboxRegistry(): Registry {
     [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
     [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],
   };
+  // ARCH-014: every event with a public type also fans out to webhook endpoints.
+  // Idempotent: the registry object is kept, so this must not add a second copy on later calls.
+  for (const type of Object.keys(OUTBOX_TO_PUBLIC)) {
+    const subs = registry[type] ?? [];
+    if (!subs.some((s) => s.name === "webhooks-out")) registry[type] = [...subs, { name: "webhooks-out", handle: fanoutWebhooks }];
+  }
   for (const key of Object.keys(registry)) {
     if (!key || key === "undefined") throw new Error("outbox registry built with an undefined event type (import cycle)");
   }

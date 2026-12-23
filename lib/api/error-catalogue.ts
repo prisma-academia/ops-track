@@ -403,6 +403,14 @@ export const ERROR_CATALOGUE = {
   // UX-010: server documents (PDF, share links)
   document_not_issued: 409,
   document_recipient_invalid: 400,
+  // ARCH-014: outbound webhooks
+  webhook_url_invalid: 400,
+  webhook_event_unknown: 400,
+  webhook_endpoint_not_found: 404,
+  webhook_endpoint_limit: 409,
+  webhook_endpoint_inactive: 409,
+  webhook_delivery_not_found: 404,
+  webhook_delivery_pending: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

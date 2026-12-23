@@ -228,6 +228,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       },
       // PLAT-003: go-live checklist and spreadsheet imports.
       { key: "setup", title: "Setup & imports", href: "/admin/workspace/setup", icon: "TableIcon", module: "ANY", ownerOnly: true },
+      // ARCH-014: outbound webhooks (signed events to the tenant's own systems).
+      { key: "webhooks", title: "Webhooks", href: "/admin/workspace/webhooks", icon: "DistributionIcon", module: "ANY", ownerOnly: true },
       { key: "billing", title: "Billing", href: "/admin/workspace/billing", icon: "CreditCardIcon", module: "ANY", ownerOnly: true, flag: "billing" },
       { key: "ai", title: "AI assistant", href: "/admin/workspace/ai", icon: "AnalyticsUpIcon", module: "ANY", ownerOnly: true, flag: "ai" },
       // CON-009: ask OpsTrack support (every signed-in staff member).

@@ -26,6 +26,7 @@ import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
 import { refreshAllTankForecasts } from "@/lib/inventory/forecast";
 import { runLitreTestDueAlerts } from "@/lib/station/litre-tests";
+import { purgeWebhookLog } from "@/lib/webhooks/deliver";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -77,4 +78,6 @@ export const JOBS: Job[] = [
   { name: "tank-forecasts", schedule: { kind: "daily", at: "04:30" }, run: (now) => refreshAllTankForecasts(now) },
   // STN-011: litre tests due within 7 days, or overdue, are announced (once per stage).
   { name: "litre-test-due", schedule: { kind: "daily", at: "07:15" }, run: (now) => runLitreTestDueAlerts(now) },
+  // ARCH-014: outbound webhook delivery log kept 30 days.
+  { name: "webhook-log-retention", schedule: { kind: "daily", at: "03:20" }, run: (now) => purgeWebhookLog(now) },
 ];

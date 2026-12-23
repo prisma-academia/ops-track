@@ -3,6 +3,7 @@ import { requireCron } from "@/lib/api/cron-auth";
 import { runOutbox } from "@/lib/outbox/run";
 import { runWithContext } from "@/lib/db/tenant-context";
 import { sweepIdleKiosks } from "@/lib/auth/kiosk";
+import { runWebhookDeliveries } from "@/lib/webhooks/run";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,10 @@ export async function POST(request: Request) {
   const denied = requireCron(request);
   if (denied) return denied;
   const report = await runOutbox({ batch: 200 });
+  // ARCH-014: send the webhook deliveries the drain just fanned out (and due retries).
+  const webhooks = await runWebhookDeliveries({ batch: 50 });
   const kiosksUnbound = await Promise.resolve(runWithContext({ mode: "platform", tenantId: null }, () => sweepIdleKiosks())).catch(() => null);
-  return NextResponse.json(report ? { ...report, kiosksUnbound } : { error: "drain_failed" }, { status: report ? 200 : 500 });
+  return NextResponse.json(report ? { ...report, webhooks, kiosksUnbound } : { error: "drain_failed" }, { status: report ? 200 : 500 });
 }
 
 export { POST as GET };

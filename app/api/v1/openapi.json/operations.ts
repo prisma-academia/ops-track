@@ -164,6 +164,20 @@ import * as entitySearch from "@/app/api/tenant/search/route";
 import * as documentPdf from "@/app/api/tenant/documents/[kind]/[id]/route";
 import * as documentShare from "@/app/api/tenant/documents/[kind]/[id]/share/route";
 import * as documentShared from "@/app/api/tenant/documents/shared/[token]/route";
+import * as outWebhooks from "@/app/api/tenant/webhooks/route";
+import * as outWebhook from "@/app/api/tenant/webhooks/[id]/route";
+import * as outWebhookRotate from "@/app/api/tenant/webhooks/[id]/rotate-secret/route";
+import * as outWebhookTest from "@/app/api/tenant/webhooks/[id]/test/route";
+import * as outWebhookDeliveries from "@/app/api/tenant/webhooks/deliveries/route";
+import * as outWebhookDelivery from "@/app/api/tenant/webhooks/deliveries/[id]/route";
+import * as outWebhookReplay from "@/app/api/tenant/webhooks/deliveries/[id]/replay/route";
+import * as consoleWebhooks from "@/app/api/platform/webhooks/route";
+import * as consoleWebhook from "@/app/api/platform/webhooks/[id]/route";
+import * as consoleWebhookRotate from "@/app/api/platform/webhooks/[id]/rotate-secret/route";
+import * as consoleWebhookTest from "@/app/api/platform/webhooks/[id]/test/route";
+import * as consoleWebhookDeliveries from "@/app/api/platform/webhooks/deliveries/route";
+import * as consoleWebhookDelivery from "@/app/api/platform/webhooks/deliveries/[id]/route";
+import * as consoleWebhookReplay from "@/app/api/platform/webhooks/deliveries/[id]/replay/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -379,4 +393,22 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/documents/[kind]/[id]", tag: "Workspace", summary: "A document as a server PDF with a QR verification code (invoice, receipt, waybill, statement)", spec: documentPdf.GET.spec },
   { method: "POST", path: "/tenant/documents/[kind]/[id]/share", tag: "Workspace", summary: "A signed, expiring share link for a document; optionally sent by e-mail or WhatsApp (audited)", spec: documentShare.POST.spec },
   { method: "GET", path: "/tenant/documents/shared/[token]", tag: "Workspace", summary: "Download a shared document from its signed link (no sign-in)", spec: documentShared.GET.spec },
+  { method: "GET", path: "/tenant/webhooks", tag: "Workspace", summary: "Outbound webhook endpoints and the events they can subscribe to (owner only)", spec: outWebhooks.GET.spec },
+  { method: "POST", path: "/tenant/webhooks", tag: "Workspace", summary: "Register an outbound webhook endpoint; the signing secret is returned once", spec: outWebhooks.POST.spec },
+  { method: "PATCH", path: "/tenant/webhooks/[id]", tag: "Workspace", summary: "Change a webhook endpoint (URL, events, description) or pause / resume it", spec: outWebhook.PATCH.spec },
+  { method: "DELETE", path: "/tenant/webhooks/[id]", tag: "Workspace", summary: "Remove a webhook endpoint and its delivery log", spec: outWebhook.DELETE.spec },
+  { method: "POST", path: "/tenant/webhooks/[id]/rotate-secret", tag: "Workspace", summary: "New signing secret (returned once); the old one keeps signing for 24 hours", spec: outWebhookRotate.POST.spec },
+  { method: "POST", path: "/tenant/webhooks/[id]/test", tag: "Workspace", summary: "Send a signed webhook.test event now and return the receiver answer", spec: outWebhookTest.POST.spec },
+  { method: "GET", path: "/tenant/webhooks/deliveries", tag: "Workspace", summary: "Webhook delivery log, newest first (filter by endpoint, status, event type)", spec: outWebhookDeliveries.GET.spec },
+  { method: "GET", path: "/tenant/webhooks/deliveries/[id]", tag: "Workspace", summary: "One webhook delivery with its body and every attempt", spec: outWebhookDelivery.GET.spec },
+  { method: "POST", path: "/tenant/webhooks/deliveries/[id]/replay", tag: "Workspace", summary: "Send a delivered or failed webhook again (same event id, fresh signature)", spec: outWebhookReplay.POST.spec },
+  { method: "GET", path: "/platform/webhooks", tag: "Console", summary: "Console webhook endpoints (platform events)", spec: consoleWebhooks.GET.spec },
+  { method: "POST", path: "/platform/webhooks", tag: "Console", summary: "Register a console webhook endpoint (step-up; secret returned once)", spec: consoleWebhooks.POST.spec },
+  { method: "PATCH", path: "/platform/webhooks/[id]", tag: "Console", summary: "Change or pause / resume a console webhook endpoint (step-up for a new URL)", spec: consoleWebhook.PATCH.spec },
+  { method: "DELETE", path: "/platform/webhooks/[id]", tag: "Console", summary: "Remove a console webhook endpoint", spec: consoleWebhook.DELETE.spec },
+  { method: "POST", path: "/platform/webhooks/[id]/rotate-secret", tag: "Console", summary: "New signing secret for a console endpoint (step-up; returned once)", spec: consoleWebhookRotate.POST.spec },
+  { method: "POST", path: "/platform/webhooks/[id]/test", tag: "Console", summary: "Send a signed webhook.test event to a console endpoint", spec: consoleWebhookTest.POST.spec },
+  { method: "GET", path: "/platform/webhooks/deliveries", tag: "Console", summary: "Console webhook delivery log", spec: consoleWebhookDeliveries.GET.spec },
+  { method: "GET", path: "/platform/webhooks/deliveries/[id]", tag: "Console", summary: "One console webhook delivery with every attempt", spec: consoleWebhookDelivery.GET.spec },
+  { method: "POST", path: "/platform/webhooks/deliveries/[id]/replay", tag: "Console", summary: "Send a console webhook delivery again", spec: consoleWebhookReplay.POST.spec },
 ];

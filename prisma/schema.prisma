@@ -335,6 +335,7 @@ model Tenant {
   supportTickets         SupportTicket[]
   supportTicketMessages  SupportTicketMessage[]
   actionLinks            ActionLink[]
+  webhookEndpoints       WebhookEndpoint[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -5361,4 +5362,100 @@ model ActionLink {
   @@index([tenantId, kind, targetId])
   @@index([userId, expiresAt])
   @@map("action_links")
+}
+
+enum WebhookEndpointStatus {
+  ACTIVE
+  PAUSED
+  DISABLED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+/// ARCH-014: an outbound webhook endpoint. tenantId null = a console
+/// (platform) endpoint. The signing secret is sealed (AES-GCM, secret-box);
+/// after a rotation the previous secret keeps signing until it expires so the
+/// receiver can switch over.
+model WebhookEndpoint {
+  id                      String                @id @default(cuid())
+  tenantId                String?
+  tenant                  Tenant?               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  url                     String
+  description             String?
+  /// Public event types (lib/webhooks/catalogue.ts); "*" = every event the endpoint may receive.
+  events                  String[]
+  status                  WebhookEndpointStatus @default(ACTIVE)
+  secretSealed            String
+  /// Last 4 characters of the secret, to tell secrets apart in the UI.
+  secretHint              String
+  previousSecretSealed    String?
+  previousSecretExpiresAt DateTime?
+  consecutiveFailures     Int                   @default(0)
+  disabledReason          String?
+  lastDeliveryAt          DateTime?
+  lastSuccessAt           DateTime?
+  /// TenantUser or PlatformUser who registered it (plain id).
+  createdById             String?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  deliveries              WebhookDelivery[]
+
+  @@index([tenantId, status])
+  @@map("webhook_endpoints")
+}
+
+/// ARCH-014: one event for one endpoint. The exact JSON body is stored so
+/// retries and replays send the same bytes (re-signed with a fresh timestamp).
+model WebhookDelivery {
+  id             String                   @id @default(cuid())
+  tenantId       String?
+  endpointId     String
+  endpoint       WebhookEndpoint          @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  /// Outbox event id (the receiver's dedupe key), or test_<id> for test pings.
+  eventId        String
+  eventType      String
+  body           String                   @db.Text
+  status         WebhookDeliveryStatus    @default(PENDING)
+  attempts       Int                      @default(0)
+  nextAttemptAt  DateTime                 @default(now())
+  lockedUntil    DateTime?
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  replayCount    Int                      @default(0)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  log            WebhookDeliveryAttempt[]
+
+  @@unique([endpointId, eventId])
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+/// ARCH-014: every HTTP attempt of a delivery (the delivery log).
+model WebhookDeliveryAttempt {
+  id           String          @id @default(cuid())
+  tenantId     String?
+  deliveryId   String
+  delivery     WebhookDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  number       Int
+  /// auto | replay | test
+  trigger      String
+  ok           Boolean
+  statusCode   Int?
+  durationMs   Int?
+  /// First 2 KB of the response body.
+  responseBody String?         @db.Text
+  error        String?
+  requestedAt  DateTime        @default(now())
+
+  @@index([deliveryId, requestedAt])
+  @@index([tenantId, requestedAt])
+  @@map("webhook_delivery_attempts")
 }

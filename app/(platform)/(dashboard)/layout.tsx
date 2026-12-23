@@ -30,6 +30,8 @@ const NAV = [
   { href: "/integrity", title: "Data Integrity", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/ai-ops", title: "AI ops", icon: "AnalyticsUpIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/operations", title: "Operations", icon: "DistributionIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
+  // ARCH-014: outbound webhooks for platform events.
+  { href: "/webhooks", title: "Outbound webhooks", icon: "DistributionIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/backups", title: "Backups", icon: "ShieldCheckIcon", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
   { href: "/security",title: "My Security", icon: "ShieldCheckIcon", permission: null },
   { href: "/settings", title: "Settings", icon: "Settings01Icon", permission: PERMISSIONS.PLATFORM_SETTINGS_WRITE.key },

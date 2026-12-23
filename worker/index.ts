@@ -9,6 +9,7 @@
 import http from "node:http";
 import { logger } from "@/lib/logger";
 import { runOutbox } from "@/lib/outbox/run";
+import { runWebhookDeliveries } from "@/lib/webhooks/run";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { JOBS } from "@/lib/jobs/catalog";
 
@@ -43,7 +44,8 @@ async function main() {
   health.listen(port, "0.0.0.0");
   logger.info({ port, outboxPollMs: OUTBOX_POLL_MS, jobs: JOBS.map((j) => j.name) }, "worker_started");
   const loops = [
-    loop("outbox", OUTBOX_POLL_MS, () => runOutbox({ batch: 100 })),
+    // ARCH-014: outbound webhooks go out right after the relay fans events out.
+    loop("outbox", OUTBOX_POLL_MS, async () => ({ outbox: await runOutbox({ batch: 100 }), webhooks: await runWebhookDeliveries({ batch: 25 }) })),
     loop("jobs", JOBS_POLL_MS, () => runDueJobs(JOBS)),
   ];
   const shutdown = (signal: string) => {

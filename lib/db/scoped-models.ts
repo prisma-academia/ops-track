@@ -149,6 +149,10 @@ export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([
   // CON-009: support tickets (tenant users see their workspace's; the console and unmatched e-mail/WhatsApp senders run in platform context).
   "SupportTicket",
   "SupportTicketMessage",
+  // ARCH-014: outbound webhooks (tenant endpoints; tenantId null = console endpoints; delivery and fan-out run in platform context).
+  "WebhookEndpoint",
+  "WebhookDelivery",
+  "WebhookDeliveryAttempt",
 ]);
 
 /**

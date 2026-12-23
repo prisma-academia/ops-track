@@ -48,7 +48,7 @@ export default async function TenantSettingsProfilePage({
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_SETTINGS_READ.key);
   const canManageFleetAccounting = actor.isOwner;
   if (tab === "fleet" && !canManageFleetAccounting) {
-    redirect("/admin/settings");
+    redirect("/admin/workspace/settings");
   }
   const tenant = await prisma.tenant.findUnique({
     where: { id: actor.tenantId },
@@ -56,6 +56,9 @@ export default async function TenantSettingsProfilePage({
   if (!tenant) notFound();
 
   const settings = parseTenantSettings(tenant.settingsJson);
+  // UX-003: Settings is open to every tenant; the fleet accounting tab only
+  // makes sense when the tenant runs the fleet module.
+  const showFleetTab = canManageFleetAccounting && tenant.activeModules.includes("FLEET");
   
   const logoUrl =
     settings.logoKey?.startsWith("http")
@@ -117,7 +120,7 @@ export default async function TenantSettingsProfilePage({
 
         <div className="md:pb-2">
           <Link
-            href="/admin/settings/edit"
+            href="/admin/workspace/settings/edit"
             className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
           >
             <UserPen className="size-4" />
@@ -295,18 +298,20 @@ export default async function TenantSettingsProfilePage({
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {canManageFleetAccounting
-            ? "Company profile, branding, and fleet accounting rules (owner only)."
-            : "Company profile and branding."}
+          {showFleetTab
+            ? "Company profile, branding, operating policies and fleet accounting rules (owner only)."
+            : canManageFleetAccounting
+              ? "Company profile, branding and operating policies (owner only)."
+              : "Company profile and branding."}
         </p>
       </div>
       <Suspense fallback={<div className="text-sm text-muted-foreground">Loading settings…</div>}>
         <SettingsPageTabs
           header={profileHeader}
           general={generalProfile}
-          showFleetTab={canManageFleetAccounting}
+          showFleetTab={showFleetTab}
           fleet={
-            canManageFleetAccounting ? (
+            showFleetTab ? (
               <FleetSettingsSection initialFleet={settings.fleet} />
             ) : null
           }

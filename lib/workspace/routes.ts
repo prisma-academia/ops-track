@@ -1,0 +1,139 @@
+/**
+ * UX-003: workspace route map (`todov1/11` §3.2).
+ *
+ * The tenant workspace is organised in lenses: `/admin/command/*`,
+ * `/admin/station/*`, `/admin/fleet/*`, `/admin/finance/*` and
+ * `/admin/workspace/*`. Most pages still live at their old place in `app/`
+ * (fleet pages at the `/admin` root, finance pages under fleet or station).
+ * Instead of moving ~100 page folders at once, the proxy:
+ *
+ *   - redirects an old URL to its new one (301, bookmarks and the mobile
+ *     app's deep links keep working), and
+ *   - rewrites the new URL to the page that serves it today.
+ *
+ * When a page folder is later moved to its new place, drop its entry here.
+ * Pure (no Next imports) so it is unit-testable and safe in the proxy.
+ */
+
+export type RouteAlias = {
+  /** New public URL prefix (what users see). */
+  canonical: string;
+  /** Where the page lives in `app/` today. */
+  physical: string;
+  /** Only this exact path, not sub-paths. */
+  exact?: boolean;
+  /** Use a temporary redirect (the target may still change). */
+  temporary?: boolean;
+};
+
+/** Fleet pages that moved from the `/admin` root to `/admin/fleet`. */
+const FLEET_SEGMENTS = [
+  "orders",
+  "dispatch",
+  "transports",
+  "deliveries",
+  "trucks",
+  "drivers",
+  "depots",
+  "suppliers",
+  "transporters",
+  "customers",
+  "reports",
+  "fleet-pnl-report",
+  "station-performance",
+  "assets",
+  "templates",
+  "fleet-settings",
+  "users",
+  "role-templates",
+  "activity",
+  "notifications",
+  "profile",
+  "unauthorized",
+] as const;
+
+export const ROUTE_ALIASES: readonly RouteAlias[] = [
+  // Fleet overview. Temporary: `/admin` is the post-login landing page and
+  // may become the role home ("Today") later, so browsers must not cache it.
+  { canonical: "/admin/fleet", physical: "/admin", exact: true, temporary: true },
+  ...FLEET_SEGMENTS.map((seg) => ({ canonical: `/admin/fleet/${seg}`, physical: `/admin/${seg}` })),
+
+  // Command lens (station pages today).
+  { canonical: "/admin/command/today", physical: "/admin/station/today" },
+  { canonical: "/admin/command/center", physical: "/admin/station/command" },
+  { canonical: "/admin/command/exceptions", physical: "/admin/station/exceptions" },
+  { canonical: "/admin/command/approvals", physical: "/admin/station/day-review" },
+
+  // Finance lens.
+  { canonical: "/admin/finance/ledger", physical: "/admin/ledger" },
+  { canonical: "/admin/finance/payments", physical: "/admin/payments" },
+  { canonical: "/admin/finance/bank-accounts", physical: "/admin/bank-accounts" },
+  { canonical: "/admin/finance/expenses", physical: "/admin/station/expenses" },
+  { canonical: "/admin/finance/invoices", physical: "/admin/station/clients/invoices" },
+  { canonical: "/admin/finance/profit-and-loss", physical: "/admin/station/profit-and-loss" },
+  { canonical: "/admin/finance/close", physical: "/admin/station/month-end" },
+
+  // Workspace (shared, once). Settings is a real page under
+  // `app/admin/(workspace)`, so it only needs the redirect from the old URL.
+  { canonical: "/admin/workspace/organizations", physical: "/admin/organizations" },
+  { canonical: "/admin/workspace/billing", physical: "/admin/billing" },
+  { canonical: "/admin/workspace/ai", physical: "/admin/ai" },
+];
+
+/** Old URLs that only redirect (the new URL is a real route). */
+export const ROUTE_REDIRECTS: readonly RouteAlias[] = [
+  { canonical: "/admin/workspace/settings", physical: "/admin/settings" },
+];
+
+function matchPrefix(path: string, prefix: string, exact?: boolean): string | null {
+  if (path === prefix) return "";
+  if (exact) return null;
+  if (path.startsWith(`${prefix}/`)) return path.slice(prefix.length);
+  return null;
+}
+
+/** Longest prefix first, so `/admin/station/clients/invoices` beats `/admin/station/clients`. */
+function bestMatch(
+  path: string,
+  list: readonly RouteAlias[],
+  key: "canonical" | "physical",
+): { alias: RouteAlias; rest: string } | null {
+  let best: { alias: RouteAlias; rest: string } | null = null;
+  for (const alias of list) {
+    const rest = matchPrefix(path, alias[key], alias.exact);
+    if (rest === null) continue;
+    if (!best || alias[key].length > best.alias[key].length) best = { alias, rest };
+  }
+  return best;
+}
+
+export type WorkspaceRedirect = { location: string; permanent: boolean };
+
+/**
+ * New URL for an old one, or null. `pathname` only; the caller keeps the
+ * query string.
+ */
+export function workspaceRedirect(pathname: string): WorkspaceRedirect | null {
+  const hit = bestMatch(pathname, [...ROUTE_ALIASES, ...ROUTE_REDIRECTS], "physical");
+  if (!hit) return null;
+  // A physical path that is itself the canonical form of a longer alias
+  // (e.g. `/admin/station/clients` is not moved, only `/invoices` is) is
+  // handled by the longest-prefix rule above.
+  return { location: `${hit.alias.canonical}${hit.rest}`, permanent: !hit.alias.temporary };
+}
+
+/** Where a new URL is served from today, or null when it is a real route. */
+export function workspaceRewrite(pathname: string): string | null {
+  const hit = bestMatch(pathname, ROUTE_ALIASES, "canonical");
+  if (!hit) return null;
+  return `${hit.alias.physical}${hit.rest}`;
+}
+
+/** Canonical form of any workspace href (old or new). Leaves other hrefs alone. */
+export function canonicalHref(href: string): string {
+  const q = href.search(/[?#]/);
+  const path = q === -1 ? href : href.slice(0, q);
+  const suffix = q === -1 ? "" : href.slice(q);
+  const r = workspaceRedirect(path);
+  return r ? `${r.location}${suffix}` : href;
+}

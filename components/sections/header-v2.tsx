@@ -62,6 +62,8 @@ interface HeaderV2Props {
   profileHref?: string;
   /** Extra round buttons before the notifications bell (e.g. What's new). */
   extraActions?: React.ReactNode;
+  /** UX-003: lens tabs and scope chip, after the sidebar toggle (large screens). */
+  leading?: React.ReactNode;
 }
 
 export default function HeaderV2({
@@ -71,7 +73,8 @@ export default function HeaderV2({
   stations = [],
   activeStationId = "all",
   profileHref,
-  extraActions
+  extraActions,
+  leading
 }: HeaderV2Props) {
   const { theme, resolvedTheme, setTheme } = useTheme()
   const [items, setItems] = useState<InboxItem[]>([])
@@ -109,12 +112,17 @@ export default function HeaderV2({
       <div className="relative flex h-18 items-center justify-between border-b gap-4 px-4 sm:px-8">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <SidebarTrigger className="cursor-pointer shrink-0"/>
+          {leading ? <div className="hidden min-w-0 items-center gap-3 lg:flex">{leading}</div> : null}
           {onSearchClick && (
             <button
               type="button"
               onClick={onSearchClick}
               aria-label="Search pages"
-              className="absolute left-1/2 flex h-9 w-88 -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground sm:w-86"
+              className={
+                leading
+                  ? "ml-auto hidden h-9 w-56 shrink-0 items-center gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground sm:flex lg:w-48 2xl:w-72"
+                  : "absolute left-1/2 flex h-9 w-88 -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground sm:w-86"
+              }
             >
               <Search className="size-4 shrink-0" />
               <span className="flex-1 truncate text-left">Search pages...</span>

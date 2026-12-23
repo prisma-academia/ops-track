@@ -3,7 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { CreateStationForm } from "./create-form"; 
 import { fleetModuleFilter } from "@/lib/auth/org-scope";
-import { cookies } from "next/headers";
+import { requestedScopeId } from "@/lib/workspace/scope-server";
 
 export default async function NewStationPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_STATIONS_WRITE.key);
@@ -33,8 +33,8 @@ export default async function NewStationPage() {
     orderBy: { name: "asc" }
   });
 
-  const jar = await cookies();
-  const activeStationId = jar.get("active-station-id")?.value;
+  // UX-003: the scope chip's station or organisation (looked up tenant-scoped below).
+  const activeStationId = await requestedScopeId();
 
   let defaultOrgId = actor.organizationId || undefined;
 

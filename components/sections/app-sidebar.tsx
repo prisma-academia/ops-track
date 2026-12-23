@@ -18,6 +18,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { canonicalHref } from '@/lib/workspace/routes';
 
 export function isStationAdminPath(pathname: string | null): boolean {
   if (!pathname) return false;
@@ -36,17 +37,23 @@ interface AppSidebarProps {
   stations?: { id: string; name: string; code: string; organization?: { name: string | null; slug: string | null; logoUrl: string | null; type: string | null } }[];
   tenant?: { name: string; slug: string; logoUrl: string | null };
   internalOrganizations?: { id: string; name: string; slug: string | null; logoUrl: string | null }[];
+  /** UX-003: subtitle under the title (the active lens); defaults to the module name. */
+  subtitle?: string;
+  /** UX-003: shown above the nav below the lg breakpoint, where the header has no room (lens switcher, scope chip). */
+  mobileTop?: React.ReactNode;
 }
 
-export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, context, enabledModules, stations = [], tenant, internalOrganizations: explicitInternalOrgs }: AppSidebarProps) {
-  const { isMobile } = useSidebar();
+export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, context, enabledModules, stations = [], tenant, internalOrganizations: explicitInternalOrgs, subtitle, mobileTop }: AppSidebarProps) {
+  const { isMobile, setOpenMobile } = useSidebar();
   const [openCommand, setOpenCommand] = useState(false);
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  // UX-003: old and new URLs name the same page; compare on the new form.
+  const pathname = rawPathname ? canonicalHref(rawPathname) : rawPathname;
   const isFleet =
     !!pathname?.startsWith("/admin") &&
     !pathname.startsWith("/admin/auth") &&
     !isStationAdminPath(pathname);
-  const moduleName = isFleet ? "Fleet Management" : "Station Management";
+  const moduleName = subtitle ?? (isFleet ? "Fleet Management" : "Station Management");
 
   const showStationSwitch = context !== "platform" && (!enabledModules || enabledModules.includes("operations") || enabledModules.includes("stations") || enabledModules.includes("station"));
   const showFleetSwitch = context !== "platform" && (!enabledModules || enabledModules.includes("fleet"));
@@ -119,7 +126,7 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                         {showFleetSwitch && (
                           <CommandGroup heading="Fleet Organisation">
                             <CommandItem 
-                              onSelect={() => { setOpenCommand(false); window.location.href = "/admin"; }}
+                              onSelect={() => { setOpenCommand(false); window.location.href = "/admin/fleet"; }}
                               className="flex items-center gap-2.5 py-2 cursor-pointer"
                             >
                               {tenant?.logoUrl ? (
@@ -146,10 +153,9 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                                   key={org.slug || org.name} 
                                   onSelect={() => {
                                     setOpenCommand(false);
-                                    // Setting active-org-id or if it expects a station, we just pass the ID.
-                                    // The dashboard layout will handle if the ID belongs to an org.
-                                    document.cookie = `active-station-id=${org.id}; path=/;`;
-                                    window.location.href = "/admin/station";
+                                    // UX-003: the scope is set through the URL; the proxy
+                                    // remembers it in a server-set cookie and the layout checks it.
+                                    window.location.href = `/admin/station?scope=org:${encodeURIComponent(org.id)}`;
                                   }}
                                   className="flex items-center gap-2.5 py-2 cursor-pointer"
                                 >
@@ -203,7 +209,14 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
         {/* ---------------- Content ---------------- */}
         <SidebarContent className="overflow-hidden">
           <ScrollArea className="h-[calc(100vh-100px)]">
-            <div className="px-4">
+            <div
+              className="px-4"
+              // UX-003: on phones the sidebar is a sheet; close it once a link is followed.
+              onClickCapture={(e) => {
+                if (isMobile && (e.target as HTMLElement).closest("a[href]")) setOpenMobile(false);
+              }}
+            >
+              {mobileTop ? <div className="mb-4 flex flex-col gap-3 lg:hidden">{mobileTop}</div> : null}
               <NavMain items={items} />
             </div>
           </ScrollArea>

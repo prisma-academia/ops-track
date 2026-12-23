@@ -104,6 +104,10 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   // ARCH-009: offline sync
   "SyncCommand",
   "SyncChange",
+  // DM-004: counterparties
+  "Party",
+  "PartyRole",
+  "PartyDuplicateDismissal",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

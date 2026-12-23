@@ -43,6 +43,12 @@ import * as commsPreview from "@/app/api/platform/comms-templates/[id]/preview/r
 import * as commsPublish from "@/app/api/platform/comms-templates/[id]/versions/[versionId]/publish/route";
 import * as commsRollback from "@/app/api/platform/comms-templates/[id]/rollback/route";
 import * as commsUnpublish from "@/app/api/platform/comms-templates/[id]/unpublish/route";
+import * as parties from "@/app/api/tenant/parties/route";
+import * as party from "@/app/api/tenant/parties/[id]/route";
+import * as partyDuplicates from "@/app/api/tenant/parties/duplicates/route";
+import * as partyDismiss from "@/app/api/tenant/parties/duplicates/dismiss/route";
+import * as partyMerge from "@/app/api/tenant/parties/merge/route";
+import * as partyBackfill from "@/app/api/tenant/parties/backfill/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -106,4 +112,11 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/comms-templates/[id]/versions/[versionId]/publish", tag: "Console", summary: "Publish a version", spec: commsPublish.POST.spec },
   { method: "POST", path: "/platform/comms-templates/[id]/rollback", tag: "Console", summary: "Go back to the previously live version", spec: commsRollback.POST.spec },
   { method: "POST", path: "/platform/comms-templates/[id]/unpublish", tag: "Console", summary: "Stop using the template in a language", spec: commsUnpublish.POST.spec },
+  { method: "GET", path: "/tenant/parties", tag: "Counterparties", summary: "Counterparties with their roles", spec: parties.GET.spec },
+  { method: "GET", path: "/tenant/parties/[id]", tag: "Counterparties", summary: "A counterparty, its linked records and its balances from the ledger", spec: party.GET.spec },
+  { method: "PATCH", path: "/tenant/parties/[id]", tag: "Counterparties", summary: "Correct a counterparty (name, TIN, RC number, contacts)", spec: party.PATCH.spec },
+  { method: "GET", path: "/tenant/parties/duplicates", tag: "Counterparties", summary: "Suggested duplicates, best first", spec: partyDuplicates.GET.spec },
+  { method: "POST", path: "/tenant/parties/duplicates/dismiss", tag: "Counterparties", summary: "Mark a suggested pair as different businesses", spec: partyDismiss.POST.spec },
+  { method: "POST", path: "/tenant/parties/merge", tag: "Counterparties", summary: "Merge two counterparties (roles move; no money moves)", spec: partyMerge.POST.spec },
+  { method: "POST", path: "/tenant/parties/backfill", tag: "Counterparties", summary: "Create counterparties for legacy customers, clients, organizations, suppliers and transporters (dry run by default)", spec: partyBackfill.POST.spec },
 ];

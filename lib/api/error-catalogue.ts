@@ -294,6 +294,8 @@ export const ERROR_CATALOGUE = {
   job_already_running: 409,
   replay_unsupported: 409,
   replay_failed: 502,
+  party_already_merged: 409,
+  party_tin_conflict: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -1,6 +1,8 @@
 import type { Registry } from "./relay";
 import { BILLING_NOTICE_EVENT, deliverBillingNotice } from "@/lib/billing/comms";
 import { NOTIFICATION_EVENT, deliverNotificationEmails, pushNotificationMessage } from "@/lib/notifications/dispatch";
+import { deliverNotificationPhones } from "@/lib/notifications/phone-channels";
+import { EXPENSE_SUBMITTED_EVENT, sendExpenseApprovalLinks } from "@/lib/notifications/action-links";
 import { BRIEF_READY_EVENT } from "@/lib/ai/brief/generate";
 import { deliverBriefEmail } from "@/lib/ai/brief/deliver";
 import { notifyStationDay, STATION_DAY_EVENTS } from "@/lib/station/day-events";
@@ -27,7 +29,11 @@ export function outboxRegistry(): Registry {
     [NOTIFICATION_EVENT]: [
       { name: "notification-push", handle: pushNotificationMessage },
       { name: "notification-email", handle: deliverNotificationEmails },
+      // NOT-004: SMS and WhatsApp deliveries.
+      { name: "notification-phone", handle: deliverNotificationPhones },
     ],
+    // NOT-005: approval links to the people who can approve a new expense.
+    [EXPENSE_SUBMITTED_EVENT]: [{ name: "expense-approval-links", handle: sendExpenseApprovalLinks }],
     // COM-002: client receipts and void notices.
     [FILL_DISPENSED_EVENT]: [{ name: "client-fill-receipt", handle: deliverFillReceipt }],
     [FILL_VOIDED_EVENT]: [{ name: "client-fill-voided", handle: deliverFillVoided }],

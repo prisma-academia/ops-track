@@ -154,6 +154,11 @@ import * as stationHandover from "@/app/api/tenant/stations/[id]/handovers/[hand
 import * as litreTests from "@/app/api/tenant/stations/[id]/litre-tests/route";
 import * as compliancePack from "@/app/api/tenant/stations/[id]/compliance-pack/route";
 import * as tankForecasts from "@/app/api/tenant/forecasts/route";
+import * as inboxStream from "@/app/api/tenant/notifications/stream/route";
+import * as actionLinks from "@/app/api/tenant/action-links/route";
+import * as smsWebhook from "@/app/api/webhooks/sms/route";
+import * as tenantHealthTable from "@/app/api/platform/tenant-health/route";
+import * as tenantHealthExport from "@/app/api/platform/tenant-health/export/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -359,4 +364,9 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/stations/[id]/compliance-pack", tag: "Station", summary: "Compliance pack for a period: litre tests, strapping charts, approved prices (format=csv for the test log)", spec: compliancePack.GET.spec },
   { method: "GET", path: "/tenant/forecasts", tag: "Station", summary: "Days of cover and reorder suggestion per tank, with the basis of each figure", spec: tankForecasts.GET.spec },
   { method: "POST", path: "/tenant/forecasts", tag: "Station", summary: "Work the tank forecasts out again now", spec: tankForecasts.POST.spec },
+  { method: "GET", path: "/tenant/notifications/stream", tag: "Workspace", summary: "Live unread inbox count (Server-Sent Events, `count` events)", spec: inboxStream.GET.spec },
+  { method: "POST", path: "/tenant/action-links", tag: "Finance", summary: "Approve or reject an expense from a notification link (single use; password for large amounts)", spec: actionLinks.POST.spec },
+  { method: "POST", path: "/webhooks/sms", tag: "Workspace", summary: "SMS delivery reports from the SMS provider (shared token)", spec: smsWebhook.POST.spec },
+  { method: "GET", path: "/platform/tenant-health", tag: "Console", summary: "Health and usage of every live workspace (score, last activity, days on time, errors, AI spend)", spec: tenantHealthTable.GET.spec },
+  { method: "GET", path: "/platform/tenant-health/export", tag: "Console", summary: "The tenant health table as CSV (audited)", spec: tenantHealthExport.GET.spec },
 ];

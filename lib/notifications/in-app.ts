@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/db/client";
 import type { AppModule } from "@/lib/generated/prisma/client";
+import { publishInboxChanged } from "./live";
 
 /** A system notice in the in-app inbox of the given tenant users (no sender, so it counts as an alert). */
 export async function notifyInApp(input: { tenantId: string; module: AppModule; title: string; body: string; userIds: string[]; now?: Date }) {
   const userIds = [...new Set(input.userIds)];
   if (!userIds.length) return null;
   const now = input.now ?? new Date();
-  return prisma.$transaction(async (tx) => {
+  const message = await prisma.$transaction(async (tx) => {
     const message = await tx.notificationMessage.create({
       data: {
         tenantId: input.tenantId,
@@ -27,4 +28,7 @@ export async function notifyInApp(input: { tenantId: string; module: AppModule; 
     });
     return message;
   });
+  // NOT-006: live inbox badges.
+  void publishInboxChanged(input.tenantId, userIds);
+  return message;
 }

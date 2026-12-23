@@ -7,7 +7,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { apiGet, apiPost } from "@/lib/client/api"
 import { Bell, Check, Contrast, Info, Moon, Search, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   Sheet,
@@ -64,6 +64,8 @@ interface HeaderV2Props {
   extraActions?: React.ReactNode;
   /** UX-003: lens tabs and scope chip, after the sidebar toggle (large screens). */
   leading?: React.ReactNode;
+  /** NOT-006: the tenant inbox bell (off in the console, which has no inbox). Default on. */
+  inboxEnabled?: boolean;
 }
 
 export default function HeaderV2({
@@ -74,7 +76,8 @@ export default function HeaderV2({
   activeStationId = "all",
   profileHref,
   extraActions,
-  leading
+  leading,
+  inboxEnabled = true
 }: HeaderV2Props) {
   const { theme, resolvedTheme, setTheme } = useTheme()
   const [items, setItems] = useState<InboxItem[]>([])
@@ -97,9 +100,45 @@ export default function HeaderV2({
     }
   }
 
+  // NOT-006: live badge. The server sends the unread count at once and whenever the inbox changes;
+  // the first count, and any higher one, (re)loads the list. Without SSE the list loads once.
+  const lastCount = useRef<number | null>(null)
   useEffect(() => {
-    loadInbox()
-  }, [])
+    if (!inboxEnabled) return
+    if (typeof EventSource === "undefined") {
+      const t = setTimeout(() => void loadInbox(), 0)
+      return () => clearTimeout(t)
+    }
+    const source = new EventSource("/api/tenant/notifications/stream")
+    let loaded = false
+    const onCount = (e: MessageEvent<string>) => {
+      try {
+        const { unread } = JSON.parse(e.data) as { unread: number }
+        if (typeof unread !== "number") return
+        const previous = lastCount.current
+        lastCount.current = unread
+        setUnreadCount(unread)
+        if (!loaded || (previous !== null && unread > previous)) {
+          loaded = true
+          void loadInbox()
+        }
+      } catch {
+        // ignore a malformed event
+      }
+    }
+    const onError = () => {
+      if (loaded) return
+      loaded = true
+      void loadInbox()
+    }
+    source.addEventListener("count", onCount as EventListener)
+    source.addEventListener("error", onError)
+    return () => {
+      source.removeEventListener("count", onCount as EventListener)
+      source.removeEventListener("error", onError)
+      source.close()
+    }
+  }, [inboxEnabled])
 
   async function markAllRead() {
     await apiPost("/api/tenant/notifications/inbox/read", { all: true })
@@ -136,6 +175,7 @@ export default function HeaderV2({
         <div className="flex items-center gap-3">
           {extraActions}
           {/* Notifications Sheet */}
+          {inboxEnabled && (
           <Sheet>
             <SheetTrigger asChild>
               <Button
@@ -150,7 +190,7 @@ export default function HeaderV2({
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
                   </span>
                 )}
-                <span className="sr-only">Notifications</span>
+                <span className="sr-only">{unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}</span>
               </Button>
             </SheetTrigger>
             <SheetContent className="w-full sm:max-w-md p-0 flex flex-col h-full bg-background border-l border-border/40 shadow-xl" showCloseButton={true}>
@@ -204,6 +244,7 @@ export default function HeaderV2({
               </div>
             </SheetContent>
           </Sheet>
+          )}
 
           {/* Theme Toggle */}
           <Button

@@ -178,6 +178,7 @@ export function DashboardLayoutShell({
             activeStationId={activeStationId}
             profileHref={profileHref}
             extraActions={headerActions}
+            inboxEnabled={logoutContext === "tenant-admin"}
             leading={
               lenses ? (
                 <>

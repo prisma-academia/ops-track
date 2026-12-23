@@ -334,6 +334,7 @@ model Tenant {
   legalAcceptances       LegalAcceptance[]
   supportTickets         SupportTicket[]
   supportTicketMessages  SupportTicketMessage[]
+  actionLinks            ActionLink[]
 
   @@index([status])
   @@index([trialEndsAt])
@@ -2995,24 +2996,29 @@ model NotificationMessage {
 }
 
 model NotificationDelivery {
-  id        String                     @id @default(uuid())
-  tenantId  String
-  tenant    Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  messageId String
-  message   NotificationMessage        @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  userId    String
-  actorType ActorType                  @default(TENANT_USER)
-  channel   NotificationChannel
-  status    NotificationDeliveryStatus @default(PENDING)
-  readAt    DateTime?
-  error     String?
-  attempts  Int                        @default(0)
-  sentAt    DateTime?
-  createdAt DateTime                   @default(now())
+  id                String                     @id @default(uuid())
+  tenantId          String
+  tenant            Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  messageId         String
+  message           NotificationMessage        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId            String
+  actorType         ActorType                  @default(TENANT_USER)
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus @default(PENDING)
+  readAt            DateTime?
+  error             String?
+  attempts          Int                        @default(0)
+  sentAt            DateTime?
+  createdAt         DateTime                   @default(now())
+  /// NOT-004: WhatsApp / SMS message id from the provider, matched by delivery receipts.
+  providerMessageId String?
+  /// NOT-004: when the provider reported the message delivered.
+  deliveredAt       DateTime?
 
   @@index([tenantId, userId, createdAt])
   @@index([messageId, status])
   @@index([userId, channel, readAt])
+  @@index([providerMessageId])
   @@map("notification_deliveries")
 }
 
@@ -5332,4 +5338,27 @@ model TankForecast {
 
   @@index([tenantId, stationId])
   @@map("tank_forecasts")
+}
+
+/// NOT-005 (US-15.3): an approval link sent in a notification. One user, one
+/// record, one use, short expiry. Only the SHA-256 of the token is stored.
+model ActionLink {
+  id        String    @id @default(uuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// TenantUser the link was issued to (plain id, like NotificationDelivery).
+  userId    String
+  /// What the link acts on, e.g. "expense.review".
+  kind      String
+  targetId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  /// APPROVED | REJECTED when used through the link.
+  outcome   String?
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId, kind, targetId])
+  @@index([userId, expiresAt])
+  @@map("action_links")
 }

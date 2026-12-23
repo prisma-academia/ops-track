@@ -139,6 +139,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "ShiftHandover",
   "LitreTest",
   "TankForecast",
+  // NOT-005: approval links sent in notifications
+  "ActionLink",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

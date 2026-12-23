@@ -5,6 +5,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { idempotent } from "@/lib/api/idempotency";
+import { announceExpenseSubmitted } from "@/lib/notifications/action-links";
 
 export async function GET(
   request: Request,
@@ -97,6 +98,8 @@ async function postHandler(
         recordedBy: { select: { firstName: true, lastName: true } },
       },
     });
+    // NOT-005: approvers get a one-tap approval link.
+    await announceExpenseSubmitted(expense);
 
     return ok(expense);
   } catch (e) {

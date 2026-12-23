@@ -391,6 +391,15 @@ export const ERROR_CATALOGUE = {
   // INV-003: sending more than the tank's book level; STN-009: one pending handover per station
   insufficient_stock: 409,
   handover_pending: 409,
+  // NOT-004: SMS delivery-report webhook without its token configured
+  sms_webhook_not_configured: 503,
+  // NOT-005: approval links from notifications
+  action_link_invalid: 404,
+  action_link_used: 409,
+  action_link_expired: 410,
+  action_link_decided: 409,
+  reauth_required: 403,
+  reauth_failed: 401,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

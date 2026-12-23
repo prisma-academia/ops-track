@@ -18,6 +18,7 @@ import {
 } from "@/lib/shared/broadcast";
 import { campaignData, campaignStats, loadCampaignTemplates, recipientData, renderFor, resolveBroadcastAudience, type LoadedTemplate, type Recipient, type RecipientTenant } from "./broadcasts";
 import { WhatsAppSendError, toWhatsAppNumber, whatsappAdapter, type WhatsAppReceipt } from "./whatsapp";
+import { publishInboxChanged } from "@/lib/notifications/live";
 import type { CommsCampaign, CommsMessage } from "@/lib/generated/prisma/client";
 
 /**
@@ -298,6 +299,8 @@ async function deliverInApp(ctx: Ctx, msgs: CommsMessage[], now: Date, result: B
       });
       await tx.commsMessage.updateMany({ where: { id: { in: g.ids }, status: "SENDING" }, data: { status: "SENT", sentAt: now, inboxMessageId: inbox.id, attempts: { increment: 1 } } });
     });
+    // NOT-006: live inbox badges.
+    void publishInboxChanged(g.tenantId, g.userIds);
     result.sent += g.ids.length;
   }
 }

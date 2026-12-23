@@ -26,9 +26,9 @@ type AudienceType = "ALL_MODULE_USERS" | "STATION" | "ORGANIZATION" | "USERS";
 type AppModule = "STATION" | "FLEET";
 
 const CHANNEL_META: { id: Channel; label: string; hint: string; icon: typeof Phone }[] = [
-  { id: "SMS", label: "Phone / SMS", hint: "Send to the user's phone number", icon: Phone },
+  { id: "SMS", label: "SMS", hint: "Text message to the user's mobile number", icon: Phone },
   { id: "EMAIL", label: "Email", hint: "Send to the user's email address", icon: Mail },
-  { id: "MESSAGE", label: "Message", hint: "WhatsApp-style text (provider later)", icon: MessageSquare },
+  { id: "MESSAGE", label: "WhatsApp", hint: "WhatsApp message to the user's mobile number", icon: MessageSquare },
   { id: "IN_APP", label: "In-app", hint: "Inbox and push notification", icon: Smartphone },
 ];
 

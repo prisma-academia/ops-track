@@ -3,8 +3,10 @@ import { requireExistingTenant } from "@/lib/auth/tenant-page";
 import { DEFAULT_FORMAT_PREFS } from "@/lib/format";
 import { tenantFormatPrefs } from "@/lib/format/tenant";
 import { currentSupportBanner } from "@/lib/auth/impersonation-session";
+import { currentMfaEnrolmentPrompt } from "@/lib/auth/tenant-mfa-settings";
 import { SupportSessionBanner } from "@/components/tenant/support-session-banner";
 import { StepUpDialog } from "@/components/auth/step-up-dialog";
+import { MfaEnrolmentPrompt } from "@/components/profile/mfa-enrolment-prompt";
 
 /**
  * Wraps the entire tenant-admin segment (`admin/auth/*`, `admin/(station)/*`,
@@ -25,12 +27,15 @@ export default async function AdminLayout({
   const prefs = page.tenant ? await tenantFormatPrefs(page.tenant.id) : DEFAULT_FORMAT_PREFS;
   // ID-008: OpsTrack support viewing this workspace is always visible.
   const support = page.tenant ? await currentSupportBanner() : null;
+  // Q5: staff the workspace two-step policy applies to are asked to set it up on every page.
+  const enrol = page.tenant && !support ? await currentMfaEnrolmentPrompt() : null;
   return (
     <FormatProvider prefs={prefs}>
-      {support ? <SupportSessionBanner staff={support.staff} reason={support.reason} readOnly={support.readOnly} expiresAt={support.expiresAt.toISOString()} /> : null}
+      {support ? <SupportSessionBanner staff={support.staff} reason={support.reason} readOnly={support.readOnly} expiresAt={support.expiresAt.toISOString()} actingAs={support.actingAs} sessionId={support.id} /> : null}
       {children}
       {/* ID-005: authenticator prompt when an action needs a fresh code (two-step sign-in on). */}
       <StepUpDialog loginPath="/admin/auth/login" />
+      {enrol ? <MfaEnrolmentPrompt isOwner={enrol.isOwner} policy={enrol.policy} /> : null}
     </FormatProvider>
   );
 }

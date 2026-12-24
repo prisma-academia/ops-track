@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import {
   hashPassword,
   generateTempPassword,
@@ -54,6 +55,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     if (body.password && !actor.isOwner) {
       throw new DomainError(403, "forbidden", "Only the owner can set a password for another user.");
     }
+    await requireTenantStepUp(actor.userId); // Q31: password resets need a fresh code
     const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId } });
     if (!tenant) throw new DomainError(404, "not_found", "Tenant not found.");
 

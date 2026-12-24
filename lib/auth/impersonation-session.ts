@@ -3,6 +3,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { mintHandoff } from "@/lib/auth/handoff";
 import { clearSessionCookie, getSession, readSessionToken } from "@/lib/auth/session";
 import { urls } from "@/lib/hosts";
+import { audit } from "@/lib/auth/audit";
 import type { ImpersonationContext } from "@/lib/db/tenant-context";
 
 /**
@@ -49,14 +50,57 @@ export function impersonationContext(state: SupportSessionState | null): Imperso
 }
 
 /**
+ * Q32: a support edit session logs every change request before it runs, under
+ * the staff member (PLATFORM_USER) with the support session id and the user
+ * acted as, so the owner sees each one even when the action itself writes no
+ * audit row. The action's own rows carry the same id (lib/auth/audit.ts).
+ */
+export async function recordSupportWrite(input: {
+  impersonation: ImpersonationContext;
+  tenantId: string;
+  viewAsUserId: string;
+  method: string;
+  path: string | null;
+  requestId: string | null;
+  ip: string | null;
+  userAgent: string | null;
+}) {
+  await audit({
+    actorType: "PLATFORM_USER",
+    actorId: input.impersonation.platformUserId,
+    action: "support.write",
+    tenantId: input.tenantId,
+    targetType: "ImpersonationLog",
+    targetId: input.impersonation.id,
+    after: { method: input.method, path: input.path, requestId: input.requestId, actingAs: input.viewAsUserId },
+    impersonationId: input.impersonation.id,
+    ip: input.ip,
+    userAgent: input.userAgent,
+  });
+}
+
+/**
  * Console: open the workspace for an active support session of your own.
  * Returns the hand-off URL (code in the fragment, never logged).
  */
-export async function openSupportSession(id: string, actor: { userId: string }, userAgent: string | null, now = new Date()) {
+export async function openSupportSession(
+  id: string,
+  actor: { userId: string; isSuperAdmin?: boolean },
+  userAgent: string | null,
+  now = new Date(),
+  /** Q32: the fresh-code check, run only for a session that can make changes. */
+  opts: { beforeEdit?: () => Promise<void> } = {},
+) {
   const row = await prisma.impersonationLog.findUnique({ where: { id } });
   // Only the staff member who started it opens it: every action maps to their reason.
   if (!row || row.platformUserId !== actor.userId) throw new DomainError(404, "not_found", "Support session not found.");
   if (stateOf(row, now) !== "active") throw new DomainError(409, "impersonation_not_active", "This support session has ended. Start a new one to open the workspace.");
+  if (!row.readOnly) {
+    // Q32: still a super admin, a named user, and a fresh code.
+    if (!actor.isSuperAdmin) throw new DomainError(403, "support_edit_owner_only", "Only a console owner (super admin) can open a support session that can make changes.");
+    if (!row.targetUserId) throw new DomainError(400, "support_edit_needs_user", "This support session names no user to act as. Stop it and start a new one.");
+    await opts.beforeEdit?.();
+  }
   const tenant = await prisma.tenant.findUnique({ where: { id: row.tenantId }, select: { id: true, slug: true } });
   if (!tenant) throw new DomainError(404, "tenant_not_found", "Workspace not found.");
   const user = row.targetUserId
@@ -64,7 +108,7 @@ export async function openSupportSession(id: string, actor: { userId: string }, 
     : await prisma.tenantUser.findFirst({ where: { tenantId: tenant.id, isOwner: true, status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { id: true } });
   if (!user) throw new DomainError(409, "impersonation_no_user", row.targetUserId ? "That user is no longer active in this workspace." : "This workspace has no active owner to view as.");
   const code = await mintHandoff(prisma, { tenantId: tenant.id, userId: user.id, userType: "TENANT", userAgent, impersonationId: row.id }, now);
-  return { url: `${urls.tenant(tenant.slug, "/admin/auth/handoff")}#code=${code}`, viewAsUserId: user.id, expiresAt: row.expiresAt };
+  return { url: `${urls.tenant(tenant.slug, "/admin/auth/handoff")}#code=${code}`, viewAsUserId: user.id, expiresAt: row.expiresAt, readOnly: row.readOnly };
 }
 
 /** Workspace host: may this hand-off open a support session now? Returns the session settings. */
@@ -98,10 +142,15 @@ export async function endSupportSessionFromWorkspace(session: { id: string; impe
 
 /** For the workspace banner: who is viewing, as whom, view only or not, until when. */
 export async function supportBanner(impersonationId: string) {
-  const row = await prisma.impersonationLog.findUnique({ where: { id: impersonationId }, select: { platformUserId: true, readOnly: true, expiresAt: true, endedAt: true, reason: true } });
+  const row = await prisma.impersonationLog.findUnique({ where: { id: impersonationId }, select: { id: true, platformUserId: true, tenantId: true, targetUserId: true, readOnly: true, expiresAt: true, endedAt: true, reason: true } });
   if (!row || row.endedAt) return null;
-  const staff = await prisma.platformUser.findUnique({ where: { id: row.platformUserId }, select: { firstName: true, email: true } });
-  return { staff: staff?.firstName || staff?.email || "OpsTrack support", readOnly: row.readOnly, expiresAt: row.expiresAt, reason: row.reason };
+  const [staff, target] = await Promise.all([
+    prisma.platformUser.findUnique({ where: { id: row.platformUserId }, select: { firstName: true, email: true } }),
+    // Q32: an edit session always names the user acted as; the banner says who.
+    row.targetUserId ? prisma.tenantUser.findFirst({ where: { id: row.targetUserId, tenantId: row.tenantId }, select: { firstName: true, lastName: true, email: true } }) : Promise.resolve(null),
+  ]);
+  const actingAs = target ? [target.firstName, target.lastName].filter(Boolean).join(" ") || target.email : null;
+  return { id: row.id, staff: staff?.firstName || staff?.email || "OpsTrack support", readOnly: row.readOnly, expiresAt: row.expiresAt, reason: row.reason, actingAs };
 }
 
 /** The banner's "End": stop the support session behind this browser's tenant session and clear its cookie. */

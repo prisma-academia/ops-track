@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
@@ -41,6 +42,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (existing.isSystem && existing.name === "Owner") {
       throw new DomainError(409, "system_role", "Owner role is immutable.");
     }
+    // Q31: changing what a role grants needs a fresh code.
+    if (body.permissions !== undefined) await requireTenantStepUp(actor.userId);
     const allowed = new Set<string>(ALL_TENANT_PERMISSION_KEYS);
     const cleaned = body.permissions
       ? filterPermissionsForModule(body.permissions.filter((p) => allowed.has(p)), existing.module)

@@ -5,7 +5,7 @@ export const MFA_POLICIES = ["optional", "owners", "all"] as const;
 export type MfaPolicy = (typeof MFA_POLICIES)[number];
 export const MFA_POLICY_LABELS: Record<MfaPolicy, string> = {
   optional: "Optional: staff can turn it on themselves",
-  owners: "Required for owners (super admins)",
+  owners: "Required for owners (super admins), optional for other staff (default)",
   all: "Required for all staff",
 };
 

@@ -119,6 +119,8 @@ function routeRequest(request: NextRequest) {
     requestHeaders.set("x-request-id", requestId);
     // ID-008: the auth guards refuse mutations in a view-only support session (set here only, never trusted from the caller).
     requestHeaders.set("x-opstrack-method", request.method);
+    // Q32: the path a support edit session changed, for its audit row (set here only).
+    requestHeaders.set("x-opstrack-path", path);
     // UX-003: the scope header is set by this proxy only, never by the caller.
     requestHeaders.delete(SCOPE_HEADER);
     const res = NextResponse.next({ request: { headers: requestHeaders } });

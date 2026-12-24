@@ -29,7 +29,7 @@ import { ok } from "./respond";
  * The handler returns the `data` for the envelope, or a Response to send as is.
  */
 export type RouteAuth =
-  | { kind: "tenant"; permission?: PermissionKey; /** Any one of these (owners always pass). */ anyOf?: readonly PermissionKey[]; module?: "FLEET" | "STATION"; ownerOnly?: boolean; forbiddenMessage?: string }
+  | { kind: "tenant"; permission?: PermissionKey; /** Any one of these (owners always pass). */ anyOf?: readonly PermissionKey[]; module?: "FLEET" | "STATION"; ownerOnly?: boolean; forbiddenMessage?: string; /** Q5: two-step setup routes only (reachable before enrolment). */ allowMfaEnrolment?: boolean }
   | { kind: "platform"; permission?: PermissionKey }
   | { kind: "client"; /** COM-003: only client roles with this capability. */ can?: ClientCapability }
   | { kind: "public" }
@@ -92,7 +92,7 @@ export async function authenticate(auth: RouteAuth, opts?: { mutation?: boolean;
   const request = opts?.request;
   switch (auth.kind) {
     case "tenant": {
-      const actor = await requireTenantActor(auth.permission, auth.module, { mutation: opts?.mutation });
+      const actor = await requireTenantActor(auth.permission, auth.module, { mutation: opts?.mutation, allowMfaEnrolment: auth.allowMfaEnrolment });
       if (auth.ownerOnly) assertTenantOwner(actor, auth.forbiddenMessage);
       if (auth.anyOf && !auth.anyOf.some((k) => hasPermission(actor, k))) throw new DomainError(403, "forbidden", auth.forbiddenMessage ?? "You don't have permission to do this.");
       return actor;

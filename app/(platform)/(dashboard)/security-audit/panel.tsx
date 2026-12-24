@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiGet, apiPatch, apiPost } from "@/lib/client/api";
+import { useConfirm } from "@/components/ds/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -308,30 +309,76 @@ function SignInsTab({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-function StartSupportSession({ tenants, onStarted }: { tenants: Tenant[]; onStarted: () => void }) {
+type SupportUser = { id: string; name: string; email: string; isOwner: boolean };
+const OWNER_DEFAULT = "__owner";
+
+/**
+ * Q32: view only by default. A console owner (super admin) can instead start
+ * a session that can make changes: it needs a named user to act as and a
+ * fresh authenticator code, shows a red banner in the workspace, and every
+ * change in it is logged with the session id.
+ */
+function StartSupportSession({ tenants, onStarted, isSuperAdmin }: { tenants: Tenant[]; onStarted: () => void; isSuperAdmin: boolean }) {
   const [tenantId, setTenantId] = useState("");
   const [reason, setReason] = useState("");
   const [minutes, setMinutes] = useState("30");
+  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [users, setUsers] = useState<SupportUser[]>([]);
+  const [targetUserId, setTargetUserId] = useState(OWNER_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
+  const editing = mode === "edit";
+
+  useEffect(() => {
+    let live = true;
+    if (!tenantId) return;
+    void apiGet<SupportUser[]>(`/api/platform/impersonations/users?tenantId=${encodeURIComponent(tenantId)}`).then((res) => {
+      if (live) setUsers(res.data ?? []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [tenantId]);
+
   async function start() {
+    const target = targetUserId === OWNER_DEFAULT ? undefined : targetUserId;
+    if (editing) {
+      const who = users.find((u) => u.id === target)?.name ?? "this user";
+      const ok = await confirm({
+        title: "Start a support session that can make changes?",
+        description: `You will act as ${who}. The owners are told, the workspace shows a red banner, and every change is logged under your name with this session's id. You'll be asked for a fresh authenticator code.`,
+        confirmLabel: "Start, can make changes",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setMsg(null);
-    const res = await apiPost<{ ownersNotified?: number }>("/api/platform/impersonations", { tenantId, reason, minutes: Number(minutes), readOnly: true });
+    const res = await apiPost<{ ownersNotified?: number }>("/api/platform/impersonations", { tenantId, reason, minutes: Number(minutes), readOnly: !editing, ...(target ? { targetUserId: target } : {}) });
     setBusy(false);
     if (res.error) return setMsg({ ok: false, text: res.error.message });
-    setMsg({ ok: true, text: `Support session recorded. ${res.data?.ownersNotified ? `${res.data.ownersNotified} owner(s) told.` : "The workspace has no active owner to tell."}` });
+    setMsg({ ok: true, text: `Support session recorded${editing ? " (can make changes)" : ""}. ${res.data?.ownersNotified ? `${res.data.ownersNotified} owner(s) told.` : "The workspace has no active owner to tell."}` });
     setReason("");
+    setMode("view");
     onStarted();
   }
   return (
     <div className="space-y-3 rounded-md border p-4">
+      {confirmDialog}
       <p className="text-sm font-medium">Record a support session</p>
-      <p className="text-sm text-muted-foreground">The workspace owners get an in-app message and an e-mail saying who is looking, why and until when.</p>
+      <p className="text-sm text-muted-foreground">The workspace owners get an in-app message and an e-mail saying who is looking, why and until when. View only unless a console owner chooses otherwise.</p>
       <div className="grid gap-3 md:grid-cols-4">
         <div className="space-y-1">
           <Label>Workspace</Label>
-          <Select value={tenantId} onValueChange={setTenantId}>
+          <Select
+            value={tenantId}
+            onValueChange={(v) => {
+              setTenantId(v);
+              setUsers([]);
+              setTargetUserId(OWNER_DEFAULT);
+            }}
+          >
             <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
             <SelectContent>
               {tenants.map((t) => (
@@ -355,14 +402,56 @@ function StartSupportSession({ tenants, onStarted }: { tenants: Tenant[]; onStar
             </SelectContent>
           </Select>
         </div>
+        <div className="space-y-1 md:col-span-2">
+          <Label>{editing ? "Act as (required)" : "View as"}</Label>
+          <Select value={targetUserId} onValueChange={setTargetUserId} disabled={!tenantId}>
+            <SelectTrigger><SelectValue placeholder="Choose a user" /></SelectTrigger>
+            <SelectContent>
+              {!editing && <SelectItem value={OWNER_DEFAULT}>The first owner</SelectItem>}
+              {users.map((u) => (
+                <SelectItem key={u.id} value={u.id}>{u.name}{u.isOwner ? " (owner)" : ""} · {u.email}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {isSuperAdmin && (
+          <div className="space-y-1 md:col-span-2">
+            <Label>Access</Label>
+            <Select
+              value={mode}
+              onValueChange={(v) => {
+                setMode(v as "view" | "edit");
+                if (v === "edit" && targetUserId === OWNER_DEFAULT) setTargetUserId("");
+                if (v === "view" && !targetUserId) setTargetUserId(OWNER_DEFAULT);
+              }}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="view">View only (default)</SelectItem>
+                <SelectItem value="edit">Can make changes (console owners only)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
-      <Button disabled={busy || !tenantId || reason.trim().length < 10} onClick={() => void start()}>Start (view only)</Button>
+      {editing && (
+        <p role="alert" className="rounded-md border border-red-600/40 bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+          Changes are made in the chosen user&apos;s name and logged under yours with this session&apos;s id. The workspace shows a red banner. Only do what the ticket asks.
+        </p>
+      )}
+      <Button
+        variant={editing ? "destructive" : "default"}
+        disabled={busy || !tenantId || reason.trim().length < 10 || (editing && (!targetUserId || targetUserId === OWNER_DEFAULT))}
+        onClick={() => void start()}
+      >
+        {editing ? "Start (can make changes)" : "Start (view only)"}
+      </Button>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm text-emerald-700 dark:text-emerald-400" : "text-sm text-destructive"}>{msg.text}</p>}
     </div>
   );
 }
 
-function Impersonations({ canWrite, tenants, meId }: { canWrite: boolean; tenants: Tenant[]; meId: string }) {
+function Impersonations({ canWrite, tenants, meId, isSuperAdmin }: { canWrite: boolean; tenants: Tenant[]; meId: string; isSuperAdmin: boolean }) {
   const [rows, setRows] = useState<Session[]>([]);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
@@ -391,7 +480,7 @@ function Impersonations({ canWrite, tenants, meId }: { canWrite: boolean; tenant
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">Support &ldquo;view as workspace&rdquo; sessions: who, which workspace, why, and for how long (30 minutes at most, view only by default). Open the workspace from your own active session: it opens in a new tab with a banner, ends when this session stops or runs out, and everything done in it is logged under your name.</p>
-      {canWrite && <StartSupportSession tenants={tenants} onStarted={() => void load()} />}
+      {canWrite && <StartSupportSession tenants={tenants} isSuperAdmin={isSuperAdmin} onStarted={() => void load()} />}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="rounded-md border">
         <Table>
@@ -416,6 +505,7 @@ function Impersonations({ canWrite, tenants, meId }: { canWrite: boolean; tenant
                 <TableCell className="whitespace-nowrap">{r.endedAt ? when(r.endedAt) : `until ${when(r.expiresAt)}`}</TableCell>
                 <TableCell>
                   <Badge variant={r.state === "active" ? "default" : "secondary"}>{r.state}</Badge>
+                  {!r.readOnly && <Badge variant="destructive" className="ml-1">can change</Badge>}
                 </TableCell>
                 <TableCell className="whitespace-nowrap space-x-2">
                   {canWrite && r.state === "active" && r.platformUserId === meId && <Button size="sm" onClick={() => void open(r.id)}>Open workspace</Button>}
@@ -631,7 +721,7 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
   );
 }
 
-export function SecurityAuditPanel({ tenants, canWrite, meId }: { tenants: Tenant[]; canWrite: boolean; meId: string }) {
+export function SecurityAuditPanel({ tenants, canWrite, meId, isSuperAdmin = false }: { tenants: Tenant[]; canWrite: boolean; meId: string; isSuperAdmin?: boolean }) {
   return (
     <Tabs defaultValue="audit">
       <TabsList>
@@ -645,7 +735,7 @@ export function SecurityAuditPanel({ tenants, canWrite, meId }: { tenants: Tenan
         <AuditLog tenants={tenants} />
       </TabsContent>
       <TabsContent value="impersonation" className="pt-4">
-        <Impersonations canWrite={canWrite} tenants={tenants} meId={meId} />
+        <Impersonations canWrite={canWrite} tenants={tenants} meId={meId} isSuperAdmin={isSuperAdmin} />
       </TabsContent>
       <TabsContent value="dsr" className="pt-4">
         <DataRequests tenants={tenants} canWrite={canWrite} />

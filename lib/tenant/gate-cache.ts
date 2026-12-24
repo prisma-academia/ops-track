@@ -15,6 +15,8 @@ const select = {
   settingsJson: true,
   readOnlyAt: true,
   activeModules: true,
+  /** Q5: the workspace two-step sign-in policy (lib/auth/tenant-mfa-policy.ts). */
+  staffMfaPolicy: true,
   modules: { where: { status: "ACTIVE" as const } },
 };
 

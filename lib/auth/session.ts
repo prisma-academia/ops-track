@@ -127,6 +127,10 @@ export type LoadedSession = {
   mfaAt: Date | null;
   /** ID-008: set on an OpsTrack support ("view as") session. */
   impersonationId: string | null;
+  /** ID-003: the enrolled app install this session belongs to (null for browsers). */
+  deviceId: string | null;
+  /** ID-004: set on kiosk sessions. */
+  idleLimitSec: number | null;
 };
 
 export async function getSession(token: string | null | undefined): Promise<LoadedSession | null> {
@@ -142,6 +146,8 @@ export async function getSession(token: string | null | undefined): Promise<Load
     expiresAt: s.expiresAt,
     mfaAt: s.mfaAt ?? null,
     impersonationId: s.impersonationId ?? null,
+    deviceId: s.deviceId ?? null,
+    idleLimitSec: s.idleLimitSec ?? null,
   };
 }
 

@@ -457,6 +457,10 @@ export const ERROR_CATALOGUE = {
   // OPS-008: tenant-level restore from a restored backup copy
   restore_source_unconfigured: 409,
   restore_table_unknown: 400,
+  // Q32: support sessions that can make changes (super admin, fresh code, named user)
+  support_edit_owner_only: 403,
+  support_edit_needs_user: 400,
+  support_action_forbidden: 403,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

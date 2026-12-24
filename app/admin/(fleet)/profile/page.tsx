@@ -6,6 +6,7 @@ import { TenantProfileView } from "@/components/profile/tenant-profile-view";
 import { NotificationPreferences } from "@/components/profile/notification-preferences";
 import { SessionsDevices } from "@/components/profile/sessions-devices";
 import { TwoStepCard } from "@/components/profile/two-step-card";
+import { MfaPolicyCard } from "@/components/profile/mfa-policy-card";
 
 export default async function FleetProfilePage() {
   const actor = await requireTenantPage(undefined, "FLEET");
@@ -73,6 +74,7 @@ export default async function FleetProfilePage() {
       <TenantProfileView initialUser={initialUser} />
       <NotificationPreferences />
       <TwoStepCard />
+      {user.isOwner ? <MfaPolicyCard /> : null}
       <SessionsDevices />
     </div>
   );

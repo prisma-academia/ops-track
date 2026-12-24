@@ -391,6 +391,8 @@ import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route
 import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
 import * as opsTenantRestorePreview from "@/app/api/platform/operations/tenant-restore/preview/route";
 import * as opsTenantRestoreCopy from "@/app/api/platform/operations/tenant-restore/copy/route";
+import * as tenantMfaPolicy from "@/app/api/tenant/mfa/policy/route";
+import * as conSupportSessionUsers from "@/app/api/platform/impersonations/users/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -896,4 +898,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/preview", tag: "Console", summary: "Tenant-level restore, step 1: a workspace's rows in the restored backup copy that live no longer has, per table (OPS-008)", spec: opsTenantRestorePreview.POST.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/copy", tag: "Console", summary: "Tenant-level restore, step 2: copy chosen rows of one table from the backup copy back into live (OPS-008)", spec: opsTenantRestoreCopy.POST.spec },
+  { method: "GET", path: "/tenant/mfa/policy", tag: "Workspace", summary: "Who must use two-step sign-in in the workspace, and how many staff still have to set it up (owner, Q5)", spec: tenantMfaPolicy.GET.spec },
+  { method: "PUT", path: "/tenant/mfa/policy", tag: "Workspace", summary: "Owner sets the two-step sign-in policy: owners (default), everyone or optional; needs a fresh code (Q5)", spec: tenantMfaPolicy.PUT.spec },
+  { method: "GET", path: "/platform/impersonations/users", tag: "Console", summary: "Active users of a workspace a support session can act as, owners first, e-mails masked (Q32)", spec: conSupportSessionUsers.GET.spec },
 ];

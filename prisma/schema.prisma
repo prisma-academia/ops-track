@@ -208,6 +208,8 @@ model Tenant {
   readOnlyAt        DateTime?
   /// CON-003: end of the cooling-off window once deletion is scheduled (status PENDING_DELETION).
   deletionDueAt     DateTime?
+  /// Q5 (ID-005): who must use two-step sign-in in this workspace: "owners" (default), "all" or "optional".
+  staffMfaPolicy    String       @default("owners")
 
   // Trial lifecycle — managed by platform admin
   trialDays       Int       @default(14)

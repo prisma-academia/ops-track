@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { BULK_REAPPLY_MAX, reapplyRoles } from "@/lib/auth/role-drift";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 
 const Keys = z.array(z.string().min(1).max(120)).max(500);
 
@@ -15,5 +16,8 @@ export const POST = defineRoute({
   body: z.object({
     items: z.array(z.object({ userId: z.string().min(1).max(100), module: z.enum(["STATION", "FLEET"]), expect: z.object({ added: Keys, missing: Keys }) })).min(1).max(BULK_REAPPLY_MAX),
   }),
-  handler: async ({ actor, body, meta }) => reapplyRoles({ actor, items: body.items, meta }),
+  handler: async ({ actor, body, meta }) => {
+    await requireTenantStepUp(actor.userId); // Q31: role changes need a fresh code
+    return reapplyRoles({ actor, items: body.items, meta });
+  },
 });

@@ -32,12 +32,16 @@ export async function listExceptions(scope: { tenantId: string; userId: string; 
       owner: { select: { id: true, firstName: true, lastName: true } },
       // EXC-002: the pump an equipment fault keeps out of service.
       pump: { select: { id: true, name: true, status: true } },
+      // US-4.4: who a shortage resolved as STAFF_RECEIVABLE is charged to.
+      chargedTo: { select: { id: true, firstName: true, lastName: true } },
+      chargedAmount: true,
     },
     orderBy: { createdAt: "asc" },
     take: 2000,
   });
   let items = rows.map((r) => ({
     ...r,
+    chargedAmount: r.chargedAmount == null ? null : Number(r.chargedAmount),
     dueAt: effectiveDueAt(r),
     overdue: isOverdue(r, now) || r.status === "ESCALATED",
     actions: exceptionMachine.allowed(r.status).filter((a) => a !== "escalate"),

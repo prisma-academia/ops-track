@@ -126,6 +126,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "scorecards", title: "Attendant scorecards", href: "/admin/station/scorecards", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_SHIFTS_READ.key },
           // STN-013: generator hours, fuel and power cost per litre sold, by month.
           { key: "powerReport", title: "Generator & power", href: "/admin/station/power-report", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
+          // EXC-001 (US-4.4): cash shortages charged to staff, per person.
+          { key: "staffReceivables", title: "Staff receivables", href: "/admin/station/staff-receivables", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_TICKETS_READ.key },
         ],
       },
       // TENANT_TICKETS_READ is preferred; existing roles keep waybills access via the page fallback.

@@ -4,7 +4,10 @@ import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
 import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context";
 import { requiresOpeningGapConfirmation } from "@/lib/dipping/expected-opening";
-import { SalesReportDetails } from "./sales-report-details";
+import { SalesReportHeader } from "./sales-report-header";
+import { SalesReportPayments } from "./sales-report-payments";
+import { DipCorrectionDialog } from "./dip-correction-dialog";
+import { saleFlow, saleMetrics, type SalesReportRow } from "./sales-report-model";
 
 const userSelect = {
   select: {
@@ -146,6 +149,7 @@ export default async function SalesReportDetailsPage({
     sessionId: string;
     tankName: string;
     closingLiters: number;
+    tankId: string;
   };
 
   let dippingContext: DippingUiContext | null = null;
@@ -161,6 +165,7 @@ export default async function SalesReportDetailsPage({
       sessionId: session.id,
       tankName: session.tank.name,
       closingLiters: Number(linkedDippingClosing.closingLiters),
+      tankId: session.tankId,
     };
     dippingContext = base;
     if (
@@ -171,17 +176,31 @@ export default async function SalesReportDetailsPage({
     }
   }
 
-  const serializedReport = JSON.parse(JSON.stringify(report));
+  const serializedReport: SalesReportRow = JSON.parse(JSON.stringify(report));
   if (!serializedReport.dippingClosing && linkedDippingClosing) {
     serializedReport.dippingClosing = JSON.parse(JSON.stringify(linkedDippingClosing));
   }
 
+  // UX-008: totals and payment lines are worked out here; only the table,
+  // dialogs and sheet ship to the browser.
+  const flow = saleFlow(serializedReport);
+  const metrics = saleMetrics(flow.parent, flow.children, flow.paymentLines);
+
   return (
-    <SalesReportDetails
-      report={serializedReport}
-      dippingAlert={dippingAlert}
-      dippingContext={dippingContext}
-      canCorrectDipping={hasPermission(actor, PERMISSIONS.TENANT_DIPPINGS_WRITE.key)}
-    />
+    <div className="space-y-6">
+      <SalesReportHeader report={serializedReport} metrics={metrics} dippingAlert={dippingAlert}>
+        <DipCorrectionDialog
+          stationId={serializedReport.stationId}
+          dip={dippingContext ?? dippingAlert}
+          hasSession={Boolean(serializedReport.dippingClosing?.session)}
+          canCorrectDipping={hasPermission(actor, PERMISSIONS.TENANT_DIPPINGS_WRITE.key)}
+        />
+      </SalesReportHeader>
+      <SalesReportPayments
+        stationId={serializedReport.stationId}
+        reportId={serializedReport.id}
+        paymentLines={flow.paymentLines}
+      />
+    </div>
   );
 }

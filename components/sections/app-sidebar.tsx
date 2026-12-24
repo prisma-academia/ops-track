@@ -12,17 +12,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Building01Icon,
-  CheckmarkCircle01Icon,
-  TruckDeliveryIcon,
-  ArrowUpDownIcon,
-} from "@hugeicons/core-free-icons";
 import { NavItem, NavMain } from "./main-nav";
+import { ChevronsUpDown as ArrowUpDownIcon, Building as Building01Icon, CircleCheck as CheckmarkCircle01Icon, Truck as TruckDeliveryIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { canonicalHref } from '@/lib/workspace/routes';
 
 export function isStationAdminPath(pathname: string | null): boolean {
   if (!pathname) return false;
@@ -41,17 +37,23 @@ interface AppSidebarProps {
   stations?: { id: string; name: string; code: string; organization?: { name: string | null; slug: string | null; logoUrl: string | null; type: string | null } }[];
   tenant?: { name: string; slug: string; logoUrl: string | null };
   internalOrganizations?: { id: string; name: string; slug: string | null; logoUrl: string | null }[];
+  /** UX-003: subtitle under the title (the active lens); defaults to the module name. */
+  subtitle?: string;
+  /** UX-003: shown above the nav below the lg breakpoint, where the header has no room (lens switcher, scope chip). */
+  mobileTop?: React.ReactNode;
 }
 
-export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, context, enabledModules, stations = [], tenant, internalOrganizations: explicitInternalOrgs }: AppSidebarProps) {
-  const { isMobile } = useSidebar();
+export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, context, enabledModules, stations = [], tenant, internalOrganizations: explicitInternalOrgs, subtitle, mobileTop }: AppSidebarProps) {
+  const { isMobile, setOpenMobile } = useSidebar();
   const [openCommand, setOpenCommand] = useState(false);
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  // UX-003: old and new URLs name the same page; compare on the new form.
+  const pathname = rawPathname ? canonicalHref(rawPathname) : rawPathname;
   const isFleet =
     !!pathname?.startsWith("/admin") &&
     !pathname.startsWith("/admin/auth") &&
     !isStationAdminPath(pathname);
-  const moduleName = isFleet ? "Fleet Management" : "Station Management";
+  const moduleName = subtitle ?? (isFleet ? "Fleet Management" : "Station Management");
 
   const showStationSwitch = context !== "platform" && (!enabledModules || enabledModules.includes("operations") || enabledModules.includes("stations") || enabledModules.includes("station"));
   const showFleetSwitch = context !== "platform" && (!enabledModules || enabledModules.includes("fleet"));
@@ -106,14 +108,14 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                       </div>
                     ) : (
                       <div className="flex aspect-square size-8 items-center justify-center rounded-md border border-border/40 bg-primary/10 text-primary">
-                        <HugeiconsIcon icon={Building01Icon} size={16} strokeWidth={2} className="size-4" />
+                        <AppIcon icon={Building01Icon} size={16} strokeWidth={2} className="size-4" />
                       </div>
                     )}
                     <div className="grid flex-1 text-left text-sm leading-tight">
                       <span className="truncate font-bold">{title}</span>
                       <span className="truncate text-xs text-muted-foreground">{moduleName}</span>
                     </div>
-                    <HugeiconsIcon icon={ArrowUpDownIcon} size={16} strokeWidth={2} className="ml-auto size-4" />
+                    <AppIcon icon={ArrowUpDownIcon} size={16} strokeWidth={2} className="ml-auto size-4" />
                   </SidebarMenuButton>
 
                   <CommandDialog open={openCommand} onOpenChange={setOpenCommand} title="Switch Module" description="Select a module or organization">
@@ -124,13 +126,13 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                         {showFleetSwitch && (
                           <CommandGroup heading="Fleet Organisation">
                             <CommandItem 
-                              onSelect={() => { setOpenCommand(false); window.location.href = "/admin"; }}
+                              onSelect={() => { setOpenCommand(false); window.location.href = "/admin/fleet"; }}
                               className="flex items-center gap-2.5 py-2 cursor-pointer"
                             >
                               {tenant?.logoUrl ? (
                                 <img src={tenant.logoUrl} alt="" className="h-8 w-8 object-contain" />
                               ) : (
-                                <HugeiconsIcon icon={TruckDeliveryIcon} size={16} strokeWidth={2} className="h-4 w-4 text-muted-foreground" />
+                                <AppIcon icon={TruckDeliveryIcon} size={16} strokeWidth={2} className="h-4 w-4 text-muted-foreground" />
                               )}
                               <div className="flex flex-col flex-1">
                                 <span className="font-extrabold">{tenant?.name ?? "Admin Fleet"}</span>
@@ -138,7 +140,7 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                                   <span className="text-sm text-muted-foreground">{tenant.slug}</span>
                                 )}
                               </div>
-                              {isFleet && <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} strokeWidth={2} className="ml-auto h-4 w-4 text-primary" />}
+                              {isFleet && <AppIcon icon={CheckmarkCircle01Icon} size={16} strokeWidth={2} className="ml-auto h-4 w-4 text-primary" />}
                             </CommandItem>
                           </CommandGroup>
                         )}
@@ -151,17 +153,16 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                                   key={org.slug || org.name} 
                                   onSelect={() => {
                                     setOpenCommand(false);
-                                    // Setting active-org-id or if it expects a station, we just pass the ID.
-                                    // The dashboard layout will handle if the ID belongs to an org.
-                                    document.cookie = `active-station-id=${org.id}; path=/;`;
-                                    window.location.href = "/admin/station";
+                                    // UX-003: the scope is set through the URL; the proxy
+                                    // remembers it in a server-set cookie and the layout checks it.
+                                    window.location.href = `/admin/station?scope=org:${encodeURIComponent(org.id)}`;
                                   }}
                                   className="flex items-center gap-2.5 py-2 cursor-pointer"
                                 >
                                   {org.logoUrl ? (
                                     <img src={org.logoUrl} alt="" className="h-8 w-8 object-contain" />
                                   ) : (
-                                    <HugeiconsIcon icon={Building01Icon} size={16} strokeWidth={2} className="h-4 w-4 text-muted-foreground" />
+                                    <AppIcon icon={Building01Icon} size={16} strokeWidth={2} className="h-4 w-4 text-muted-foreground" />
                                   )}
                                   <div className="flex flex-col flex-1">
                                     <span className="font-extrabold">{org.name}</span>
@@ -169,7 +170,7 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                                       <span className="text-sm text-muted-foreground">{org.slug}</span>
                                     )}
                                   </div>
-                                  {isActiveOrg && <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} strokeWidth={2} className="ml-auto h-4 w-4 text-primary" />}
+                                  {isActiveOrg && <AppIcon icon={CheckmarkCircle01Icon} size={16} strokeWidth={2} className="ml-auto h-4 w-4 text-primary" />}
                                 </CommandItem>
                               );
                             })}
@@ -208,7 +209,14 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
         {/* ---------------- Content ---------------- */}
         <SidebarContent className="overflow-hidden">
           <ScrollArea className="h-[calc(100vh-100px)]">
-            <div className="px-4">
+            <div
+              className="px-4"
+              // UX-003: on phones the sidebar is a sheet; close it once a link is followed.
+              onClickCapture={(e) => {
+                if (isMobile && (e.target as HTMLElement).closest("a[href]")) setOpenMobile(false);
+              }}
+            >
+              {mobileTop ? <div className="mb-4 flex flex-col gap-3 lg:hidden">{mobileTop}</div> : null}
               <NavMain items={items} />
             </div>
           </ScrollArea>

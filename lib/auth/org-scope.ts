@@ -1,7 +1,7 @@
 import { TenantActor } from "./permissions";
 import { AuthError } from "./guards";
 import { prisma } from "@/lib/db/client";
-import { cookies } from "next/headers";
+import { requestedScope } from "@/lib/workspace/scope-server";
 
 /**
  * For Station module queries: fleet-wide users see only INTERNAL org stations.
@@ -34,6 +34,15 @@ export function fleetModuleFilter(actor: TenantActor) {
 }
 
 /**
+ * fleetModuleFilter for queries on Organization itself, where the scope is
+ * the row's own id (Organization has no organizationId column).
+ */
+export function fleetOrganizationRowFilter(actor: TenantActor): { id?: string } {
+  const scoped = fleetModuleFilter(actor) as { organizationId?: string };
+  return scoped.organizationId ? { id: scoped.organizationId } : {};
+}
+
+/**
  * Generic org filter for org-scoped users.
  * Org-scoped users see only their org. Fleet-wide users see all.
  */
@@ -54,11 +63,13 @@ export function assertOrgAccess(actor: TenantActor, resourceOrgId: string | null
 }
 
 /**
- * Resolves the effective organization ID for station module queries by reading
- * the `active-station-id` cookie. The cookie value can be:
- *   - "all"          → no org filter (fleet-wide users see everything)
- *   - a station ID   → resolve to that station's organizationId
- *   - an org ID      → use directly
+ * Resolves the effective organization ID for station module queries from the
+ * workspace scope (UX-003: `?scope=`, remembered in a server-set cookie; the
+ * old `active-station-id` cookie is still read). The scope can be:
+ *   - all                → no org filter (fleet-wide users see everything)
+ *   - station:<id>       → resolve to that station's organizationId
+ *   - org:<id>           → use directly (if it exists in this tenant)
+ *   - a bare legacy id   → tried as a station, then as an organisation
  *
  * Org-scoped actors always return their own organizationId regardless of the cookie.
  * 
@@ -70,25 +81,25 @@ export async function resolveActiveOrgId(actor: TenantActor): Promise<string | n
     return actor.organizationId;
   }
 
-  const jar = await cookies();
-  const activeStationId = jar.get("active-station-id")?.value || "all";
-
-  if (activeStationId === "all") {
+  const scope = await requestedScope();
+  if (!scope || scope.kind === "all") {
     return null; // No org filter
   }
 
-  // Try as a station ID first
-  const station = await prisma.station.findUnique({
-    where: { id: activeStationId },
-    select: { organizationId: true },
-  });
-  if (station?.organizationId) {
-    return station.organizationId;
+  // Lookups go through the tenant-scoped client, so an id from another tenant finds nothing.
+  if (scope.kind !== "org") {
+    const station = await prisma.station.findUnique({
+      where: { id: scope.id },
+      select: { organizationId: true },
+    });
+    if (station?.organizationId) {
+      return station.organizationId;
+    }
+    if (scope.kind === "station") return null;
   }
 
-  // Try as an organization ID
   const org = await prisma.organization.findUnique({
-    where: { id: activeStationId },
+    where: { id: scope.id },
     select: { id: true },
   });
   if (org) {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { addDays, format } from "date-fns";
+import { usePathname, useRouter } from "next/navigation";
 import { type DateRange } from "react-day-picker";
 import { Filter } from "lucide-react";
 
@@ -86,17 +87,30 @@ function fmtMoney(n: number) {
   return `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** "YYYY-MM-DD" → local Date at midnight (for the date picker). */
+function dayToLocal(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 export function SalesReportsManager({
   initialReports,
   stations,
+  range,
+  limited,
 }: {
   initialReports: SalesReportRow[];
   stations: { id: string; name: string; code: string }[];
+  /** Calendar days loaded by the server (PERF-001); changing dates reloads this range. */
+  range: { from: string; to: string };
+  limited: { kind: "rows"; cap: number } | { kind: "span" } | null;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = React.useState(false);
   const [draftDateRange, setDraftDateRange] = React.useState<DateRange | undefined>({
-    from: addDays(new Date(), -30),
-    to: new Date(),
+    from: dayToLocal(range.from),
+    to: dayToLocal(range.to),
   });
   const [draftStationIds, setDraftStationIds] = React.useState<string[]>([]);
   const [draftStatus, setDraftStatus] = React.useState<string>("ALL");
@@ -119,7 +133,16 @@ export function SalesReportsManager({
     setAppliedDebtOperator(draftDebtOperator);
     setAppliedDebtAmount(draftDebtAmount);
     setIsOpen(false);
+    // Dates outside what the server loaded: ask it for that range.
+    const from = draftDateRange?.from ? format(draftDateRange.from, "yyyy-MM-dd") : null;
+    const to = draftDateRange?.to ? format(draftDateRange.to, "yyyy-MM-dd") : from;
+    if (!from) router.push(pathname);
+    else if (from !== range.from || to !== range.to) router.push(`${pathname}?from=${from}&to=${to}`);
   }, [
+    router,
+    pathname,
+    range.from,
+    range.to,
     draftDateRange,
     draftStationIds,
     draftStatus,
@@ -129,6 +152,7 @@ export function SalesReportsManager({
   ]);
 
   const clearFilters = React.useCallback(() => {
+    router.push(pathname); // back to the default window (last 31 days)
     setDraftDateRange(undefined);
     setDraftStationIds([]);
     setDraftStatus("ALL");
@@ -142,7 +166,7 @@ export function SalesReportsManager({
     setAppliedDebtOperator("ALL");
     setAppliedDebtAmount("");
     setIsOpen(false);
-  }, []);
+  }, [router, pathname]);
 
   const groupedSales = React.useMemo<GroupedSale[]>(() => {
     const baseFiltered = initialReports.filter((report) => {
@@ -649,6 +673,17 @@ export function SalesReportsManager({
           Review, verify, and approve daily station sales logs, tank dippings, and payments.
         </p>
       </div>
+
+      <p className="text-sm text-muted-foreground">
+        Showing {formatHumanReadableDateOnly(range.from)} – {formatHumanReadableDateOnly(range.to)}. Use Filters to choose other dates.
+      </p>
+      {limited ? (
+        <p role="status" className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          {limited.kind === "rows"
+            ? `Only the latest ${limited.cap.toLocaleString()} sales in this period are shown. Choose a shorter date range to see all of them.`
+            : "Date ranges are limited to one year at a time. The start date was moved forward."}
+        </p>
+      ) : null}
 
       <TableInsightCards leftStats={leftStats} chartStats={chartStats} breakdownTitle="Status Breakdown" />
 

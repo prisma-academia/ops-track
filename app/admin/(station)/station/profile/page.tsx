@@ -3,6 +3,10 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PageHeader } from "@/components/shell";
 import { TenantProfileView } from "@/components/profile/tenant-profile-view";
+import { NotificationPreferences } from "@/components/profile/notification-preferences";
+import { SessionsDevices } from "@/components/profile/sessions-devices";
+import { TwoStepCard } from "@/components/profile/two-step-card";
+import { MfaPolicyCard } from "@/components/profile/mfa-policy-card";
 
 export default async function StationProfilePage() {
   const actor = await requireTenantPage(undefined, "STATION");
@@ -49,6 +53,7 @@ export default async function StationProfilePage() {
     lastName: user.lastName,
     otherName: user.otherName,
     phone: user.phone,
+    phoneVerifiedAt: user.phoneVerifiedAt,
     isOwner: user.isOwner,
     status: user.status,
     bannedReason: user.bannedReason,
@@ -68,6 +73,10 @@ export default async function StationProfilePage() {
     <div className="space-y-6">
       <PageHeader title="My Profile" backHref="/admin/station" />
       <TenantProfileView initialUser={initialUser} />
+      <NotificationPreferences />
+      <TwoStepCard />
+      {user.isOwner ? <MfaPolicyCard /> : null}
+      <SessionsDevices />
     </div>
   );
 }

@@ -151,7 +151,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
               >
                 <div className="font-semibold text-sm">Prepaid Deposit Wallet</div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Client tops up deposit via Paystack. Fuel is deducted at pump rate.
+                  Client pays a deposit to your account; staff record it. Fuel is deducted at pump rate.
                 </div>
               </button>
 
@@ -166,7 +166,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
               >
                 <div className="font-semibold text-sm">Postpaid Credit (Debt)</div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  Client collects fuel on approved credit limit and settles periodically via Paystack.
+                  Client collects fuel on approved credit limit and settles periodically; staff record each payment.
                 </div>
               </button>
             </div>
@@ -233,7 +233,7 @@ export function CreateClientForm({ stations }: { stations: StationOption[] }) {
                 >
                   <div className="min-w-0 pr-2">
                     <div className="truncate font-semibold">{st.name}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{st.code} {st.state ? `• ${st.state}` : ""}</div>
+                    <div className="text-xs text-muted-foreground font-mono">{st.code} {st.state ? `• ${st.state}` : ""}</div>
                   </div>
                   <div
                     className={`size-4 rounded flex items-center justify-center shrink-0 border ${

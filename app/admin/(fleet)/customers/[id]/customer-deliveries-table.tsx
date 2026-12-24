@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable, DataTableColumnHeader, type DataTableFilterField } from "@/components/tables";
 import { Truck, Printer } from "lucide-react";
@@ -10,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { deliveryPdfHref } from "@/lib/fleet/delivery-pdf";
 
 export type CustomerDeliveryRow = {
   id: string;
@@ -69,7 +69,7 @@ export function CustomerDeliveriesTable({
           return (
             <div className="flex flex-col">
               <span className="text-foreground text-xs font-medium">{format(date, "MMM d, yyyy")}</span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {formatDistanceToNow(date, { addSuffix: true })}
               </span>
             </div>
@@ -94,7 +94,7 @@ export function CustomerDeliveriesTable({
               </Avatar>
               <div className="flex flex-col">
                 <span className="font-medium text-foreground text-xs">{truckName}</span>
-                <span className="text-[11px] text-muted-foreground font-mono">
+                <span className="text-xs text-muted-foreground font-mono">
                   {plate !== "—" ? plate : "Direct Delivery"}
                   {driver && plate !== "—" ? ` • ${driver}` : ""}
                 </span>
@@ -202,7 +202,7 @@ export function CustomerDeliveriesTable({
             <Badge
               variant="outline"
               className={cn(
-                "text-[10px] uppercase tracking-wider font-semibold",
+                "text-xs uppercase tracking-wider font-semibold",
                 (status === "CLEARED" || status === "COMPLETED") &&
                   "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800",
                 status === "PART_PAID" &&
@@ -225,10 +225,10 @@ export function CustomerDeliveriesTable({
         header: () => <span className="text-right block pr-2">Actions</span>,
         cell: ({ row }) => {
           const invoiceHref = customerId
-            ? `/admin/customers/${customerId}/invoice/${row.original.id}`
+            ? `/admin/fleet/customers/${customerId}/invoice/${row.original.id}`
             : organizationId
-              ? `/admin/organizations/${organizationId}/invoice/${row.original.id}`
-              : `/admin/deliveries/${row.original.id}/print`;
+              ? `/admin/workspace/organizations/${organizationId}/invoice/${row.original.id}`
+              : deliveryPdfHref(row.original.id);
           return (
             <div className="flex items-center justify-end gap-1.5 pr-1" onClick={(e) => e.stopPropagation()}>
               <Button
@@ -238,10 +238,10 @@ export function CustomerDeliveriesTable({
                 asChild
                 title="Print Delivery Invoice"
               >
-                <Link href={invoiceHref}>
+                <a href={invoiceHref}>
                   <Printer className="w-3.5 h-3.5 mr-1.5" />
                   <span>Print</span>
-                </Link>
+                </a>
               </Button>
             </div>
           );
@@ -265,7 +265,7 @@ export function CustomerDeliveriesTable({
       }
       pageSize={10}
       hideDateFilter
-      rowHref={rowHref || ((row) => `/admin/deliveries/${row.id}`)}
+      rowHref={rowHref || ((row) => `/admin/fleet/deliveries/${row.id}`)}
     />
   );
 }

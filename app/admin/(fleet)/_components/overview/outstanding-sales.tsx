@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { Invoice01Icon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { ReceiptText as Invoice01Icon } from "lucide-react";
 
 export function OutstandingSales({ data }: { data: FleetOverviewData }) {
   return (

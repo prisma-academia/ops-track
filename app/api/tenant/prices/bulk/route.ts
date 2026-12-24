@@ -7,6 +7,8 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { ProductType } from "@/lib/generated/prisma/client";
 import { notifyStationManagersPriceChange } from "@/lib/notifications/price-notifications";
+import { proposePrices } from "@/lib/pricing/price-service";
+import { notifyPriceApprovers } from "@/lib/pricing/price-events";
 
 const BulkPriceSchema = z.object({
   prices: z.object({
@@ -17,6 +19,7 @@ const BulkPriceSchema = z.object({
   }).refine((data) => Object.keys(data).length > 0, "At least one price must be provided"),
   stationIds: z.array(z.string().uuid()).min(1),
   effectiveFrom: z.string().optional().or(z.literal("")),
+  reason: z.string().trim().max(500).optional(),
 });
 
 export async function POST(request: Request) {
@@ -40,26 +43,15 @@ export async function POST(request: Request) {
 
     const effectiveDate = body.effectiveFrom ? new Date(body.effectiveFrom) : new Date();
 
-    const result = await prisma.$transaction(async (tx) => {
-      const created = [];
-      for (const stationId of body.stationIds) {
-        for (const [productTypeStr, price] of Object.entries(body.prices)) {
-          if (price !== undefined) {
-            const pc = await tx.priceControl.create({
-              data: {
-                tenantId: actor.tenantId,
-                stationId,
-                productType: productTypeStr as ProductType,
-                pricePerLiter: price,
-                effectiveFrom: effectiveDate,
-              },
-            });
-            created.push(pc);
-          }
-        }
-      }
-      return created;
-    });
+    // PRC-001: one write path. Within the allowed deviation a price admin's change applies now; bigger jumps wait for approval.
+    const items = body.stationIds.flatMap((stationId) =>
+      Object.entries(body.prices)
+        .filter(([, price]) => price !== undefined)
+        .map(([productType, price]) => ({ stationId, productType: productType as ProductType, pricePerLiter: price as number })),
+    );
+    const result = await prisma.$transaction((tx) => proposePrices(actor, { items, effectiveFrom: effectiveDate, reason: body.reason, source: "BULK" }, tx));
+    const applied = result.filter((r) => r.status === "APPROVED");
+    const pending = result.filter((r) => r.status === "PROPOSED");
 
     await audit({
       actorType: "TENANT_USER",
@@ -73,28 +65,27 @@ export async function POST(request: Request) {
         stationIds: body.stationIds,
         effectiveFrom: effectiveDate,
         count: result.length,
+        applied: applied.length,
+        pending: pending.length,
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
 
-    // Notify station managers using the mobile app for each affected station
-    const pricesPayload: Record<string, number> = {};
-    for (const [fuelType, price] of Object.entries(body.prices)) {
-      if (price !== undefined) pricesPayload[fuelType] = price;
-    }
-
+    // Notify station managers only about prices that were applied.
     for (const station of stations) {
+      const mine = applied.filter((r) => r.stationId === station.id);
+      if (!mine.length) continue;
       await notifyStationManagersPriceChange({
         tenantId: actor.tenantId,
         actorId: actor.userId,
         station: { id: station.id, name: station.name },
-        prices: pricesPayload,
+        prices: Object.fromEntries(mine.map((r) => [r.productType, Number(r.pricePerLiter)])),
         effectiveDate,
       });
     }
-
-    return ok({ count: result.length, prices: result });
+    if (pending.length) await notifyPriceApprovers(actor.tenantId, actor.userId, pending.length);
+    return ok({ count: result.length, applied: applied.length, pending: pending.length, changes: result });
   } catch (e) {
     return handleError(e);
   }

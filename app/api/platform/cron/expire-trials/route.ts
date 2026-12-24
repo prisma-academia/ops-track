@@ -1,59 +1,22 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/client";
-import { revokeAllSessionsForTenant } from "@/lib/auth/session";
-import { sendEmail } from "@/lib/email/send";
+import { requireCron } from "@/lib/api/cron-auth";
+import { defineRoute } from "@/lib/api/define-route";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
+import { expireTrials } from "@/lib/billing/legacy-trial-jobs";
 
 /**
  * Vercel Cron: 0 6 * * *  (daily at 06:00 UTC)
  * Suspends tenants whose trial has expired and have no active subscription.
+ * Scheduler secret (requireCron); the answer is the report, not the envelope.
  */
-export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const now = new Date();
-
-  // Find expired-trial tenants with no active subscription
-  const expired = await prisma.tenant.findMany({
-    where: {
-      status: "ACTIVE",
-      trialEndsAt: { lt: now },
-      subscriptions: { none: { status: "ACTIVE", endDate: { gt: now } } },
-    },
-    include: {
-      users: { where: { isOwner: true }, take: 1, select: { email: true, firstName: true } },
-    },
-  });
-
-  let suspended = 0;
-  for (const tenant of expired) {
-    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: "SUSPENDED" } });
-    await revokeAllSessionsForTenant(tenant.id);
-    await prisma.activityLog.create({
-      data: {
-        tenantId: tenant.id,
-        actorType: "SYSTEM",
-        actorId: "cron:expire-trials",
-        action: "tenant.trial_expired",
-        targetType: "Tenant",
-        targetId: tenant.id,
-        afterJson: { status: "SUSPENDED", reason: "trial_expired" },
-      },
-    });
-    const owner = tenant.users[0];
-    if (owner) {
-      try {
-        await sendEmail({
-          to: owner.email,
-          subject: "Your OpsTrack trial has ended",
-          html: `<p>Hi ${owner.firstName ?? "there"},</p><p>Your OpsTrack trial for <strong>${tenant.name}</strong> has ended. Please contact us to continue using the platform.</p>`,
-        });
-      } catch { /* ignore email errors */ }
-    }
-    suspended++;
-  }
-
-  return NextResponse.json({ suspended, checked: expired.length });
+async function run({ request }: { request: Request }) {
+  const denied = requireCron(request);
+  if (denied) return denied;
+  // BIL-008: with self-serve billing on, /api/platform/cron/billing owns the lifecycle.
+  if (selfServeBillingEnabled()) return NextResponse.json({ skipped: "self_serve_billing" });
+  return NextResponse.json(await expireTrials());
 }
+
+export const GET = defineRoute({ auth: { kind: "public" }, handler: run });
+// Schedulers may call with POST; same handler.
+export const POST = defineRoute({ auth: { kind: "public" }, csrf: false, idempotent: false, handler: run });

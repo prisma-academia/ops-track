@@ -11,9 +11,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { Building02Icon, FuelStationIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Archive, CheckCircle2, PauseCircle, Plus, Minus, RotateCcw } from "lucide-react";
+import { Building2 as Building02Icon, Fuel as FuelStationIcon, Users as UserGroupIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
+import { toast } from "sonner";
 
 // ── Lifecycle actions (existing) ────────────────────────────────────────────
 
@@ -21,10 +22,18 @@ export function TenantActions({ tenantId, status }: { tenantId: string; status: 
   const [pending, setPending] = useState<string | null>(null);
 
   async function run(action: "suspend" | "archive" | "restore") {
+    // TEN-002: suspend and archive need a reason (kept in the transition log).
+    let reason: string | undefined;
+    if (action !== "restore") {
+      const r = prompt(action === "suspend" ? "Why is this workspace being suspended?" : "Why is this workspace being archived?");
+      if (r === null) return;
+      if (!r.trim()) { toast.error("A reason is required."); return; }
+      reason = r.trim();
+    }
     setPending(action);
-    const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action });
+    const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action, reason });
     setPending(null);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
     window.location.reload();
   }
 
@@ -64,7 +73,7 @@ export function TenantModuleToggle({ tenantId, module, enabled }: { tenantId: st
     setOn(next);
     const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action: "toggle_module", module, enabled: next });
     setPending(false);
-    if (res.error) { setOn(previous); alert(res.error.message); return; }
+    if (res.error) { setOn(previous); toast.error(res.error.message); return; }
     window.location.reload();
   }
 
@@ -102,7 +111,7 @@ export function TrialControls({
     setPending("save");
     const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action: "set_trial", trialDays: days });
     setPending(null);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
     window.location.reload();
   }
 
@@ -110,7 +119,7 @@ export function TrialControls({
     setPending(`extend_${extDays}`);
     const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action: "extend_trial", days: extDays });
     setPending(null);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
     window.location.reload();
   }
 
@@ -203,7 +212,7 @@ function useSettingsSave<T extends Record<string, unknown>>(tenantId: string, se
     setPending(true);
     const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action: "set_settings", patch });
     setPending(false);
-    if (res.error) { setValues(previous); alert(res.error.message); return; }
+    if (res.error) { setValues(previous); toast.error(res.error.message); return; }
     setSaved(true);
     router.refresh();
     setTimeout(() => setSaved(false), 2000);
@@ -295,12 +304,12 @@ export function CapacityControls({
     key: keyof CapacitySettings;
     label: string;
     used: number;
-    icon: IconSvgElement;
+    icon: AppIconType;
     presets: number[];
   }[] = [
     { key: "maxUsers", label: "Users", used: usage.users, icon: UserGroupIcon, presets: [5, 10, 25, 50, 100, 250, 500] },
     { key: "maxStations", label: "Stations", used: usage.stations, icon: FuelStationIcon, presets: [1, 3, 5, 10, 25, 50, 100] },
-    { key: "maxOrganizations", label: "Organizations", used: usage.organizations, icon: Building02Icon, presets: [1, 3, 5, 10, 25, 50] },
+    { key: "maxOrganizations", label: "Partner organisations", used: usage.organizations, icon: Building02Icon, presets: [1, 3, 5, 10, 25, 50] },
   ];
 
   return (
@@ -322,7 +331,7 @@ export function CapacityControls({
               }}
             >
               <SelectTrigger id={key} className="h-9 w-32 bg-background">
-                <HugeiconsIcon icon={icon} size={16} className="text-muted-foreground" />
+                <AppIcon icon={icon} size={16} className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -350,7 +359,7 @@ export function TenantNotesEditor({ tenantId, initialNotes }: { tenantId: string
   async function save() {
     setStatus("saving");
     const res = await apiPatch(`/api/platform/tenants/${tenantId}`, { action: "set_notes", notes });
-    if (res.error) { setStatus("idle"); alert(res.error.message); return; }
+    if (res.error) { setStatus("idle"); toast.error(res.error.message); return; }
     setStatus("saved");
     setTimeout(() => setStatus("idle"), 2000);
   }
@@ -383,7 +392,7 @@ export function RevokeSubscriptionButton({ subscriptionId }: { subscriptionId: s
     setPending(true);
     const res = await apiPatch(`/api/platform/subscriptions/${subscriptionId}`, { action: "revoke", revokedReason: reason });
     setPending(false);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
     window.location.reload();
   }
 

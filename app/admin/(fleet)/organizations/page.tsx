@@ -3,7 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { OrganizationsTable } from "./table";
-import { fleetModuleFilter } from "@/lib/auth/org-scope";
+import { fleetOrganizationRowFilter } from "@/lib/auth/org-scope";
 
 export default async function OrganizationsPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_ORGANIZATIONS_READ.key);
@@ -13,7 +13,7 @@ export default async function OrganizationsPage() {
 
   const whereClause = {
     tenantId: actor.tenantId,
-    ...fleetModuleFilter(actor),
+    ...fleetOrganizationRowFilter(actor),
   };
 
   const [totalCount, orgs] = await Promise.all([
@@ -57,7 +57,7 @@ export default async function OrganizationsPage() {
         title="Organizations" 
         action={
           !actor.organizationId ? (
-            <a href="/admin/organizations/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2">
+            <a href="/admin/workspace/organizations/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2">
               Add Organization
             </a>
           ) : undefined

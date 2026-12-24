@@ -1,11 +1,9 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
-import { applyExpenseStatus } from "@/lib/finance/expense-approval";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { applyExpenseStatus, assertExpenseDecision } from "@/lib/finance/expense-approval";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
 const UpdateExpenseSchema = z.object({
   status: z.enum(["PENDING", "APPROVED", "REJECTED"]),
@@ -13,42 +11,19 @@ const UpdateExpenseSchema = z.object({
   remark: z.string().optional(),
 });
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string; expenseId: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId, expenseId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
-    const body = UpdateExpenseSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const expense = await prisma.expense.findUnique({
-      where: { id: expenseId, tenantId: actor.tenantId, stationId },
-    });
-
-    if (!expense) {
-      throw new DomainError(404, "not_found", "Expense not found.");
-    }
-
-    await applyExpenseStatus(prisma, {
-      expenseId,
-      tenantId: actor.tenantId,
-      actorUserId: actor.userId,
-      status: body.status,
-      bankAccountId: body.bankAccountId,
-    });
-
-    const updatedExpense = await prisma.expense.findUnique({
-      where: { id: expenseId },
-    });
-
+/** FIN-004: approve or reject a station expense (legal transitions only, separation of duties, owner above the policy threshold). */
+export const PATCH = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_EXPENSES_WRITE.key, module: "STATION" },
+  body: UpdateExpenseSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const { id: stationId, expenseId } = params;
+    const scope = tenantScope();
+    const repo = stationAssetsRepo(scope);
+    await repo.requireStation(stationId);
+    const expense = await repo.requireExpense(stationId, expenseId);
+    await assertExpenseDecision(actor, expense, body.status, PERMISSIONS.TENANT_EXPENSES_WRITE.key);
+    await applyExpenseStatus(scope.db, { expenseId, tenantId: actor.tenantId, actorUserId: actor.userId, status: body.status, bankAccountId: body.bankAccountId });
+    const updatedExpense = await repo.expense(expenseId);
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -60,9 +35,6 @@ export async function PATCH(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-
-    return ok({ expense: updatedExpense });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { expense: updatedExpense };
+  },
+});

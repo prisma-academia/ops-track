@@ -2,10 +2,10 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { UserIcon, CrownIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Crown as CrownIcon, User as UserIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export type PlatformUserRow = {
   id: string;
@@ -14,7 +14,11 @@ export type PlatformUserRow = {
   lastName: string | null;
   status: string;
   isSuperAdmin: boolean;
+  /** CON-001: console role label. */
+  roleLabel: string;
   lastLoginAt: string | null;
+  /** ID-007 follow-up: does their permission set still match their role or template? */
+  roleCheck?: { state: "matches" } | { state: "n/a" } | { state: "template_removed" } | { state: "drift"; added: number; missing: number };
 };
 
 const columns: ColumnDef<PlatformUserRow>[] = [
@@ -31,14 +35,14 @@ const columns: ColumnDef<PlatformUserRow>[] = [
         <div className="flex items-center gap-3 py-1 min-w-0">
           <div className="relative shrink-0">
             <div className="size-9 rounded-full bg-primary/10 text-primary flex items-center justify-center border border-border/40 font-medium">
-              <HugeiconsIcon icon={UserIcon} size={18} />
+              <AppIcon icon={UserIcon} size={18} />
             </div>
             {u.isSuperAdmin && (
               <span
                 className="absolute -bottom-1 -right-1 flex items-center justify-center size-4 rounded-full bg-amber-500 text-white shadow-xs ring-2 ring-background cursor-help"
-                title="Super Admin"
+                title="Owner"
               >
-                <HugeiconsIcon icon={CrownIcon} size={10} strokeWidth={2.2} />
+                <AppIcon icon={CrownIcon} size={10} strokeWidth={2.2} />
               </span>
             )}
           </div>
@@ -67,7 +71,22 @@ const columns: ColumnDef<PlatformUserRow>[] = [
               : "border-border/70 bg-muted/40 text-foreground"
           )}
         >
-          {isSuperAdmin ? "Super Admin" : "Platform User"}
+          {row.original.roleLabel}
+        </Badge>
+      );
+    },
+  },
+  {
+    id: "roleCheck",
+    header: "Role check",
+    accessorFn: (r) => r.roleCheck?.state ?? "n/a",
+    cell: ({ row }) => {
+      const c = row.original.roleCheck;
+      if (!c || c.state === "n/a") return <span className="text-xs text-muted-foreground">—</span>;
+      if (c.state === "matches") return <span className="text-xs text-muted-foreground">Matches</span>;
+      return (
+        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-xs font-medium text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300">
+          {c.state === "template_removed" ? "Template removed" : `Differs (${[c.added ? `+${c.added}` : "", c.missing ? `-${c.missing}` : ""].filter(Boolean).join(" ")})`}
         </Badge>
       );
     },

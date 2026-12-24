@@ -1,6 +1,9 @@
 import { Prisma } from "@/lib/generated/prisma/client";
 import { resolveRequestContext } from "@/lib/db/resolve-context";
 import { isScopedModel } from "@/lib/db/scoped-models";
+import { isRlsContext } from "@/lib/db/rls-contexts";
+import type { WritePolicy } from "@/lib/db/tenant-context";
+import { BillingReadOnlyError } from "@/lib/billing/read-only-error";
 
 /**
  * Tenant-scoping Prisma client extension (PRD §7.2 / §16.2).
@@ -35,6 +38,64 @@ const UNIQUE_WRITE_OPS = new Set(["update", "delete"]);
 
 const UNIQUE_READ_OPS = new Set(["findUnique", "findUniqueOrThrow"]);
 const CREATE_OPS = new Set(["create", "createMany", "createManyAndReturn"]);
+
+const WRITE_OPS = new Set([
+  "create",
+  "createMany",
+  "createManyAndReturn",
+  "update",
+  "updateMany",
+  "updateManyAndReturn",
+  "upsert",
+  "delete",
+  "deleteMany",
+]);
+
+/** Writable in every billing state: paying, auditing and notifying must keep working. */
+const ALWAYS_WRITABLE = new Set([
+  "ActivityLog",
+  "BillingSubscription",
+  "BillingSubscriptionItem",
+  "BillingInvoice",
+  "BillingInvoiceLine",
+  "BillingPaymentAttempt",
+  "TenantCreditEntry",
+  "NotificationMessage",
+  "NotificationDelivery",
+  // BIL-011: export stays available in every billing state (todov1/23 §1).
+  "WorkspaceExport",
+  // CON-009: asking support for help must work in every billing state, read-only included.
+  "SupportTicket",
+  "SupportTicketMessage",
+]);
+
+/** Field capture stays open during the SUSPENDED grace ("never block a forecourt"). */
+const CAPTURE_MODELS = new Set([
+  "SalesLog",
+  "SalesPayment",
+  "ShiftLog",
+  "DippingSession",
+  "DippingClosing",
+  "TankDipping",
+  "ClientFuelOrder",
+  "ClientWalletLedger",
+  "Client",
+]);
+
+/** BIL-012: throws when the bound billing state forbids this write. */
+export function assertWriteAllowed(policy: WritePolicy | undefined, model: string, operation: string, now = Date.now()): void {
+  if (!policy || !WRITE_OPS.has(operation)) return;
+  // ID-008: a view-only support session may only add to the audit log.
+  if (policy.strict) {
+    if (model === "ActivityLog") return;
+    throw new BillingReadOnlyError(policy.message, { code: policy.strict.code, status: 403 });
+  }
+  if (ALWAYS_WRITABLE.has(model)) return;
+  // Users can still change their password, profile and push tokens.
+  if (model === "TenantUser" && operation === "update") return;
+  if (policy.access === "read_only" && policy.captureUntil && policy.captureUntil > now && CAPTURE_MODELS.has(model)) return;
+  throw new BillingReadOnlyError(policy.message);
+}
 
 class TenantScopeError extends Error {
   constructor(message: string) {
@@ -82,6 +143,7 @@ export function tenantGuardExtension() {
           }
 
           const tenantId = ctx.tenantId;
+          assertWriteAllowed(ctx.writePolicy, model, operation);
 
           if (MANY_OPS.has(operation)) {
             const a = (args ?? {}) as { where?: unknown };
@@ -151,6 +213,29 @@ export function tenantGuardExtension() {
       },
     },
     client: {
+      /**
+       * ARCH-012: bind the request's tenant and the opted-in RLS pilot
+       * contexts to the current transaction (`set_config(..., true)` = SET
+       * LOCAL). Call it only on a transaction client: `withTenantRls()` in
+       * `lib/db/rls.ts` does. The tenant always comes from the request
+       * context, never from the caller, and unknown context names are
+       * refused, so this is not a raw-SQL escape hatch.
+       */
+      async $bindTenantRls(contexts: readonly string[]): Promise<void> {
+        const ctx = await resolveRequestContext();
+        if (!ctx?.tenantId) {
+          throw new TenantScopeError("Row level security needs a tenant context; none is bound.");
+        }
+        for (const c of contexts) {
+          if (!isRlsContext(c)) throw new TenantScopeError(`Unknown row level security context "${c}".`);
+        }
+        // `$parent` is the client below this extension (on a transaction
+        // client: the same transaction), so the raw-SQL ban stays in force.
+        const parent = (Prisma.getExtensionContext(this) as unknown as {
+          $parent: { $executeRaw: (q: TemplateStringsArray, ...values: unknown[]) => Promise<number> };
+        }).$parent;
+        await parent.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.rls_contexts', ${contexts.join(",")}, true)`;
+      },
       $queryRaw() {
         throw new TenantScopeError(
           "Raw SQL is forbidden (AGENTS.md §16.2): no tenant-scope bypass."

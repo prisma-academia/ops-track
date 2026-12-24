@@ -33,6 +33,12 @@ export async function PATCH(
     if (allocation.status === "COMPLETED" || allocation.status === "CANCELLED") {
       throw new DomainError(400, "invalid_status", "Waybill allocation cannot be cancelled in its current state.");
     }
+    // INV-002 (L6): once product has gone into a tank, cancelling would leave stock and the
+    // delivery counted. Correct or delete the discharge dips instead.
+    const discharged = await prisma.waybillDipping.count({ where: { waybillAllocationId: allocation.id, tenantId: actor.tenantId, afterLiters: { not: null } } });
+    if (discharged > 0) {
+      throw new DomainError(409, "discharge_recorded", "Product has already been discharged into a tank for this waybill. Correct or delete the discharge dips first, then cancel.");
+    }
 
     const updatedAllocation = await prisma.waybillAllocation.update({
       where: { id: waybillAllocationId },

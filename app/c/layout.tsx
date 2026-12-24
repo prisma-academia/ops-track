@@ -1,4 +1,7 @@
+import { FormatProvider } from "@/components/format-provider";
 import { WorkspaceBlocked } from "@/components/tenant/workspace-notice";
+import { DEFAULT_FORMAT_PREFS } from "@/lib/format";
+import { tenantFormatPrefs } from "@/lib/format/tenant";
 import { requireExistingTenant } from "@/lib/auth/tenant-page";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 
@@ -25,5 +28,6 @@ export default async function ClientLayout({
       );
     }
   }
-  return <>{children}</>;
+  const prefs = page.tenant ? await tenantFormatPrefs(page.tenant.id) : DEFAULT_FORMAT_PREFS;
+  return <FormatProvider prefs={prefs}>{children}</FormatProvider>;
 }

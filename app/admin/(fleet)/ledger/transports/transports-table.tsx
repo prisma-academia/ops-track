@@ -186,7 +186,7 @@ export const transportsColumns: ColumnDef<TransportsLedgerRow>[] = [
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     meta: { label: "Status" },
     cell: ({ row }) => (
-      <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
+      <Badge variant="outline" className="text-xs uppercase tracking-wider">
         {row.original.status?.replace(/_/g, " ") || "-"}
       </Badge>
     ),

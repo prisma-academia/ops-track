@@ -130,9 +130,9 @@ const columns: ColumnDef<DriverRow>[] = [
           <span className="text-sm">{num}</span>
           {expiry ? (
             isExpired ? (
-              <Badge variant="destructive" className="text-[10px] h-4 px-1 py-0">Expired</Badge>
+              <Badge variant="destructive" className="text-xs h-4 px-1 py-0">Expired</Badge>
             ) : (
-              <Badge variant="outline" className="text-[10px] h-4 px-1 py-0 border-emerald-200 text-emerald-600 bg-emerald-50">Active</Badge>
+              <Badge variant="outline" className="text-xs h-4 px-1 py-0 border-emerald-200 text-emerald-600 bg-emerald-50">Active</Badge>
             )
           ) : null}
         </div>
@@ -183,7 +183,7 @@ const columns: ColumnDef<DriverRow>[] = [
       return (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Button variant="ghost" size="icon" asChild>
-            <Link href={`/admin/drivers/${driver.id}/edit`}>
+            <Link href={`/admin/fleet/drivers/${driver.id}/edit`}>
               <Edit className="w-4 h-4 text-muted-foreground" />
             </Link>
           </Button>
@@ -215,7 +215,7 @@ export function DriversTable({ data, serverPagination, filterNode, headerAction 
     <DataTable
       columns={columns}
       data={data}
-      rowHref={(s) => `/admin/drivers/${s.id}`}
+      rowHref={(s) => `/admin/fleet/drivers/${s.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name…"
       filterNode={filterNode}

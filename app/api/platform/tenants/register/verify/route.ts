@@ -1,25 +1,29 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
-import { hashPassword, recordPassword, validatePolicy } from "@/lib/auth/password";
+import { hashPassword, recordPassword } from "@/lib/auth/password";
+import { newOpaqueToken } from "@/lib/auth/tokens";
+import { sendOwnerActivationLink } from "@/lib/auth/activation-link";
+import { assertOwnerPassword, createWorkspaceDefaults } from "@/lib/tenant/provision-defaults";
 import { verifyOtp } from "@/lib/auth/otp";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { runWithContext } from "@/lib/db/tenant-context";
+import { provisionSubscription } from "@/lib/billing/provision";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { requestMeta } from "@/lib/auth/audit";
 import { PlatformRegisterBody } from "../start/route";
-
-const QUARANTINE_DAYS = 90;
+import { urls } from "@/lib/hosts";
 
 const VerifyBody = PlatformRegisterBody.extend({
   code: z.string().regex(/^\d{6}$/, "Verification code must be 6 digits"),
+  // CON-010: the lead this workspace was created from (marked CONVERTED atomically).
+  demoRequestId: z.string().max(40).optional(),
 });
 
 export async function POST(request: Request) {
@@ -29,24 +33,10 @@ export async function POST(request: Request) {
     const body = VerifyBody.parse(await request.json());
     const meta = requestMeta(request);
 
-    const policy = validatePolicy(body.password);
-    if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
+    assertOwnerPassword(body);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-
-    const existingTenant = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existingTenant) {
-      if (existingTenant.status === "ARCHIVED" && existingTenant.archivedAt) {
-        const cutoff = new Date(existingTenant.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: false });
 
     const otp = await verifyOtp({
       identifier: body.email.toLowerCase(),
@@ -57,7 +47,10 @@ export async function POST(request: Request) {
       throw new DomainError(401, `otp_${otp.reason}`, "Verification code is invalid or expired.");
     }
 
-    const passwordHash = await hashPassword(body.password);
+    // PLAT-002: with an activation link the owner starts with an unusable
+    // random password and sets their own from the link.
+    const activation = body.sendActivationLink;
+    const passwordHash = await hashPassword(activation ? newOpaqueToken() : body.password!);
 
     const trialStartedAt = body.enableTrial ? new Date() : null;
     const trialEndsAt = body.enableTrial
@@ -87,6 +80,14 @@ export async function POST(request: Request) {
         },
       });
 
+      if (body.demoRequestId) {
+        const lead = await tx.demoRequest.updateMany({
+          where: { id: body.demoRequestId, convertedToTenantId: null },
+          data: { status: "CONVERTED", convertedToTenantId: tenant.id, reviewedAt: new Date() },
+        });
+        if (!lead.count) throw new DomainError(409, "lead_already_converted", "This lead was already converted or no longer exists.");
+      }
+
       return runWithContext(
         { mode: "tenant-admin", tenantId: tenant.id },
         async () => {
@@ -103,6 +104,8 @@ export async function POST(request: Request) {
             });
           }
 
+          await provisionSubscription(tx, tenant.id, { trialEndsAt, source: "staff" });
+          await createWorkspaceDefaults(tx, tenant);
           const owner = await tx.tenantUser.create({
             data: {
               tenantId: tenant.id,
@@ -112,7 +115,7 @@ export async function POST(request: Request) {
               otherName: body.otherName || null,
               phone: body.phone || null,
               passwordHash,
-              mustChangePassword: body.mustChangePassword,
+              mustChangePassword: activation ? false : body.mustChangePassword,
               isOwner: true,
               stationPermissions: [...ALL_TENANT_PERMISSION_KEYS],
               fleetPermissions: [...ALL_TENANT_PERMISSION_KEYS],
@@ -137,6 +140,8 @@ export async function POST(request: Request) {
                 name: tenant.name,
                 ownerEmail: owner.email,
                 status: tenant.status,
+                ownerActivation: activation ? "link" : "staff_password",
+                demoRequestId: body.demoRequestId ?? null,
               } as object,
               ip: meta.ip,
               userAgent: meta.userAgent,
@@ -148,9 +153,22 @@ export async function POST(request: Request) {
       );
     });
 
+    if (activation) {
+      await sendOwnerActivationLink({
+        tenantId: created.tenant.id,
+        tenantSlug: created.tenant.slug,
+        workspaceName: body.name,
+        userId: created.owner.id,
+        email: created.owner.email,
+        name: `${body.firstName} ${body.lastName}`,
+        brand: emailBrandFromTenant(created.tenant),
+      });
+      return ok({ tenant: created.tenant, redirectUrl: `/tenants/${created.tenant.id}`, activationSent: true });
+    }
+
     await recordPassword("TENANT", created.owner.id, passwordHash);
 
-    const loginUrl = `http://${body.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+    const loginUrl = urls.tenant(body.slug, "/admin/auth/login");
     await sendEmail({
       to: body.email,
       subject: `Welcome to ${body.name}`,

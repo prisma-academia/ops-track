@@ -10,7 +10,9 @@ import { formatHumanReadableDate } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { uploadThroughServer } from "@/lib/client-upload";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
@@ -24,7 +26,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { apiPost, apiPatch, apiGet } from "@/lib/client/api";
+import { apiPost, apiPatch, apiGet, newIdempotencyKey } from "@/lib/client/api";
+import { postOrQueue } from "@/lib/client/outbox";
 import { FilePreviewThumbnail } from "@/components/file-viewer-modal";
 
 type TankOption = {
@@ -98,35 +101,98 @@ type RecordedDip = {
   beforeLiters: number;
   afterLiters: number;
   net: number;
+  /** UX-012: waiting on this device for the network. */
+  queued?: boolean;
 };
 
+type CheckAnswer = boolean | null;
+
+/** A yes / no answer for one arrival check (no answer until chosen). */
+function CheckRow({ id, label, value, onChange }: { id: string; label: string; value: CheckAnswer; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3" role="radiogroup" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`} className="text-sm">{label}</span>
+      <div className="flex gap-1">
+        {([true, false] as const).map((v) => (
+          <Button
+            key={String(v)}
+            type="button"
+            size="sm"
+            role="radio"
+            aria-checked={value === v}
+            variant={value === v ? (v ? "default" : "destructive") : "outline"}
+            onClick={() => onChange(v)}
+            className="h-7 px-3"
+          >
+            {v ? "Yes" : "No"}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * INV-001 (US-5.1): arrival checks before any discharge. Each check is
+ * answered yes or no; a "no" needs a note (and raises an exception). Photos go
+ * to private storage and at least one is needed when storage is set up.
+ */
 export function ConfirmArrivalModal({ allocation, onSuccess }: { allocation: any; onSuccess: () => void }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [truckNumberVerified, setTruckNumberVerified] = useState(allocation.truckNumberVerified || false);
-  const [driverVerified, setDriverVerified] = useState(allocation.driverVerified || false);
-  const [waybillVerified, setWaybillVerified] = useState(allocation.waybillVerified || false);
+  const [truckNumberVerified, setTruckNumberVerified] = useState<CheckAnswer>(null);
+  const [driverVerified, setDriverVerified] = useState<CheckAnswer>(null);
+  const [waybillVerified, setWaybillVerified] = useState<CheckAnswer>(null);
+  const [sealIntact, setSealIntact] = useState<CheckAnswer>(allocation.sealIntact ?? null);
+  const [sealNumbers, setSealNumbers] = useState<string>((allocation.sealNumbers ?? []).join(", "));
+  const [notes, setNotes] = useState<string>(allocation.arrivalNotes ?? "");
+  const [photoCount, setPhotoCount] = useState<number>(Number(allocation.arrivalPhotoCount ?? 0));
+  const [uploading, setUploading] = useState(false);
+  const [storageMissing, setStorageMissing] = useState(false);
+
+  const answers = [truckNumberVerified, driverVerified, waybillVerified, sealIntact];
+  const allAnswered = answers.every((a) => a !== null);
+  const anyFailed = answers.some((a) => a === false);
+  const notesOk = !anyFailed || notes.trim().length >= 5;
+  const photosOk = photoCount > 0 || storageMissing;
+
+  const addPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    const up = await uploadThroughServer(`/api/tenant/waybills/${allocation.id}/arrival-photos`, file);
+    setUploading(false);
+    if (!up.ok) {
+      if (/not configured/i.test(up.message)) setStorageMissing(true);
+      toast.error(up.message);
+      return;
+    }
+    setPhotoCount((n) => n + 1);
+    toast.success("Photo added.");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiPatch<any>(`/api/tenant/waybills/${allocation.id}`, {
+      const res = await apiPatch<unknown>(`/api/tenant/waybills/${allocation.id}`, {
         truckNumberVerified,
         driverVerified,
         waybillVerified,
+        sealIntact,
+        sealNumbers: sealNumbers.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean),
+        arrivalNotes: notes.trim() || null,
         arrivalTime: new Date().toISOString(),
       });
-      
+
       if (res.error) {
         toast.error(res.error.message || "Failed to confirm arrival.");
       } else {
-        toast.success("Arrival confirmed successfully!");
+        toast.success(anyFailed ? "Arrival confirmed. The failed check was raised as an exception." : "Arrival confirmed.");
         setOpen(false);
         onSuccess();
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to confirm arrival.");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to confirm arrival.");
     } finally {
       setLoading(false);
     }
@@ -143,31 +209,43 @@ export function ConfirmArrivalModal({ allocation, onSuccess }: { allocation: any
         <DialogHeader>
           <DialogTitle>Confirm Arrival - {allocation.station.name}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
-          <div className="bg-muted/30 p-4 rounded-lg space-y-4">
-            <h4 className="text-sm font-semibold">Verify Credentials</h4>
-            <p className="text-xs text-muted-foreground pb-2">Please verify the delivery details.</p>
-            <div className="space-y-4">
-              <div className="flex items-center space-x-3">
-                <Checkbox id="truck" checked={truckNumberVerified} onCheckedChange={(c) => setTruckNumberVerified(c as boolean)} />
-                <Label htmlFor="truck" className="font-normal text-sm cursor-pointer">Truck Number Verified</Label>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Checkbox id="driver" checked={driverVerified} onCheckedChange={(c) => setDriverVerified(c as boolean)} />
-                <Label htmlFor="driver" className="font-normal text-sm cursor-pointer">Driver Verified</Label>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Checkbox id="waybill" checked={waybillVerified} onCheckedChange={(c) => setWaybillVerified(c as boolean)} />
-                <Label htmlFor="waybill" className="font-normal text-sm cursor-pointer">Waybill Document Verified</Label>
-              </div>
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          <p className="text-xs text-muted-foreground">
+            Expected: <strong>{Number(allocation.litersToDispense ?? 0).toLocaleString("en-NG")} L</strong>. Check each item before any dip is taken.
+          </p>
+          <div className="bg-muted/30 p-4 rounded-lg space-y-3">
+            <h4 className="text-sm font-semibold">Arrival checks</h4>
+            <CheckRow id="chk-truck" label="Truck plate matches the waybill" value={truckNumberVerified} onChange={setTruckNumberVerified} />
+            <CheckRow id="chk-driver" label="Driver matches the waybill" value={driverVerified} onChange={setDriverVerified} />
+            <CheckRow id="chk-waybill" label="Waybill document is in order" value={waybillVerified} onChange={setWaybillVerified} />
+            <CheckRow id="chk-seal" label="Seals intact" value={sealIntact} onChange={setSealIntact} />
+            <div className="space-y-1">
+              <Label htmlFor="seal-numbers" className="text-xs text-muted-foreground">Seal numbers (optional, comma separated)</Label>
+              <Input id="seal-numbers" value={sealNumbers} onChange={(e) => setSealNumbers(e.target.value)} maxLength={400} />
             </div>
           </div>
-          
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="arrival-photo" className="text-sm">Arrival photos</Label>
+              <span className="text-xs text-muted-foreground">{photoCount} added</span>
+            </div>
+            <Input id="arrival-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={uploading || photoCount >= 10} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <p className="text-xs text-muted-foreground">
+              {storageMissing ? "Photo storage isn't set up for this workspace, so photos are optional." : "Truck, plate and seals. At least one photo is needed."}
+            </p>
+          </div>
+
+          {anyFailed && (
+            <div className="space-y-1">
+              <Label htmlFor="arrival-notes" className="text-sm">What was wrong?</Label>
+              <Textarea id="arrival-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={1000} />
+              <p className="text-xs text-muted-foreground">The receipt can go ahead; an exception is raised for follow-up.</p>
+            </div>
+          )}
+
           <div className="flex justify-end pt-2">
-            <Button 
-              type="submit" 
-              disabled={loading || !truckNumberVerified || !driverVerified || !waybillVerified}
-            >
+            <Button type="submit" disabled={loading || uploading || !allAnswered || !notesOk || !photosOk}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Confirm Arrival
             </Button>
@@ -191,6 +269,15 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
   const [afterLiters, setAfterLiters] = useState("");
   const [beforeLiters, setBeforeLiters] = useState("");
   const [observations, setObservations] = useState("");
+  // Q24: optional product temperature (°C) and density at 15 °C (kg/m³) at the discharge dip.
+  const [temperatureC, setTemperatureC] = useState("");
+  const [density15, setDensity15] = useState("");
+  // STN-002: the dips in cm (product and water), worked out to litres through the tank's strapping chart.
+  const [cm, setCm] = useState({ beforeDip: "", beforeWater: "", afterDip: "", afterWater: "" });
+  const [cmEntry, setCmEntry] = useState<{ beforeDipCm: number | null; beforeWaterCm: number | null; afterDipCm: number | null; afterWaterCm: number | null } | null>(null);
+  const [computingCm, setComputingCm] = useState(false);
+  // UX-012: one Idempotency-Key per discharge, kept while the person retries the same one.
+  const dipSubmission = React.useRef<{ key: string; fingerprint: string } | null>(null);
   const [recordedDips, setRecordedDips] = useState<RecordedDip[]>([]);
   const [receivedSoFar, setReceivedSoFar] = useState(Number(allocation.litersReceived ?? 0));
   const savedThisSession = React.useRef(false);
@@ -261,6 +348,47 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
     setAfterLiters("");
     setBeforeLiters("");
     setObservations("");
+    setTemperatureC("");
+    setDensity15("");
+    setCm({ beforeDip: "", beforeWater: "", afterDip: "", afterWater: "" });
+    setCmEntry(null);
+  };
+
+  const cmNum = (v: string) => (v.trim() === "" ? null : Number(v.replace(/,/g, "")));
+  const setCmField = (k: keyof typeof cm, v: string) => {
+    setCm((prev) => ({ ...prev, [k]: v }));
+    setCmEntry(null);
+  };
+
+  /** STN-002: before and after dips in cm → litres (water removed) with the tank's latest strapping chart. */
+  const workOutCmLitres = async () => {
+    if (!selectedTank) return;
+    const entry = { beforeDipCm: cmNum(cm.beforeDip), beforeWaterCm: cmNum(cm.beforeWater), afterDipCm: cmNum(cm.afterDip), afterWaterCm: cmNum(cm.afterWater) };
+    if (Object.values(entry).some((v) => v != null && (!Number.isFinite(v) || v < 0))) {
+      toast.error("Enter the dips in cm as numbers.");
+      return;
+    }
+    if (entry.beforeDipCm == null && entry.afterDipCm == null) {
+      toast.error("Enter the before or after dip in cm.");
+      return;
+    }
+    const compute = async (dipCm: number, waterCm: number | null) => {
+      const qs = new URLSearchParams({ dipCm: String(dipCm) });
+      if (waterCm != null) qs.set("waterCm", String(waterCm));
+      const res = await apiGet<{ netLiters: number }>(`/api/tenant/stations/${allocation.stationId}/tanks/${selectedTank.id}/strapping/compute?${qs}`);
+      if (res.error || !res.data) throw new Error(res.error?.message ?? "Could not work out the litres.");
+      return res.data.netLiters;
+    };
+    setComputingCm(true);
+    try {
+      if (entry.beforeDipCm != null) setBeforeLiters(String(await compute(entry.beforeDipCm, entry.beforeWaterCm)));
+      if (entry.afterDipCm != null) setAfterLiters(String(await compute(entry.afterDipCm, entry.afterWaterCm)));
+      setCmEntry(entry);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not work out the litres.");
+    } finally {
+      setComputingCm(false);
+    }
   };
 
   const validateCurrentDip = () => {
@@ -301,18 +429,32 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
 
     setLoading(true);
     try {
-      const dipRes = await apiPost<{ completed?: boolean }>(`/api/tenant/waybills/${allocation.id}/dippings`, {
+      const dipBody = {
         dippings: [{
           tankId,
           beforeLiters: currentBeforeLiters,
           afterLiters: Number(afterLiters),
           observations: observations || null,
+          temperatureC: temperatureC.trim() === "" ? null : Number(temperatureC),
+          density15: density15.trim() === "" ? null : Number(density15),
+          // STN-002: sent as measured; the server works the litres out through the chart again.
+          ...(cmEntry ?? {}),
         }],
         completeWithShortage: false,
+      };
+      const fingerprint = JSON.stringify(dipBody);
+      if (dipSubmission.current?.fingerprint !== fingerprint) dipSubmission.current = { key: newIdempotencyKey(), fingerprint };
+      // UX-012: with no network the discharge waits on this device and is sent (once) when the connection is back.
+      const sent = await postOrQueue<{ completed?: boolean }>({
+        url: `/api/tenant/waybills/${allocation.id}/dippings`,
+        body: dipBody,
+        key: dipSubmission.current.key,
+        label: `Discharge ${dippingReceivedLiters.toLocaleString()} L into ${selectedTank.name}${allocation.waybill?.number ? ` (${allocation.waybill.number})` : ""}`,
       });
+      if (sent.queued || !sent.res.error || (sent.res.error.status ?? 500) < 500) dipSubmission.current = null;
 
-      if (dipRes.error) {
-        toast.error(dipRes.error.message || "Failed to record dipping.");
+      if (!sent.queued && sent.res.error) {
+        toast.error(sent.res.error.message || "Failed to record dipping.");
         return;
       }
 
@@ -333,13 +475,16 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           beforeLiters: currentBeforeLiters,
           afterLiters: Number(afterLiters),
           net,
+          queued: sent.queued,
         },
       ]);
       setReceivedSoFar(nextReceived);
       savedThisSession.current = true;
       resetCurrentTankForm();
 
-      if (nextRemaining > 0) {
+      if (sent.queued) {
+        toast.success("No connection: this discharge is queued on this device and will be sent when the network is back. Complete the receipt once it has gone.");
+      } else if (nextRemaining > 0) {
         toast.success(`Dipping saved. ${nextRemaining.toLocaleString()} L remaining — select another tank or confirm complete.`);
       } else {
         toast.success("Dipping saved. Review the variance and confirm complete when you are ready.");
@@ -358,6 +503,10 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
     }
     if (receivedSoFar <= 0 && recordedDips.length === 0) {
       toast.error("Record at least one tank dipping before completing.");
+      return;
+    }
+    if (recordedDips.some((d) => d.queued)) {
+      toast.error("A discharge is still queued on this device. Complete the receipt once it has been sent (see the bar at the bottom of the screen).");
       return;
     }
     const lockedRecorded = recordedDips.filter((dip) => tanks.find((t) => t.id === dip.tankId)?.salesLocked);
@@ -419,15 +568,15 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           <form onSubmit={handleAddDipping} className="space-y-4 pt-2">
             <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/30 p-3 text-center text-xs">
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Expected</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Expected</p>
                 <p className="font-semibold mt-0.5">{expectedLiters.toLocaleString()} L</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Received</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Received</p>
                 <p className="font-semibold mt-0.5 text-emerald-600">{receivedSoFar.toLocaleString()} L</p>
               </div>
               <div>
-                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-[10px]">Remaining</p>
+                <p className="text-muted-foreground uppercase tracking-wider font-semibold text-xs">Remaining</p>
                 <p className={`font-semibold mt-0.5 ${remainingDispatch > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                   {Math.max(0, remainingDispatch).toLocaleString()} L
                 </p>
@@ -457,6 +606,7 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                       <span className="tabular-nums text-muted-foreground">
                         {dip.beforeLiters.toLocaleString()} → {dip.afterLiters.toLocaleString()}
                         <span className="ml-2 font-semibold text-foreground">+{dip.net.toLocaleString()} L</span>
+                        {dip.queued ? <span className="ml-2 text-xs text-amber-600">queued offline</span> : null}
                       </span>
                     </li>
                   ))}
@@ -569,7 +719,7 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                           min="0"
                           step="0.01"
                           value={beforeLiters}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setBeforeLiters(e.target.value)}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setBeforeLiters(e.target.value); setCmEntry(null); }}
                         />
                       </div>
                       <div className="space-y-2">
@@ -579,9 +729,51 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                           min={currentBeforeLiters.toString()}
                           step="0.01"
                           value={afterLiters}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAfterLiters(e.target.value)}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setAfterLiters(e.target.value); setCmEntry(null); }}
                         />
                       </div>
+                    </div>
+                    <fieldset className="space-y-2 rounded-md border p-3">
+                      <legend className="px-1 text-xs text-muted-foreground">Or enter the dips in cm (strapping chart)</legend>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-before-cm">Before, cm</Label>
+                          <Input id="dip-before-cm" inputMode="decimal" value={cm.beforeDip} onChange={(e) => setCmField("beforeDip", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-before-water">Water before, cm</Label>
+                          <Input id="dip-before-water" inputMode="decimal" value={cm.beforeWater} onChange={(e) => setCmField("beforeWater", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-after-cm">After, cm</Label>
+                          <Input id="dip-after-cm" inputMode="decimal" value={cm.afterDip} onChange={(e) => setCmField("afterDip", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-after-water">Water after, cm</Label>
+                          <Input id="dip-after-water" inputMode="decimal" value={cm.afterWater} onChange={(e) => setCmField("afterWater", e.target.value)} />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {cmEntry ? "Litres above worked out from the cm dips (water removed)." : "Water is taken off the litres. The temperature below still corrects the receipt to 15 °C."}
+                        </span>
+                        <Button type="button" size="sm" variant="outline" disabled={computingCm || (!cm.beforeDip.trim() && !cm.afterDip.trim())} onClick={workOutCmLitres}>
+                          {computingCm ? "Working out…" : "Work out litres"}
+                        </Button>
+                      </div>
+                    </fieldset>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="dip-temp">Product temperature, °C (optional)</Label>
+                        <Input id="dip-temp" type="number" inputMode="decimal" step="0.1" min="-10" max="60" value={temperatureC} onChange={(e) => setTemperatureC(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="dip-density">Density at 15 °C, kg/m³ (optional)</Label>
+                        <Input id="dip-density" type="number" inputMode="decimal" step="0.1" min="653" max="1075" value={density15} onChange={(e) => setDensity15(e.target.value)} />
+                      </div>
+                      <p className="col-span-2 text-xs text-muted-foreground">
+                        Loading tickets give litres at 15 °C. With a temperature, the litres discharged are corrected to 15 °C (ASTM Table 54B) before the shortage is judged. Without a density, the ticket&apos;s or the product&apos;s typical figure is used. LPG is not corrected.
+                      </p>
                     </div>
                     <div className="space-y-2">
                       <Label>Observations / Notes (Optional)</Label>
@@ -720,6 +912,14 @@ export type Allocation = {
   productType: string;
   litersToDispense: any;
   litersReceived: any;
+  /** INV-001 */
+  matchStatus?: "RECONCILED" | "DISPUTED" | null;
+  match?: { shortage: number; allowance: number; chargeable: number; attribution: string; reasons: string[]; party: string | null; temperature?: { corrected: boolean; observedLitres: number; litres15: number } | null } | null;
+  /** INV-001 (US-5.1): arrival checks. */
+  sealIntact?: boolean | null;
+  sealNumbers?: string[];
+  arrivalNotes?: string | null;
+  arrivalPhotoCount?: number;
   costPerLiter: any;
   transportationCost: any;
   status: string;
@@ -785,7 +985,7 @@ export function AllocationsTableWithModal({
                 <TableRow className={`text-sm ${selectedAlloc?.id === a.id ? 'bg-muted/10 border-b-0' : ''}`}>
                   <TableCell className="font-medium">
                     <div>{a.station.name}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{a.station.code}</div>
+                    <div className="text-xs text-muted-foreground font-mono">{a.station.code}</div>
                   </TableCell>
                   <TableCell className="text-right font-mono">{expected.toLocaleString()} L</TableCell>
                   <TableCell className="text-right font-mono">₦{Number(a.costPerLiter).toFixed(2)}</TableCell>
@@ -812,6 +1012,20 @@ export function AllocationsTableWithModal({
                     }>
                       {a.status}
                     </Badge>
+                    {a.matchStatus ? (
+                      <p className={`mt-1 text-xs ${a.matchStatus === "DISPUTED" ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`} title={a.match?.reasons.join(" ") || undefined}>
+                        {a.matchStatus === "RECONCILED"
+                          ? "Matched within tolerance"
+                          : a.match && a.match.chargeable > 0
+                            ? `${a.match.chargeable.toLocaleString("en-NG")} L chargeable → ${a.match.attribution === "TRANSPORTER" ? a.match.party ?? "transporter" : a.match.attribution === "SUPPLIER" ? a.match.party ?? "supplier" : "to be assigned"}`
+                            : "Disputed: check the figures"}
+                      </p>
+                    ) : null}
+                    {a.match?.temperature?.corrected ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Judged at 15 °C: {a.match.temperature.observedLitres.toLocaleString("en-NG")} L dipped = {a.match.temperature.litres15.toLocaleString("en-NG")} L (ASTM 54B)
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button
@@ -850,7 +1064,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className="text-xs font-semibold">Dispatched</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Loaded at depot</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Loaded at depot</p>
                             </div>
                           </div>
 
@@ -860,7 +1074,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className="text-xs font-semibold">Manifest</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Waybill issued</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Waybill issued</p>
                             </div>
                           </div>
 
@@ -870,7 +1084,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className={`text-xs font-semibold ${(a.status === "DELIVERED" || a.status === "COMPLETED") ? "text-foreground" : "text-muted-foreground"}`}>In Transit</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">En route</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">En route</p>
                             </div>
                           </div>
 
@@ -880,7 +1094,7 @@ export function AllocationsTableWithModal({
                             </div>
                             <div className="text-center absolute top-12 pt-1 w-24">
                               <p className={`text-xs font-semibold ${(a.status === "DELIVERED" || a.status === "COMPLETED") ? "text-foreground" : "text-muted-foreground"}`}>Delivered</p>
-                              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Arrived at station</p>
+                              <p className="text-xs text-muted-foreground leading-tight mt-0.5">Arrived at station</p>
                             </div>
                           </div>
                         </div>
@@ -890,7 +1104,7 @@ export function AllocationsTableWithModal({
                           <div className="flex justify-between items-start">
                             <div>
                               <p className="text-sm font-semibold text-foreground">Status Details</p>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {(a.status === "DELIVERED" || a.status === "COMPLETED")
                                   ? `Arrived on ${formatHumanReadableDate(a.deliveredAt)}`
                                   : `Dispatched on ${formatHumanReadableDate(dispatchedAt)} - En route to destination`}
@@ -901,8 +1115,8 @@ export function AllocationsTableWithModal({
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Location tracking */}
                             {(a.status === "DELIVERED" || a.status === "COMPLETED") && (
-                              <div className="bg-background rounded-lg p-3 space-y-1.5 border border-muted-foreground/10 text-[11px]">
-                                <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider">Location Tracking</div>
+                              <div className="bg-background rounded-lg p-3 space-y-1.5 border border-muted-foreground/10 text-xs">
+                                <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Location Tracking</div>
                                 {a.gpsLatitude && a.gpsLongitude ? (
                                   <a
                                     href={`https://www.google.com/maps/search/?api=1&query=${a.gpsLatitude},${a.gpsLongitude}`}
@@ -925,7 +1139,7 @@ export function AllocationsTableWithModal({
                             {/* Verifications checklists */}
                             {(a.status === "DELIVERED" || a.status === "COMPLETED") && (
                               <div className="space-y-1.5 text-xs text-muted-foreground bg-background rounded-lg p-3 border border-muted-foreground/10">
-                                <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider mb-2">Verification Checklist</div>
+                                <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider mb-2">Verification Checklist</div>
                                 <div className="flex items-center gap-2">
                                   <Check className={`size-4 ${a.truckNumberVerified ? "text-emerald-600 font-bold" : "text-muted-foreground/40"}`} />
                                   <span className={a.truckNumberVerified ? "text-foreground font-medium" : ""}>Truck plate verified</span>
@@ -974,7 +1188,7 @@ export function AllocationsTableWithModal({
                         {/* Verification Pictures */}
                         {a.status === "DELIVERED" && a.arrivalPictures?.length > 0 && (
                           <div className="border-t pt-4 space-y-2">
-                            <div className="font-semibold text-muted-foreground uppercase text-[9px] tracking-wider">Verification Photos</div>
+                            <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Verification Photos</div>
                             <div className="flex flex-wrap gap-2">
                               {a.arrivalPictures.map((pic, idx) => (
                                 <FilePreviewThumbnail

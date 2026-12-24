@@ -5,7 +5,7 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { dispatchNotificationMessage, getChannelSettings } from "@/lib/notifications/dispatch";
+import { queueNotificationMessage, getChannelSettings } from "@/lib/notifications/dispatch";
 import { notificationPermission } from "@/lib/notifications/permissions";
 
 const ModuleSchema = z.enum(["STATION", "FLEET"]);
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
       },
     });
 
-    const message = body.send ? await dispatchNotificationMessage(created) : created
+    const message = body.send ? await queueNotificationMessage(created) : created;
 
     await audit({
       actorType: "TENANT_USER",

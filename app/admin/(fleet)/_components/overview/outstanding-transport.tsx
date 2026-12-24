@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { TruckDeliveryIcon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { Truck as TruckDeliveryIcon } from "lucide-react";
 
 export function OutstandingTransport({ data }: { data: FleetOverviewData }) {
   return (

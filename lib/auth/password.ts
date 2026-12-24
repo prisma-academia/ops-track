@@ -25,6 +25,21 @@ export async function verifyPassword(hash: string, plain: string): Promise<boole
   }
 }
 
+let dummyHash: Promise<string> | null = null;
+
+/**
+ * SEC-013: spend the same argon2 time when the account does not exist, so
+ * response timing does not reveal which emails are registered.
+ */
+export async function burnPasswordCheck(plain: string): Promise<void> {
+  dummyHash ??= argon2.hash("opstrack-dummy-password", argonOpts);
+  try {
+    await argon2.verify(await dummyHash, plain);
+  } catch {
+    // ignore
+  }
+}
+
 export type { PasswordPolicyError, PasswordPolicyOk } from "@/lib/auth/password-policy";
 export { validatePolicy, generateRandomPassword } from "@/lib/auth/password-policy";
 

@@ -78,7 +78,7 @@ export function TimezoneSelect({ value, onChange, disabled }: TimezoneSelectProp
                 <span className="font-medium text-foreground truncate">
                   {selected.value}
                 </span>
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                <Badge variant="outline" className="text-xs px-1.5 py-0 font-mono">
                   {selected.offset}
                 </Badge>
               </div>
@@ -131,11 +131,11 @@ export function TimezoneSelect({ value, onChange, disabled }: TimezoneSelectProp
                       <span className="text-xs font-semibold text-foreground">
                         {tz.value}
                       </span>
-                      <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-muted text-muted-foreground border">
+                      <span className="text-xs font-mono px-1 py-0.2 rounded bg-muted text-muted-foreground border">
                         {tz.offset}
                       </span>
                     </div>
-                    <span className="text-[11px] text-muted-foreground truncate">
+                    <span className="text-xs text-muted-foreground truncate">
                       {tz.label}
                     </span>
                   </div>

@@ -7,6 +7,7 @@ import { FleetStatGroupCard } from "../_components/overview/fleet-stat-group-car
 import type { FleetStatGroup } from "../types";
 import { formatDestination, formatTruckLabel } from "@/lib/utils";
 import { resolveDeliveryCreatedAtFilter } from "@/lib/fleet/delivery-sales-metrics";
+import { tenantFormatPrefs } from "@/lib/format/tenant";
 import {
   b2bDeliveryWhere,
   managedStationDeliveryWhere,
@@ -96,7 +97,7 @@ export default async function SalesPage({
       ...(maxVol ? { lte: Number(maxVol) } : {}),
     };
   }
-  where.createdAt = resolveDeliveryCreatedAtFilter(from, to);
+  where.createdAt = resolveDeliveryCreatedAtFilter(from, to, (await tenantFormatPrefs(actor.tenantId)).timeZone);
 
   const audienceWhere =
     view === "stations"
@@ -259,6 +260,7 @@ export default async function SalesPage({
     return {
       id: delivery.id,
       stationId: delivery.stationId,
+      isTransfer: delivery.isTransfer,
       customerName,
       transportDetails,
       litersDespatched,
@@ -360,7 +362,7 @@ export default async function SalesPage({
     <div className="space-y-6">
       <DataTableToolbar
         title="Deliveries"
-        createHref="/admin/deliveries/new"
+        createHref="/admin/fleet/deliveries/new"
         createLabel="Log Delivery"
         description="Manage B2B Deliveries and bulk deliveries to clients."
       />

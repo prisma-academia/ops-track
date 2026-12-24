@@ -197,7 +197,7 @@ export default function OrderTransportsMap({
               </MarkerContent>
               <MarkerTooltip className="max-w-[14rem] rounded-lg border border-border bg-card p-2.5 text-card-foreground shadow-md">
                 <p className="text-xs font-semibold truncate">{marker.label}</p>
-                <p className="text-[11px] text-muted-foreground truncate">{marker.transportLabel}</p>
+                <p className="text-xs text-muted-foreground truncate">{marker.transportLabel}</p>
               </MarkerTooltip>
             </MapMarker>
           ))}

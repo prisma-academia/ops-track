@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { ORDER_STATUS_LABEL } from "@/lib/fleet/order-status-labels";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -25,7 +26,6 @@ import {
   CheckCircle2,
   XCircle,
   Edit,
-  PlayCircle,
   Archive,
   Calculator,
   ChevronsUpDown,
@@ -69,14 +69,14 @@ import { getOrderProcurementDisplay } from "@/lib/fleet/order-procurement";
 function ProcurementStatLabel({ label, hint }: { label: string; hint?: string }) {
   if (!hint) {
     return (
-      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
         {label}
       </p>
     );
   }
   return (
     <div className="flex items-center justify-center sm:justify-start gap-1">
-      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
         {label}
       </p>
       <Tooltip>
@@ -123,11 +123,14 @@ export function OrderDetailsManager({
   lookups,
   pnlSummary,
   originToDepotFee = 0,
+  closedPeriod = null,
 }: {
   order: any;
   lookups: { suppliers: LookupItem[]; depots: DepotLookup[] };
   pnlSummary?: OrderPnlSummary | null;
   originToDepotFee?: number;
+  /** FLT-001: the closed accounting month that makes this settled order Closed (locked), or null. */
+  closedPeriod?: string | null;
 }) {
   const router = useRouter();
   
@@ -250,17 +253,28 @@ export function OrderDetailsManager({
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-              <Link href="/admin/orders">
+              <Link href="/admin/fleet/orders">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
             <div>
               <CardTitle className="text-xl flex items-center gap-3">
                 Order Details
-                <Badge variant="outline" className={getStatusBadgeVariant(order.status)}>
-                  {order.status}
-                </Badge>
+                {closedPeriod ? (
+                  <Badge variant="outline" className="text-stone-700 bg-stone-100 border-stone-300" title={`Settled, and ${closedPeriod} is closed for accounting`}>
+                    {ORDER_STATUS_LABEL.CLOSED}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className={getStatusBadgeVariant(order.status)} title="Follows the order's trips and payments">
+                    {ORDER_STATUS_LABEL[order.status] ?? order.status}
+                  </Badge>
+                )}
               </CardTitle>
+              {closedPeriod ? (
+                <p className="mt-1 text-sm text-muted-foreground" role="status">
+                  Locked: this order is settled and {closedPeriod} is closed for accounting, so its payments, trips and details can&apos;t change. The owner can reopen {closedPeriod} in Finance to make a correction.
+                </p>
+              ) : null}
             </div>
           </div>
           <CardAction className="flex flex-wrap items-center gap-2">
@@ -312,9 +326,6 @@ export function OrderDetailsManager({
               </>
             ) : order.status === "CONFIRMED" ? (
               <>
-                <Button variant="outline" onClick={() => onUpdateStatus("ASSIGNED")} disabled={isUpdatingStatus} className="gap-2 border-indigo-200 text-indigo-700 hover:bg-indigo-50">
-                  <PlayCircle className="h-4 w-4" /> Mark Assigned
-                </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="outline" disabled={isUpdatingStatus} className="gap-2 border-red-200 text-red-700 hover:bg-red-50">
@@ -335,14 +346,10 @@ export function OrderDetailsManager({
                   </AlertDialogContent>
                 </AlertDialog>
               </>
-            ) : order.status === "ASSIGNED" ? (
-              <Button onClick={() => onUpdateStatus("COMPLETED")} disabled={isUpdatingStatus} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
-                <Archive className="h-4 w-4" /> Mark Completed
-              </Button>
             ) : null}
             
             {/* <Button variant="outline" asChild className="gap-2 border-emerald-200 text-emerald-700 hover:bg-emerald-50 ml-2">
-              <Link href={`/admin/fleet-pnl-report/${order.id}`}>
+              <Link href={`/admin/fleet/fleet-pnl-report/${order.id}`}>
                 <Calculator className="h-4 w-4" /> View P&L
               </Link>
             </Button> */}
@@ -373,7 +380,7 @@ export function OrderDetailsManager({
                     <FileText size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Product & Volume</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Product & Volume</p>
                     <p className="font-semibold text-foreground text-sm">{order.productType} — {Number(order.litersOrdered).toLocaleString()} Liters</p>
                   </div>
                 </div>
@@ -383,7 +390,7 @@ export function OrderDetailsManager({
                     <MapPin size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Source Depot</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Source Depot</p>
                     <p className="font-medium text-foreground text-sm">{order.sourceDepot || "Not specified"}</p>
                   </div>
                 </div>
@@ -393,7 +400,7 @@ export function OrderDetailsManager({
                     <Building2 size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Supplier</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Supplier</p>
                     <p className="font-medium text-foreground text-sm">
                       {supplierDisplayName ?? "Not specified"}
                     </p>
@@ -408,7 +415,7 @@ export function OrderDetailsManager({
                     <Truck size={14} />
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Dispatched Transports</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Dispatched Transports</p>
                     <p className="font-medium text-foreground text-sm">{transports.length} {transports.length === 1 ? 'Trip' : 'Trips'}</p>
                   </div>
                 </div>
@@ -417,7 +424,7 @@ export function OrderDetailsManager({
               <div className="space-y-4 sm:min-w-[140px]">
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Dispensed</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Dispensed</p>
                     <p className="font-semibold text-emerald-600 dark:text-emerald-500 text-sm">{totalTransportedLiters.toLocaleString()} L</p>
                   </div>
                   <div className="size-8 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-500 shrink-0 order-first sm:order-last">
@@ -427,7 +434,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Remaining</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Remaining</p>
                     <p className="font-semibold text-amber-600 dark:text-amber-500 text-sm">{Math.max(0, Number(order.litersOrdered) - totalTransportedLiters).toLocaleString()} L</p>
                   </div>
                   <div className="size-8 rounded-full bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500 shrink-0 order-first sm:order-last">
@@ -437,7 +444,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Price per Litre</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Price per Litre</p>
                     <p className="font-semibold text-foreground text-sm">₦{Number(order.pricePerLitre).toLocaleString()}/L</p>
                   </div>
                   <div className="size-8 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-500 shrink-0 order-first sm:order-last">
@@ -447,7 +454,7 @@ export function OrderDetailsManager({
 
                 <div className="flex items-start gap-3 sm:justify-end">
                   <div className="sm:text-right">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Loading Cost per Litre</p>
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Loading Cost per Litre</p>
                     <p className="font-semibold text-foreground text-sm">₦{Number(order.loadingCostPerLitre).toLocaleString()}/L</p>
                   </div>
                   <div className="size-8 rounded-full bg-violet-100 dark:bg-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-500 shrink-0 order-first sm:order-last">
@@ -559,7 +566,7 @@ export function OrderDetailsManager({
               Dispatched Transports
             </h3>
             <Button variant="outline" size="sm" className="gap-2" asChild>
-              <Link href={`/admin/transports/new?orderId=${order.id}`}>
+              <Link href={`/admin/fleet/transports/new?orderId=${order.id}`}>
                 <Truck className="h-4 w-4" />
                 Assign Trucks
               </Link>
@@ -590,7 +597,7 @@ export function OrderDetailsManager({
                     asChild
                     className="w-full justify-center mt-2 gap-2"
                   >
-                  <Link href={`/admin/fleet-pnl-report/${order.id}`}>
+                  <Link href={`/admin/fleet/fleet-pnl-report/${order.id}`}>
                     <Calculator className="h-4 w-4" /> Profit &amp; Loss
                   </Link>
                   </Button>

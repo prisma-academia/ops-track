@@ -1,31 +1,30 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { requirePlatformStepUp } from "@/lib/auth/step-up";
 import { ALL_PLATFORM_PERMISSION_KEYS } from "@/lib/auth/permissions";
-import { audit, requestMeta } from "@/lib/auth/audit";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { audit } from "@/lib/auth/audit";
+import { defineRoute } from "@/lib/api/define-route";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
+import { requirePlatformUser, setPlatformUserPermissions } from "@/lib/platform/staff-admin";
 
-const Body = z.object({ permissions: z.array(z.string()) });
-
-export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  try {
-    await requireCsrf(request);
-    const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_USERS_WRITE.key);
-    const { id } = await ctx.params;
-    const body = Body.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const target = await prisma.platformUser.findUnique({ where: { id } });
-    if (!target) throw new DomainError(404, "not_found", "User not found.");
+export const PATCH = defineRoute({
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_USERS_WRITE.key },
+  body: z.object({ permissions: z.array(z.string()) }),
+  handler: async ({ actor, params, body, meta }) => {
+    await requirePlatformStepUp(actor.userId); // ID-005
+    const id = params.id;
+    const target = await requirePlatformUser(id);
     const allowed = new Set<string>(ALL_PLATFORM_PERMISSION_KEYS);
     const cleaned = body.permissions.filter((p) => allowed.has(p));
     const before = target.permissions;
-    await prisma.platformUser.update({
-      where: { id },
-      data: { permissions: cleaned },
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isSuperAdmin, held: actor.permissions },
+      targetId: target.id,
+      targetPrivileged: target.isSuperAdmin,
+      before,
+      after: cleaned,
     });
+    await setPlatformUserPermissions(id, cleaned, target.isSuperAdmin);
     await audit({
       actorType: "PLATFORM_USER",
       actorId: actor.userId,
@@ -38,8 +37,6 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ permissions: cleaned });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return { permissions: cleaned };
+  },
+});

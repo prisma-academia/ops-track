@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { CaptchaWidget, CAPTCHA_SITE_KEY } from "@/components/captcha-widget";
 
 const STEPS = ["Your Company", "Contact Details", "What You Need"] as const;
 const COMPANY_SIZES = ["1–10", "11–50", "51–200", "200+"];
@@ -17,6 +18,10 @@ export default function BookADemoPage() {
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // PLAT-002: single-use captcha token; remounting the widget fetches a new one.
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   const [form, setForm] = useState({
     companyName: "", industry: "", companySize: "", country: "",
@@ -35,7 +40,10 @@ export default function BookADemoPage() {
       : [...form.interestedIn, val]);
   }
 
+  const count = (v: string) => (v.trim() === "" ? undefined : Math.min(100_000, Math.max(0, Math.trunc(Number(v)) || 0)));
+
   async function submit() {
+    setError(null);
     setSubmitting(true);
     const res = await fetch("/api/demo", {
       method: "POST",
@@ -50,13 +58,19 @@ export default function BookADemoPage() {
         country:      form.country || undefined,
         interestedIn: form.interestedIn,
         message:      form.message || undefined,
+        stationCount: count(form.numStations),
+        truckCount:   count(form.numFleet),
+        captchaToken: captcha ?? undefined,
         _hp:          form._hp,
       }),
     });
     setSubmitting(false);
     if (res.ok) { setSubmitted(true); return; }
     const data = await res.json().catch(() => null);
-    alert(data?.error?.message ?? "Something went wrong. Please try again.");
+    setError(data?.error?.message ?? "Something went wrong. Please try again.");
+    // The token was spent on this attempt.
+    setCaptcha(null);
+    setCaptchaKey((k) => k + 1);
   }
 
   if (submitted) {
@@ -213,9 +227,15 @@ export default function BookADemoPage() {
                 <Label htmlFor="message">Tell us more</Label>
                 <Textarea id="message" placeholder="Describe your current workflow and what you are hoping to improve…" value={form.message} onChange={(e) => set("message", e.target.value)} rows={3} className="resize-none text-sm" />
               </div>
+              <CaptchaWidget key={captchaKey} onToken={setCaptcha} />
+              {error ? (
+                <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              ) : null}
               <div className="flex gap-3">
                 <Button variant="outline" className="flex-1" onClick={() => setStep(1)}>Back</Button>
-                <Button className="flex-1" disabled={form.interestedIn.length === 0 || submitting} onClick={submit}>
+                <Button className="flex-1" disabled={form.interestedIn.length === 0 || submitting || (!!CAPTCHA_SITE_KEY && !captcha)} onClick={submit}>
                   {submitting ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
                   Request Demo
                 </Button>

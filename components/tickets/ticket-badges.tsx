@@ -10,6 +10,7 @@ import {
   HandCoins,
   Lock,
   Receipt,
+  WifiOff,
   Wrench,
   XCircle,
   type LucideIcon,
@@ -24,6 +25,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   EXPENSE_VERIFY: "Expense verify",
   INCIDENT_REPORT: "Incident report",
   OTHER: "Other",
+  OFFLINE_CLIENT_FILL: "Offline client fill",
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -43,6 +45,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   EXPENSE_VERIFY: Receipt,
   INCIDENT_REPORT: AlertCircle,
   OTHER: CircleDot,
+  OFFLINE_CLIENT_FILL: WifiOff,
 };
 
 const STATUS_ICONS: Record<string, LucideIcon> = {
@@ -62,6 +65,7 @@ const CATEGORY_TONES: Record<string, string> = {
   EXPENSE_VERIFY: "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-400",
   INCIDENT_REPORT: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400",
   OTHER: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-500/30 dark:bg-slate-500/10 dark:text-slate-300",
+  OFFLINE_CLIENT_FILL: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-400",
 };
 
 const STATUS_TONES: Record<string, string> = {

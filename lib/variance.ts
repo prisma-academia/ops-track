@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { EXCEPTION_RULES } from "@/lib/exceptions/rules";
 // import { sendPushNotification } from "@/lib/notifications";
 
 export async function checkAndCreateVarianceTicket({
@@ -53,6 +54,7 @@ export async function checkAndCreateVarianceTicket({
         stationId,
         raisedById,
         category: "INVENTORY_VARIANCE",
+        severity: EXCEPTION_RULES.INVENTORY_VARIANCE.severity,
         origin: "SYSTEM",
         title,
         description,

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { type DateRange } from "react-day-picker";
+import { format } from "date-fns";
+import { usePathname, useRouter } from "next/navigation";
 import { Filter } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,7 @@ import {
   buildPctStats,
   type DataTableFilterField,
 } from "@/components/tables";
-import { cn } from "@/lib/utils";
+import { cn, formatHumanReadableDateOnly } from "@/lib/utils";
 import type { FilterFn } from "@tanstack/react-table";
 
 import {
@@ -174,16 +176,50 @@ function FleetPnlFilterSheet({
   );
 }
 
+/** "YYYY-MM-DD" → local Date at midnight (for the date picker). */
+function dayToLocal(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 export function FleetPnlReportManager({
   initialOrders,
   trucks,
+  range,
+  limited,
 }: {
   initialOrders: FleetPnlTableRow[];
   trucks: Truck[];
+  /** Order-creation days loaded by the server (PERF-001); a new date range reloads. */
+  range: { from: string; to: string };
+  limited: { kind: "rows"; cap: number } | { kind: "span" } | null;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = React.useState(false);
   const [draftSelectedTruckIds, setDraftSelectedTruckIds] = React.useState<string[]>([]);
-  const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
+  const [dateRange, setDateRangeState] = React.useState<DateRange | undefined>({
+    from: dayToLocal(range.from),
+    to: dayToLocal(range.to),
+  });
+
+  // A complete range outside what the server loaded asks it for that range;
+  // clearing the dates returns to the default window.
+  const setDateRange = React.useCallback(
+    (next: DateRange | undefined) => {
+      setDateRangeState(next);
+      if (!next?.from && !next?.to) {
+        router.push(pathname);
+        return;
+      }
+      if (next?.from && next?.to) {
+        const from = format(next.from, "yyyy-MM-dd");
+        const to = format(next.to, "yyyy-MM-dd");
+        if (from !== range.from || to !== range.to) router.push(`${pathname}?from=${from}&to=${to}`);
+      }
+    },
+    [router, pathname, range.from, range.to],
+  );
   const [selectedTruckIds, setSelectedTruckIds] = React.useState<string[]>([]);
 
   const [filtersResetKey, setFiltersResetKey] = React.useState(0);
@@ -199,12 +235,16 @@ export function FleetPnlReportManager({
     setSelectedTruckIds([]);
     setIsOpen(false);
     setFiltersResetKey((key) => key + 1);
-  }, []);
+  }, [setDateRange]);
 
-  React.useEffect(() => {
-    if (!isOpen) return;
-    setDraftSelectedTruckIds(selectedTruckIds);
-  }, [isOpen, selectedTruckIds]);
+  // Opening the sheet starts the draft from the applied trucks.
+  const onFilterSheetOpenChange = React.useCallback(
+    (open: boolean) => {
+      if (open) setDraftSelectedTruckIds(selectedTruckIds);
+      setIsOpen(open);
+    },
+    [selectedTruckIds],
+  );
 
   const filteredRows = React.useMemo(() => {
     return initialOrders.filter((row) => {
@@ -333,6 +373,17 @@ export function FleetPnlReportManager({
         </p>
       </div>
 
+      <p className="text-sm text-muted-foreground">
+        Orders created {formatHumanReadableDateOnly(range.from)} – {formatHumanReadableDateOnly(range.to)}. Pick other dates in the table toolbar.
+      </p>
+      {limited ? (
+        <p role="status" className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          {limited.kind === "rows"
+            ? `Only the latest ${limited.cap.toLocaleString()} orders in this period are shown. Choose a shorter date range to see all of them.`
+            : "Date ranges are limited to one year at a time. The start date was moved forward."}
+        </p>
+      ) : null}
+
       <TableInsightCards stats={insightStats} />
 
       <DataTable
@@ -352,7 +403,7 @@ export function FleetPnlReportManager({
         toolbarActions={
           <FleetPnlFilterSheet
             isOpen={isOpen}
-            onOpenChange={setIsOpen}
+            onOpenChange={onFilterSheetOpenChange}
             trucks={trucks}
             draftSelectedTruckIds={draftSelectedTruckIds}
             setDraftSelectedTruckIds={setDraftSelectedTruckIds}
@@ -360,7 +411,7 @@ export function FleetPnlReportManager({
             onClear={clearFilters}
           />
         }
-        rowHref={(row) => `/admin/fleet-pnl-report/${row.id}`}
+        rowHref={(row) => `/admin/fleet/fleet-pnl-report/${row.id}`}
         emptyMessage="No orders found for the selected filters."
       />
     </div>

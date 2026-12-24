@@ -395,7 +395,7 @@ export function TransportReportManager({
         header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
         meta: { label: "Status" },
         cell: ({ row }) => (
-          <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
+          <Badge variant="outline" className="text-xs uppercase tracking-wider">
             {row.original.status.replace(/_/g, " ")}
           </Badge>
         ),
@@ -548,7 +548,7 @@ export function TransportReportManager({
         searchPlaceholder="Search order, truck, driver, transporter..."
         toolbarActions={filterSheet}
         emptyMessage="No transport records found for the selected filters."
-        rowHref={(row) => `/admin/reports/transport/${row.id}`}
+        rowHref={(row) => `/admin/fleet/reports/transport/${row.id}`}
       />
     </div>
   );

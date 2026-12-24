@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireClientActor } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { defineRoute } from "@/lib/api/define-route";
+import { clientPortalRepo, tenantScope } from "@/lib/db/repositories";
 
 const CreateDriverSchema = z.object({
   fullName: z.string().min(2).max(100),
@@ -11,37 +8,15 @@ const CreateDriverSchema = z.object({
   licenseNumber: z.string().max(50).optional().nullable(),
 });
 
-export async function GET() {
-  try {
-    const actor = await requireClientActor();
-    const drivers = await prisma.clientDriver.findMany({
-      where: { clientId: actor.clientId, tenantId: actor.tenantId, isActive: true },
-      orderBy: { createdAt: "desc" },
-    });
-    return ok({ drivers });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** The account's active drivers. */
+export const GET = defineRoute({
+  auth: { kind: "client" },
+  handler: async ({ actor }) => ({ drivers: await clientPortalRepo(tenantScope(), actor.clientId).listActiveDrivers() }),
+});
 
-export async function POST(request: Request) {
-  try {
-    await requireCsrf(request);
-    const actor = await requireClientActor();
-    const body = CreateDriverSchema.parse(await request.json());
-
-    const driver = await prisma.clientDriver.create({
-      data: {
-        tenantId: actor.tenantId,
-        clientId: actor.clientId,
-        fullName: body.fullName.trim(),
-        phone: body.phone.trim(),
-        licenseNumber: body.licenseNumber?.trim() || null,
-      },
-    });
-
-    return ok({ driver });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** Add a driver to the account. */
+export const POST = defineRoute({
+  auth: { kind: "client", can: "fleet" },
+  body: CreateDriverSchema,
+  handler: async ({ actor, body }) => ({ driver: await clientPortalRepo(tenantScope(), actor.clientId).createDriver(body) }),
+});

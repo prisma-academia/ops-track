@@ -18,8 +18,11 @@ import {
 
 export function TruckDetailsManager({
   truck,
+  documents,
 }: {
   truck: any;
+  /** FLT-007: compliance documents section. */
+  documents?: React.ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -32,7 +35,7 @@ export function TruckDetailsManager({
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-              <Link href="/admin/trucks">
+              <Link href="/admin/fleet/trucks">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
@@ -42,7 +45,7 @@ export function TruckDetailsManager({
           </div>
           <div className="flex gap-2">
             <Button variant="outline" asChild>
-              <Link href={`/admin/trucks/${truck.id}/edit`}>Edit Truck</Link>
+              <Link href={`/admin/fleet/trucks/${truck.id}/edit`}>Edit Truck</Link>
             </Button>
           </div>
         </CardHeader>
@@ -69,10 +72,10 @@ export function TruckDetailsManager({
                 <Hash size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Truck Name & Plate Number</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Truck Name & Plate Number</p>
                 <p className="font-semibold text-foreground text-sm">{truck.name}</p>
                 {truck.plateNumber && (
-                  <Badge variant="outline" className="font-mono text-[10px] mt-1 bg-background">{truck.plateNumber}</Badge>
+                  <Badge variant="outline" className="font-mono text-xs mt-1 bg-background">{truck.plateNumber}</Badge>
                 )}
               </div>
             </div>
@@ -82,7 +85,7 @@ export function TruckDetailsManager({
                 <Settings size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Make & Model</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Make & Model</p>
                 <p className="font-medium text-foreground text-sm">{truck.truckType || "N/A"}</p>
                 <p className="text-xs text-muted-foreground">
                   {truck.truckBrand ? truck.truckBrand : ""} {truck.model ? `• ${truck.model}` : ""}
@@ -95,7 +98,7 @@ export function TruckDetailsManager({
                 <Droplet size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Capacity & Fuel Type</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Capacity & Fuel Type</p>
                 <p className="font-mono text-foreground font-semibold text-sm">{Number(truck.capacityLiters).toLocaleString()} Liters</p>
                 {truck.fuelType && <p className="text-xs text-muted-foreground mt-0.5">{truck.fuelType}</p>}
               </div>
@@ -113,12 +116,12 @@ export function TruckDetailsManager({
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-center items-center text-center p-6">
             <Building2 size={48} className="text-stone-300 dark:text-stone-700 mb-4" />
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Operated By</p>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Operated By</p>
             <p className="text-lg font-bold text-foreground mt-1 mb-4">{truck.transporter?.name || "Unknown Transporter"}</p>
             
             {truck.transporter && (
               <Button variant="outline" asChild className="h-8 text-xs">
-                <Link href={`/admin/transporters/${truck.transporter.id}`}>
+                <Link href={`/admin/fleet/transporters/${truck.transporter.id}`}>
                   View Transporter Profile
                 </Link>
               </Button>
@@ -133,6 +136,7 @@ export function TruckDetailsManager({
           <TabsList className="h-4 px-1.5 py-2 justify-start md:w-auto gap-1">
             <TabsTrigger value="overview" className="px-6 py-4 text-[15px] font-semibold">Overview</TabsTrigger>
             <TabsTrigger value="transports" className="px-6 py-4 text-[15px] font-semibold">Transport History ({transports.length})</TabsTrigger>
+            {documents ? <TabsTrigger value="documents" className="px-6 py-4 text-[15px] font-semibold">Documents</TabsTrigger> : null}
             <TabsTrigger value="maintenance" className="px-6 py-4 text-[15px] font-semibold">Maintenance History</TabsTrigger>
           </TabsList>
         </div>
@@ -168,7 +172,7 @@ export function TruckDetailsManager({
                         <td className="px-6 py-4 font-medium text-foreground">{t.destination}</td>
                         <td className="px-6 py-4 text-muted-foreground text-xs">
                           {t.driver ? (
-                            <Link href={`/admin/drivers/${t.driver.id}`} className="hover:underline text-primary">
+                            <Link href={`/admin/fleet/drivers/${t.driver.id}`} className="hover:underline text-primary">
                               {t.driver.firstName} {t.driver.lastName}
                             </Link>
                           ) : "—"}
@@ -220,6 +224,11 @@ export function TruckDetailsManager({
             </div>
           </Card>
         </TabsContent>
+        {documents ? (
+          <TabsContent value="documents" className="mt-0 animate-in fade-in duration-500">
+            {documents}
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

@@ -21,6 +21,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
+import { useConfirm } from "@/components/ds";
 
 const allActions = ["read", "write", "approve"];
 
@@ -63,6 +64,7 @@ export function UserDetailActions({
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const isTenant = scope === "tenant";
 
@@ -131,7 +133,7 @@ export function UserDetailActions({
   }
 
   async function resetPassword() {
-    if (!confirm("Reset this user's password and revoke their sessions?")) return;
+    if (!(await confirm({ title: "Reset this user's password?", description: "Their sessions are revoked and they must sign in again.", confirmLabel: "Reset password", destructive: true }))) return;
     setPending("reset");
     setError(null);
     setInfo(null);
@@ -346,6 +348,7 @@ export function UserDetailActions({
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {isTenant ? (
         <>
           {(isEditMode || !hideEditTrigger) && (

@@ -34,6 +34,9 @@ const CreateWaybillBaseSchema = z.object({
   supplier: z.string().min(1, "Supplier is required"),
   depot: z.string().optional().nullable(),
   transportCompany: z.string().optional().nullable(),
+  // Q24: from the loading ticket, optional (kept as text here; sent as numbers or null).
+  loadingTemperatureC: z.string().optional().refine((v) => !v || (Number(v) >= -10 && Number(v) <= 60), "Temperature must be between -10 and 60 °C"),
+  density15: z.string().optional().refine((v) => !v || (Number(v) >= 653 && Number(v) <= 1075), "Density at 15 °C must be between 653 and 1075 kg/m³"),
   allocations: z.array(
     z.object({
       stationId: z.string().min(1, "Station is required"),
@@ -182,7 +185,12 @@ export function CreateWaybillForm({
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
-    const res = await apiPost<{ waybill: any }>("/api/tenant/waybills", values);
+    const { loadingTemperatureC, density15, ...rest } = values;
+    const res = await apiPost<{ waybill: { id: string } }>("/api/tenant/waybills", {
+      ...rest,
+      loadingTemperatureC: loadingTemperatureC ? Number(loadingTemperatureC) : null,
+      density15: density15 ? Number(density15) : null,
+    });
     if (res.error) {
       setError(res.error.message);
       return;
@@ -379,6 +387,19 @@ export function CreateWaybillForm({
                       )}
                     />
                     {formState.errors.litersLoaded && <p className="text-xs text-destructive">{formState.errors.litersLoaded.message}</p>}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="loadingTemperatureC">Loading temperature, °C (optional)</Label>
+                    <Input id="loadingTemperatureC" type="number" inputMode="decimal" step="0.1" placeholder="From the loading ticket" {...register("loadingTemperatureC")} />
+                    {formState.errors.loadingTemperatureC && <p className="text-xs text-destructive">{formState.errors.loadingTemperatureC.message}</p>}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="density15">Density at 15 °C, kg/m³ (optional)</Label>
+                    <Input id="density15" type="number" inputMode="decimal" step="0.1" placeholder="e.g. 740" {...register("density15")} />
+                    <p className="text-xs text-muted-foreground">Litres loaded are at 15 °C. The density picks the correction table used on the station&apos;s discharge dips.</p>
+                    {formState.errors.density15 && <p className="text-xs text-destructive">{formState.errors.density15.message}</p>}
                   </div>
                 </div>
               </CardContent>
@@ -640,12 +661,12 @@ export function CreateWaybillForm({
                     {sumMatches ? (
                       <>
                         <div className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-emerald-600 text-[11px]">Allocations Match Loaded Liters</span>
+                        <span className="text-emerald-600 text-xs">Allocations Match Loaded Liters</span>
                       </>
                     ) : (
                       <>
                         <div className="size-2 rounded-full bg-rose-600 animate-pulse" />
-                        <span className="text-rose-600 text-[11px]">Allocations Must Equal Loaded Liters</span>
+                        <span className="text-rose-600 text-xs">Allocations Must Equal Loaded Liters</span>
                       </>
                     )}
                   </div>

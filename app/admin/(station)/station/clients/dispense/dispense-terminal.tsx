@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { apiGet, apiPost } from "@/lib/client/api";
+import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
 import { Card } from "@/components/shell";
+import { WaitingFills } from "./waiting-fills";
+import { QrScanButton } from "./qr-scan";
+import { DocumentActions } from "@/components/documents/document-actions";
+import { carriesDriverProof, enqueueOutbox, isOfflineError, outboxSupported } from "@/lib/client/outbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
@@ -47,7 +51,7 @@ interface StationOption {
   prices: Array<{ productType: string; price: number }>;
 }
 
-export function ClientDispenseTerminal({ stations }: { stations: StationOption[] }) {
+export function ClientDispenseTerminal({ stations, canVoid = false, userId = null }: { stations: StationOption[]; canVoid?: boolean; userId?: string | null }) {
   const router = useRouter();
   const [selectedStationId, setSelectedStationId] = useState<string>(stations[0]?.id || "");
   const [stationOpen, setStationOpen] = useState(false);
@@ -62,10 +66,18 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
   const [pricePerLiter, setPricePerLiter] = useState<string>("");
   const [odometerReading, setOdometerReading] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  // COM-002: the driver's PIN (4–5 digits) or the 6-digit code from their QR.
+  const [driverProof, setDriverProof] = useState<string>("");
+  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // UX-012: a sale that could not reach the server can be queued on this device and replayed with the same key.
+  const [queueable, setQueueable] = useState<{ body: unknown; key: string; label: string } | null>(null);
   const [successReceipt, setSuccessReceipt] = useState<any | null>(null);
+  // UX-006 / ARCH-007: one key per sale, kept while the outcome is unknown
+  // (network error, timeout, 5xx) so a retry can never record the sale twice.
+  const pendingSubmission = useRef<{ key: string; fingerprint: string } | null>(null);
 
   const activeStation = stations.find((s) => s.id === selectedStationId);
 
@@ -74,10 +86,11 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
     if (selectedMatch && activeStation) {
       const fuelType = selectedMatch.vehicle.fuelType;
       const priceObj = activeStation.prices.find((p) => p.productType === fuelType);
-      if (priceObj) {
-        setPricePerLiter(String(priceObj.price));
-      } else {
-        setPricePerLiter("750"); // Fallback
+      // SEC-008: no hard-coded fallback; the server rejects dispensing
+      // when the station has no configured price for this product.
+      setPricePerLiter(priceObj ? String(priceObj.price) : "");
+      if (!priceObj) {
+        setError(`No selling price is set for ${fuelType} at this station. Set it in Price Control first.`);
       }
 
       if (selectedMatch.client.drivers?.length > 0) {
@@ -158,20 +171,60 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
       productType: selectedMatch.vehicle.fuelType,
       liters: numLiters,
       pricePerLiter: numPrice,
+      ...(/^\d{6}$/.test(driverProof) ? { driverCode: driverProof } : /^\d{4,5}$/.test(driverProof) ? { driverPin: driverProof } : {}),
       odometerReading: odometerReading ? Number(odometerReading) : null,
       notes: notes || null,
     };
 
-    const res = await apiPost<{ order: any; billingModel: string; newBalance: number }>(
+    const fingerprint = JSON.stringify(payload);
+    if (pendingSubmission.current?.fingerprint !== fingerprint) {
+      pendingSubmission.current = { key: newIdempotencyKey(), fingerprint };
+    }
+    const res = await apiPost<{ order: any; status?: string; message?: string; billingModel: string; newBalance: number }>(
       "/api/tenant/clients/dispense",
-      payload
+      payload,
+      { idempotencyKey: pendingSubmission.current.key, retries: 2, timeoutMs: 20_000 }
     );
     setIsSubmitting(false);
 
     if (res.error) {
-      setError(res.error.message);
+      const outcomeUnknown = !res.error.status || res.error.status >= 500;
+      if (!outcomeUnknown) pendingSubmission.current = null;
+      // Q3 (UX-012): only fills that need no driver PIN or code may wait on this device;
+      // a code would be stored on the phone until sent and may expire first.
+      const driver = (selectedMatch.client.drivers as Array<{ id: string; needsProof?: boolean }> | undefined)?.find((d) => d.id === selectedDriverId);
+      const needsCode = !!driver?.needsProof || carriesDriverProof(payload);
+      if (outcomeUnknown && isOfflineError(res.error) && needsCode) {
+        setQueueable(null);
+        setError(`${res.error.message} This driver's fill needs their PIN or code, so it can't be queued offline. Wait for signal and press Dispense again.`);
+        return;
+      }
+      setQueueable(
+        outcomeUnknown && isOfflineError(res.error) && outboxSupported()
+          ?{ body: payload, key: pendingSubmission.current!.key, label: `${numLiters} L ${selectedMatch.vehicle.fuelType} for ${selectedMatch.vehicle.plateNumber}${activeStation ? ` at ${activeStation.name}` : ""}` }
+          : null
+      );
+      setError(
+        outcomeUnknown
+          ? `${res.error.message} Pressing Dispense again is safe: the sale will not be recorded twice.`
+          : res.error.message
+      );
       return;
     }
+    pendingSubmission.current = null;
+    setQueueable(null);
+    setDriverProof("");
+
+    // COM-002: over the client's approval rule, nothing is pumped yet.
+    if (res.data?.status === "PENDING_APPROVAL") {
+      setPendingNotice(`${numLiters} L for ${selectedMatch.vehicle.plateNumber} is waiting for ${selectedMatch.client.companyName ?? "the client"} to approve. Don't pump yet: it appears under "Waiting fills" below once approved.`);
+      setSelectedMatch(null);
+      setMatches([]);
+      setQuery("");
+      setLiters("");
+      return;
+    }
+    setPendingNotice(null);
 
     // Set Receipt
     setSuccessReceipt({
@@ -250,7 +303,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
                         >
                           <div className="flex flex-col min-w-0 pr-2">
                             <span className="font-medium truncate">{s.name}</span>
-                            <span className="text-[10px] text-muted-foreground truncate">
+                            <span className="text-xs text-muted-foreground truncate">
                               Code: {s.code}{s.state ? ` • ${s.state}` : ""}
                             </span>
                           </div>
@@ -376,19 +429,19 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
           {/* Vehicle Specs Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg bg-muted/30 border text-xs">
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Make / Model</span>
+              <span className="text-muted-foreground block text-xs uppercase">Make / Model</span>
               <span className="font-medium">{selectedMatch.vehicle.makeModel || "Not specified"}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Tank Max Capacity</span>
+              <span className="text-muted-foreground block text-xs uppercase">Tank Max Capacity</span>
               <span className="font-mono font-bold text-foreground">{tankCapacity} Liters</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Daily Limit</span>
+              <span className="text-muted-foreground block text-xs uppercase">Daily Limit</span>
               <span className="font-mono">{selectedMatch.vehicle.dailyLimitLiters ? `${selectedMatch.vehicle.dailyLimitLiters} L` : "Unlimited"}</span>
             </div>
             <div>
-              <span className="text-muted-foreground block text-[10px] uppercase">Branch Authorization</span>
+              <span className="text-muted-foreground block text-xs uppercase">Branch Authorization</span>
               <span className="text-emerald-600 font-semibold flex items-center gap-1">
                 <CheckCircle2 className="size-3" /> Validated
               </span>
@@ -418,6 +471,21 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               )}
             </FormField>
 
+            <FormField label="Driver PIN or code" htmlFor="driverProof" description="The driver's 4–5 digit PIN, or scan the QR on their phone (or type its 6-digit code). Needed when the client has set one up.">
+              <div className="flex gap-2">
+                <TextInput
+                  id="driverProof"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={driverProof}
+                  onChange={(e) => setDriverProof(e.target.value.replace(/\D/g, ""))}
+                  className="text-base font-mono tracking-widest"
+                />
+                <QrScanButton onCode={setDriverProof} />
+              </div>
+            </FormField>
+
             {/* Liters & Unit Price */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField
@@ -443,17 +511,16 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               <FormField
                 label="Pump Price per Liter (₦)"
                 htmlFor="pricePerLiter"
-                description="Current branch pump price"
+                description="Set in Price Control; the server charges this price"
                 required
               >
                 <TextInput
                   id="pricePerLiter"
                   type="number"
-                  step="0.01"
-                  min="1"
                   value={pricePerLiter}
-                  onChange={(e) => setPricePerLiter(e.target.value)}
-                  className="text-base font-mono"
+                  readOnly
+                  aria-readonly="true"
+                  className="text-base font-mono bg-muted"
                   required
                 />
               </FormField>
@@ -516,6 +583,28 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
                 {error}
               </p>
             )}
+            {error && queueable ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
+                <span>No connection? Queue this sale on this device. It sends itself when the network is back, and can never be recorded twice.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    await enqueueOutbox({ url: "/api/tenant/clients/dispense", body: queueable.body, idempotencyKey: queueable.key, label: queueable.label });
+                    pendingSubmission.current = null;
+                    setQueueable(null);
+                    setError(null);
+                    setPendingNotice(`Queued: ${queueable.label}. It will be sent when the connection is back (see the bar at the bottom of the screen).`);
+                    setSelectedMatch(null);
+                    setLiters("");
+                    setDriverProof("");
+                  }}
+                >
+                  Queue for later
+                </Button>
+              </div>
+            ) : null}
 
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setSelectedMatch(null)}>
@@ -533,6 +622,11 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
           </form>
         </Card>
       )}
+
+      {pendingNotice ? (
+        <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{pendingNotice}</p>
+      ) : null}
+      <WaitingFills stationId={selectedStationId} canVoid={canVoid} userId={userId} />
 
       {/* 4. SUCCESS RECEIPT MODAL */}
       {successReceipt && (
@@ -571,7 +665,7 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
                   ₦{successReceipt.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div className="flex justify-between text-muted-foreground text-[11px]">
+              <div className="flex justify-between text-muted-foreground text-xs">
                 <span>Updated Client Balance</span>
                 <span className="font-mono font-semibold text-foreground">
                   ₦{Number(successReceipt.newBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -579,15 +673,20 @@ export function ClientDispenseTerminal({ stations }: { stations: StationOption[]
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                className="flex-1 gap-1.5"
-                onClick={() => window.print()}
-              >
-                <Printer className="size-4" />
-                Print Receipt
-              </Button>
+            <div className="flex flex-wrap gap-2">
+              {/* UX-010: the receipt as a server PDF (QR verification) with a share link for the driver or client. */}
+              {successReceipt.order?.id ? (
+                <DocumentActions kind="receipt" id={successReceipt.order.id} label="Receipt PDF" />
+              ) : (
+                <Button
+                  variant="outline"
+                  className="flex-1 gap-1.5"
+                  onClick={() => window.print()}
+                >
+                  <Printer className="size-4" />
+                  Print Receipt
+                </Button>
+              )}
               <Button
                 className="flex-1"
                 onClick={() => setSuccessReceipt(null)}

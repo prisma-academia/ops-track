@@ -4,6 +4,7 @@ import {
   type TenantPageContext,
 } from "@/lib/db/page-context";
 import { parseTenantSettings } from "@/lib/tenant/settings";
+import { globalMaintenance } from "@/lib/ops/flags";
 
 /**
  * Guard for any route served on a tenant host (admin + client areas).
@@ -25,5 +26,6 @@ export async function requireExistingTenant(): Promise<TenantPageContext> {
   if (!page.tenant) notFound();
   if (page.tenant.status !== "ACTIVE") redirect("/maintenance");
   if (parseTenantSettings(page.tenant.settingsJson).maintenanceMode) redirect("/maintenance");
+  if (await globalMaintenance()) redirect("/maintenance"); // CON-011
   return page;
 }

@@ -109,7 +109,7 @@ export default async function AdminLoginPage() {
                 ) : displayName === COMPANY_NAME ? (
                   <img src={COMPANY_LOGO.icon} alt="" className="size-3.5 object-contain" />
                 ) : (
-                  <span className="text-[10px] font-semibold leading-none">{initials(displayName)}</span>
+                  <span className="text-xs font-semibold leading-none">{initials(displayName)}</span>
                 )}
               </span>
               <span className="truncate">{displayName}</span>

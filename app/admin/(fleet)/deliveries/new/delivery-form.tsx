@@ -64,6 +64,9 @@ const BaseSchema = z.object({
   litersReceived: z.union([z.coerce.number().positive(), z.literal(""), z.undefined()]).transform(v => (v === "" || v === undefined ? null : Number(v))).optional().nullable(),
   amountPerLiter: z.coerce.number().positive("Amount per liter must be > 0"),
   transportCostPerLiter: z.coerce.number().min(0, "Transport cost must be >= 0").optional().default(0),
+  // Q24: optional loading-ticket figures, copied onto the station's waybill (15 °C correction).
+  loadingTemperatureC: z.string().optional().refine((v) => !v || (Number(v) >= -10 && Number(v) <= 60), "Temperature must be between -10 and 60 °C"),
+  density15: z.string().optional().refine((v) => !v || (Number(v) >= 653 && Number(v) <= 1075), "Density at 15 °C must be between 653 and 1075 kg/m³"),
 });
 
 type Values = z.infer<typeof BaseSchema>;
@@ -196,10 +199,10 @@ function SaleEstimatePanel({
   return (
     <div className="space-y-3 rounded-lg border border-border/50 bg-background/80 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Sold to
         </span>
-        <Badge variant="outline" className="text-[10px] uppercase">
+        <Badge variant="outline" className="text-xs uppercase">
           {recipientKind === "STATION" ? "Managed station" : "B2B client"}
         </Badge>
       </div>
@@ -244,7 +247,7 @@ function SaleEstimatePanel({
                 {isProfit ? "" : "−"}
                 {formatFullNaira(Math.abs(pnlEstimate.grossProfit))}
               </p>
-              <p className="text-[10px] leading-snug text-muted-foreground">
+              <p className="text-xs leading-snug text-muted-foreground">
                 Margin {pnlEstimate.marginPercent.toFixed(2)}% ·{" "}
                 {formatFullNaira(pnlEstimate.marginPerLiter)}/L
               </p>
@@ -271,7 +274,7 @@ function SaleEstimatePanel({
           </div>
         </div>
       ) : !orderLinked ? (
-        <p className="text-[11px] text-amber-700 dark:text-amber-400">
+        <p className="text-xs text-amber-700 dark:text-amber-400">
           Link this trip to an order to estimate profit or loss.
         </p>
       ) : null}
@@ -295,7 +298,7 @@ function SaleEstimatePanel({
           {pnlEstimate ? (
             <div className="space-y-4">
               <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Net result
                 </p>
                 <p
@@ -349,7 +352,7 @@ function SaleEstimatePanel({
                 </div>
               ) : null}
 
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Haulage uses the trip rate on this transport. Product and loading use the linked order rates.
                 {transportCostBorneBy === "COMPANY"
                   ? " Delivery transport is included in landed cost."
@@ -426,7 +429,7 @@ function TripSummaryCard({
             Trip Summary
           </CardTitle>
           {transport.order?.productType ? (
-            <Badge variant="outline" className="font-mono text-[10px] uppercase shrink-0">
+            <Badge variant="outline" className="font-mono text-xs uppercase shrink-0">
               {transport.order.productType}
             </Badge>
           ) : null}
@@ -435,20 +438,20 @@ function TripSummaryCard({
       <CardContent className="space-y-4">
         <div className="space-y-2.5 rounded-lg border border-border/50 bg-muted/20 p-3">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Order
             </span>
             {transport.order?.id ? (
-              <TripRefLink href={`/admin/orders/${transport.order.id}`}>{orderRef}</TripRefLink>
+              <TripRefLink href={`/admin/fleet/orders/${transport.order.id}`}>{orderRef}</TripRefLink>
             ) : (
               <span className="font-mono text-xs text-muted-foreground">{orderRef}</span>
             )}
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Transport
             </span>
-            <TripRefLink href={`/admin/transports/${transport.id}`}>{tripRef}</TripRefLink>
+            <TripRefLink href={`/admin/fleet/transports/${transport.id}`}>{tripRef}</TripRefLink>
           </div>
         </div>
 
@@ -565,8 +568,12 @@ export function CreateSaleForm({
       ? (values.litersDespatched > 0 && flatTransportFee > 0 ? flatTransportFee / values.litersDespatched : 0)
       : (values.transportCostPerLiter || 0);
     
+    const { loadingTemperatureC, density15, ...rest } = values;
+    const toStation = values.recipientType === "STATION";
     const payload = {
-      ...values,
+      ...rest,
+      loadingTemperatureC: toStation && loadingTemperatureC ? Number(loadingTemperatureC) : null,
+      density15: toStation && density15 ? Number(density15) : null,
       litersReceived: null,
       transportCostPerLiter: calculatedRatePerLiter,
       // Clear out the unused relation
@@ -583,9 +590,9 @@ export function CreateSaleForm({
     if (createdId) {
       if (preselectedTransportId) {
         // Go back to transport details
-        router.push(`/admin/transports/${preselectedTransportId}`);
+        router.push(`/admin/fleet/transports/${preselectedTransportId}`);
       } else {
-        router.push(`/admin/deliveries`);
+        router.push(`/admin/fleet/deliveries`);
       }
       router.refresh();
     }
@@ -756,7 +763,7 @@ export function CreateSaleForm({
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="font-semibold text-sm truncate">{s.name}</span>
                                       {locationInfo && (
-                                        <span className="text-[11px] text-muted-foreground/80 font-medium shrink-0">
+                                        <span className="text-xs text-muted-foreground/80 font-medium shrink-0">
                                           {locationInfo}
                                         </span>
                                       )}
@@ -774,6 +781,19 @@ export function CreateSaleForm({
                     </PopoverContent>
                   </Popover>
                   {formState.errors.stationId && <p className="text-xs text-destructive">{formState.errors.stationId.message}</p>}
+                  <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="loadingTemperatureC">Loading temperature, °C (optional)</Label>
+                      <Input id="loadingTemperatureC" type="number" inputMode="decimal" step="0.1" placeholder="From the loading ticket" {...register("loadingTemperatureC")} />
+                      {formState.errors.loadingTemperatureC && <p className="text-xs text-destructive">{formState.errors.loadingTemperatureC.message}</p>}
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="density15">Density at 15 °C, kg/m³ (optional)</Label>
+                      <Input id="density15" type="number" inputMode="decimal" step="0.1" placeholder="e.g. 740" {...register("density15")} />
+                      {formState.errors.density15 && <p className="text-xs text-destructive">{formState.errors.density15.message}</p>}
+                    </div>
+                    <p className="text-xs text-muted-foreground sm:col-span-2">Copied onto the station&apos;s waybill so the delivery is judged at 15 °C.</p>
+                  </div>
                 </div>
               )}
 
@@ -822,11 +842,11 @@ export function CreateSaleForm({
                                       {formatDestination(t.destination)}
                                     </span>
                                     <div className="flex items-center gap-1.5 shrink-0">
-                                      <span className="text-[11px] font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                                      <span className="text-xs font-mono font-medium text-emerald-600 dark:text-emerald-400">
                                         {available.toLocaleString()} L avail.
                                       </span>
                                       {loggedLost > 0 && (
-                                        <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400">
+                                        <span className="text-xs font-mono text-rose-600 dark:text-rose-400">
                                           (-{loggedLost.toLocaleString()} L loss)
                                         </span>
                                       )}
@@ -837,7 +857,7 @@ export function CreateSaleForm({
                                       {(t.truck?.plateNumber || t.oneTimeTruckPlate) || (t.truck?.name || "")} • {t.transporter?.name || t.oneTimeTransporterName}
                                     </span>
                                     {t.createdAt && (
-                                      <span className="text-[10px] text-muted-foreground/80 shrink-0 ml-2 font-mono">
+                                      <span className="text-xs text-muted-foreground/80 shrink-0 ml-2 font-mono">
                                         {formatHumanReadableDate(t.createdAt)}
                                       </span>
                                     )}
@@ -927,7 +947,7 @@ export function CreateSaleForm({
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-sm">Company</span>
-                              <Badge variant="secondary" className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0">
+                              <Badge variant="secondary" className="text-xs font-semibold tracking-wide uppercase px-1.5 py-0">
                                 Default
                               </Badge>
                             </div>
@@ -1013,7 +1033,7 @@ export function CreateSaleForm({
                   </div>
 
                   {rateMode === "FLAT" && (!litersDespatched || litersDespatched <= 0) && (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
                       Enter volume despatched above to compute the rate per litre.
                     </p>
                   )}

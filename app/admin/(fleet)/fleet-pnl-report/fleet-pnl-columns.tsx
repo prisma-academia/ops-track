@@ -88,12 +88,12 @@ function trucksColumn(): ColumnDef<FleetPnlTableRow> {
       return (
         <div className="flex flex-nowrap gap-1">
           {labels.slice(0, 2).map((label) => (
-            <Badge key={label} variant="outline" className="font-mono text-[10px]">
+            <Badge key={label} variant="outline" className="font-mono text-xs">
               {label}
             </Badge>
           ))}
           {labels.length > 2 ? (
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-xs">
               +{labels.length - 2}
             </Badge>
           ) : null}
@@ -109,7 +109,7 @@ function productColumn(): ColumnDef<FleetPnlTableRow> {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Product" />,
     meta: { label: "Product" },
     cell: ({ row }) => (
-      <Badge variant="secondary" className="font-mono text-[10px] uppercase">
+      <Badge variant="secondary" className="font-mono text-xs uppercase">
         {row.original.productType}
       </Badge>
     ),

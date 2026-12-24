@@ -1,7 +1,11 @@
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
+import { AnnouncementBanners } from "@/components/tenant/announcement-banners";
+import { LegalAcceptanceBanner } from "@/components/tenant/legal-acceptance-banner";
+import { WhatsNew } from "@/components/tenant/whats-new";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
+import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog";
+import { TenantAccentStyle } from "@/components/tenant/tenant-accent";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
 import {
   ORGANIZATION_BRAND_SELECT,
@@ -11,90 +15,14 @@ import {
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { parseTenantSettings, type ModuleKey } from "@/lib/tenant/settings";
 import { trialWorkspaceNotice } from "@/lib/tenant/workspace-state";
-import { getTranslations } from "next-intl/server";
-import { cookies } from "next/headers";
+import { billingWorkspaceNotice } from "@/lib/billing/notice";
+import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { redirect } from "next/navigation";
+import { loadWorkspaceAccess } from "@/lib/workspace/nav-server";
+import { requestedScope } from "@/lib/workspace/scope-server";
+import { formatScope, validateScope } from "@/lib/workspace/scope";
 
-interface NavItemConfig {
-  href?: string;
-  key: string;
-  title: string;
-  module: ModuleKey | null;
-  icon?: string;
-  permission: string | null;
-  children?: { href: string; key: string; title: string; module: ModuleKey | null; permission: string | null; icon?: string }[];
-}
-
-// `module: null` = always shown (Overview, Settings).
-const NAV: NavItemConfig[] = [
-  { href: "/admin/station", key: "overview", title: "Overview", module: null, icon: "DashboardSquare01Icon", permission: null },
-  // {
-  //   key: "analytics",
-  //   title: "Analytics",
-  //   module: null,
-  //   icon: "IconFileText",
-  //   permission: null,
-  //   children: [
-  //     { href: "/admin/station/commercial", key: "commercial", title: "Commercial", module: null, icon: "IconReportAnalytics", permission: null },
-  //     { href: "/admin/station/inventory", key: "inventory", title: "Inventory", module: null, icon: "IconTruck", permission: null },
-  //     { href: "/admin/station/operations", key: "operations", title: "Operations", module: null, icon: "IconTruck", permission: null },
-  //   ],
-  // },
-  { href: "/admin/station/stations", key: "stations", title: "Stations", module: "stations" as ModuleKey, icon: "FuelStationIcon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
-  { href: "/admin/station/waybills", key: "waybills", title: "Waybills", module: "operations" as ModuleKey, icon: "TruckDeliveryIcon", permission: PERMISSIONS.TENANT_WAYBILLS_READ.key },
-  { href: "/admin/station/expenses", key: "expenses", title: "Expenses", module: "operations" as ModuleKey, icon: "ReceiptDollarIcon", permission: PERMISSIONS.TENANT_EXPENSES_READ.key },
-  { href: "/admin/station/prices", key: "prices", title: "Price Control", module: "operations" as ModuleKey, icon: "AnalyticsUpIcon", permission: PERMISSIONS.TENANT_PRICES_READ.key },
-  {
-    key: "reports",
-    title: "Reports",
-    module: "operations" as ModuleKey,
-    icon: "FileTextIcon",
-    permission: null,
-    children: [
-      { href: "/admin/station/sales-reports", key: "salesReports", title: "Daily Sales Submission", module: "operations" as ModuleKey, icon: "Invoice01Icon", permission: PERMISSIONS.TENANT_SALES_REPORTS_READ.key },
-      { href: "/admin/station/sales-pnl", key: "salesPnl", title: "Daily Sales Profit Report", module: "operations" as ModuleKey, icon: "Analytics01Icon", permission: PERMISSIONS.TENANT_SALES_REPORTS_READ.key },
-      { href: "/admin/station/delivery-pnl", key: "deliveryPnl", title: "Waybill Profit Report", module: "operations" as ModuleKey, icon: "TruckDeliveryIcon", permission: PERMISSIONS.TENANT_STOCK_REPORTS_READ.key },
-    ],
-  },
-  {
-    key: "monitoring",
-    title: "Monitoring",
-    module: "operations" as ModuleKey,
-    icon: "Activity01Icon",
-    permission: null,
-    children: [
-      { href: "/admin/station/dippings", key: "dippings", title: "Dippings", module: "operations" as ModuleKey, icon: "Activity02Icon", permission: PERMISSIONS.TENANT_DIPPINGS_READ.key },
-      { href: "/admin/station/stock-movements", key: "stockMovements", title: "Stock Movements", module: "operations" as ModuleKey, icon: "TableIcon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
-      { href: "/admin/station/activity", key: "activity", title: "Activity", module: "operations" as ModuleKey, icon: "Activity01Icon", permission: PERMISSIONS.TENANT_STATIONS_READ.key },
-    ],
-  },
-  { href: "/admin/station/bank-accounts", key: "bankAccounts", title: "Bank Accounts", module: "operations" as ModuleKey, icon: "BankIcon", permission: PERMISSIONS.TENANT_BANK_ACCOUNTS_READ.key },
-  {
-    key: "alertsAndNotifications",
-    title: "Alert & Notification",
-    module: "operations" as ModuleKey,
-    icon: "Notification01Icon",
-    permission: null,
-    children: [
-      { href: "/admin/station/notifications", key: "notifications", title: "Notifications", module: "operations" as ModuleKey, icon: "Notification01Icon", permission: PERMISSIONS.TENANT_NOTIFICATIONS_READ.key },
-      { href: "/admin/station/tickets", key: "tickets", title: "Tickets", module: "operations" as ModuleKey, icon: "Ticket01Icon", permission: PERMISSIONS.TENANT_WAYBILLS_READ.key },
-      // TENANT_TICKETS_READ is preferred; owners always see this. Existing roles keep waybills access via page fallback.
-    ],
-  },
-  {
-    key: "management",
-    title: "Management",
-    module: null,
-    icon: "UserGroupIcon",
-    permission: null,
-    children: [
-      { href: "/admin/station/users", key: "users", title: "Users", module: "users" as ModuleKey, icon: "UserAccountIcon", permission: PERMISSIONS.TENANT_STATION_USERS_READ.key },
-      { href: "/admin/station/role-templates", key: "roles", title: "Roles & Permissions", module: "roles" as ModuleKey, icon: "Shield01Icon", permission: PERMISSIONS.TENANT_STATION_ROLES_READ.key },
-      { href: "/admin/station/clients", key: "clients", title: "Clients", module: "operations" as ModuleKey, icon: "UserGroup02Icon", permission: PERMISSIONS.TENANT_CLIENTS_READ.key },
-    ],
-  },
-  // { href: "/admin/station/table-demo", key: "tableDemo", title: "Table Demo", module: null, icon: "IconTable", permission: null },
-];
+// UX-003: the navigation lives in one catalogue for every lens (lib/workspace/nav.ts).
 
 export default async function StationDashboardLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireTenantPage(undefined, "STATION");
@@ -110,6 +38,7 @@ export default async function StationDashboardLayout({ children }: { children: R
           id: true,
           name: true,
           code: true,
+          organizationId: true,
           organization: { select: { ...ORGANIZATION_BRAND_SELECT, type: true } }
         },
         orderBy: { name: "asc" },
@@ -131,45 +60,37 @@ export default async function StationDashboardLayout({ children }: { children: R
         id: true, 
         name: true, 
         code: true, 
+        organizationId: true,
         organization: { select: { ...ORGANIZATION_BRAND_SELECT, type: true } }
       },
       orderBy: { name: "asc" },
     });
   }
 
-  const jar = await cookies();
-  let activeStationId = jar.get("active-station-id")?.value || "all";
-  
   const allInternalOrgs = await prisma.organization.findMany({
     where: { tenantId: actor.tenantId, type: "INTERNAL" },
     select: { id: true, ...ORGANIZATION_BRAND_SELECT }
   });
 
-  let isAllowed = activeStationId === "all" || allowedStations.some((s) => s.id === activeStationId);
-  if (!isAllowed) {
-    // Handle if the ID belongs to an org
-    if (allInternalOrgs.some(org => org.id === activeStationId)) {
-      isAllowed = true;
-    }
-  }
-
-  if (!isAllowed) {
-    activeStationId = hasAssignedStations ? (allowedStations[0]?.id || "all") : "all";
-  }
+  // UX-003: the scope chip's choice (URL, then remembered cookie), checked
+  // against the stations and organisations this person may see.
+  const scope = validateScope(await requestedScope(), {
+    stations: allowedStations,
+    orgs: allInternalOrgs,
+    lockedOrgId: actor.organizationId,
+    hasAssignedStations,
+  });
+  const activeStationId = scope.kind === "all" ? "all" : scope.id;
 
   let orgInfo: OrganizationBrand | null = null;
-  if (activeStationId !== "all") {
+  if (scope.kind === "station") {
     const activeStation = await prisma.station.findUnique({
-      where: { id: activeStationId },
+      where: { id: scope.id },
       select: { organization: { select: ORGANIZATION_BRAND_SELECT } }
     });
-    if (activeStation?.organization) {
-      orgInfo = activeStation.organization;
-    } else {
-      // It might be an organization ID
-      const org = allInternalOrgs.find(o => o.id === activeStationId);
-      if (org) orgInfo = org;
-    }
+    if (activeStation?.organization) orgInfo = activeStation.organization;
+  } else if (scope.kind === "org") {
+    orgInfo = allInternalOrgs.find((o) => o.id === scope.id) ?? null;
   }
   
   if (!orgInfo && actor.organizationId) {
@@ -219,18 +140,21 @@ export default async function StationDashboardLayout({ children }: { children: R
   // Check if Station is enabled
   if (!tenant.activeModules.includes("STATION")) {
     if (tenant.activeModules.includes("FLEET")) {
-      redirect("/admin");
+      redirect("/admin/fleet");
     } else {
       redirect("/admin/auth/login?error=no_access");
     }
   }
 
-  const tNav = await getTranslations("nav");
   const settings = parseTenantSettings(tenant?.settingsJson);
-  const trialNotice = trialWorkspaceNotice({
-    trialEndsAt: tenant.trialEndsAt,
-    hasActiveSubscription: tenant.subscriptions.length > 0,
-  });
+  // BIL-012: with self-serve billing on, the billing state drives the banner.
+  const billingNotice = await billingWorkspaceNotice(actor.tenantId);
+  const trialNotice = billingNotice.handled
+    ? billingNotice.notice
+    : trialWorkspaceNotice({
+        trialEndsAt: tenant.trialEndsAt,
+        hasActiveSubscription: tenant.subscriptions.length > 0,
+      });
   const enabled = Array.from(new Set([
     ...settings.enabledModules,
     ...(tenant?.activeModules?.map(m => m.toLowerCase() as ModuleKey) || [])
@@ -282,33 +206,23 @@ export default async function StationDashboardLayout({ children }: { children: R
     };
   });
   
-  const mapNavItem = (n: NavItemConfig): any => {
-    return {
-      href: n.href,
-      title: n.title,
-      icon: n.icon,
-      children: n.children
-        ? n.children
-            .filter((c) => (c.module === null || enabled.includes(c.module)) && (!c.permission || hasPermission(actor, c.permission as any)))
-            .map((c) => ({
-              href: c.href,
-              title: c.title,
-              icon: c.icon,
-            }))
-        : undefined,
-    };
-  };
-
-  const nav = NAV.filter(
-    (n) => (n.module === null || enabled.includes(n.module)) && (!n.permission || hasPermission(actor, n.permission as any))
-  ).map(mapNavItem).filter((n) => !n.children || n.children.length > 0);
+  const workspace = await loadWorkspaceAccess(actor);
 
   const label = `${userWithStations.firstName ?? ""} ${userWithStations.lastName ?? ""}`.trim() || userWithStations.email;
   return (
     <DashboardLayoutShell
       title={finalTitle}
       logoUrl={finalLogoUrl}
-      navItems={nav}
+      navItems={workspace.lenses.find((l) => l.id === "station")?.items ?? []}
+      workspace={{
+        lenses: workspace.lenses,
+        defaultLens: "station",
+        scope: {
+          active: formatScope(scope),
+          stations: mappedStations,
+          orgs: actor.organizationId ? [] : internalOrganizations.map((o) => ({ id: o.id, name: o.name })),
+        },
+      }}
       user={{ name: label, email: userWithStations.email }}
       roleLabel="Tenant Admin"
       logoutEndpoint="/api/auth/logout"
@@ -332,8 +246,13 @@ export default async function StationDashboardLayout({ children }: { children: R
       printCompany={orgInfo ? printCompanyFromOrganization(orgInfo) : undefined}
       profileHref="/admin/station/profile"
       notices={trialNotice ? [trialNotice] : undefined}
+      headerActions={<WhatsNew />}
     >
       <UnauthorizedToast />
+      <TenantAccentStyle colour={settings.primaryColor} />
+      <PlanLimitDialog canManageBilling={actor.isOwner && selfServeBillingEnabled()} />
+      <AnnouncementBanners />
+      <LegalAcceptanceBanner />
       {children}
     </DashboardLayoutShell>
   );

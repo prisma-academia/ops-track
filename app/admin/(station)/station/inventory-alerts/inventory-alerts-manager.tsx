@@ -48,7 +48,7 @@ function VarianceBadge({ varianceVolume }: { varianceVolume: number }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-mono font-bold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-mono font-bold whitespace-nowrap",
         isNeutral
           ? "bg-slate-100 text-slate-600"
           : isShortage
@@ -267,7 +267,7 @@ export function InventoryAlertsManager({
     const isRejected = status === "REJECTED";
     return (
       <span className={cn(
-        "text-[10px] font-bold uppercase tracking-wider whitespace-nowrap print:text-black",
+        "text-xs font-bold uppercase tracking-wider whitespace-nowrap print:text-black",
         isResolved ? "text-emerald-600 bg-emerald-50" : isPending ? "text-amber-600 bg-amber-50" : isRejected ? "text-rose-600 bg-rose-50" : "text-slate-600 bg-slate-50",
         "px-2 py-1 rounded print:bg-transparent print:p-0"
       )}>
@@ -367,7 +367,7 @@ export function InventoryAlertsManager({
                     <Filter className="h-4 w-4" />
                     <span>Filter</span>
                     {(appliedStationIds.length > 0 || appliedStatus !== "ALL" || appliedVarianceType !== "ALL" || appliedDateRange) && (
-                      <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-[10px]">
+                      <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-xs">
                         {[
                           appliedStationIds.length > 0,
                           appliedStatus !== "ALL",
@@ -540,7 +540,7 @@ export function InventoryAlertsManager({
 
       <div className="hidden print:block mb-6">
         <h1 className="text-2xl font-bold tracking-tight text-black">Inventory Alerts</h1>
-        <p className="text-[11px] text-black/80 font-medium mt-1">
+        <p className="text-xs text-black/80 font-medium mt-1">
           Date: {appliedDateRange?.from ? format(appliedDateRange.from, "d MMMM yyyy") : "All Time"} {appliedDateRange?.to ? ` to ${format(appliedDateRange.to, "d MMMM yyyy")}` : ""}
           <br />
           Stations: {appliedStationIds.length === 0 ? "All Stations" : stations.filter(s => appliedStationIds.includes(s.id)).map(s => s.name).join(", ")}
@@ -563,7 +563,7 @@ export function InventoryAlertsManager({
               >
                 <div className="p-4 flex items-start justify-between print:p-0 h-full">
                   <div className="flex flex-col gap-2 print:gap-0.5">
-                    <p className="text-xs font-medium text-muted-foreground print:text-[10px] print:text-black/60 uppercase tracking-wider">{item.title}</p>
+                    <p className="text-xs font-medium text-muted-foreground print:text-xs print:text-black/60 uppercase tracking-wider">{item.title}</p>
                     <div>
                       <p className={cn("text-md font-semibold text-card-foreground print:text-[13px] print:text-black", item.valueColor)}>
                         {item.value}
@@ -603,7 +603,7 @@ export function InventoryAlertsManager({
                       <CardTitle className="text-base flex items-center gap-2">
                         {a.station?.name || "Global"}
                         {variance && (
-                          <Badge variant="outline" className="text-[10px] font-mono tracking-wider font-semibold">
+                          <Badge variant="outline" className="text-xs font-mono tracking-wider font-semibold">
                             {variance.varianceType.replace("_", " ")}
                           </Badge>
                         )}
@@ -625,18 +625,18 @@ export function InventoryAlertsManager({
 
                     {variance && (
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-muted-foreground">Variance:</span>
+                        <span className="text-xs text-muted-foreground">Variance:</span>
                         <VarianceBadge varianceVolume={Number(variance.varianceVolume)} />
                       </div>
                     )}
 
                     <div className="flex items-center justify-between pt-2 border-t">
                       {a.status === "RESOLVED" || a.status === "CLOSED" ? (
-                        <span className="text-[11px] text-muted-foreground truncate">
+                        <span className="text-xs text-muted-foreground truncate">
                           Ack. by <span className="font-semibold text-emerald-700">{a.approvedBy?.firstName || a.approvedBy?.email || "Admin"}</span>
                         </span>
                       ) : (
-                        <span className="text-[11px] text-muted-foreground">Awaiting review</span>
+                        <span className="text-xs text-muted-foreground">Awaiting review</span>
                       )}
                       <Button size="sm" variant="outline" onClick={() => setActiveAlertId(a.id)}>
                         {a.status === "RESOLVED" || a.status === "CLOSED" ? "View Details" : "Resolve"}
@@ -655,15 +655,15 @@ export function InventoryAlertsManager({
             "print:shadow-none print:border-none print:bg-transparent"
           )}>
             <div className="overflow-x-auto border rounded-xl print:rounded-none print:border-none print:w-full print:max-w-none">
-              <table className="min-w-max w-full text-sm border-collapse border border-border/50 print:border-black/30 print:text-[10px] print:w-full bg-card">
+              <table className="min-w-max w-full text-sm border-collapse border border-border/50 print:border-black/30 print:text-xs print:w-full bg-card">
                 <thead className="bg-muted/50 border-b border-border/50 print:border-black/30 print:bg-transparent text-left">
                   <tr>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Date</th>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Station</th>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Source</th>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Details</th>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Status</th>
-                    <th className="h-9 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-center text-muted-foreground print:text-black hide-on-print border-l">Action</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Date</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Station</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Source</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Details</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground border-r border-border/50 print:border-black/30 print:text-black">Status</th>
+                    <th className="h-9 px-3 py-2 text-xs font-bold uppercase tracking-wider text-center text-muted-foreground print:text-black hide-on-print border-l">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50 print:divide-black/20">
@@ -675,22 +675,22 @@ export function InventoryAlertsManager({
                         key={a.id}
                         className="hover:bg-muted/20 bg-background print:bg-transparent group"
                       >
-                        <td className="px-3 py-2 whitespace-nowrap font-medium print:text-[10px] print:text-black border-r border-border/50 print:border-black/30 align-top">
+                        <td className="px-3 py-2 whitespace-nowrap font-medium print:text-xs print:text-black border-r border-border/50 print:border-black/30 align-top">
                           {formatHumanReadableDate(a.createdAt)}
                         </td>
-                        <td className="px-3 py-2 whitespace-nowrap font-semibold print:text-[10px] print:text-black border-r border-border/50 print:border-black/30 align-top">
+                        <td className="px-3 py-2 whitespace-nowrap font-semibold print:text-xs print:text-black border-r border-border/50 print:border-black/30 align-top">
                           {a.station?.name || "-"}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap border-r border-border/50 print:border-black/30 align-top">
                           {variance && (
-                            <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-muted rounded print:bg-transparent print:border print:border-black/30 print:text-[9px] print:text-black">
+                            <span className="font-mono text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 bg-muted rounded print:bg-transparent print:border print:border-black/30 print:text-xs print:text-black">
                               {variance.varianceType.replace("_", " ")}
                             </span>
                           )}
                         </td>
                         <td className="px-3 py-2 border-r border-border/50 print:border-black/30 align-top max-w-xs">
                           <div className="font-medium text-sm print:text-xs truncate" title={a.title}>{a.title}</div>
-                          <div className="text-xs text-muted-foreground mt-0.5 print:text-[10px] truncate" title={a.description}>
+                          <div className="text-xs text-muted-foreground mt-0.5 print:text-xs truncate" title={a.description}>
                             {a.description}
                           </div>
                           {variance && (
@@ -705,7 +705,7 @@ export function InventoryAlertsManager({
                         <td className="px-3 py-2 text-center border-l hide-on-print align-top">
                           {isResolved ? (
                             <div className="flex flex-col items-start gap-0.5">
-                              <span className="text-[11px] font-semibold text-emerald-700 truncate max-w-[160px]">
+                              <span className="text-xs font-semibold text-emerald-700 truncate max-w-[160px]">
                                 Ack. by {a.approvedBy?.firstName || a.approvedBy?.email || "Admin"}
                               </span>
                               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setActiveAlertId(a.id)}>
@@ -746,21 +746,21 @@ export function InventoryAlertsManager({
                   <div className="flex items-start gap-2">
                     <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Station</p>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Station</p>
                       <p className="truncate font-medium">{activeAlert.station?.name || "Global"}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2">
                     <Calendar className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Date Raised</p>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Date Raised</p>
                       <p className="truncate font-medium">{formatHumanReadableDate(activeAlert.createdAt)}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2">
                     <ClipboardList className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Source</p>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Source</p>
                       <p className="truncate font-medium">
                         {activeAlert.varianceLog?.varianceType?.replace("_", " ") || "—"}
                       </p>
@@ -769,7 +769,7 @@ export function InventoryAlertsManager({
                   <div className="flex items-start gap-2">
                     <Gauge className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Status</p>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Status</p>
                       <div className="mt-0.5">{getStatusBadge(activeAlert.status)}</div>
                     </div>
                   </div>

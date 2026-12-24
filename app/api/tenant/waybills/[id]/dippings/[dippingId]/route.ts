@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { matchReceipt } from "@/lib/receiving/three-way-match";
 import { prisma } from "@/lib/db/client";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { requireTenantActor } from "@/lib/auth/guards";
@@ -9,11 +10,17 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
 import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
+import { DischargeCmFields, dischargeLitres } from "@/lib/dipping/discharge-cm";
 
 const UpdateWaybillDippingSchema = z.object({
   tankId: z.string().min(1).optional(),
-  beforeLiters: z.coerce.number().nonnegative("Before liters must be a positive number or zero."),
-  afterLiters: z.coerce.number().nonnegative("After liters must be a positive number or zero."),
+  // STN-002: litres as read, or the dips in cm (with water) through the tank's strapping chart.
+  beforeLiters: z.coerce.number().nonnegative("Before liters must be a positive number or zero.").optional().nullable(),
+  afterLiters: z.coerce.number().nonnegative("After liters must be a positive number or zero.").optional().nullable(),
+  ...DischargeCmFields,
+  // Q24: optional; leaving them out keeps what was recorded, null clears them.
+  temperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
   reason: z.string().trim().min(3, "Please provide a reason for editing this dipping record (at least 3 characters)."),
 });
 
@@ -38,12 +45,8 @@ export async function PATCH(
       throw new DomainError(403, "forbidden", "You do not have permission to edit waybill dippings.");
     }
 
-    const body = UpdateWaybillDippingSchema.parse(await request.json());
+    const input = UpdateWaybillDippingSchema.parse(await request.json());
     const meta = requestMeta(request);
-
-    if (body.afterLiters <= body.beforeLiters) {
-      throw new DomainError(400, "invalid_liters", "After liters must be greater than before liters.");
-    }
 
     const dipping = await prisma.waybillDipping.findUnique({
       where: { id: dippingId },
@@ -62,7 +65,7 @@ export async function PATCH(
       throw new DomainError(404, "not_found", "Waybill dipping not found.");
     }
 
-    const targetTankId = body.tankId || dipping.tankId;
+    const targetTankId = input.tankId || dipping.tankId;
     const targetTank = await prisma.tank.findUnique({
       where: { id: targetTankId },
     });
@@ -83,6 +86,14 @@ export async function PATCH(
       );
     }
 
+    // STN-002: cm dips become the chart's net litres (water removed).
+    const litres = await dischargeLitres(actor.tenantId, targetTank, input);
+    if (litres.afterLiters == null) throw new DomainError(400, "validation_error", "Enter the after-discharge dip in litres or in centimetres.");
+    const body = { ...input, beforeLiters: litres.beforeLiters, afterLiters: litres.afterLiters };
+    if (body.afterLiters <= body.beforeLiters) {
+      throw new DomainError(400, "invalid_liters", "After liters must be greater than before liters.");
+    }
+
     if (body.afterLiters > Number(targetTank.capacity)) {
       throw new DomainError(
         400,
@@ -91,19 +102,18 @@ export async function PATCH(
       );
     }
 
-    // Check open dipping sessions on target tank
-    const openSessions = await prisma.dippingSession.findMany({
-      where: {
-        tankId: targetTankId,
-        tenantId: actor.tenantId,
-        status: "OPEN",
-      },
+    // INV-002: the first after-dip may be recorded while the tank's session is open (attributed to it).
+    // Changing a finished discharge waits until the session closes: sales may already be worked out from it.
+    const openSession = await prisma.dippingSession.findFirst({
+      where: { tankId: targetTankId, tenantId: actor.tenantId, status: "OPEN" },
+      select: { id: true },
     });
-    if (openSessions.length > 0) {
+    const firstCompletion = dipping.afterLiters == null && targetTankId === dipping.tankId;
+    if (openSession && !firstCompletion) {
       throw new DomainError(
         400,
         "open_dipping_exists",
-        `Close the open dipping session on tank "${targetTank.name}" before updating this waybill drop.`
+        `Close the open dipping session on tank "${targetTank.name}" before changing this discharge; sales may already be worked out from it.`
       );
     }
 
@@ -120,6 +130,10 @@ export async function PATCH(
           tankId: targetTankId,
           beforeLiters: body.beforeLiters,
           afterLiters: body.afterLiters,
+          ...(body.temperatureC !== undefined ? { temperatureC: body.temperatureC } : {}),
+          ...(body.density15 !== undefined ? { density15: body.density15 } : {}),
+          ...litres.measured,
+          ...(dipping.dischargedAt ? {} : { dischargedAt: new Date(), sessionId: openSession?.id ?? null }),
         },
       });
 
@@ -186,6 +200,8 @@ export async function PATCH(
 
         await tx.stockMovement.create({
           data: {
+            // DM-005: a record only; the reconcile above already moved the book.
+            affectsBook: false,
             tenantId: actor.tenantId,
             stationId: dipping.waybillAllocation.stationId!,
             tankId: targetTankId,
@@ -223,12 +239,15 @@ export async function PATCH(
         afterLiters: body.afterLiters,
         netDischarged: newNet,
         totalAllocationReceived: result.totalReceived,
+        ...litres.measured,
         reason: body.reason,
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
 
+    // INV-001: a corrected discharge changes the three-way match.
+    await rematch(actor.tenantId, dipping.waybillAllocationId);
     return ok({ dipping: result.updatedDipping, totalReceived: result.totalReceived });
   } catch (e) {
     return handleError(e);
@@ -348,6 +367,8 @@ export async function DELETE(
 
         await tx.stockMovement.create({
           data: {
+            // DM-005: a record only; the reconcile above already moved the book.
+            affectsBook: false,
             tenantId: actor.tenantId,
             stationId: dipping.waybillAllocation.stationId!,
             tankId: dipping.tankId,
@@ -389,8 +410,17 @@ export async function DELETE(
       userAgent: meta.userAgent,
     });
 
+    await rematch(actor.tenantId, dipping.waybillAllocationId);
     return ok({ success: true, totalReceived: result.totalReceived });
   } catch (e) {
     return handleError(e);
   }
+}
+
+/** INV-001: re-run the match on a completed receipt; clear it if the receipt is no longer complete. */
+async function rematch(tenantId: string, allocationId: string | null) {
+  if (!allocationId) return;
+  const a = await prisma.waybillAllocation.findFirst({ where: { id: allocationId, tenantId }, select: { status: true, matchStatus: true } });
+  if (a?.status === "COMPLETED") await matchReceipt(tenantId, allocationId);
+  else if (a?.matchStatus) await prisma.waybillAllocation.update({ where: { id: allocationId }, data: { matchStatus: null, matchSnapshot: Prisma.DbNull, matchedAt: null } });
 }

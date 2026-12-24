@@ -283,6 +283,7 @@ export async function getBankAccountDetailsData({
       bankCode: account.bankCode,
       scope: account.scope,
       isActive: account.isActive,
+      showToClients: account.showToClients,
       stationAssignments: account.stationAssignments ?? [],
       createdAt: account.createdAt.toISOString(),
       updatedAt: account.updatedAt.toISOString(),

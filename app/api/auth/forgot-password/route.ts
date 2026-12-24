@@ -7,7 +7,6 @@ import { sendEmail } from "@/lib/email/send";
 import { passwordResetEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant, PLATFORM_EMAIL_BRAND, type EmailBrand } from "@/lib/email/branding";
 import { tenantHttpOrigin } from "@/lib/url/tenant";
-import { env } from "@/lib/env";
 import { displayName } from "@/lib/auth/display";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -17,6 +16,8 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { enforceRateLimit, RATE_PRESETS } from "@/lib/auth/rate-limit";
 import type { SessionUserType } from "@/lib/generated/prisma/enums";
 import { issuePasswordResetOtp } from "@/lib/auth/password-reset-otp";
+import { urls } from "@/lib/hosts";
+import { requestMemberPasswordReset } from "@/lib/client-portal/members";
 
 const Body = z.object({
   email: z.email(),
@@ -33,7 +34,7 @@ function wantsOtpCode(request: Request, channel?: "otp" | "link"): boolean {
 const RESET_TTL_MS = 1000 * 60 * 60;
 
 function platformOrigin(): string {
-  return `http://${env.APP_DOMAIN}`;
+  return urls.platform("");
 }
 
 async function queuePasswordReset(input: {
@@ -211,7 +212,7 @@ export async function POST(request: Request) {
               lastName: client.lastName,
               email: client.email,
             }),
-            resetPath: "/c/auth/reset-password",
+            resetPath: "/auth/reset-password", // the tenant host serves the portal at the root (proxy rewrites to /c)
             brand: emailBrandFromTenant(tenant),
           });
         }
@@ -225,12 +226,27 @@ export async function POST(request: Request) {
           ip: meta.ip,
           userAgent: meta.userAgent,
         });
+      } else if (!client) {
+        // COM-003: a client team member gets a one-time set-password link (same answer either way).
+        const memberId = await requestMemberPasswordReset(tenant.id, body.email);
+        if (memberId) {
+          await audit({
+            actorType: "SYSTEM",
+            actorId: null,
+            action: "auth.forgot_password",
+            tenantId: tenant.id,
+            targetType: "ClientMember",
+            targetId: memberId,
+            ip: meta.ip,
+            userAgent: meta.userAgent,
+          });
+        }
       }
       return ok({ sent: true });
     }
 
     throw new DomainError(400, "bad_surface", "Invalid surface.");
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

@@ -1,54 +1,46 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
-import { calculateOrderPnlSummary } from "@/lib/fleet/order-pnl-summary";
-import { loadOrderPnlOptionsForTenant } from "@/lib/fleet/pnl-context";
+import { readOrderPnl } from "@/lib/read-models/order-pnl";
 import { FleetPnlReportManager } from "./fleet-pnl-report-manager";
+import { resolveReportRange, todayIn, zonedRangeBounds } from "@/lib/reports/date-range";
+import { parseTenantSettings } from "@/lib/tenant/settings";
 
-export default async function FleetPnlReportPage() {
+/** PERF-001 (H-3): most orders one page load may carry; the UI says when it is hit. */
+const ORDER_ROW_CAP = 1000;
+
+export default async function FleetPnlReportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+}) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_REPORTS_READ.key);
-  const pnlOptions = await loadOrderPnlOptionsForTenant(actor.tenantId);
+  const [tenant, params] = await Promise.all([
+    prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } }),
+    searchParams,
+  ]);
+  const timeZone = parseTenantSettings(tenant?.settingsJson).timezone;
+  const range = resolveReportRange(params, todayIn(timeZone));
+  const { start, endExclusive } = zonedRangeBounds(range, timeZone);
 
-  const orders = await prisma.order.findMany({
-    where: { tenantId: actor.tenantId },
-    orderBy: { createdAt: "desc" },
-    include: {
-      supplierRecord: { select: { supplierType: true } },
-      transports: {
-        include: {
-          transporter: { select: { name: true } },
-          truck: { select: { id: true, name: true, plateNumber: true } },
-          lossLogs: true,
-          deliveries: {
-            include: {
-              customer: { select: { name: true } },
-              station: { select: { name: true } },
-              transactions: {
-                where: { type: "INFLOW" },
-                select: { type: true, amount: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+  // DM-008: one snapshot row per order (order_pnl_snapshot), bounded by order
+  // creation day in the tenant's time zone. Missing or stale rows are
+  // projected first, so the figures match the order's own P&L page.
+  const [pnl, trucks] = await Promise.all([
+    readOrderPnl(actor.tenantId, { start, endExclusive }, ORDER_ROW_CAP),
+    prisma.truck.findMany({
+      where: { tenantId: actor.tenantId },
+      select: { id: true, name: true, plateNumber: true },
+      orderBy: { plateNumber: "asc" },
+    }),
+  ]);
 
-  const orderRows = orders.map((order) => {
-    const { summary } = calculateOrderPnlSummary(order, pnlOptions);
-    return {
-      ...summary,
-      purchasePricePerLitre: summary.priceBought,
-      purchaseCost: summary.priceBought * summary.litersOrdered,
-      loadingCost: summary.totalLoadingCost,
-    };
-  });
-
-  const trucks = await prisma.truck.findMany({
-    where: { tenantId: actor.tenantId },
-    select: { id: true, name: true, plateNumber: true },
-    orderBy: { plateNumber: "asc" },
-  });
+  const orderRows = pnl.summaries.map((summary) => ({
+    ...summary,
+    purchasePricePerLitre: summary.priceBought,
+    purchaseCost: summary.priceBought * summary.litersOrdered,
+    loadingCost: summary.totalLoadingCost,
+  }));
 
   const serializedOrders = JSON.parse(JSON.stringify(orderRows));
   const serializedTrucks = JSON.parse(JSON.stringify(trucks));
@@ -57,6 +49,8 @@ export default async function FleetPnlReportPage() {
     <FleetPnlReportManager
       initialOrders={serializedOrders}
       trucks={serializedTrucks}
+      range={{ from: range.from, to: range.to }}
+      limited={pnl.truncated ? { kind: "rows", cap: ORDER_ROW_CAP } : range.clamped ? { kind: "span" } : null}
     />
   );
 }

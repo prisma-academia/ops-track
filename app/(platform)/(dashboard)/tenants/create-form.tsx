@@ -13,9 +13,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Copy,
-  ShieldCheck,
-  Sparkles,
+  MailCheck,
   Building2,
   UserCheck,
   Sliders,
@@ -49,14 +47,29 @@ const AccountSchema = z
     otherName: z.string().max(100).optional().or(z.literal("")),
     phone: z.string().max(40).optional().or(z.literal("")),
     email: z.email("Invalid email address"),
-    password: z.string().min(12, "Password must be at least 12 characters"),
-    confirmPassword: z.string().min(12, "Password must be at least 12 characters"),
+    // PLAT-002 (US-1.1): by default the owner gets a one-time activation link
+    // and chooses their own password; staff may still set one instead.
+    sendActivationLink: z.boolean(),
+    password: z.string(),
+    confirmPassword: z.string(),
     mustChangePassword: z.boolean(),
   })
-  .refine((v) => v.password === v.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Passwords do not match.",
+  .superRefine((v, ctx) => {
+    if (v.sendActivationLink) return;
+    if (v.password.length < 12) {
+      ctx.addIssue({ code: "custom", path: ["password"], message: "Password must be at least 12 characters" });
+    }
+    if (v.password !== v.confirmPassword) {
+      ctx.addIssue({ code: "custom", path: ["confirmPassword"], message: "Passwords do not match." });
+    }
   });
+
+/** What the API gets: no password fields when an activation link is sent. */
+function accountPayload(a: AccountValues) {
+  const { confirmPassword: _c, ...rest } = a;
+  void _c;
+  return a.sendActivationLink ? { ...rest, password: "", mustChangePassword: false } : rest;
+}
 
 const CompanySchema = z.object({
   name: z.string().min(1, "Company name is required").max(200),
@@ -96,7 +109,7 @@ const STEP_META: Record<
     num: 1,
     category: "STEP 1: OWNER ACCOUNT",
     title: "Owner Credentials & Login Details",
-    description: "Enter personal credentials and set the initial login password for the workspace owner.",
+    description: "Enter the workspace owner's details. They get a one-time link to choose their own password.",
   },
   company: {
     num: 2,
@@ -159,12 +172,20 @@ function StepIndicator({ step, total = 3 }: { step: number; total?: number }) {
 /*  Main CreateTenantForm Stepper Component                            */
 /* ------------------------------------------------------------------ */
 
-export function CreateTenantForm() {
+export type TenantPrefill = {
+  demoRequestId?: string;
+  companyName?: string;
+  companyPhone?: string;
+  ownerEmail?: string;
+  ownerFirstName?: string;
+  ownerLastName?: string;
+};
+
+export function CreateTenantForm({ prefill }: { prefill?: TenantPrefill } = {}) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("account");
   const [account, setAccount] = useState<AccountValues | null>(null);
   const [company, setCompany] = useState<CompanyValues | null>(null);
-  const [adminOtpCode, setAdminOtpCode] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -185,7 +206,7 @@ export function CreateTenantForm() {
       <CardHeader className="p-0 gap-0">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               {meta.category}
             </span>
             <CardTitle className="text-2xl font-bold text-card-foreground tracking-tight">
@@ -204,6 +225,7 @@ export function CreateTenantForm() {
         {step === "account" ? (
           <AccountForm
             initial={account}
+            prefill={prefill}
             onNext={(v) => {
               setAccount(v);
               setStep("company");
@@ -214,14 +236,15 @@ export function CreateTenantForm() {
         {step === "company" ? (
           <CompanyForm
             initial={company}
+            prefill={prefill}
             onBack={() => setStep("account")}
             onSubmit={async (v) => {
               if (!account) return;
               setPending(true);
-              const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
+              const res = await apiPost<{ otpSent: boolean }>(
                 "/api/platform/tenants/register/start",
                 {
-                  ...account,
+                  ...accountPayload(account),
                   ...v,
                 }
               );
@@ -231,10 +254,7 @@ export function CreateTenantForm() {
                 return;
               }
               setCompany(v);
-              if (res.data?.otpCode) {
-                setAdminOtpCode(res.data.otpCode);
-              }
-              toast.success("Verification code issued! Check code below or owner email.");
+              toast.success("Verification code sent to the owner's email.");
               setResendTimer(30);
               setStep("otp");
             }}
@@ -244,67 +264,15 @@ export function CreateTenantForm() {
 
         {step === "otp" ? (
           <div className="flex flex-col gap-6">
-            {/* Admin Visible OTP Callout Banner */}
-            {adminOtpCode ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/10 p-5 flex flex-col gap-3.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold text-sm">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <span>Platform Admin Verification Code</span>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="text-[11px] font-mono border-emerald-500/40 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
-                  >
-                    Active Code
-                  </Badge>
-                </div>
-
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  An email with this 6-digit OTP was dispatched to{" "}
-                  <strong className="text-foreground font-medium">{account?.email}</strong>.
-                  As a platform administrator, you can view and use the code below to immediately activate this tenant workspace.
-                </p>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-emerald-500/20">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-medium text-muted-foreground">Code:</span>
-                    <span className="text-xl font-mono font-bold tracking-widest text-foreground px-3 py-1 rounded-md bg-background border border-border select-all">
-                      {adminOtpCode}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 text-xs gap-1.5 cursor-pointer"
-                      onClick={() => {
-                        setCode(adminOtpCode);
-                        toast.success("OTP code auto-filled!");
-                      }}
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Auto-fill OTP
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1.5 cursor-pointer"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(adminOtpCode);
-                        toast.success("Copied code to clipboard!");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
+            {/* SEC-016: staff never see the code; the owner reads it out from their inbox. */}
+            <div className="flex gap-3 rounded-xl border border-border bg-muted/40 p-4">
+              <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                We sent a 6-digit code to{" "}
+                <strong className="text-foreground font-medium">{account?.email}</strong>. Ask the owner to read it
+                to you: entering it proves the address is theirs. The code expires in 5 minutes.
+              </p>
+            </div>
 
             <p className="text-sm text-muted-foreground">
               Enter the 6-digit verification code to activate this tenant.
@@ -338,10 +306,10 @@ export function CreateTenantForm() {
                 onClick={async () => {
                   if (!account || !company) return;
                   setIsResending(true);
-                  const res = await apiPost<{ otpSent: boolean; otpCode?: string }>(
+                  const res = await apiPost<{ otpSent: boolean }>(
                     "/api/platform/tenants/register/start",
                     {
-                      ...account,
+                      ...accountPayload(account),
                       ...company,
                     }
                   );
@@ -349,10 +317,7 @@ export function CreateTenantForm() {
                   if (res.error) {
                     toast.error(res.error.message);
                   } else {
-                    if (res.data?.otpCode) {
-                      setAdminOtpCode(res.data.otpCode);
-                    }
-                    toast.success("A new 6-digit verification code has been generated.");
+                    toast.success("A new code was sent to the owner's email.");
                     setResendTimer(30);
                   }
                 }}
@@ -387,16 +352,21 @@ export function CreateTenantForm() {
                     tenant: { id: string };
                     redirectUrl: string;
                   }>("/api/platform/tenants/register/verify", {
-                    ...account,
+                    ...accountPayload(account),
                     ...company,
                     code,
+                    demoRequestId: prefill?.demoRequestId,
                   });
                   setPending(false);
                   if (res.error) {
                     toast.error(res.error.message);
                     return;
                   }
-                  toast.success(`Workspace "${company.name}" verified and activated successfully!`);
+                  toast.success(
+                    account.sendActivationLink
+                      ? `Workspace "${company.name}" created. ${account.email} has been sent an activation link.`
+                      : `Workspace "${company.name}" verified and activated successfully!`,
+                  );
                   if (res.data?.redirectUrl) {
                     router.push(res.data.redirectUrl);
                   } else if (res.data?.tenant?.id) {
@@ -424,19 +394,22 @@ export function CreateTenantForm() {
 
 function AccountForm({
   initial,
+  prefill,
   onNext,
 }: {
   initial: AccountValues | null;
+  prefill?: TenantPrefill;
   onNext: (v: AccountValues) => void;
 }) {
   const { register, handleSubmit, formState, watch, setValue } = useForm<AccountValues>({
     resolver: zodResolver(AccountSchema),
     defaultValues: initial ?? {
-      firstName: "",
-      lastName: "",
+      firstName: prefill?.ownerFirstName ?? "",
+      lastName: prefill?.ownerLastName ?? "",
       otherName: "",
       phone: "",
-      email: "",
+      email: prefill?.ownerEmail ?? "",
+      sendActivationLink: true,
       password: "",
       confirmPassword: "",
       mustChangePassword: false,
@@ -444,6 +417,7 @@ function AccountForm({
   });
 
   const mustChangePassword = watch("mustChangePassword");
+  const sendActivationLink = watch("sendActivationLink");
   const onSubmit = handleSubmit((v) => onNext(v));
 
   return (
@@ -527,6 +501,23 @@ function AccountForm({
           />
         </FormField>
 
+        {/* PLAT-002 (US-1.1): activation link by default, no password from staff */}
+        <div className="flex items-start gap-3 p-3 rounded-lg border bg-muted/40">
+          <Checkbox
+            id="sendActivationLink"
+            checked={sendActivationLink}
+            onCheckedChange={(checked) => setValue("sendActivationLink", !!checked, { shouldValidate: formState.isSubmitted })}
+          />
+          <label htmlFor="sendActivationLink" className="flex flex-col gap-0.5 cursor-pointer select-none">
+            <span className="text-xs font-medium text-foreground">Send the owner an activation link</span>
+            <span className="text-xs text-muted-foreground">
+              The owner chooses their own password from a one-time link (valid 72 hours). Untick to set an initial password yourself.
+            </span>
+          </label>
+        </div>
+
+        {sendActivationLink ? null : (
+        <>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField
             label="Initial password"
@@ -572,6 +563,8 @@ function AccountForm({
             Require owner to change password on first login
           </label>
         </div>
+        </>
+        )}
 
         {/* Navigation */}
         <div className="flex items-center justify-between pt-4 mt-2 border-t">
@@ -605,11 +598,13 @@ function AccountForm({
 
 function CompanyForm({
   initial,
+  prefill,
   onBack,
   onSubmit,
   pending,
 }: {
   initial: CompanyValues | null;
+  prefill?: TenantPrefill;
   onBack: () => void;
   onSubmit: (v: CompanyValues) => void | Promise<void>;
   pending: boolean;
@@ -625,10 +620,10 @@ function CompanyForm({
   } = useForm<CompanyValues>({
     resolver: zodResolver(CompanySchema),
     defaultValues: initial ?? {
-      name: "",
+      name: prefill?.companyName ?? "",
       slug: "",
       companyEmail: "",
-      companyPhone: "",
+      companyPhone: prefill?.companyPhone ?? "",
       website: "",
       addressLine1: "",
       addressLine2: "",
@@ -662,13 +657,14 @@ function CompanyForm({
       return;
     }
     setIsCheckingSlug(true);
-    const res = await apiGet<{ available: boolean; reason?: string }>(
+    const res = await apiGet<{ available: boolean; reason?: string; review?: boolean }>(
       `/api/platform/slugs/check?slug=${encodeURIComponent(slug)}`
     );
     setIsCheckingSlug(false);
     if (!res.data) return;
     if (res.data.available) {
-      setSlugStatus("Available.");
+      // SEC-016: brand-like addresses are refused on self-serve; staff check the customer owns the name.
+      setSlugStatus(res.data.review ? "Available, but it looks like a brand or an official name. Check the customer owns it." : "Available.");
       clearErrors("slug");
     } else {
       const msg = `Unavailable (${res.data.reason ?? "taken"}).`;
@@ -881,7 +877,7 @@ function CompanyForm({
               <Sliders className="h-4 w-4 text-primary" />
               <span>Platform Admin Controls</span>
             </div>
-            <Badge variant="outline" className="text-[11px]">
+            <Badge variant="outline" className="text-xs">
               Admin Only
             </Badge>
           </div>
@@ -975,7 +971,7 @@ function CompanyForm({
                 />
                 <div>
                   <div className="text-xs font-medium">Station Management</div>
-                  <div className="text-[11px] text-muted-foreground">Pumps, tanks, sales logs, shift tracking</div>
+                  <div className="text-xs text-muted-foreground">Pumps, tanks, sales logs, shift tracking</div>
                 </div>
               </div>
 
@@ -994,7 +990,7 @@ function CompanyForm({
                 />
                 <div>
                   <div className="text-xs font-medium">Fleet Logistics</div>
-                  <div className="text-[11px] text-muted-foreground">Trucks, drivers, waybills, transport orders</div>
+                  <div className="text-xs text-muted-foreground">Trucks, drivers, waybills, transport orders</div>
                 </div>
               </div>
             </div>

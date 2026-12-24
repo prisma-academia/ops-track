@@ -6,6 +6,8 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { idempotent } from "@/lib/api/idempotency";
+import { announceExpenseSubmitted } from "@/lib/notifications/action-links";
 
 const CreateExpenseSchema = z.object({
   stationId: z.string().min(1, "Station is required"),
@@ -86,9 +88,6 @@ export async function GET(request: Request) {
           lastName: true,
         },
       },
-      ticket: {
-        select: { id: true, title: true, status: true, category: true },
-      },
     };
 
     const where: any = {
@@ -133,7 +132,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_EXPENSES_WRITE.key, "STATION");
@@ -210,9 +209,14 @@ export async function POST(request: Request) {
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+    // NOT-005: approvers get a one-tap approval link.
+    await announceExpenseSubmitted(expense);
 
     return ok(expense);
   } catch (e) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

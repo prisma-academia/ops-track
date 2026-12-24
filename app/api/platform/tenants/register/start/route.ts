@@ -1,14 +1,11 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { validatePolicy } from "@/lib/auth/password";
+import { assertOwnerPassword } from "@/lib/tenant/provision-defaults";
 import { issueOtp } from "@/lib/auth/otp";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
-
-const QUARANTINE_DAYS = 90;
 
 export const PlatformRegisterBody = z.object({
   firstName: z.string().min(1, "First name is required").max(100),
@@ -16,7 +13,10 @@ export const PlatformRegisterBody = z.object({
   otherName: z.string().max(100).optional().or(z.literal("")),
   phone: z.string().max(40).optional().or(z.literal("")),
   email: z.email("Invalid email address"),
-  password: z.string().min(12, "Password must be at least 12 characters"),
+  // PLAT-002 (US-1.1): with sendActivationLink the owner chooses their own
+  // password from a one-time link and staff never set one.
+  sendActivationLink: z.boolean().default(false),
+  password: z.string().max(200).optional().or(z.literal("")),
 
   // Company details
   name: z.string().min(1, "Company name is required").max(200),
@@ -46,24 +46,10 @@ export async function POST(request: Request) {
 
     const body = PlatformRegisterBody.parse(await request.json());
 
-    const policy = validatePolicy(body.password);
-    if (!policy.ok) throw new DomainError(400, "weak_password", policy.reason);
+    assertOwnerPassword(body);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-
-    const existing = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existing) {
-      if (existing.status === "ARCHIVED" && existing.archivedAt) {
-        const cutoff = new Date(existing.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: false });
 
     const result = await issueOtp({
       identifier: body.email.toLowerCase(),
@@ -77,10 +63,9 @@ export async function POST(request: Request) {
       throw new DomainError(429, "rate_limited", "Too many verification requests. Please try again later.");
     }
 
-    return ok({
-      otpSent: true,
-      otpCode: result.code,
-    });
+    // SEC-016: the code goes to the owner's inbox only. Staff ask the owner for it,
+    // which is what proves the address is theirs (it used to be returned here).
+    return ok({ otpSent: true });
   } catch (e) {
     return handleError(e);
   }

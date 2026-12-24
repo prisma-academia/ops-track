@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { DropletIcon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { Droplet as DropletIcon } from "lucide-react";
 
 export function TotalTransports({ data }: { data: FleetOverviewData }) {
   return (

@@ -17,48 +17,6 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import {
-  Activity01Icon,
-  Activity02Icon,
-  Analytics01Icon,
-  AnalyticsUpIcon,
-  BankIcon,
-  Building01Icon,
-  Building02Icon,
-  Calculator01Icon,
-  Contact01Icon,
-  CreditCardIcon,
-  DashboardSquare01Icon,
-  DistributionIcon,
-  Factory01Icon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  FuelStationIcon,
-  InboxIcon,
-  Invoice01Icon,
-  Invoice02Icon,
-  MapPinIcon,
-  Notification01Icon,
-  ReceiptDollarIcon,
-  Settings01Icon,
-  Shield01Icon,
-  ShieldCheckIcon,
-  ShoppingCart01Icon,
-  SteeringIcon,
-  Store01Icon,
-  TableIcon,
-  TankerTruckIcon,
-  Ticket01Icon,
-  TruckDeliveryIcon,
-  TruckIcon,
-  UserAccountIcon,
-  UserGroup02Icon,
-  UserGroupIcon,
-  Wallet01Icon,
-  Wallet02Icon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
   Activity,
   AlertCircle,
   BadgeDollarSign,
@@ -95,21 +53,24 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
+import { Activity as Activity01Icon, ChartNoAxesCombined as Activity02Icon, ChartColumn as Analytics01Icon, TrendingUp as AnalyticsUpIcon, Landmark as BankIcon, Building as Building01Icon, Building2 as Building02Icon, Calculator as Calculator01Icon, Contact as Contact01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Network as DistributionIcon, Factory as Factory01Icon, FileSpreadsheet as FileSpreadsheetIcon, FileText as FileTextIcon, Fuel as FuelStationIcon, Inbox as InboxIcon, ReceiptText as Invoice01Icon, Lock as LockIcon, Receipt as Invoice02Icon, MapPin as MapPinIcon, Bell as Notification01Icon, Receipt as ReceiptDollarIcon, Route as Route01Icon, Settings as Settings01Icon, Shield as Shield01Icon, ShieldCheck as ShieldCheckIcon, ShoppingCart as ShoppingCart01Icon, Gauge as SteeringIcon, Store as Store01Icon, Table as TableIcon, Container as TankerTruckIcon, Ticket as Ticket01Icon, Truck as TruckDeliveryIcon, Truck as TruckIcon, CircleUser as UserAccountIcon, Users as UserGroup02Icon, Users as UserGroupIcon, Wallet as Wallet01Icon, WalletCards as Wallet02Icon } from "lucide-react";
+import type { AppIconType } from "@/components/ui/app-icon";
+import { canonicalHref } from "@/lib/workspace/routes";
 
-export function createHugeIcon(icon: IconSvgElement) {
+export function createHugeIcon(Icon: AppIconType) {
   const Component = React.forwardRef<
     SVGSVGElement,
     { size?: number | string; className?: string; strokeWidth?: number }
   >((props, ref) => (
-    <HugeiconsIcon
+    <Icon
       ref={ref}
-      icon={icon}
       size={props.size ?? 20}
       strokeWidth={props.strokeWidth ?? 2}
       className={cn("shrink-0", props.className)}
+      aria-hidden="true"
     />
   ));
-  Component.displayName = "HugeIcon";
+  Component.displayName = "NavIcon";
   return Component;
 }
 
@@ -171,6 +132,7 @@ export const iconMap: Record<string, React.ComponentType<{ size?: number; classN
   DashboardSquare01Icon: createHugeIcon(DashboardSquare01Icon),
   ShoppingCart01Icon: createHugeIcon(ShoppingCart01Icon),
   TankerTruckIcon: createHugeIcon(TankerTruckIcon),
+  Route01Icon: createHugeIcon(Route01Icon),
   ReceiptDollarIcon: createHugeIcon(ReceiptDollarIcon),
   CreditCardIcon: createHugeIcon(CreditCardIcon),
   Calculator01Icon: createHugeIcon(Calculator01Icon),
@@ -206,6 +168,8 @@ export const iconMap: Record<string, React.ComponentType<{ size?: number; classN
   Invoice01Icon: createHugeIcon(Invoice01Icon),
   Invoice02Icon: createHugeIcon(Invoice02Icon),
   MapPinIcon: createHugeIcon(MapPinIcon),
+  // Q21: locked module items in the Workspace lens.
+  LockIcon: createHugeIcon(LockIcon),
 
   // Tabler Aliases mapped to Hugeicons free equivalents for complete compatibility
   IconLayoutDashboard: createHugeIcon(DashboardSquare01Icon),
@@ -291,7 +255,9 @@ export function flattenNavForSearch(items: NavItem[], defaultGroup = "Pages"): S
 }
 
 export function NavMain({ items }: { items: NavItem[] }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  // UX-003: old URLs (redirected) and new ones name the same page.
+  const pathname = rawPathname ? canonicalHref(rawPathname) : rawPathname;
   const searchParams = useSearchParams();
 
   const [activeParent, setActiveParent] = React.useState<string | null>(null);
@@ -479,7 +445,7 @@ function NavMainItem({
                 isParentActive ? "bg-primary! text-primary-foreground!" : ""
               )}
             >
-              <Link href={item.href || "#"} className="flex items-center gap-2.5">
+              <Link href={item.href || "#"} aria-current={isParentActive ? "page" : undefined} className="flex items-center gap-2.5">
                 <NavIconBadge icon={Icon} isActive={isParentActive} />
                 <span>{item.title}</span>
               </Link>
@@ -569,7 +535,7 @@ function NavMainSubItem({
             setActiveChild(item.title!);
           }}
         >
-          <Link href={item.href || "#"} className="flex items-center w-full px-2 gap-2.5">
+          <Link href={item.href || "#"} aria-current={isSubActive ? "page" : undefined} className="flex items-center w-full px-2 gap-2.5">
             <NavIconBadge icon={Icon} isActive={isSubActive} isSubItem />
             <span>{item.title}</span>
           </Link>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import {
   hashPassword,
   generateTempPassword,
@@ -12,13 +13,14 @@ import { revokeAllSessionsForUser } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email/send";
 import { tempPasswordEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { displayName } from "@/lib/auth/display";
 import { requireUserWriteAccess } from "@/lib/auth/membership";
+import { assertCanActOnUser } from "@/lib/auth/grant-policy";
+import { urls } from "@/lib/hosts";
 
 const Body = z.object({
   password: z.string().min(1).optional(),
@@ -39,6 +41,21 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       throw new DomainError(404, "not_found", "User not found.");
     }
     requireUserWriteAccess(actor, target);
+    assertCanActOnUser({
+      actor: { userId: actor.userId, privileged: actor.isOwner, held: actor.permissions },
+      target: {
+        id: target.id,
+        privileged: target.isOwner,
+        permissions: [...target.stationPermissions, ...target.fleetPermissions],
+      },
+      action: "reset the password",
+    });
+    // Choosing someone else's password lets the actor sign in as them; only
+    // the owner may do that (everyone else triggers an emailed temp password).
+    if (body.password && !actor.isOwner) {
+      throw new DomainError(403, "forbidden", "Only the owner can set a password for another user.");
+    }
+    await requireTenantStepUp(actor.userId); // Q31: password resets need a fresh code
     const tenant = await prisma.tenant.findUnique({ where: { id: actor.tenantId } });
     if (!tenant) throw new DomainError(404, "not_found", "Tenant not found.");
 
@@ -73,7 +90,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       userAgent: meta.userAgent,
     });
     if (body.sendEmail) {
-      const loginUrl = `http://${tenant.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+      const loginUrl = urls.tenant(tenant.slug, "/admin/auth/login");
       await sendEmail({
         to: target.email,
         subject: "Your password has been reset",

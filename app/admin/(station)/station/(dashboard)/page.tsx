@@ -1,7 +1,12 @@
 import { resolveActiveOrgId } from "@/lib/auth/org-scope"
+import { MorningBriefTile } from "@/components/ai/morning-brief-tile"
+import { OnboardingChecklist } from "@/components/tenant/onboarding-checklist"
 import { requireTenantPage } from "@/lib/auth/page-guards"
 import { prisma } from "@/lib/db/client"
-import { format, subDays } from "date-fns"
+import { tenantScope, tenantUsersRepo } from "@/lib/db/repositories"
+import { formatDate, formatLongDate } from "@/lib/format"
+import { tenantFormatPrefs } from "@/lib/format/tenant"
+import { zonedDashboardRange } from "@/lib/reports/date-range"
 import { Suspense } from "react"
 // import { PERMISSIONS } from "@/lib/auth/permissions"
 
@@ -33,34 +38,17 @@ export default async function DashboardPage({
 }) {
   const resolvedSearchParams = await searchParams;
   const actor = await requireTenantPage()
-
   const tenantId = actor.tenantId;
+  const [prefs, userName] = await Promise.all([
+    tenantFormatPrefs(tenantId),
+    tenantUsersRepo(tenantScope()).displayName(actor.userId),
+  ]);
 
-  let fromDate = subDays(new Date(), 30);
-  fromDate.setHours(0, 0, 0, 0);
-  let toDate = new Date();
-  toDate.setHours(23, 59, 59, 999);
-
-  if (typeof resolvedSearchParams?.from === "string") {
-    const parsed = new Date(resolvedSearchParams.from);
-    if (!isNaN(parsed.getTime())) {
-      fromDate = parsed;
-      fromDate.setHours(0, 0, 0, 0);
-    }
-  }
-  if (typeof resolvedSearchParams?.to === "string") {
-    const parsed = new Date(resolvedSearchParams.to);
-    if (!isNaN(parsed.getTime())) {
-      toDate = parsed;
-      toDate.setHours(23, 59, 59, 999);
-    }
-  }
-
-  const user = await prisma.tenantUser.findUnique({
-    where: { id: actor.userId },
-    select: { firstName: true, lastName: true, email: true },
-  });
-  const userName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "User";
+  // UX-007: the filter days are calendar days in the tenant time zone (was the server zone).
+  const { from: fromDate, to: toDate } = zonedDashboardRange(
+    { from: resolvedSearchParams?.from, to: resolvedSearchParams?.to },
+    prefs.timeZone,
+  );
 
   return (
     <div className="space-y-6">
@@ -71,7 +59,7 @@ export default async function DashboardPage({
               Hi, Welcome back! {userName}
             </CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              {format(new Date(), "EEEE, MMMM d, yyyy")}
+              {formatLongDate(new Date(), prefs.timeZone)}
             </p>
           </div>
           <CardAction className="flex items-center gap-2">
@@ -80,17 +68,24 @@ export default async function DashboardPage({
         </CardHeader>
       </Card>
 
+      <Suspense fallback={null}>
+        <OnboardingChecklist tenantId={actor.tenantId} module="STATION" isOwner={actor.isOwner} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <MorningBriefTile actor={actor} />
+      </Suspense>
+
       <Suspense 
         key={`${fromDate.toISOString()}-${toDate.toISOString()}`} 
         fallback={<DashboardContentSkeleton />}
       >
-        <DashboardDataContent tenantId={tenantId} organizationId={(await resolveActiveOrgId(actor)) ?? undefined} fromDate={fromDate} toDate={toDate} />
+        <DashboardDataContent tenantId={tenantId} timeZone={prefs.timeZone} organizationId={(await resolveActiveOrgId(actor)) ?? undefined} fromDate={fromDate} toDate={toDate} />
       </Suspense>
     </div>
   )
 }
 
-async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate }: { tenantId: string, organizationId?: string, fromDate: Date, toDate: Date }) {
+async function DashboardDataContent({ tenantId, timeZone, organizationId, fromDate, toDate }: { tenantId: string, timeZone: string, organizationId?: string, fromDate: Date, toDate: Date }) {
   const stationWhere: any = { tenantId };
   if (organizationId) {
     stationWhere.organizationId = organizationId;
@@ -367,7 +362,7 @@ async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate
   }));
 
   const isApproxMonth = Math.abs(toDate.getTime() - fromDate.getTime() - 30 * 24 * 60 * 60 * 1000) < 3 * 24 * 60 * 60 * 1000;
-  const periodLabel = isApproxMonth ? "Last 30 days" : `${format(fromDate, "MMM d")} - ${format(toDate, "MMM d, yyyy")}`;
+  const periodLabel = isApproxMonth ? "Last 30 days" : `${formatDate(fromDate, timeZone)} - ${formatDate(toDate, timeZone)}`;
 
   return (
     <>

@@ -12,7 +12,7 @@ export default async function StationUnauthorizedPage() {
 
   return (
     <NoAccessView
-      homeHref={hasFleet ? "/admin" : undefined}
+      homeHref={hasFleet ? "/admin/fleet" : undefined}
       homeLabel={hasFleet ? "Open Fleet" : undefined}
     />
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,29 @@ import {
 import { CurrencySelect } from "@/components/ui/currency-select";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { LocaleSelect } from "@/components/ui/locale-select";
+import { uploadThroughServer } from "@/lib/client-upload";
+import { accessibleForeground, isHexColour } from "@/lib/ui/contrast";
+
+/** UX-001: what the shell will do with the chosen colour: the foreground it picks and how readable it is. */
+function AccentPreview({ colour }: { colour: string }) {
+  if (!isHexColour(colour)) return null;
+  const fg = accessibleForeground(colour);
+  const readable = fg.ratio >= 4.5;
+  return (
+    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+      <span className="rounded-full px-3 py-1 font-medium" style={{ backgroundColor: colour, color: fg.colour }}>
+        Active tab
+      </span>
+      <span>
+        Text on it: {fg.ratio.toFixed(1)}:1 {readable ? "(readable)" : "(too low: pick a darker or lighter colour)"}
+      </span>
+    </div>
+  );
+}
+
+/** What the branding upload endpoint returns (app/api/tenant/settings/logo; used for logo, background and signature). */
+/** SEC-015: the file is posted to `url` on our server, which checks and stores it. */
+type UploadTicket = { uploadType: "proxy"; url: string };
 
 type Initial = {
   name: string;
@@ -41,10 +65,14 @@ type Initial = {
 export function SettingsForm({
   initial,
   storageEnabled,
+  isOwner = false,
 }: {
   initial: Initial;
   storageEnabled: boolean;
+  /** Only the owner may consent to showing the logo on the OpsTrack website. */
+  isOwner?: boolean;
 }) {
+  const [showOnLanding, setShowOnLanding] = useState(initial.settings.showOnLanding);
   const [name, setName] = useState(initial.name);
   const [companyEmail, setCompanyEmail] = useState(initial.companyEmail || "");
   const [companyPhone, setCompanyPhone] = useState(initial.companyPhone || "");
@@ -95,7 +123,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingLogo(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -104,34 +132,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setLogoKey(publicId);
         setLogoUrl(publicUrl);
@@ -153,7 +160,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingBg(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -162,34 +169,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setBackgroundKey(publicId);
         setBackgroundUrl(publicUrl);
@@ -211,7 +197,7 @@ export function SettingsForm({
       if (!file || !(file instanceof File)) return;
       setUploadingSignature(true);
       try {
-        const res = await apiPost<any>("/api/tenant/settings/logo", { contentType: file.type });
+        const res = await apiPost<UploadTicket>("/api/tenant/settings/logo", { contentType: file.type });
         if (res.error || !res.data) {
           toast.error(res.error?.message ?? "Upload could not be started.");
           return;
@@ -220,34 +206,13 @@ export function SettingsForm({
         let publicUrl = "";
         let publicId = "";
 
-        if (res.data.uploadType === "cloudinary") {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("api_key", res.data.apiKey);
-          formData.append("timestamp", res.data.timestamp.toString());
-          formData.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formData });
-          if (!uploadRes.ok) {
-            toast.error("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicId = cloudinaryData.secure_url;
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!put.ok) {
-            toast.error("S3 Upload failed.");
-            return;
-          }
-          publicId = res.data.key;
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          toast.error(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
+        publicId = up.key;
 
         setSignatureKey(publicId);
         setSignatureUrl(publicUrl);
@@ -285,6 +250,7 @@ export function SettingsForm({
         ...(logoKey ? { logoKey } : {}),
         ...(backgroundKey ? { backgroundKey } : {}),
         ...(signatureKey ? { signatureKey } : {}),
+        ...(isOwner ? { showOnLanding } : {}),
       },
     });
     setPending(false);
@@ -395,6 +361,7 @@ export function SettingsForm({
                   <span className="text-xs font-mono">{primaryColor}</span>
                 </div>
               </div>
+              <AccentPreview colour={primaryColor} />
             </div>
           </div>
           
@@ -531,6 +498,25 @@ export function SettingsForm({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* Website listing (owner consent) */}
+        <div className="space-y-3 pt-6 border-t">
+          <div className="flex items-start justify-between gap-6">
+            <div className="space-y-1">
+              <Label htmlFor="show-on-landing" className="text-base">Show our logo on the OpsTrack website</Label>
+              <p className="text-sm text-muted-foreground">
+                Lists your company logo and name among OpsTrack customers on the public website. Off unless you turn it on.
+                {!isOwner ? " Only the workspace owner can change this." : ""}
+              </p>
+            </div>
+            <Switch
+              id="show-on-landing"
+              checked={showOnLanding}
+              disabled={!isOwner || pending}
+              onCheckedChange={setShowOnLanding}
+            />
           </div>
         </div>
 

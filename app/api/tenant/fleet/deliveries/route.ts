@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertDropVolume, classifyDelivery } from "@/lib/fleet/delivery-type";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -8,6 +9,7 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { fleetModuleFilter } from "@/lib/auth/org-scope";
 import { getAvailableVolume } from "@/lib/fleet/transport-volume";
+import { idempotent } from "@/lib/api/idempotency";
 
 const CreateSaleSchema = z.object({
   recipientType: z.enum(["CUSTOMER", "STATION"]),
@@ -19,6 +21,10 @@ const CreateSaleSchema = z.object({
   litersReceived: z.number().min(0).optional().nullable(),
   amountPerLiter: z.number().positive(),
   transportCostPerLiter: z.number().min(0).optional().default(0),
+  // Q24 follow-up: the loading ticket's temperature and density at 15 °C, copied onto the
+  // waybill a station delivery creates, so the receipt check can correct to 15 °C (ASTM 54B).
+  loadingTemperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
 }).superRefine((data, ctx) => {
   if (data.recipientType === "CUSTOMER" && !data.customerId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select a customer", path: ["customerId"] });
@@ -63,7 +69,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_SALES_WRITE.key, "FLEET");
@@ -100,18 +106,23 @@ export async function POST(request: Request) {
     }
 
     // null = not yet received (will be set after dipping). 0 is a valid received value.
+    assertDropVolume({ despatched: body.litersDespatched, received: body.litersReceived ?? null, returned: 0 });
+
     const litersReceivedForCalc = body.litersReceived !== undefined && body.litersReceived !== null ? body.litersReceived : body.litersDespatched;
     const totalExpectedAmount = litersReceivedForCalc * body.amountPerLiter;
     
     const Delivery = await prisma.$transaction(async (tx) => {
       let organizationId: string | null = null;
+      let stationOrgType: "INTERNAL" | "EXTERNAL" | null = null;
       if (body.stationId) {
         const station = await tx.station.findUnique({
           where: { id: body.stationId },
-          select: { organizationId: true }
+          select: { organizationId: true, organization: { select: { type: true } } }
         });
         organizationId = station?.organizationId ?? null;
+        stationOrgType = station?.organization?.type ?? null;
       }
+      const kind = classifyDelivery({ stationId: body.stationId, customerId: body.customerId, transportId: body.transportId, stationOrgType });
 
       const s = await tx.delivery.create({
         data: {
@@ -127,6 +138,8 @@ export async function POST(request: Request) {
           litersReceived: body.litersReceived ?? null,
           amountPerLiter: body.amountPerLiter,
           totalExpectedAmount,
+          deliveryType: kind.deliveryType,
+          isTransfer: kind.isTransfer,
         },
         include: {
           customer: { select: { id: true, name: true } },
@@ -178,6 +191,8 @@ export async function POST(request: Request) {
               driverPhone: t.driver?.phone ?? null,
               supplier: t.order?.supplier || "Fleet Management",
               transportCompany,
+              loadingTemperatureC: body.loadingTemperatureC ?? null,
+              density15: body.density15 ?? null,
               recordedById: actor.userId,
               allocations: {
                 create: [{
@@ -217,3 +232,6 @@ export async function POST(request: Request) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

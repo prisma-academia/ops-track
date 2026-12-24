@@ -31,14 +31,15 @@ import {
   Banknote,
 } from "lucide-react";
 import { FieldIcon, IconSelectItems, PAYMENT_METHOD_OPTIONS, PAYMENT_TYPE_OPTIONS } from "@/components/fleet/payments/payment-method-options";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDownLeft01Icon } from "@hugeicons/core-free-icons";
 import { FilePreviewTrigger } from "@/components/file-viewer-modal";
 import { useFileUpload } from "@/hooks/use-file-upload";
 import { apiPost } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { PaymentConfirmDialog, type PaymentSummaryRow } from "@/components/fleet/payments/payment-dialogs";
+import { uploadThroughServer } from "@/lib/client-upload";
+import { ArrowDownLeft as ArrowDownLeft01Icon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 function SummaryRow({ label, value, emphasis }: { label: string; value: string; emphasis?: boolean }) {
   return (
@@ -115,39 +116,19 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
           (file.name.toLowerCase().endsWith(".pdf")
             ? "application/pdf"
             : "image/png");
-        const res = await apiPost<any>("/api/tenant/fleet/payments/upload", { contentType: fileType });
+        const res = await apiPost<{ uploadType: "proxy"; url: string }>("/api/tenant/fleet/payments/upload", { contentType: fileType });
         if (res.error || !res.data) {
           setUploadError(res.error?.message ?? "Upload could not be started.");
           return;
         }
 
         let publicUrl = "";
-        if (res.data.uploadType === "cloudinary") {
-          const formDataObj = new FormData();
-          formDataObj.append("file", file);
-          formDataObj.append("api_key", res.data.apiKey);
-          formDataObj.append("timestamp", res.data.timestamp.toString());
-          formDataObj.append("signature", res.data.signature);
-
-          const uploadRes = await fetch(res.data.url, { method: "POST", body: formDataObj });
-          if (!uploadRes.ok) {
-            setUploadError("Cloudinary upload failed.");
-            return;
-          }
-          const cloudinaryData = await uploadRes.json();
-          publicUrl = cloudinaryData.secure_url;
-        } else {
-          const put = await fetch(res.data.url, {
-            method: "PUT",
-            headers: { "Content-Type": fileType },
-            body: file,
-          });
-          if (!put.ok) {
-            setUploadError("S3 Upload failed.");
-            return;
-          }
-          publicUrl = res.data.publicUrl;
+        const up = await uploadThroughServer(res.data.url, file);
+        if (!up.ok) {
+          setUploadError(up.message);
+          return;
         }
+        publicUrl = up.publicUrl;
         setFormData((prev) => ({ ...prev, receiptUrl: publicUrl }));
       } catch (err: any) {
         setUploadError(err.message || "Failed to upload.");
@@ -215,7 +196,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
         toast.success("Payment recorded", {
           description: `₦${Number(formData.amount).toLocaleString()} has been logged successfully.`,
         });
-        router.push("/admin/payments");
+        router.push("/admin/finance/payments");
         return;
       }
       setConfirmOpen(false);
@@ -267,7 +248,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
                 asChild
                 className="h-10 w-10 shrink-0 border-emerald-500/20 bg-background/80"
               >
-                <Link href="/admin/payments">
+                <Link href="/admin/finance/payments">
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
               </Button>
@@ -275,7 +256,7 @@ export default function IncomingPaymentForm({ metadata, loading }: { metadata: a
                 className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background/80 text-emerald-600 shadow-sm ring-1 ring-emerald-500/25 dark:text-emerald-400"
                 aria-hidden
               >
-                <HugeiconsIcon icon={ArrowDownLeft01Icon} size={22} strokeWidth={2} />
+                <AppIcon icon={ArrowDownLeft01Icon} size={22} strokeWidth={2} />
               </span>
               <div>
                 <CardTitle className="text-xl text-emerald-950 dark:text-emerald-50">Log Incoming Payment</CardTitle>

@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/form-field";
 import { apiPatch } from "@/lib/client/api";
+import { PhoneVerify } from "./phone-verify";
 
 export interface TenantProfileData {
   id: string;
@@ -36,6 +37,8 @@ export interface TenantProfileData {
   lastName: string | null;
   otherName: string | null;
   phone: string | null;
+  /** SS-002: when the number was confirmed by a texted code. */
+  phoneVerifiedAt?: string | Date | null;
   isOwner: boolean;
   status: "ACTIVE" | "SUSPENDED";
   bannedReason?: string | null;
@@ -283,6 +286,14 @@ export function TenantProfileView({ initialUser }: TenantProfileViewProps) {
                   )}
                 </div>
               </form>
+              <div className="mt-4">
+                <PhoneVerify
+                  phone={user.phone}
+                  verifiedAt={user.phoneVerifiedAt}
+                  dirty={phone !== (user.phone ?? "")}
+                  onVerified={(at) => setUser({ ...user, phoneVerifiedAt: at })}
+                />
+              </div>
             </CardContent>
           </Card>
 
@@ -303,7 +314,7 @@ export function TenantProfileView({ initialUser }: TenantProfileViewProps) {
                   <dt className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Address</dt>
                   <dd className="mt-1 font-medium flex items-center gap-2 text-foreground">
                     {user.email}
-                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-normal">
+                    <Badge variant="secondary" className="text-xs py-0 px-1.5 font-normal">
                       Verified
                     </Badge>
                   </dd>

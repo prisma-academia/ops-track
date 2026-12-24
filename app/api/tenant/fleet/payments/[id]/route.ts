@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -14,6 +16,8 @@ import {
   buildOrderPayableInput,
   orderPayablePrismaInclude,
 } from "@/lib/fleet/suppliers";
+import { reverseTaxJournalsQuietly, voidTaxEntries } from "@/lib/tax/entries";
+import { reverseFleetPaymentQuietly } from "@/lib/ledger/fleet-payments";
 
 const MetadataSchema = z.object({
   description: z.string().optional().nullable(),
@@ -114,10 +118,16 @@ export async function DELETE(
     if (!transaction || isStationLedgerTransaction(transaction)) {
       throw new DomainError(404, "not_found", "Payment not found.");
     }
+    // FLT-001: payments on a Closed order stay as they are.
+    await assertOrderNotClosed(actor.tenantId, transaction.orderId);
 
     const amount = Number(transaction.amount);
 
+    let voidedTax: { id: string; journalId: string | null }[] = [];
     await prisma.$transaction(async (tx) => {
+      // FIN-011: deleting a WHT row takes its tax off the report (the journal is reversed below).
+      voidedTax = await voidTaxEntries(tx, { tenantId: actor.tenantId, sourceType: "SupplierPayment", sourceId: id });
+
       // ── INFLOW reversals ──────────────────────────────────
       if (transaction.type === "INFLOW") {
         // 1. If the payment method was DEPOSIT, the customer's depositBalance
@@ -315,6 +325,10 @@ export async function DELETE(
       userAgent: meta.userAgent,
     });
 
+    await reverseTaxJournalsQuietly(actor.tenantId, voidedTax, "Supplier payment WHT deleted", actor.userId);
+    await reverseFleetPaymentQuietly(actor.tenantId, id, actor.userId);
+    // FLT-001: order status follows its trips and payments.
+    await syncOrderStatus(transaction.orderId);
     return ok({ deleted: true });
   } catch (e) {
     return handleError(e);

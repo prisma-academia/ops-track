@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { CalendarCheck, CheckCircle2, XCircle, UserPlus } from "lucide-react";
+import { CalendarCheck, XCircle, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 
 const STATUS_OPTIONS = ["PENDING","CONTACTED","NEGOTIATING","CONVERTED","LOST"] as const;
 type DemoStatus = (typeof STATUS_OPTIONS)[number];
@@ -30,6 +31,8 @@ type Props = {
   email: string;
   phone: string | null;
   companySize: string | null;
+  stationCount: number | null;
+  truckCount: number | null;
   industry: string | null;
   country: string | null;
   interestedIn: string[];
@@ -52,7 +55,7 @@ export function DemoRequestDetail(props: Props) {
     setSaving(true);
     const res = await apiPatch(`/api/platform/demo-requests/${props.id}`, patch);
     setSaving(false);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
   }
 
   function handleStatusChange(s: DemoStatus) {
@@ -87,6 +90,8 @@ export function DemoRequestDetail(props: Props) {
             ["Email", props.email],
             ["Phone", props.phone ?? "—"],
             ["Size", props.companySize ?? "—"],
+            ["Stations", props.stationCount?.toLocaleString() ?? "—"],
+            ["Trucks", props.truckCount?.toLocaleString() ?? "—"],
             ["Industry", props.industry ?? "—"],
             ["Country", props.country ?? "—"],
           ].map(([label, value]) => (

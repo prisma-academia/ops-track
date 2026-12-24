@@ -164,7 +164,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
           <Filter className="h-4 w-4" />
           <span>Filter</span>
           {activeCount > 0 && (
-            <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-[10px]">
+            <Badge className="ml-1 px-1.5 h-5 min-w-5 rounded-full flex items-center justify-center text-xs">
               {activeCount}
             </Badge>
           )}
@@ -222,7 +222,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
               <Label className="text-xs font-medium text-muted-foreground">Custom Date Range</Label>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">From</Label>
+                  <Label className="text-xs text-muted-foreground">From</Label>
                   <Input
                     type="date"
                     className="h-8.5 text-xs"
@@ -231,7 +231,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">To</Label>
+                  <Label className="text-xs text-muted-foreground">To</Label>
                   <Input
                     type="date"
                     className="h-8.5 text-xs"
@@ -265,7 +265,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
             <Label className="text-xs font-semibold">Today Sales Range (₦)</Label>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Min</Label>
+                <Label className="text-xs text-muted-foreground">Min</Label>
                 <NumberInput
                   placeholder="Min ₦"
                   value={salesMin}
@@ -274,7 +274,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Max</Label>
+                <Label className="text-xs text-muted-foreground">Max</Label>
                 <NumberInput
                   placeholder="Max ₦"
                   value={salesMax}
@@ -290,7 +290,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
             <Label className="text-xs font-semibold">Last Closing Stock (L)</Label>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Min</Label>
+                <Label className="text-xs text-muted-foreground">Min</Label>
                 <NumberInput
                   placeholder="Min L"
                   value={stockMin}
@@ -299,7 +299,7 @@ export function StationsFilterDrawer({ stations }: { stations: StationSimple[] }
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Max</Label>
+                <Label className="text-xs text-muted-foreground">Max</Label>
                 <NumberInput
                   placeholder="Max L"
                   value={stockMax}

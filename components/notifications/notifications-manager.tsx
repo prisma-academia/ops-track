@@ -26,9 +26,9 @@ type AudienceType = "ALL_MODULE_USERS" | "STATION" | "ORGANIZATION" | "USERS";
 type AppModule = "STATION" | "FLEET";
 
 const CHANNEL_META: { id: Channel; label: string; hint: string; icon: typeof Phone }[] = [
-  { id: "SMS", label: "Phone / SMS", hint: "Send to the user's phone number", icon: Phone },
+  { id: "SMS", label: "SMS", hint: "Text message to the user's mobile number", icon: Phone },
   { id: "EMAIL", label: "Email", hint: "Send to the user's email address", icon: Mail },
-  { id: "MESSAGE", label: "Message", hint: "WhatsApp-style text (provider later)", icon: MessageSquare },
+  { id: "MESSAGE", label: "WhatsApp", hint: "WhatsApp message to the user's mobile number", icon: MessageSquare },
   { id: "IN_APP", label: "In-app", hint: "Inbox and push notification", icon: Smartphone },
 ];
 
@@ -38,11 +38,20 @@ export type NotificationRow = {
   body: string;
   channels: Channel[];
   audienceType: AudienceType;
-  status: "DRAFT" | "SENT";
+  status: "DRAFT" | "QUEUED" | "SENT" | "PARTIAL" | "FAILED";
   createdAt: string;
   sentAt: string | null;
   createdBy?: { firstName?: string | null; lastName?: string | null; email: string };
   _count?: { deliveries: number };
+};
+
+// NOT-001: honest delivery states.
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Draft",
+  QUEUED: "Sending…",
+  SENT: "Sent",
+  PARTIAL: "Partly delivered",
+  FAILED: "Not delivered",
 };
 
 export function NotificationsManager({
@@ -318,13 +327,13 @@ export function NotificationsManager({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-semibold">{message.title}</p>
-                    <Badge variant={message.status === "SENT" ? "default" : "outline"}>{message.status}</Badge>
+                    <Badge variant={message.status === "SENT" ? "default" : message.status === "FAILED" || message.status === "PARTIAL" ? "destructive" : "outline"}>{STATUS_LABEL[message.status] ?? message.status}</Badge>
                     {message.channels.map((channel) => (
                       <Badge key={channel} variant="secondary">{channel}</Badge>
                     ))}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{message.body}</p>
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {message._count?.deliveries ?? 0} deliveries
                     {message.sentAt ? ` · ${new Date(message.sentAt).toLocaleString()}` : ""}
                   </p>

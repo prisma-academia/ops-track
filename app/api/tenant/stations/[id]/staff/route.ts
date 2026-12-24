@@ -1,44 +1,13 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_READ.key, "STATION");
-
-    // Verify station ownership
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const staff = await prisma.tenantUser.findMany({
-      where: {
-        tenantId: actor.tenantId,
-        stations: {
-          some: {
-            id: stationId
-          }
-        }
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-      },
-      orderBy: {
-        firstName: 'asc'
-      }
-    });
-
-    return ok(staff);
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** Staff assigned to the station. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATIONS_READ.key, module: "STATION" },
+  handler: async ({ params }) => {
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    return repo.staff(params.id);
+  },
+});

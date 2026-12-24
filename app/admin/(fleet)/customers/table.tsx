@@ -143,7 +143,7 @@ export function CustomersTable({
         onPageChange: setPage,
         onPageSizeChange: setPageSize,
       }}
-      rowHref={(row) => `/admin/customers/${row.id}`}
+      rowHref={(row) => `/admin/fleet/customers/${row.id}`}
       filterColumnId="name"
       searchPlaceholder="Search by name..."
     />

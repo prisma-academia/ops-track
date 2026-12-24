@@ -1,4 +1,5 @@
 import { Expo, ExpoPushMessage } from "expo-server-sdk";
+import { pruneDeadPushTokens } from "@/lib/notifications/push-tokens";
 
 // Create a new Expo SDK client
 // optionally providing an access token if you have enabled push security
@@ -42,10 +43,18 @@ export async function sendPushNotification(
   // Send the chunks to the Expo push notification service. There are
   // different strategies you could use. A simple one is to send one chunk at a
   // time, which nicely spreads the load out over time:
+  const dead: string[] = [];
   for (const chunk of chunks) {
     try {
       const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
       tickets.push(...ticketChunk);
+      // NOT-002: forget devices Expo no longer knows about.
+      ticketChunk.forEach((ticket, i) => {
+        if (ticket.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
+          const to = chunk[i]?.to;
+          if (typeof to === "string") dead.push(to);
+        }
+      });
       // NOTE: If a ticket contains an error code in ticket.details.error, you
       // must handle it appropriately. The error codes are listed in the Expo
       // documentation:
@@ -55,5 +64,6 @@ export async function sendPushNotification(
     }
   }
 
+  await pruneDeadPushTokens(dead);
   return tickets;
 }

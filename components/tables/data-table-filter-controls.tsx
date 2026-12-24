@@ -75,7 +75,7 @@ function FilterResetBadge<TData>({ fieldId }: { fieldId: string }) {
         e.stopPropagation();
         if (e.key === "Enter") column?.setFilterValue(undefined);
       }}
-      className="inline-flex h-5 items-center gap-1 rounded-full border border-border px-1.5 font-mono text-[10px] text-muted-foreground hover:bg-muted"
+      className="inline-flex h-5 items-center gap-1 rounded-full border border-border px-1.5 font-mono text-xs text-muted-foreground hover:bg-muted"
     >
       <span>{filters.length}</span>
       <XIcon className="size-2.5" />

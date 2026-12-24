@@ -4,6 +4,8 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { expectedOpeningBeforeSessionFromRows } from "@/lib/dipping/session-context";
 import { intervalStartLitersForClosing } from "@/lib/dipping/closing-interval";
+import { closingWindow, receiptLitresFromRows } from "@/lib/dipping/receipts";
+import { loadTransferReceiptRows } from "@/lib/inventory/transfers";
 import { DippingsManager, type DippingRow } from "./dippings-manager";
 
 export const metadata = { title: "Dippings" };
@@ -88,6 +90,10 @@ export default async function DippingsPage() {
     }),
   ]);
 
+  // INV-003: transfers count like receipts between two readings, so a transfer out isn't litres sold.
+  const transferRows = await loadTransferReceiptRows(actor.tenantId);
+  const receiptRows = [...waybillDippings, ...transferRows];
+
   const closingIds = sessions.flatMap((s) => s.closings.map((c) => c.id));
   const salesLogs =
     closingIds.length > 0
@@ -119,7 +125,7 @@ export default async function DippingsPage() {
     const expectedBefore = expectedOpeningBeforeSessionFromRows(
       session,
       sessions,
-      waybillDippings,
+      receiptRows, // INV-003: transfers count in the expected opening too
     );
     rows.push({
       id: `session-open-${session.id}`,
@@ -145,10 +151,13 @@ export default async function DippingsPage() {
 
     for (const closing of session.closings) {
       const intervalStart = intervalStartLitersForClosing(session, closing.id);
+      // INV-002: product discharged into the tank during this interval.
+      const win = closingWindow(session, closing.id);
+      const received = receiptLitresFromRows(receiptRows, session.tankId, win.from, win.to);
       const after = Number(closing.closingLiters);
       const isFirstClosing = sortedClosings[0]?.id === closing.id;
       const expectedMinOpening = isFirstClosing
-        ? expectedOpeningBeforeSessionFromRows(session, sessions, waybillDippings)
+        ? expectedOpeningBeforeSessionFromRows(session, sessions, receiptRows)
         : null;
       const linkedSale = saleByClosingId.get(closing.id);
       const appliedPrice = Number(closing.appliedPrice);
@@ -166,9 +175,9 @@ export default async function DippingsPage() {
         dippingType: "CLOSING",
         reason: closing.reason,
         dippingLiters: after,
-        beforeLiters: intervalStart,
+        beforeLiters: intervalStart + received,
         afterLiters: after,
-        variance: after - intervalStart,
+        variance: after - (intervalStart + received),
         recordedAt: closing.recordedAt.toISOString(),
         ...(canCorrectDipping &&
         (!linkedSale || linkedSale.status !== "APPROVED")
@@ -177,6 +186,7 @@ export default async function DippingsPage() {
                 stationId: session.stationId,
                 stationName: session.station.name,
                 tankName: session.tank.name,
+                tankId: session.tankId,
                 productType: session.tank.productType,
                 sessionId: session.id,
                 closingId: closing.id,

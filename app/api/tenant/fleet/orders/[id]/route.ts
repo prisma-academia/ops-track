@@ -6,6 +6,8 @@ import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { upsertSupplierByName } from "@/lib/fleet/suppliers";
+import { assertManualOrderChange, syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 
 const UpdateOrderSchema = z.object({
   status: z.enum(["DRAFT", "PENDING", "CONFIRMED", "ASSIGNED", "IN_TRANSIT", "DELIVERED", "COMPLETED", "CANCELLED", "REJECTED"]).optional(),
@@ -36,6 +38,21 @@ export async function PATCH(
     if (!existing) {
       return new Response("Order not found", { status: 404 });
     }
+
+    // FLT-001: a Closed order (settled, last activity in a closed month) can't be edited.
+    await assertOrderNotClosed(actor.tenantId, existing.id);
+    // FLT-001: status follows trips and payments; terms lock once work starts.
+    const liveTrips = await prisma.transport.count({ where: { orderId: id, status: { not: "CANCELLED" } } });
+    assertManualOrderChange(
+      { status: existing.status, liveTrips, paid: Number(existing.paymentPaid) },
+      {
+        status: body.status,
+        touchesTerms:
+          (body.litersOrdered !== undefined && body.litersOrdered !== Number(existing.litersOrdered)) ||
+          (body.productType !== undefined && body.productType !== existing.productType) ||
+          (body.pricePerLitre !== undefined && body.pricePerLitre !== Number(existing.pricePerLitre)),
+      },
+    );
 
     let newReference = existing.reference;
     if (body.productType && body.productType !== existing.productType && existing.reference) {
@@ -84,6 +101,9 @@ export async function PATCH(
         },
       });
     });
+
+    const derived = await syncOrderStatus(order.id);
+    if (derived && derived !== order.status) order.status = derived;
 
     await audit({
       module: "FLEET",

@@ -2,8 +2,9 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { CreateStationForm } from "./create-form"; 
-import { fleetModuleFilter } from "@/lib/auth/org-scope";
-import { cookies } from "next/headers";
+import { fleetOrganizationRowFilter } from "@/lib/auth/org-scope";
+import { requestedScopeId } from "@/lib/workspace/scope-server";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 
 export default async function NewStationPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_STATIONS_WRITE.key);
@@ -27,14 +28,14 @@ export default async function NewStationPage() {
   const organizations = await prisma.organization.findMany({
     where: {
       tenantId: actor.tenantId,
-      ...fleetModuleFilter(actor),
+      ...fleetOrganizationRowFilter(actor),
     },
     select: { id: true, name: true, type: true },
     orderBy: { name: "asc" }
   });
 
-  const jar = await cookies();
-  const activeStationId = jar.get("active-station-id")?.value;
+  // UX-003: the scope chip's station or organisation (looked up tenant-scoped below).
+  const activeStationId = await requestedScopeId();
 
   let defaultOrgId = actor.organizationId || undefined;
 
@@ -66,7 +67,8 @@ export default async function NewStationPage() {
 
   return (
     <div className="space-y-6">
-      <CreateStationForm 
+      <PlanLimitNotice tenantId={actor.tenantId} limit="stations" isOwner={actor.isOwner} />
+      <CreateStationForm
         users={users} 
         organizations={organizations} 
         defaultOrgId={defaultOrgId}

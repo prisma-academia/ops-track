@@ -12,6 +12,8 @@ import {
   hasFullTripPayment,
   hasPartialLegPayments,
 } from "@/lib/fleet/transport-fees";
+import { idempotent } from "@/lib/api/idempotency";
+import { postFleetPaymentQuietly } from "@/lib/ledger/fleet-payments";
 
 const TransportPaymentSchema = z.object({
   transportId: z.string().min(1, "Transport is required"),
@@ -31,7 +33,7 @@ const TransportPaymentSchema = z.object({
   bankAccountId: z.string().optional(),
 });
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     await requireCsrf(request);
     const actor = await requireTenantActor(
@@ -206,8 +208,13 @@ export async function POST(request: Request) {
       userAgent: meta.userAgent,
     });
 
+    // DM-003: Dr transporter payables / Cr bank (or cash), after the payment commits.
+    await postFleetPaymentQuietly(transaction.id);
     return ok({ transaction });
   } catch (e) {
     return handleError(e);
   }
 }
+
+// ARCH-007: a retried submit with the same Idempotency-Key replays the first result.
+export const POST = idempotent(postHandler);

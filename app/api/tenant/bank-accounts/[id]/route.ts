@@ -14,6 +14,8 @@ const UpdateBankAccountSchema = z.object({
   bankSlug: z.string().max(120).optional().nullable(),
   bankCode: z.string().max(32).optional().nullable(),
   isActive: z.boolean().optional(),
+  /** Q10: list it on the client portal's Payments page (station accounts only). */
+  showToClients: z.boolean().optional(),
 });
 
 function writePermissionForScope(scope: "STATION" | "FLEET") {
@@ -52,6 +54,10 @@ export async function PATCH(
       existingAccount.organizationId !== actor.organizationId
     ) {
       throw new AuthError(403, "Forbidden.");
+    }
+
+    if (body.showToClients && existingAccount.scope !== "STATION") {
+      throw new DomainError(400, "invalid_input", "Only station accounts can be shown to clients for payments.");
     }
 
     if (body.accountNumber && body.accountNumber.trim() !== existingAccount.accountNumber) {
@@ -110,6 +116,7 @@ export async function PATCH(
         ...(body.bankSlug !== undefined && { bankSlug: body.bankSlug?.trim() || null }),
         ...(body.bankCode !== undefined && { bankCode: body.bankCode?.trim() || null }),
         ...(body.isActive !== undefined && { isActive: body.isActive }),
+        ...(body.showToClients !== undefined && { showToClients: body.showToClients }),
       },
     });
 
@@ -125,6 +132,22 @@ export async function PATCH(
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
+
+    // Q10: who changed what clients are shown, as its own entry so it is easy to find.
+    if (body.showToClients !== undefined && body.showToClients !== existingAccount.showToClients) {
+      await audit({
+        actorType: "TENANT_USER",
+        actorId: actor.userId,
+        action: "bank_account.client_visibility",
+        tenantId: actor.tenantId,
+        targetType: "BankAccount",
+        targetId: bankAccount.id,
+        before: { showToClients: existingAccount.showToClients },
+        after: { showToClients: bankAccount.showToClients, accountNumber: bankAccount.accountNumber, bankName: bankAccount.bankName },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      });
+    }
 
     return ok({ bankAccount });
   } catch (e) {

@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import argon2 from "argon2";
 import "dotenv/config";
+import { seedBillingCatalogue } from "../lib/billing/catalogue";
 
 import {
   ALL_PERMISSIONS,
@@ -85,6 +86,7 @@ async function main() {
       data: {
         ...(shouldResetPassword ? { passwordHash } : {}),
         isSuperAdmin: true,
+        staffRole: "OWNER", // CON-001
         status: "ACTIVE",
         permissions: ALL_PLATFORM_PERMISSION_KEYS,
         mustChangePassword: false,
@@ -105,6 +107,7 @@ async function main() {
         lastName: "Super Admin",
         mustChangePassword: false,
         isSuperAdmin: true,
+        staffRole: "OWNER", // CON-001
         status: "ACTIVE",
         permissions: ALL_PLATFORM_PERMISSION_KEYS,
       },
@@ -113,6 +116,8 @@ async function main() {
   }
 
   console.log(`✅ Platform Admin successfully seeded: ${adminEmail}`);
+  // BIL-004: billing catalogue with realistic starting prices (idempotent; staff manage prices in the console).
+  console.log("✅ Billing catalogue:", await seedBillingCatalogue(prisma));
   console.log("✨ Platform seed completed.");
 }
 

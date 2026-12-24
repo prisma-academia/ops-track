@@ -36,7 +36,7 @@ function DetailRow({
     <div
       className={cn(
         "flex items-baseline justify-between gap-4 border-b border-dashed border-gray-200 last:border-b-0",
-        compact ? "py-1 text-[11px]" : "py-2 text-xs"
+        compact ? "py-1 text-xs" : "py-2 text-xs"
       )}
     >
       <span className="shrink-0 text-gray-500">{label}</span>
@@ -78,21 +78,21 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
       paymentForRows.push({
         label: "Order ID",
         value: orderRef,
-        href: `/admin/orders/${transaction.order.id}`,
+        href: `/admin/fleet/orders/${transaction.order.id}`,
       });
     }
     if (transportLabel && transaction.transport) {
       paymentForRows.push({
         label: "Transport",
         value: transportLabel,
-        href: `/admin/transports/${transaction.transport.id}`,
+        href: `/admin/fleet/transports/${transaction.transport.id}`,
       });
     }
     if (transaction.transporter?.name) {
       paymentForRows.push({
         label: "Transporter",
         value: transaction.transporter.name,
-        href: transaction.transporter.id ? `/admin/transporters/${transaction.transporter.id}` : undefined,
+        href: transaction.transporter.id ? `/admin/fleet/transporters/${transaction.transporter.id}` : undefined,
       });
     } else if (transaction.tripFinancials?.transporterName) {
       paymentForRows.push({
@@ -161,14 +161,14 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
       paymentForRows.push({
         label: "Order ID",
         value: orderRef,
-        href: `/admin/orders/${transaction.order.id}`,
+        href: `/admin/fleet/orders/${transaction.order.id}`,
       });
     }
     if (transportLabel && transaction.transport) {
       paymentForRows.push({
         label: "Transport",
         value: transportLabel,
-        href: `/admin/transports/${transaction.transport.id}`,
+        href: `/admin/fleet/transports/${transaction.transport.id}`,
       });
     }
     if (transaction.delivery) {
@@ -218,9 +218,9 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
         label: "Client Company",
         value: clientCompany,
         href: transaction.organization?.id
-          ? `/admin/organizations/${transaction.organization.id}`
+          ? `/admin/workspace/organizations/${transaction.organization.id}`
           : transaction.delivery?.organization?.id
-            ? `/admin/organizations/${transaction.delivery.organization.id}`
+            ? `/admin/workspace/organizations/${transaction.delivery.organization.id}`
             : undefined,
       });
     }
@@ -281,7 +281,7 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
 
           {/* Payment For */}
           <div className="rounded-lg border border-gray-200 p-4 mb-4">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
               Payment For
             </h3>
             {paymentForRows.map((row, idx) => (
@@ -297,7 +297,7 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
 
           {/* Payment details */}
           <div className="rounded-lg border border-gray-200 p-4 mb-4">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
               Payment Details
             </h3>
             <DetailRow label="Category" value={categoryFormatted} compact />
@@ -337,7 +337,7 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
           {/* Linked records */}
           {linkedRecords.length > 0 && (
             <div className="rounded-lg border border-gray-200 p-4 mb-6">
-              <h3 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 border-b border-gray-100 pb-2 mb-1">
                 Linked Records
               </h3>
               {linkedRecords.map((r, idx) => (
@@ -363,13 +363,13 @@ export function InvoiceReceipt({ transaction }: InvoiceReceiptProps) {
               <div className="flex flex-col items-center gap-1 shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={transaction.qrCodeDataUrl} alt="Verification QR code" className="h-20 w-20" />
-                <p className="text-[9px] text-gray-400">Scan to verify</p>
+                <p className="text-xs text-gray-400">Scan to verify</p>
               </div>
             )}
           </div>
 
           {/* Footer */}
-          <div className="mt-6 pt-4 border-t border-dashed border-gray-200 text-center text-[11px] text-gray-400">
+          <div className="mt-6 pt-4 border-t border-dashed border-gray-200 text-center text-xs text-gray-400">
             <p>
               Generated by {tenant?.name || "Fuel Management System"} • Document ID: {transaction.id}
             </p>

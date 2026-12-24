@@ -61,6 +61,7 @@ type BankAccountDetails = {
     bankCode?: string | null;
     scope: "STATION" | "FLEET";
     isActive: boolean;
+    showToClients?: boolean;
     stationAssignments?: {
       stationId: string;
       station: { id: string; name: string; code: string };
@@ -134,7 +135,7 @@ const columns: ColumnDef<TransactionRow>[] = [
             {payer || "—"}
           </span>
           {payer ? (
-            <span className="text-[10px] text-muted-foreground uppercase font-mono tracking-wider">
+            <span className="text-xs text-muted-foreground uppercase font-mono tracking-wider">
               {isCredit ? "Payer" : "Payee"}
             </span>
           ) : null}
@@ -283,6 +284,9 @@ export function BankAccountDetailsView({
                   <XCircle className="size-3" /> Inactive
                 </span>
               )}
+              {account.scope === "STATION" && account.showToClients ? (
+                <Badge variant="secondary" className="text-xs">Shown to clients</Badge>
+              ) : null}
             </div>
             {/* {account.scope === "STATION" && (
               <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -350,6 +354,7 @@ export function BankAccountDetailsView({
           bankSlug: account.bankSlug,
           bankCode: account.bankCode,
           isActive: account.isActive,
+          showToClients: account.showToClients ?? false,
         }}
         fixedScope={account.scope}
         hasTransactions={transactions.length > 0}

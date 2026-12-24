@@ -1,18 +1,19 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
+import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { hashPassword, generateTempPassword, recordPassword } from "@/lib/auth/password";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
-import { cookies } from "next/headers";
+import { requestedScopeId } from "@/lib/workspace/scope-server";
 import {
   assertRoleUsable,
   canManageFleetUsers,
@@ -27,6 +28,7 @@ import { resolveActiveOrgIdFromCookie } from "@/lib/auth/org-scope";
 import type { AppModule } from "@/lib/generated/prisma/client";
 import { resolveUserRole } from "@/lib/auth/role-resolver";
 import { assertTenantCapacity } from "@/lib/tenant/capacity";
+import { urls } from "@/lib/hosts";
 
 const InviteBody = z.object({
   email: z.email(),
@@ -68,8 +70,8 @@ export async function GET(request: Request) {
       requireAnyPermission(actor, canManageFleetUsers(actor));
     }
 
-    const jar = await cookies();
-    const activeStationId = jar.get("active-station-id")?.value || "all";
+    // UX-003: the workspace scope (looked up tenant-scoped below).
+    const activeStationId = await requestedScopeId();
 
     const whereClause: Record<string, unknown> = {
       tenantId: actor.tenantId,
@@ -189,6 +191,7 @@ export async function POST(request: Request) {
     const actor = await requireTenantActor();
     const body = InviteBody.parse(await request.json());
     const meta = requestMeta(request);
+    await assertWithinPlanLimit(actor.tenantId, "users");
 
     const inviteContext: MembershipMode = body.inviteContext
       ?? (body.activeModules?.length === 1 && body.activeModules[0] === "STATION" ? "STATION" : "FLEET");
@@ -203,6 +206,8 @@ export async function POST(request: Request) {
     const allowed = new Set<string>(ALL_TENANT_PERMISSION_KEYS);
     const requestedPerms = (body.permissions ?? role.permissions).filter((p) => allowed.has(p));
     const perms = filterPermissionsForModule(requestedPerms, inviteContext);
+    // Q31 follow-up: creating (or attaching) a user with permissions needs a fresh code, like changing them.
+    if (perms.length > 0) await requireTenantStepUp(actor.userId);
 
     const stationOrgId = inviteContext === "STATION"
       ? await resolveStationOrgId(actor, body.organizationId ?? role.organizationId)
@@ -307,7 +312,8 @@ export async function POST(request: Request) {
         activeModules,
         organizationId: stationOrgId,
         ...(body.stationId ? { stations: { connect: { id: body.stationId } } } : {}),
-        ...(inviteContext === "STATION" ? { stationPermissions: perms } : { fleetPermissions: perms }),
+        // ID-007: remember the template so role drift can be reported later.
+        ...(inviteContext === "STATION" ? { stationPermissions: perms, stationRoleTemplateId: role.id } : { fleetPermissions: perms, fleetRoleTemplateId: role.id }),
       },
     });
     await recordPassword("TENANT", user.id, passwordHash);
@@ -325,7 +331,7 @@ export async function POST(request: Request) {
     });
 
     if (role.name !== "Attendant") {
-      const loginUrl = `http://${tenant.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+      const loginUrl = urls.tenant(tenant.slug, "/admin/auth/login");
       await sendEmail({
         to: body.email,
         subject: `You're invited to ${tenant.name}`,

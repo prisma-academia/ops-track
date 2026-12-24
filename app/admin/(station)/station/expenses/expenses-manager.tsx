@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,9 +43,11 @@ import {
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import { FilePreviewButton } from "@/components/file-viewer-modal";
-import { apiPost } from "@/lib/client/api";
+import { apiPost, newIdempotencyKey } from "@/lib/client/api";
+import { postOrQueue } from "@/lib/client/outbox";
 import { toast } from "sonner";
 import { TableInsightCards, type TableInsightStat } from "@/components/tables";
+import { ReasonDialog } from "@/components/ds";
 
 interface ExpenseUser {
   id: string;
@@ -77,7 +79,9 @@ interface ExpenseRow {
   description: string;
   receiptUrl: string | null;
   bankAccount: { bankName: string; accountNumber: string } | null;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "APPROVED" | "REJECTED" | "VOIDED";
+  voidReason?: string | null;
+  voidedAt?: string | null;
   recordedById: string;
   approvedById: string | null;
   createdAt: string | Date;
@@ -119,6 +123,7 @@ export function ExpensesManager({
   const [activeDialog, setActiveDialog] = useState<"details" | "create" | null>(null);
   const [selectedExpense, setSelectedExpense] = useState<ExpenseRow | null>(null);
   const [approvingExpenseId, setApprovingExpenseId] = useState<string | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
 
   // Create Expense Form State
   const [createStationId, setCreateStationId] = useState(stations[0]?.id || "");
@@ -128,6 +133,8 @@ export function ExpensesManager({
   const [createAmount, setCreateAmount] = useState<string>("");
   const [createDescription, setCreateDescription] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // UX-012: one Idempotency-Key per submission, kept while the person retries the same expense.
+  const submission = useRef<{ key: string; fingerprint: string } | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
 
   const [openStationSelect, setOpenStationSelect] = useState(false);
@@ -201,14 +208,32 @@ export function ExpensesManager({
 
     setIsSubmitting(true);
     try {
-      const res = await apiPost<{ expense: ExpenseRow }>("/api/tenant/expenses", {
+      // UX-012: with no network the expense waits on this device and sends itself (once) when the connection is back.
+      const body = {
         stationId: createStationId,
         category: createCategory,
         paymentMethod: createPaymentMethod,
         amount: amt,
         description: createDescription.trim(),
         bankAccountId: createPaymentMethod === "CASH" ? null : createBankAccountId,
+      };
+      const fingerprint = JSON.stringify(body);
+      if (submission.current?.fingerprint !== fingerprint) submission.current = { key: newIdempotencyKey(), fingerprint };
+      const sent = await postOrQueue<{ expense: ExpenseRow }>({
+        url: "/api/tenant/expenses",
+        body,
+        key: submission.current.key,
+        label: `Expense ₦${amt.toLocaleString("en-NG")}: ${createDescription.trim().slice(0, 40)}`,
       });
+      if (sent.queued || !sent.res.error || (sent.res.error.status ?? 500) < 500) submission.current = null;
+      if (sent.queued) {
+        toast.success("No connection: the expense is queued on this device and will be sent when the network is back.");
+        closeDialog();
+        setCreateAmount("");
+        setCreateDescription("");
+        return;
+      }
+      const res = sent.res;
 
       if (res.error) {
         setCreateError(res.error.message || "Failed to record expense");
@@ -247,6 +272,19 @@ export function ExpensesManager({
     } finally {
       setApprovingExpenseId(null);
     }
+  };
+
+  // FIN-004: void an approved expense with a reason (reverses its payment and journal).
+  const handleVoidExpense = async (expenseId: string, reason: string) => {
+    const res = await apiPost<{ expense: ExpenseRow }>(`/api/tenant/expenses/${expenseId}/void`, { reason });
+    if (res.error) {
+      toast.error(res.error.message || "Failed to void expense");
+      return false;
+    }
+    toast.success("Expense voided");
+    closeDialog();
+    router.refresh();
+    return true;
   };
 
   const columns: ColumnDef<ExpenseRow>[] = [
@@ -324,6 +362,12 @@ export function ExpensesManager({
             return (
               <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800 font-semibold">
                 Rejected
+              </Badge>
+            );
+          case "VOIDED":
+            return (
+              <Badge variant="outline" className="bg-muted text-muted-foreground font-semibold line-through">
+                Voided
               </Badge>
             );
           case "PENDING":
@@ -445,6 +489,7 @@ export function ExpensesManager({
                   { value: "PENDING", label: "Pending" },
                   { value: "APPROVED", label: "Approved" },
                   { value: "REJECTED", label: "Rejected" },
+                  { value: "VOIDED", label: "Voided" },
                 ],
               },
               {
@@ -727,7 +772,7 @@ export function ExpensesManager({
                 <div>
                   <span className="text-xs text-muted-foreground block font-medium">Station</span>
                   <span className="font-semibold text-foreground">{currentSelectedExpense.station?.name}</span>
-                  <span className="text-[10px] text-muted-foreground font-mono block">({currentSelectedExpense.station?.code})</span>
+                  <span className="text-xs text-muted-foreground font-mono block">({currentSelectedExpense.station?.code})</span>
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground block font-medium">Amount</span>
@@ -793,7 +838,7 @@ export function ExpensesManager({
                         </strong>{" "}
                         ({currentSelectedExpense.recordedBy?.email || "No email"})
                       </span>
-                      <span className="text-[10px] text-muted-foreground font-mono">
+                      <span className="text-xs text-muted-foreground font-mono">
                         {formatHumanReadableDate(currentSelectedExpense.createdAt)}
                       </span>
                     </div>
@@ -816,6 +861,17 @@ export function ExpensesManager({
                                 : "Administrator"}
                             </strong>{" "}
                             ({currentSelectedExpense.approvedBy?.email || "No email"})
+                          </span>
+                        </div>
+                      </>
+                    ) : currentSelectedExpense.status === "VOIDED" ? (
+                      <>
+                        <div className="absolute -left-[20px] top-1 size-3 rounded-full bg-muted-foreground border-2 border-background" />
+                        <div>
+                          <span className="text-sm font-semibold text-muted-foreground block">Voided</span>
+                          <span className="text-xs text-muted-foreground block">
+                            {currentSelectedExpense.voidedAt ? `${formatHumanReadableDate(currentSelectedExpense.voidedAt)}: ` : ""}
+                            {currentSelectedExpense.voidReason ?? "No reason recorded"}. The payment and its journal were reversed.
                           </span>
                         </div>
                       </>
@@ -882,10 +938,29 @@ export function ExpensesManager({
                   </Button>
                 </div>
               )}
+              {currentSelectedExpense.status === "APPROVED" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mr-auto text-destructive"
+                  onClick={() => setVoidOpen(true)}
+                >
+                  Void expense
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={closeDialog}>
                 Close
               </Button>
             </DialogFooter>
+            <ReasonDialog
+              open={voidOpen}
+              onOpenChange={setVoidOpen}
+              title="Void this expense"
+              description="Use this when an approved expense was wrong. The payment is added back and a reversing journal is posted today; the record stays, marked voided."
+              confirmLabel="Void expense"
+              onConfirm={(reason) => handleVoidExpense(currentSelectedExpense.id, reason)}
+            />
           </DialogContent>
         </Dialog>
       )}

@@ -3,6 +3,7 @@ import { requirePlatformPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { resolveLogoUrl } from "@/lib/email/branding";
+import { loadTenantHealthTable } from "@/lib/platform/tenant-health";
 import { TenantsTable } from "./table";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 
@@ -33,6 +34,8 @@ export default async function TenantsPage() {
       },
     },
   });
+  // CON-003: health score per workspace (active and suspended ones; same figures as Tenant health).
+  const health = new Map((await loadTenantHealthTable()).map((h) => [h.id, h.health]));
   const rows = tenants.map((t) => {
     const owner = t.users[0];
     const ownerName = owner
@@ -51,6 +54,9 @@ export default async function TenantsPage() {
       trialEndsAt: t.trialEndsAt?.toISOString() ?? null,
       hasActiveSub: !!activeSub,
       subEndsAt: activeSub?.endDate.toISOString() ?? null,
+      healthScore: health.get(t.id)?.score ?? null,
+      healthGrade: health.get(t.id)?.grade ?? null,
+      healthSignals: health.get(t.id)?.signals ?? [],
     };
   });
   return (

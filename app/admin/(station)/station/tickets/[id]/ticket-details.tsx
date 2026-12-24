@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
+import { isFileRef } from "@/lib/storage/file-ref";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -55,6 +56,7 @@ import { FileViewerModal } from "@/components/file-viewer-modal";
 import { TicketStatusBadge, TicketTypeBadge } from "@/components/tickets/ticket-badges";
 import { cn, formatHumanReadableDate } from "@/lib/utils";
 import { apiPost } from "@/lib/client/api";
+import { pumpRepairState } from "@/lib/exceptions/pump-repair";
 
 type BankAccount = { id: string; bankName: string; accountName: string; accountNumber: string };
 type ModalKind = "approve" | "reject" | null;
@@ -251,6 +253,23 @@ export function TicketDetails({
               <Fact label="Station">{ticket.station?.name || "—"}</Fact>
               <Fact label="Raised by">{personName(ticket.raisedBy)}</Fact>
               {ticket.pump && <Fact label="Pump">{ticket.pump.name}</Fact>}
+              {(() => {
+                // EXC-002: where the faulty pump stands in its repair.
+                const repair = pumpRepairState(ticket.category, ticket.status, ticket.pump?.status);
+                if (!repair) return null;
+                const tone = {
+                  bad: "text-red-600 dark:text-red-400",
+                  warn: "text-amber-600 dark:text-amber-400",
+                  good: "text-emerald-600 dark:text-emerald-400",
+                  muted: "text-muted-foreground",
+                }[repair.tone];
+                return (
+                  <Fact label="Repair">
+                    <span className={cn("font-medium", tone)}>{repair.label}</span>
+                    <span className="block text-xs text-muted-foreground">{repair.hint}</span>
+                  </Fact>
+                );
+              })()}
               {ticket.nozzle && <Fact label="Nozzle">{ticket.nozzle.name}</Fact>}
 
               {ticket.latitude != null && ticket.longitude != null && (
@@ -326,10 +345,10 @@ export function TicketDetails({
                       {isPdf ? (
                         <div className="flex flex-col items-center justify-center p-1 text-center">
                           <FileText className="size-6 text-primary mb-1" />
-                          <span className="text-[10px] font-medium leading-none">PDF</span>
+                          <span className="text-xs font-medium leading-none">PDF</span>
                         </div>
                       ) : (
-                        <Image src={url} alt="Evidence" fill className="object-cover" />
+                        <Image src={url} alt="Evidence" fill className="object-cover" unoptimized={isFileRef(url)} />
                       )}
                     </button>
                   );

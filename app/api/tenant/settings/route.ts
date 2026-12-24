@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidateTenant } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, assertTenantOwner, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -8,8 +9,10 @@ import { requireCsrf } from "@/lib/api/csrf-guard";
 import {
   tenantSettingsSchema,
   parseTenantSettings,
+  platformManagedKeysIn,
 } from "@/lib/tenant/settings";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
+import { pickSent } from "@/lib/api/patch";
 
 const PatchBody = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -81,8 +84,31 @@ export async function PATCH(request: Request) {
     const actor = await requireTenantActor(
       PERMISSIONS.TENANT_FLEET_SETTINGS_WRITE.key,
     );
-    const body = PatchBody.parse(await request.json());
+    const raw = await request.json();
+    const parsed = PatchBody.parse(raw);
+    // Partial update: only keys the client sent (zod 4 fills defaults otherwise).
+    const body = {
+      ...parsed,
+      settings: parsed.settings
+        ? pickSent(parsed.settings, (raw as { settings?: unknown })?.settings)
+        : undefined,
+    };
     const meta = requestMeta(request);
+
+    const managed = platformManagedKeysIn((raw as { settings?: unknown })?.settings);
+    if (managed.length > 0) {
+      throw new DomainError(
+        403,
+        "platform_managed",
+        `These settings are managed by OpsTrack and cannot be changed here: ${managed.join(", ")}.`,
+      );
+    }
+    if (body.settings?.showOnLanding !== undefined) {
+      assertTenantOwner(
+        actor,
+        "Only the workspace owner can choose to show the company logo on the OpsTrack website."
+      );
+    }
 
     if (body.settings?.fleet !== undefined) {
       assertTenantOwner(
@@ -140,6 +166,8 @@ export async function PATCH(request: Request) {
         settingsJson: merged as object,
       },
     });
+    invalidateTenant(actor.tenantId);
+
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,

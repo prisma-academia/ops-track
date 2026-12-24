@@ -2,20 +2,19 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
 import { runWithContext } from "@/lib/db/tenant-context";
-import { isValidSlug, RESERVED_SLUGS } from "@/lib/auth/context";
+import { provisionSubscription } from "@/lib/billing/provision";
+import { assertSlugUsable } from "@/lib/tenant/slug-availability";
 import { TENANT_BUILTIN_ROLES, ALL_TENANT_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { hashPassword, generateTempPassword, recordPassword } from "@/lib/auth/password";
 import { sendEmail } from "@/lib/email/send";
 import { inviteEmail } from "@/lib/email/templates";
 import { emailBrandFromTenant } from "@/lib/email/branding";
-import { env } from "@/lib/env";
 import { requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
+import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
-
-const QUARANTINE_DAYS = 90;
+import { urls } from "@/lib/hosts";
 
 const CreateBody = z.object({
   name: z.string().min(1).max(200),
@@ -71,20 +70,8 @@ export async function POST(request: Request) {
     const body = CreateBody.parse(await request.json());
     const meta = requestMeta(request);
 
-    if (!isValidSlug(body.slug) || RESERVED_SLUGS.has(body.slug)) {
-      throw new DomainError(400, "invalid_slug", "Slug is reserved or invalid.");
-    }
-    const existing = await prisma.tenant.findUnique({ where: { slug: body.slug } });
-    if (existing) {
-      if (existing.status === "ARCHIVED" && existing.archivedAt) {
-        const cutoff = new Date(existing.archivedAt.getTime() + QUARANTINE_DAYS * 24 * 60 * 60 * 1000);
-        if (Date.now() < cutoff.getTime()) {
-          throw new DomainError(409, "slug_quarantined", "Slug is quarantined.");
-        }
-      } else {
-        throw new DomainError(409, "slug_taken", "Slug already in use.");
-      }
-    }
+    // SEC-016: reserved, blocked, taken, quarantined addresses are refused.
+    await assertSlugUsable(body.slug, { selfServe: false });
 
     const tempPassword = generateTempPassword();
     const passwordHash = await hashPassword(tempPassword);
@@ -126,6 +113,7 @@ export async function POST(request: Request) {
           },
         });
       }
+      await provisionSubscription(tx, tenant.id, { trialEndsAt: tenant.trialEndsAt, source: "staff" });
       const owner = await tx.tenantUser.create({
         data: {
           tenantId: tenant.id,
@@ -162,7 +150,7 @@ export async function POST(request: Request) {
 
     await recordPassword("TENANT", created.owner.id, passwordHash);
 
-    const loginUrl = `http://${body.slug}.${env.APP_DOMAIN}/admin/auth/login`;
+    const loginUrl = urls.tenant(body.slug, "/admin/auth/login");
     await sendEmail({
       to: body.ownerEmail,
       subject: `You're invited to ${body.name}`,

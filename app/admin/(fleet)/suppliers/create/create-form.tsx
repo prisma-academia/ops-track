@@ -88,7 +88,7 @@ export function CreateSupplierForm() {
       return;
     }
     if (res.data?.supplier.id) {
-      router.push(`/admin/suppliers`);
+      router.push(`/admin/fleet/suppliers`);
       router.refresh();
     }
   });
@@ -102,7 +102,7 @@ export function CreateSupplierForm() {
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-full"
-            onClick={() => router.push("/admin/suppliers")}
+            onClick={() => router.push("/admin/fleet/suppliers")}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -311,7 +311,7 @@ export function CreateSupplierForm() {
         <Button 
           type="button" 
           variant="outline" 
-          onClick={() => router.push("/admin/customers")}
+          onClick={() => router.push("/admin/fleet/customers")}
           className="h-10 rounded-full px-5"
         >
           Cancel

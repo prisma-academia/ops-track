@@ -149,7 +149,7 @@ export default async function SupplierDetailPage({
     };
   });
 
-  const payUrl = `/admin/payments/new/outgoing?supplierId=${supplier.id}`;
+  const payUrl = `/admin/finance/payments/new/outgoing?supplierId=${supplier.id}`;
 
   const statCards = [
     {
@@ -192,7 +192,7 @@ export default async function SupplierDetailPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={supplier.name} backHref="/admin/suppliers" />
+      <PageHeader title={supplier.name} backHref="/admin/fleet/suppliers" />
 
       <Card className="border-border/40 shadow-sm">
         <CardHeader className="pb-4 border-b border-border/40">

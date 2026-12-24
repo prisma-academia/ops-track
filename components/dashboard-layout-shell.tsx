@@ -13,13 +13,31 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { NavItem } from "@/components/sections/main-nav";
 import { NavSearchCommand } from "@/components/sections/nav-search-command";
 import { PrintCompanyProvider, type PrintCompanyInfo } from "@/components/print/print-company-context";
 import { WorkspaceNoticeList } from "@/components/tenant/workspace-notice";
 import type { WorkspaceNotice } from "@/lib/tenant/workspace-state";
 import { apiPost } from "@/lib/client/api";
+import { lensForPath, type LensId, type LensNav } from "@/lib/workspace/lens";
+import { canonicalHref } from "@/lib/workspace/routes";
+import { LensSwitcher } from "@/components/workspace/lens-switcher";
+import { ScopeChip, type ScopeChipOrg, type ScopeChipStation } from "@/components/workspace/scope-chip";
+import { MobileTabBar } from "@/components/workspace/mobile-tab-bar";
+
+/** UX-003: the tenant workspace shell (lenses, scope chip, phone tab bar). */
+export type WorkspaceShellProps = {
+  lenses: LensNav[];
+  /** Lens for pages that are in no lens's nav (detail pages of the module). */
+  defaultLens: LensId;
+  scope?: { active: string; stations: ScopeChipStation[]; orgs: ScopeChipOrg[] };
+};
+
+function allHrefs(items: NavItem[]): string[] {
+  return items.flatMap((i) => [...(i.href ? [i.href] : []), ...(i.children ? allHrefs(i.children) : [])]);
+}
 
 interface DashboardLayoutShellProps {
   children: React.ReactNode;
@@ -49,6 +67,8 @@ interface DashboardLayoutShellProps {
   internalOrganizations?: { id: string; name: string; slug: string | null; logoUrl: string | null }[];
   profileHref?: string;
   notices?: WorkspaceNotice[];
+  headerActions?: React.ReactNode;
+  workspace?: WorkspaceShellProps;
 }
 
 export function DashboardLayoutShell({
@@ -69,8 +89,34 @@ export function DashboardLayoutShell({
   printCompany,
   profileHref,
   notices = [],
+  headerActions,
+  workspace,
 }: DashboardLayoutShellProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const rawPathname = usePathname();
+  const pathname = rawPathname ? canonicalHref(rawPathname) : rawPathname;
+  const lenses = workspace?.lenses;
+  const activeLensId = lenses ? lensForPath(pathname, lenses, workspace.defaultLens) : null;
+  const activeLens = lenses?.find((l) => l.id === activeLensId) ?? lenses?.[0];
+  const sidebarItems: NavItem[] = activeLens ? activeLens.items : navItems;
+  // ⌘K searches every lens, not only the one on screen.
+  const searchItems: NavItem[] = useMemo(
+    () => (lenses ? lenses.flatMap((l) => [{ isSection: true, label: l.title }, ...l.items]) : navItems),
+    [lenses, navItems],
+  );
+  const quick = useMemo(() => {
+    if (!lenses) return null;
+    const hrefs = lenses.flatMap((l) => allHrefs(l.items));
+    const todayHref = hrefs.find((h) => h === "/admin/command/today") ?? activeLens?.home ?? lenses[0]?.home ?? "/admin";
+    const inboxHref =
+      hrefs.find((h) => h === "/admin/workspace/notifications") ??
+      hrefs.find((h) => h.endsWith("/notifications")) ??
+      null;
+    return { todayHref, inboxHref };
+  }, [lenses, activeLens]);
+  const scopeChip = workspace?.scope ? (
+    <ScopeChip active={workspace.scope.active} stations={workspace.scope.stations} orgs={workspace.scope.orgs} />
+  ) : null;
   const [logOutModal, setLogOutModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -89,6 +135,8 @@ export function DashboardLayoutShell({
     setIsLoggingOut(true);
     try {
       await apiPost(logoutEndpoint, {}, { headers: { "x-logout-context": logoutContext } });
+      // UX-012: pages kept for offline use are dropped at sign-out (shared phones).
+      navigator.serviceWorker?.controller?.postMessage({ type: "opstrack:clear-pages" });
       window.location.assign(logoutRedirect);
     } catch (error) {
       console.error(error);
@@ -102,7 +150,16 @@ export function DashboardLayoutShell({
     <SidebarProvider>
       <div className="relative min-h-screen overflow-hidden bg-background flex w-full">
         <AppSidebar
-          items={navItems}
+          items={sidebarItems}
+          subtitle={activeLens?.title}
+          mobileTop={
+            lenses ? (
+              <>
+                <LensSwitcher lenses={lenses} activeLens={activeLensId} variant="stack" />
+                {scopeChip}
+              </>
+            ) : undefined
+          }
           title={title}
           logoUrl={logoUrl}
           roleLabel={roleLabel}
@@ -122,9 +179,19 @@ export function DashboardLayoutShell({
             stations={stations}
             activeStationId={activeStationId}
             profileHref={profileHref}
+            extraActions={headerActions}
+            inboxEnabled={logoutContext === "tenant-admin"}
+            leading={
+              lenses ? (
+                <>
+                  <LensSwitcher lenses={lenses} activeLens={activeLensId} />
+                  {scopeChip}
+                </>
+              ) : undefined
+            }
           />
 
-          <main className="flex-1 p-4 md:p-8 bg-white dark:bg-black h-full">
+          <main className={`flex-1 p-4 md:p-8 bg-white dark:bg-black h-full${lenses ? " pb-24 md:pb-8" : ""}`}>
             <PrintCompanyProvider
               value={
                 printCompany ?? {
@@ -169,8 +236,12 @@ export function DashboardLayoutShell({
           <NavSearchCommand
             open={searchOpen}
             onOpenChange={setSearchOpen}
-            navItems={navItems}
+            navItems={searchItems}
+            entitySearch={logoutContext === "tenant-admin"}
           />
+          {quick ? (
+            <MobileTabBar todayHref={quick.todayHref} inboxHref={quick.inboxHref} onSearch={() => setSearchOpen(true)} />
+          ) : null}
         </SidebarInset>
       </div>
     </SidebarProvider>

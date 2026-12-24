@@ -46,7 +46,7 @@ export default async function TenantSettingsEditPage() {
       <div className="mb-6 flex items-center justify-between">
         <PageHeader title="Edit Settings" />
         <Link
-          href="/admin/settings"
+          href="/admin/workspace/settings"
           className={cn(
             buttonVariants({ variant: "ghost" }),
             "gap-2"
@@ -75,6 +75,7 @@ export default async function TenantSettingsEditPage() {
             signatureUrl
           }}
           storageEnabled={s3Configured()}
+          isOwner={actor.isOwner}
         />
       </Card>
     </div>

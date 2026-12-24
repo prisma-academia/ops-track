@@ -1,28 +1,10 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor } from "@/lib/auth/guards";
-import { ok } from "@/lib/api/respond";
-import { DomainError, handleError } from "@/lib/api/errors";
-import { TICKET_INCLUDE, withOriginStory } from "@/lib/tickets/ticket-service";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
+import { withOriginStory } from "@/lib/tickets/ticket-service";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string; ticketId: string }> },
-) {
-  try {
-    const { id: stationId, ticketId } = await params;
-    const actor = await requireTenantActor(undefined, "STATION");
-
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      include: TICKET_INCLUDE,
-    });
-
-    if (!ticket || ticket.tenantId !== actor.tenantId || ticket.stationId !== stationId) {
-      throw new DomainError(404, "not_found", "Ticket not found.");
-    }
-
-    return ok({ ticket: withOriginStory(ticket) });
-  } catch (e) {
-    return handleError(e);
-  }
-}
+/** One of the station's tickets, with how it came about. */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_TICKETS_READ.key, module: "STATION" },
+  handler: async ({ params }) => ({ ticket: withOriginStory(await stationAssetsRepo(tenantScope()).ticket(params.id, params.ticketId)) }),
+});

@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
-import { audit, requestMeta } from "@/lib/auth/audit";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { audit } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
-import { requireCsrf } from "@/lib/api/csrf-guard";
+import { DomainError } from "@/lib/api/domain-error";
+import { defineRoute } from "@/lib/api/define-route";
 import { parsePagination, buildPageMeta } from "@/lib/api/pagination";
 import { Prisma } from "@/lib/generated/prisma/client";
+import { inTenantTransaction, stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
+import { recordStockReportReadings } from "@/lib/station/tank-readings";
 
 const CreateStockReportSchema = z.object({
   reportDate: z.string().transform((v) => new Date(v)),
@@ -16,126 +17,54 @@ const CreateStockReportSchema = z.object({
   soldPms: z.coerce.number().nonnegative().default(0),
   soldAgo: z.coerce.number().nonnegative().default(0),
   soldDpk: z.coerce.number().nonnegative().default(0),
-  dippings: z.array(
-    z.object({
-      tankId: z.string().min(1),
-      shift: z.enum(["MORNING", "EVENING"]),
-      dippingLiters: z.coerce.number().nonnegative(),
-    })
-  ).default([]),
+  dippings: z
+    .array(
+      z.object({
+        tankId: z.string().min(1),
+        shift: z.enum(["MORNING", "EVENING"]),
+        dippingLiters: z.coerce.number().nonnegative(),
+      }),
+    )
+    .default([]),
 });
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_DIPPINGS_READ.key, "STATION");
-    const url = new URL(request.url);
-    const { cursor, take } = parsePagination(url.searchParams);
-
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const reports = await prisma.dailyStockReport.findMany({
-      where: { stationId, tenantId: actor.tenantId },
-      orderBy: { reportDate: "desc" },
-      take,
-      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-      include: {
-        tankDippings: {
-          include: {
-            tank: {
-              select: {
-                id: true,
-                name: true,
-                productType: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
+/** Daily stock reports with their tank dippings, newest first (?cursor=&take=). */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_DIPPINGS_READ.key, module: "STATION" },
+  handler: async ({ params, request }) => {
+    const { cursor, take } = parsePagination(new URL(request.url).searchParams);
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    const reports = await repo.stockReports(params.id, { take, cursor });
     return ok(reports, buildPageMeta(reports, take));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+  },
+});
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await requireCsrf(request);
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_DIPPINGS_WRITE.key, "STATION");
-    const body = CreateStockReportSchema.parse(await request.json());
-    const meta = requestMeta(request);
-
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    // Verify all dipped tanks belong to this station
-    if (body.dippings.length > 0) {
-      const tankIds = body.dippings.map((d) => d.tankId);
-      const tanks = await prisma.tank.findMany({
-        where: {
-          id: { in: tankIds },
-          stationId,
-          tenantId: actor.tenantId,
-        },
-      });
-      if (tanks.length !== new Set(tankIds).size) {
-        throw new DomainError(400, "invalid_tanks", "One or more dippings contain tanks that do not exist or belong to another station.");
-      }
-    }
-
-    // Execute writing DailyStockReport and nested TankDippings in a transaction
+/** Record a daily stock report and its dippings (one per station per day). */
+export const POST = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_DIPPINGS_WRITE.key, module: "STATION" },
+  body: CreateStockReportSchema,
+  handler: async ({ actor, body, params, meta }) => {
+    const stationId = params.id;
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(stationId);
+    // Every dipped tank must be one of this station's.
+    await repo.assertTanksAtStation(stationId, body.dippings.map((d) => d.tankId));
     try {
-      const result = await prisma.$transaction(async (tx) => {
-        const report = await tx.dailyStockReport.create({
-          data: {
+      const result = await inTenantTransaction(async (scope) => {
+        const report = await stationAssetsRepo(scope).createStockReport(stationId, body);
+        // STN-002: the report's dips are readings on that day's tank sheet too.
+        if (report) {
+          await recordStockReportReadings(scope.db, {
             tenantId: actor.tenantId,
             stationId,
-            reportDate: body.reportDate,
-            openingStockPms: body.openingStockPms,
-            openingStockAgo: body.openingStockAgo,
-            openingStockDpk: body.openingStockDpk,
-            soldPms: body.soldPms,
-            soldAgo: body.soldAgo,
-            soldDpk: body.soldDpk,
-          },
-        });
-
-        const dippingsData = body.dippings.map((d) => ({
-          tenantId: actor.tenantId,
-          dailyStockReportId: report.id,
-          tankId: d.tankId,
-          shift: d.shift,
-          dippingLiters: d.dippingLiters,
-        }));
-
-        if (dippingsData.length > 0) {
-          await tx.tankDipping.createMany({
-            data: dippingsData,
+            reportDate: report.reportDate,
+            dippings: report.tankDippings,
+            recordedById: actor.userId,
           });
         }
-
-        const fullReport = await tx.dailyStockReport.findUnique({
-          where: { id: report.id },
-          include: { tankDippings: true },
-        });
-
-        return fullReport;
+        return report;
       });
-
       await audit({
         actorType: "TENANT_USER",
         actorId: actor.userId,
@@ -143,22 +72,16 @@ export async function POST(
         tenantId: actor.tenantId,
         targetType: "DailyStockReport",
         targetId: result?.id ?? "",
-        after: {
-          reportDate: body.reportDate,
-          dippingsRecorded: body.dippings.length,
-        } as object,
+        after: { reportDate: body.reportDate, dippingsRecorded: body.dippings.length } as object,
         ip: meta.ip,
         userAgent: meta.userAgent,
       });
-
-      return ok({ report: result });
+      return { report: result };
     } catch (txError) {
       if (txError instanceof Prisma.PrismaClientKnownRequestError && txError.code === "P2002") {
         throw new DomainError(409, "report_exists", "A stock report already exists for this station on the selected date.");
       }
       throw txError;
     }
-  } catch (e) {
-    return handleError(e);
-  }
-}
+  },
+});

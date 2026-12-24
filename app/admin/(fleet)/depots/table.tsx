@@ -117,7 +117,7 @@ export function DepotsTable({
         onPageChange: setPage,
         onPageSizeChange: setPageSize,
       }}
-      rowHref={(row) => `/admin/depots/${row.id}`}
+      rowHref={(row) => `/admin/fleet/depots/${row.id}`}
       filterColumnId="name"
       searchPlaceholder="Search depots..."
     />

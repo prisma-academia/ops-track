@@ -1,3 +1,4 @@
+import { permissionsForClients } from "@/lib/auth/permission-merge";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
@@ -100,12 +101,13 @@ export async function GET() {
         lastName: user.lastName,
         otherName: user.otherName,
         phone: user.phone,
+        phoneVerifiedAt: user.phoneVerifiedAt,
         role: user.isOwner ? "Owner" : "Admin",
         isOwner: user.isOwner,
         status: user.status,
         bannedReason: user.bannedReason,
         activeModules: user.activeModules,
-        permissions: Array.from(new Set([...user.stationPermissions, ...user.fleetPermissions])),
+        permissions: permissionsForClients([...user.stationPermissions, ...user.fleetPermissions]),
         stationPermissions: user.stationPermissions,
         fleetPermissions: user.fleetPermissions,
         failedLoginAttempts: user.failedLoginAttempts,
@@ -131,6 +133,7 @@ export async function PATCH(request: Request) {
 
     const user = await prisma.tenantUser.findUnique({
       where: { id: actor.userId },
+      omit: { passwordHash: false },
       include: {
         tenant: {
           select: {
@@ -174,7 +177,8 @@ export async function PATCH(request: Request) {
       if (normalizedPhone !== user.phone) {
         await prisma.tenantUser.update({
           where: { id: user.id },
-          data: { phone: normalizedPhone },
+          // SS-002: a new number has to be confirmed again.
+          data: { phone: normalizedPhone, phoneVerifiedAt: null },
         });
 
         await audit({

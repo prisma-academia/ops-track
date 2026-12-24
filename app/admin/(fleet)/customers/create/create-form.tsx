@@ -79,7 +79,7 @@ export function CreateCustomerForm() {
       return;
     }
     if (res.data?.customer.id) {
-      router.push(`/admin/customers`);
+      router.push(`/admin/fleet/customers`);
       router.refresh();
     }
   });
@@ -93,7 +93,7 @@ export function CreateCustomerForm() {
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-full"
-            onClick={() => router.push("/admin/customers")}
+            onClick={() => router.push("/admin/fleet/customers")}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -286,7 +286,7 @@ export function CreateCustomerForm() {
         <Button 
           type="button" 
           variant="outline" 
-          onClick={() => router.push("/admin/customers")}
+          onClick={() => router.push("/admin/fleet/customers")}
           className="h-10 rounded-full px-5"
         >
           Cancel

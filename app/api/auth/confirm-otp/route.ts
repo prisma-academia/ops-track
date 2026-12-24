@@ -23,7 +23,8 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const { email, otp, surface: requestedSurface } = Body.parse(await request.json());
     const meta = requestMeta(request);
-    await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, [meta.ip, email.toLowerCase()]);
+    await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, ["ip", meta.ip]);
+    await enforceRateLimit(RATE_PRESETS.RESET_PASSWORD, ["acct", email.toLowerCase()]);
 
     const h = await headers();
     const ctx = resolveTenantFromHeaders(h.get("host"), h.get("x-tenant-slug"));
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
         where: { email: email.toLowerCase() },
       });
       if (!user || user.status !== "ACTIVE") throw INVALID;
-      const row = await findActiveOtpReset({ userType: "PLATFORM", userId: user.id, code: otp });
+      const row = await findActiveOtpReset({ userType: "PLATFORM", userId: user.id, code: otp, ip: meta.ip });
       if (!row) throw INVALID;
       return ok({ valid: true });
     }
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
         where: { tenantId_email: { tenantId: tenant.id, email: email.toLowerCase() } },
       });
       if (!client || client.status !== "ACTIVE") throw INVALID;
-      const row = await findActiveOtpReset({ userType: "CLIENT", userId: client.id, code: otp });
+      const row = await findActiveOtpReset({ userType: "CLIENT", userId: client.id, code: otp, ip: meta.ip });
       if (!row) throw INVALID;
       return ok({ valid: true });
     }
@@ -62,10 +63,10 @@ export async function POST(request: Request) {
       where: { tenantId_email: { tenantId: tenant.id, email: email.toLowerCase() } },
     });
     if (!user || user.status !== "ACTIVE") throw INVALID;
-    const row = await findActiveOtpReset({ userType: "TENANT", userId: user.id, code: otp });
+    const row = await findActiveOtpReset({ userType: "TENANT", userId: user.id, code: otp, ip: meta.ip });
     if (!row) throw INVALID;
     return ok({ valid: true });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

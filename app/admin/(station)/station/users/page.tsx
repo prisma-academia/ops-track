@@ -1,3 +1,4 @@
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -5,6 +6,7 @@ import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { TenantUsersTable } from "@/app/admin/(fleet)/users/table";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { resolveUserRole } from "@/lib/auth/role-resolver";
+import { RoleDriftNotice, roleDriftCount } from "@/app/admin/(workspace)/workspace/role-drift/drift-notice";
 
 export default async function StationUsersPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_STATION_USERS_READ.key, "STATION");
@@ -26,7 +28,7 @@ export default async function StationUsersPage() {
       : {}),
   };
 
-  const [totalCount, users, roleTemplates] = await Promise.all([
+  const [totalCount, users, roleTemplates, drifted] = await Promise.all([
     prisma.tenantUser.count({ where }),
     prisma.tenantUser.findMany({
       where,
@@ -57,6 +59,7 @@ export default async function StationUsersPage() {
       },
       select: { name: true, permissions: true, module: true },
     }),
+    roleDriftCount(actor, "STATION"),
   ]);
 
   const rows = users.map((u) => ({
@@ -83,6 +86,8 @@ export default async function StationUsersPage() {
   return (
     <div>
       <DataTableToolbar title="Users" createHref="/admin/station/users/new" createLabel="Invite user" />
+      <PlanLimitNotice tenantId={actor.tenantId} limit="users" isOwner={actor.isOwner} className="mb-4" />
+      <RoleDriftNotice drifted={drifted} module="STATION" className="mb-4" />
       <TenantUsersTable
         initialData={rows}
         initialMeta={initialMeta}

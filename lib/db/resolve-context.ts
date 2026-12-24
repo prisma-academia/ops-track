@@ -1,6 +1,7 @@
 import { cache } from "react";
-import { getContext, type RequestContext } from "@/lib/db/tenant-context";
-import { rawPrisma } from "@/lib/db/raw-client";
+import { findUsableSession, sessionCookieNames, type SessionKind } from "@/lib/auth/session-token";
+import { getContext, IMPERSONATION_READ_ONLY, type RequestContext } from "@/lib/db/tenant-context";
+import { basePrisma } from "@/lib/db/base-client";
 import { resolveHost } from "@/lib/auth/context";
 
 /**
@@ -15,16 +16,11 @@ import { resolveHost } from "@/lib/auth/context";
  * `AsyncLocalStorage.enterWith` is unreliable across Next's async boundaries,
  * so steps 2–3 derive context from request-scoped `cookies()` / `headers()`,
  * which ARE reliable in the App Router. Internal lookups use the un-extended
- * `rawPrisma` (Session/Tenant are global, so no scoping and no recursion).
+ * `basePrisma` — the same pool as `prisma` (H-7) — so there is no scoping and no recursion.
  */
 
-// Stable cookie names (kept local to avoid importing session.ts, which would
-// create an import cycle through lib/db/client).
-const COOKIE = {
-  platform: "__mt-platform-session",
-  tenant: "__mt-tenant-session",
-  client: "__mt-client-session",
-} as const;
+// Cookie names and session rules come from the dependency-free session-token
+// module (importing session.ts would create a cycle through lib/db/client).
 
 async function fromSession(): Promise<RequestContext | null> {
   let jar: { get(name: string): { value: string } | undefined };
@@ -35,18 +31,39 @@ async function fromSession(): Promise<RequestContext | null> {
     return null; // not in a request scope
   }
 
-  const platformToken = jar.get(COOKIE.platform)?.value;
-  const tenantToken = jar.get(COOKIE.tenant)?.value;
-  const clientToken = jar.get(COOKIE.client)?.value;
-  const token = platformToken ?? tenantToken ?? clientToken;
+  // DOM-002: only the cookie that belongs to this host class counts. A
+  // platform cookie (legacy Domain=<apex>) arriving on a tenant host must
+  // never yield the unfiltered platform context, and vice versa.
+  let hostMode: string = "unknown";
+  try {
+    const { headers } = await import("next/headers");
+    hostMode = resolveHost((await headers()).get("host")).mode;
+  } catch {
+    return null;
+  }
+  const kinds: SessionKind[] = hostMode === "platform" ? ["PLATFORM"] : hostMode === "tenant" ? ["TENANT", "CLIENT", "TRANSPORTER"] : [];
+  let token: string | undefined;
+  for (const kind of kinds) {
+    for (const name of sessionCookieNames(kind)) {
+      token = jar.get(name)?.value;
+      if (token) break;
+    }
+    if (token) break;
+  }
   if (!token) return null;
 
-  const s = await rawPrisma.session.findUnique({ where: { id: token } });
-  if (!s || s.revokedAt || s.expiresAt.getTime() < Date.now()) return null;
+  // SEC-012: hashed lookup with expiry, revocation and the idle limit.
+  const s = await findUsableSession<NonNullable<Awaited<ReturnType<typeof basePrisma.session.findUnique>>>>(basePrisma, token);
+  if (!s) return null;
 
-  if (s.userType === "PLATFORM") return { mode: "platform", tenantId: null };
+  if (s.userType === "PLATFORM") {
+    return hostMode === "platform" ? { mode: "platform", tenantId: null } : null;
+  }
+  if (hostMode !== "tenant") return null;
   if (s.userType === "TENANT") {
-    return { mode: "tenant-admin", tenantId: s.tenantId };
+    // ID-008: a view-only support session stays view-only even on this fallback path.
+    const viewOnly = !!s.impersonationId && s.impersonationReadOnly !== false;
+    return { mode: "tenant-admin", tenantId: s.tenantId, ...(viewOnly ? { writePolicy: IMPERSONATION_READ_ONLY } : {}) };
   }
   return { mode: "tenant-client", tenantId: s.tenantId };
 }
@@ -62,7 +79,7 @@ async function fromHost(): Promise<RequestContext | null> {
   const h = resolveHost(host);
   if (h.mode === "platform") return { mode: "platform", tenantId: null };
   if (h.mode === "tenant") {
-    const tenant = await rawPrisma.tenant.findUnique({
+    const tenant = await basePrisma.tenant.findUnique({
       where: { slug: h.slug },
       select: { id: true },
     });

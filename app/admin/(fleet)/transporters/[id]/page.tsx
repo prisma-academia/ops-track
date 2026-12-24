@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
+import { listTransporterMembers } from "@/lib/fleet/transporter-portal/members";
+import { TransporterMembersManager } from "@/components/fleet/transporter-members-manager";
 import { redirect } from "next/navigation";
 import { TransporterDetailsManager } from "./transporter-details-manager";
 
@@ -57,7 +60,7 @@ export default async function TransporterDetailPage({
   });
 
   if (!transporter || transporter.tenantId !== actor.tenantId) {
-    redirect("/admin/transporters");
+    redirect("/admin/fleet/transporters");
   }
 
   const transports = transporter.transports || [];
@@ -122,12 +125,29 @@ export default async function TransporterDetailPage({
   };
 
   const serializedTransporter = JSON.parse(JSON.stringify(transporter));
+  // FLT-012: who at the transporter can sign in to the transporter portal.
+  const canManagePortal = hasPermission(actor, PERMISSIONS.TENANT_FLEET_TRUCKS_WRITE.key);
+  const portalMembers = canManagePortal ? await listTransporterMembers(actor.tenantId, id) : [];
 
   return (
-    <TransporterDetailsManager
-      transporter={serializedTransporter}
-      overviewRows={overviewRows}
-      stats={stats}
-    />
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <Link href={`/admin/fleet/transporters/${id}/statement`} className="text-sm font-medium underline-offset-4 hover:underline">
+          Statement and balance
+        </Link>
+      </div>
+      <TransporterDetailsManager
+        transporter={serializedTransporter}
+        overviewRows={overviewRows}
+        stats={stats}
+      />
+      {canManagePortal ? (
+        <section aria-labelledby="portal-access" className="space-y-2">
+          <h2 id="portal-access" className="text-base font-semibold">Transporter portal access</h2>
+          <p className="text-sm text-muted-foreground">People at {transporter.name} who sign in to see their trucks, trips, settlements and statements, and to answer trip offers.</p>
+          <TransporterMembersManager initial={portalMembers} basePath={`/api/tenant/fleet/transporters/${id}/portal-members`} />
+        </section>
+      ) : null}
+    </div>
   );
 }

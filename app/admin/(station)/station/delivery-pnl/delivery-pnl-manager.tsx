@@ -284,7 +284,7 @@ export function DeliveryPnlManager({
           row.original.cycleState === "pending" ? (
             <div className="flex flex-col">
               <span className="text-xs font-medium text-amber-600">In transit</span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Dispatched {format(new Date(row.original.deliveryDate), "LLL dd, y")}
               </span>
             </div>
@@ -333,7 +333,7 @@ export function DeliveryPnlManager({
                 <span className="font-mono font-semibold tabular-nums">{fmtQty(r.receivedQty)}</span>
                 <span
                   className={cn(
-                    "px-1.5 py-0.5 text-[10px] font-semibold",
+                    "px-1.5 py-0.5 text-xs font-semibold",
                     !isDelivered
                       ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                       : isDepleted
@@ -369,7 +369,7 @@ export function DeliveryPnlManager({
                   }}
                 />
               </div>
-              <span className="font-mono text-[10px] text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 {fmtQty(remaining)} left · {fmtQty(r.soldQty)} sold
               </span>
             </div>
@@ -522,7 +522,7 @@ export function DeliveryPnlManager({
 
           if (pending) {
             return (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Dispatched {format(start, "d MMM y")}
               </span>
             );
@@ -534,7 +534,7 @@ export function DeliveryPnlManager({
                 {format(start, "d MMM y")} – {finish ? format(finish, "d MMM y") : "Open"}
               </span>
               {days != null ? (
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {days} day{days === 1 ? "" : "s"}
                 </span>
               ) : null}

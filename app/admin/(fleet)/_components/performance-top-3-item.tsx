@@ -1,4 +1,5 @@
 import { cn, formatShortCurrency } from "@/lib/utils"
+import { formatLitres } from "@/lib/format"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -38,7 +39,7 @@ export function PerformanceTop3Item({
             </Avatar>
             <div
               className={cn(
-                "absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center text-[10px] text-foreground font-bold",
+                "absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center text-xs text-foreground font-bold",
                 badgeColor[index]
               )}
             >
@@ -57,7 +58,7 @@ export function PerformanceTop3Item({
             {item.amount !== undefined && (
               <span className="text-sm font-semibold">{formatShortCurrency(item.amount)}</span>
             )}
-            <Badge className="shadow-none rounded-sm">{item.value.toLocaleString()} L</Badge>
+            <Badge className="shadow-none rounded-sm">{formatLitres(item.value)}</Badge>
           </div>
         </CardContent>
       </Card>

@@ -2,15 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Wallet01Icon,
-  BankIcon,
-  CreditCardIcon,
-  ArrowDownLeft01Icon,
-  ArrowRight01Icon,
-  ArrowUpRight01Icon,
-} from "@hugeicons/core-free-icons";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,10 +12,12 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { ArrowDownLeft as ArrowDownLeft01Icon, ChevronRight as ArrowRight01Icon, ArrowUpRight as ArrowUpRight01Icon, Landmark as BankIcon, CreditCard as CreditCardIcon, Wallet as Wallet01Icon } from "lucide-react";
+import { AppIcon } from "@/components/ui/app-icon";
 
 const ACTIONS = [
   {
-    href: "/admin/payments/new/outgoing",
+    href: "/admin/finance/payments/new/outgoing",
     label: "Pay",
     sublabel: "Outgoing",
     icon: ArrowUpRight01Icon,
@@ -32,7 +25,7 @@ const ACTIONS = [
       "bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-400 ring-rose-500/20",
   },
   {
-    href: "/admin/payments/new/incoming",
+    href: "/admin/finance/payments/new/incoming",
     label: "Receive",
     sublabel: "Incoming",
     icon: ArrowDownLeft01Icon,
@@ -67,13 +60,13 @@ export function LogPaymentModal() {
             <div className="absolute inset-0 rounded-2xl bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/10 via-transparent to-transparent" />
             <div className="relative flex items-end justify-center gap-3">
               <div className="flex size-11 items-center justify-center rounded-xl bg-background/80 text-muted-foreground shadow-sm ring-1 ring-border/50 backdrop-blur-sm">
-                <HugeiconsIcon icon={BankIcon} size={22} strokeWidth={1.75} />
+                <AppIcon icon={BankIcon} size={22} strokeWidth={1.75} />
               </div>
               <div className="flex size-16 items-center justify-center rounded-2xl bg-background text-primary shadow-md ring-1 ring-border/60">
-                <HugeiconsIcon icon={Wallet01Icon} size={32} strokeWidth={1.75} />
+                <AppIcon icon={Wallet01Icon} size={32} strokeWidth={1.75} />
               </div>
               <div className="flex size-11 items-center justify-center rounded-xl bg-background/80 text-muted-foreground shadow-sm ring-1 ring-border/50 backdrop-blur-sm">
-                <HugeiconsIcon icon={CreditCardIcon} size={22} strokeWidth={1.75} />
+                <AppIcon icon={CreditCardIcon} size={22} strokeWidth={1.75} />
               </div>
             </div>
           </div>
@@ -90,13 +83,13 @@ export function LogPaymentModal() {
                 )}
               >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background/70 shadow-sm ring-1 ring-border/40">
-                  <HugeiconsIcon icon={action.icon} size={20} strokeWidth={2} />
+                  <AppIcon icon={action.icon} size={20} strokeWidth={2} />
                 </span>
                 <span className="min-w-0 flex-1 text-left leading-tight">
                   <span className="block text-sm font-semibold">{action.label}</span>
                   <span className="block text-xs font-medium opacity-80">{action.sublabel}</span>
                 </span>
-                <HugeiconsIcon
+                <AppIcon
                   icon={ArrowRight01Icon}
                   size={18}
                   strokeWidth={2}

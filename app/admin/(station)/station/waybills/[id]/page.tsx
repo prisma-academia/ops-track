@@ -4,6 +4,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { WaybillDetailsManager } from "./waybill-details-manager";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
+import { DocumentActions } from "@/components/documents/document-actions";
 
 export default async function WaybillDetailsPage({
   params,
@@ -86,9 +87,20 @@ export default async function WaybillDetailsPage({
     truckNumberVerified: a.truckNumberVerified,
     driverVerified: a.driverVerified,
     waybillVerified: a.waybillVerified,
+    sealIntact: a.sealIntact,
+    sealNumbers: a.sealNumbers,
+    arrivalNotes: a.arrivalNotes,
+    arrivalPhotoCount: a.arrivalPhotoKeys.length,
     arrivalPictures: Array.isArray(a.arrivalPictures) ? (a.arrivalPictures as string[]) : [],
     litersToDispense: Number(a.litersToDispense),
     litersReceived: a.litersReceived != null ? Number(a.litersReceived) : null,
+    matchStatus: a.matchStatus ?? null,
+    match: a.matchSnapshot ? (() => {
+      const m = a.matchSnapshot as { shortage?: number; allowance?: number; chargeable?: number; attribution?: string; reasons?: string[]; transporter?: string | null; supplier?: string | null; temperature?: { corrected?: boolean; observedLitres?: number; litres15?: number } };
+      // Q24: older snapshots have no temperature block (judged as dipped).
+      const t = m.temperature;
+      return { shortage: m.shortage ?? 0, allowance: m.allowance ?? 0, chargeable: m.chargeable ?? 0, attribution: m.attribution ?? "NONE", reasons: m.reasons ?? [], party: m.attribution === "TRANSPORTER" ? (m.transporter ?? null) : m.attribution === "SUPPLIER" ? (m.supplier ?? null) : null, temperature: t ? { corrected: !!t.corrected, observedLitres: t.observedLitres ?? 0, litres15: t.litres15 ?? 0 } : null };
+    })() : null,
     costPerLiter: Number(a.costPerLiter),
     transportationCost: Number(a.transportationCost),
     arrivalTime: a.arrivalTime ? a.arrivalTime.toISOString() : null,
@@ -179,10 +191,16 @@ export default async function WaybillDetailsPage({
   };
 
   return (
-    <WaybillDetailsManager
-      waybill={serializedWaybill}
-      compatibleTanks={serializedCompatibleTanks}
-      canEditDippings={canEditDippings}
-    />
+    <div className="flex flex-col gap-4">
+      {/* UX-010: the waybill as a server PDF with a QR verification code, and share links. */}
+      <div className="flex justify-end">
+        <DocumentActions kind="waybill" id={waybill.id} label="Waybill PDF" />
+      </div>
+      <WaybillDetailsManager
+        waybill={serializedWaybill}
+        compatibleTanks={serializedCompatibleTanks}
+        canEditDippings={canEditDippings}
+      />
+    </div>
   );
 }

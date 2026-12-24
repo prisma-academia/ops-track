@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { WorkspaceNotice } from "@/lib/tenant/workspace-state";
 import { TrialCountdown } from "@/components/tenant/trial-countdown";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Alert02Icon, AlertCircleIcon, InformationCircleIcon } from "@hugeicons/core-free-icons";
+import { TriangleAlert as Alert02Icon, CircleAlert as AlertCircleIcon, Info as InformationCircleIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 const TONE = {
   info: "border-sky-500/30 bg-sky-500/10 text-sky-950 dark:text-sky-100",
@@ -10,7 +11,7 @@ const TONE = {
   danger: "border-destructive/30 bg-destructive/10 text-destructive",
 } as const;
 
-const TONE_ICON: Record<WorkspaceNotice["tone"], IconSvgElement> = {
+const TONE_ICON: Record<WorkspaceNotice["tone"], AppIconType> = {
   info: InformationCircleIcon,
   warning: Alert02Icon,
   danger: AlertCircleIcon,
@@ -19,12 +20,17 @@ const TONE_ICON: Record<WorkspaceNotice["tone"], IconSvgElement> = {
 export function WorkspaceNoticeBanner({ notice }: { notice: WorkspaceNotice }) {
   return (
     <div className={cn("flex items-center gap-2.5 rounded-xl border px-4 py-2.5", TONE[notice.tone])}>
-      <HugeiconsIcon icon={TONE_ICON[notice.tone]} size={18} className="shrink-0" />
+      <AppIcon icon={TONE_ICON[notice.tone]} size={18} className="shrink-0" />
       <p className="min-w-0 flex-1 truncate text-sm leading-5">
         <span className="font-bold">{notice.title}</span>
         <span className="font-normal opacity-80"> {notice.body}</span>
       </p>
       {notice.endsAt ? <TrialCountdown endsAt={notice.endsAt} /> : null}
+      {notice.action ? (
+        <Link href={notice.action.href} className="shrink-0 text-sm font-semibold underline underline-offset-4">
+          {notice.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }

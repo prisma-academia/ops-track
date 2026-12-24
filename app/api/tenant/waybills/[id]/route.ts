@@ -5,9 +5,11 @@ import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
-import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
-import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
+import { assessArrival, normaliseSeals } from "@/lib/receiving/arrival-checks";
+import { s3Configured } from "@/lib/storage/s3";
+import { createStationTicket } from "@/lib/tickets/ticket-service";
+import { logger } from "@/lib/logger";
 
 const DeliverWaybillSchema = z.object({
   litersReceived: z.coerce.number().positive().optional().nullable(),
@@ -20,6 +22,13 @@ const DeliverWaybillSchema = z.object({
   driverVerified: z.boolean().optional(),
   waybillVerified: z.boolean().optional(),
   arrivalPictures: z.array(z.string()).optional(),
+  // INV-001 (US-5.1): seals as found and what was wrong if a check failed.
+  sealIntact: z.boolean().optional().nullable(),
+  sealNumbers: z.array(z.string().trim().max(40)).max(12).optional(),
+  arrivalNotes: z.string().trim().max(1000).optional().nullable(),
+  // Q24: the loading ticket's temperature and density at 15 °C, if not entered when the waybill was created.
+  loadingTemperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
 });
 
 export async function GET(
@@ -122,6 +131,10 @@ export async function GET(
       truckNumberVerified: allocation.truckNumberVerified,
       driverVerified: allocation.driverVerified,
       waybillVerified: allocation.waybillVerified,
+      sealIntact: allocation.sealIntact,
+      sealNumbers: allocation.sealNumbers,
+      arrivalNotes: allocation.arrivalNotes,
+      arrivalPhotoCount: allocation.arrivalPhotoKeys.length,
       dispatchedAt: allocation.waybill.dispatchedAt.toISOString(),
       deliveredAt: allocation.deliveredAt?.toISOString() ?? null,
       recordedById: allocation.waybill.recordedById,
@@ -147,11 +160,8 @@ export async function PATCH(
   try {
     await requireCsrf(request);
     const { id } = await params;
-    console.log("PATCH /api/tenant/waybills/[id] HIT! ID:", id);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_WAYBILLS_WRITE.key, "STATION");
-    console.log("ACTOR:", actor);
     const body = DeliverWaybillSchema.parse(await request.json());
-    console.log("BODY PARSED:", body);
     const meta = requestMeta(request);
 
     const existing = await prisma.waybillAllocation.findUnique({
@@ -159,28 +169,45 @@ export async function PATCH(
       include: { waybill: true }
     });
     if (!existing || existing.tenantId !== actor.tenantId) {
-      console.log("EXISTING NOT FOUND OR TENANT MISMATCH:", existing?.tenantId, actor.tenantId);
       throw new DomainError(404, "not_found", "Waybill allocation not found.");
     }
 
     if (existing.status !== "DISPATCHED") {
-      console.log("STATUS IS NOT DISPATCHED:", existing.status);
-      throw new DomainError(400, "already_processed", `Waybill allocation status is currently: ${existing.status}`);
+      throw new DomainError(409, "already_processed", `Waybill allocation status is currently: ${existing.status}`);
     }
-    
-    console.log("VALIDATION PASSED, PROCEEDING TO UPDATE");
 
     const existingPictures = Array.isArray(existing.waybill.pictures) ? existing.waybill.pictures : [];
     const incomingPictures = Array.isArray(body.pictures) ? body.pictures : [];
     const updatedPictures = [...existingPictures, ...incomingPictures];
 
-    const isCompleted = !!(body.tankId && body.litersReceived);
+    // INV-001 (US-5.1): every arrival check answered, a note for any that failed, and a photo
+    // when private storage is set up. Older apps that send only the three ticks must also send seals.
+    const answers = {
+      truckNumberVerified: body.truckNumberVerified,
+      driverVerified: body.driverVerified,
+      waybillVerified: body.waybillVerified,
+      sealIntact: body.sealIntact !== undefined ? body.sealIntact : existing.sealIntact,
+    };
+    const photos = existing.arrivalPhotoKeys.length + (body.arrivalPictures ?? existing.arrivalPictures ?? []).length;
+    const notes = body.arrivalNotes !== undefined ? body.arrivalNotes : existing.arrivalNotes;
+    const assessment = assessArrival({ ...answers, photos, photosRequired: s3Configured(), notes });
+    if (assessment.error) throw new DomainError(400, assessment.error.code, assessment.error.message);
 
+    // INV-002: no "quick complete". Arrival ends at DELIVERED; litres received come only from
+    // the discharge dips (before/after per tank), which also move stock. Older apps may still send
+    // tankId/litersReceived here; they are ignored.
+
+    // Claim the arrival so two confirmations at once apply once.
+    const claimed = await prisma.waybillAllocation.updateMany({ where: { id, tenantId: actor.tenantId, status: "DISPATCHED" }, data: { status: "DELIVERED" } });
+    if (!claimed.count) throw new DomainError(409, "already_processed", "This arrival was just confirmed by someone else.");
     const allocation = await prisma.waybillAllocation.update({
       where: { id },
       data: {
-        status: isCompleted ? "COMPLETED" : "DELIVERED",
-        litersReceived: body.litersReceived,
+        status: "DELIVERED",
+        sealIntact: answers.sealIntact,
+        sealNumbers: body.sealNumbers ? normaliseSeals(body.sealNumbers) : existing.sealNumbers,
+        arrivalNotes: notes?.trim() || null,
+        arrivalCheckedById: actor.userId,
         gpsLatitude: body.gpsLatitude !== undefined ? body.gpsLatitude : existing.gpsLatitude,
         gpsLongitude: body.gpsLongitude !== undefined ? body.gpsLongitude : existing.gpsLongitude,
         arrivalTime: body.arrivalTime ? new Date(body.arrivalTime) : existing.arrivalTime,
@@ -224,18 +251,6 @@ export async function PATCH(
       }
     });
 
-    if (isCompleted && body.litersReceived !== undefined) {
-      await checkAndCreateVarianceTicket({
-        tenantId: actor.tenantId,
-        stationId: existing.stationId,
-        raisedById: actor.userId,
-        varianceType: "WAYBILL_DELIVERY",
-        expectedVolume: Number(existing.litersToDispense),
-        actualVolume: Number(body.litersReceived),
-        waybillId: existing.waybillId,
-        referenceNumber: existing.waybill.number,
-      });
-    }
 
     // Update dispatch pictures if any new dispatch pictures were uploaded
     if (body.pictures && body.pictures.length > 0) {
@@ -246,27 +261,16 @@ export async function PATCH(
         }
       });
     }
-
-    // Sync with corresponding Delivery to ensure Distribution metrics are accurate
-    const matchingSale = allocation.deliveryId ? await prisma.delivery.findUnique({
-      where: {
-        id: allocation.deliveryId,
-      }
-    }) : null;
-
-    if (matchingSale && body.litersReceived !== undefined) {
-      await prisma.delivery.update({
-        where: { id: matchingSale.id },
+    if (body.loadingTemperatureC !== undefined || body.density15 !== undefined) {
+      await prisma.waybill.update({
+        where: { id: existing.waybillId },
         data: {
-          litersReceived: body.litersReceived
-        }
+          ...(body.loadingTemperatureC !== undefined ? { loadingTemperatureC: body.loadingTemperatureC } : {}),
+          ...(body.density15 !== undefined ? { density15: body.density15 } : {}),
+        },
       });
-
-      // Recalculate transport loss (open transports only; never overwrites logged losses)
-      if (matchingSale.transportId) {
-        await recomputeTransportLoss(prisma, matchingSale.transportId);
-      }
     }
+
 
     await audit({
       actorType: "TENANT_USER",
@@ -280,13 +284,29 @@ export async function PATCH(
         status: allocation.status,
         litersLoaded: Number(allocation.litersToDispense),
         litersReceived: allocation.litersReceived != null ? Number(allocation.litersReceived) : null,
+        checksFailed: assessment.failed,
         variance: Number(allocation.litersToDispense) - (allocation.litersReceived != null ? Number(allocation.litersReceived) : 0),
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
 
-    console.log("AUDIT DONE, RETURNING MAPPED");
+    // A failed check doesn't stop the receipt, but someone has to look at it.
+    if (assessment.failed.length) {
+      try {
+        await createStationTicket({
+          tenantId: actor.tenantId,
+          stationId: allocation.stationId,
+          raisedById: actor.userId,
+          origin: "SYSTEM",
+          category: "INCIDENT_REPORT",
+          title: `Arrival check failed: waybill ${allocation.waybill.number}`,
+          description: `On arrival the ${assessment.failed.join(", ")} did not check out. Note: ${(notes ?? "").trim()}`,
+        });
+      } catch (err) {
+        logger.error({ err, allocationId: allocation.id }, "arrival_check_ticket_failed");
+      }
+    }
 
     const transport = allocation.delivery?.transport || (allocation.waybill as any)?.allocations?.find((wa: any) => wa.delivery?.transport)?.delivery?.transport;
     const tInfo = resolveWaybillTransportInfo(transport, allocation.waybill);
@@ -314,6 +334,11 @@ export async function PATCH(
       truckNumberVerified: allocation.truckNumberVerified,
       driverVerified: allocation.driverVerified,
       waybillVerified: allocation.waybillVerified,
+      sealIntact: allocation.sealIntact,
+      sealNumbers: allocation.sealNumbers,
+      arrivalNotes: allocation.arrivalNotes,
+      arrivalPhotoCount: allocation.arrivalPhotoKeys.length,
+      checksFailed: assessment.failed,
       dispatchedAt: allocation.waybill.dispatchedAt.toISOString(),
       deliveredAt: allocation.deliveredAt?.toISOString() ?? null,
       recordedById: allocation.waybill.recordedById,

@@ -222,7 +222,7 @@ export function TransporterDetailsManager({
           <div className="flex flex-col">
             <span className="font-medium text-foreground text-xs">{row.original.truckName}</span>
             {row.original.truckPlate && row.original.truckPlate !== "—" && (
-              <span className="text-[11px] text-muted-foreground font-mono">{row.original.truckPlate}</span>
+              <span className="text-xs text-muted-foreground font-mono">{row.original.truckPlate}</span>
             )}
           </div>
         ),
@@ -329,7 +329,7 @@ export function TransporterDetailsManager({
             <Badge
               variant="outline"
               className={cn(
-                "text-[10px] uppercase tracking-wider font-semibold",
+                "text-xs uppercase tracking-wider font-semibold",
                 status === "COMPLETED" && "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800",
                 status === "IN_TRANSIT" && "text-blue-600 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800",
                 status === "CANCELLED" && "text-destructive bg-destructive/10 border-destructive/20"
@@ -420,22 +420,22 @@ export function TransporterDetailsManager({
       {/* ---------------- PAGE HEADER ---------------- */}
       <PageHeader
         title={transporter.name}
-        backHref="/admin/transporters"
+        backHref="/admin/fleet/transporters"
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" asChild className="gap-2">
-              <Link href={`/admin/transporters/${transporter.id}/edit`}>
+              <Link href={`/admin/fleet/transporters/${transporter.id}/edit`}>
                 Edit Transporter
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild className="gap-2">
-              <Link href={`/admin/trucks/new`}>
+              <Link href={`/admin/fleet/trucks/new`}>
                 <Truck className="h-4 w-4" />
                 Add Truck
               </Link>
             </Button>
             <Button size="sm" asChild className="gap-2">
-              <Link href={`/admin/drivers/new`}>
+              <Link href={`/admin/fleet/drivers/new`}>
                 <Users className="h-4 w-4" />
                 Add Driver
               </Link>
@@ -578,13 +578,13 @@ export function TransporterDetailsManager({
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Truck size={20} className="text-muted-foreground mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{trucks.length}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Trucks</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Trucks</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Users size={20} className="text-muted-foreground mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{drivers.length}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Drivers</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Drivers</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
@@ -592,25 +592,25 @@ export function TransporterDetailsManager({
                   <p className="text-xl font-bold text-foreground">
                     {Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(calculatedStats.totalVolume)} L
                   </p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Volume</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Volume</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-border/40 bg-muted/20">
                   <Package size={20} className="text-teal-500 mb-1.5" />
                   <p className="text-xl font-bold text-foreground">{calculatedStats.totalDeliveries}</p>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Deliveries</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Deliveries</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-blue-500/20 bg-blue-500/5">
                   <Clock size={20} className="text-blue-500 mb-1.5" />
                   <p className="text-xl font-bold text-blue-600 dark:text-blue-400">{calculatedStats.activeDeliveries}</p>
-                  <p className="text-[10px] font-bold text-blue-600/70 dark:text-blue-400/70 uppercase tracking-wider">Active</p>
+                  <p className="text-xs font-bold text-blue-600/70 dark:text-blue-400/70 uppercase tracking-wider">Active</p>
                 </div>
 
                 <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
                   <CheckCircle2 size={20} className="text-emerald-500 mb-1.5" />
                   <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{calculatedStats.completedDeliveries}</p>
-                  <p className="text-[10px] font-bold text-emerald-600/70 dark:text-emerald-400/70 uppercase tracking-wider">Completed</p>
+                  <p className="text-xs font-bold text-emerald-600/70 dark:text-emerald-400/70 uppercase tracking-wider">Completed</p>
                 </div>
               </div>
             </CardContent>
@@ -639,7 +639,7 @@ export function TransporterDetailsManager({
                     {overviewRows.slice(0, 5).map((row) => (
                       <Link
                         key={row.id}
-                        href={`/admin/transports/${row.id}`}
+                        href={`/admin/fleet/transports/${row.id}`}
                         className="p-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors block"
                       >
                         <div className="space-y-0.5">
@@ -700,14 +700,14 @@ export function TransporterDetailsManager({
                       {trucks.slice(0, 4).map((t: TransporterTruck) => (
                         <Link
                           key={t.id}
-                          href={`/admin/trucks/${t.id}`}
+                          href={`/admin/fleet/trucks/${t.id}`}
                           className="p-2.5 rounded-md border border-border/40 hover:bg-muted/20 transition-colors flex items-center justify-between"
                         >
                           <div className="flex items-center gap-2">
                             <Truck className="h-4 w-4 text-muted-foreground" />
                             <span className="font-medium text-xs text-foreground">{t.name}</span>
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">{t.plateNumber}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{t.plateNumber}</span>
                         </Link>
                       ))}
                     </div>
@@ -723,14 +723,14 @@ export function TransporterDetailsManager({
                       {drivers.slice(0, 4).map((d: TransporterDriver) => (
                         <Link
                           key={d.id}
-                          href={`/admin/drivers/${d.id}`}
+                          href={`/admin/fleet/drivers/${d.id}`}
                           className="p-2.5 rounded-md border border-border/40 hover:bg-muted/20 transition-colors flex items-center justify-between"
                         >
                           <div className="flex items-center gap-2">
                             <Users className="h-4 w-4 text-muted-foreground" />
                             <span className="font-medium text-xs text-foreground">{d.firstName} {d.lastName}</span>
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">{d.phone || "—"}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{d.phone || "—"}</span>
                         </Link>
                       ))}
                     </div>
@@ -749,7 +749,7 @@ export function TransporterDetailsManager({
             tableId="transporter-transports-table"
             filterFields={filterFields}
             searchPlaceholder="Search by destination, truck, driver, ref..."
-            rowHref={(row) => `/admin/transports/${row.id}`}
+            rowHref={(row) => `/admin/fleet/transports/${row.id}`}
             emptyMessage="No deliveries or transports recorded for this transporter yet."
           />
         </TabsContent>
@@ -775,7 +775,7 @@ export function TransporterDetailsManager({
                     trucks.map((truck: TransporterTruck) => (
                       <tr key={truck.id} className="hover:bg-muted/10">
                         <td className="px-6 py-4">
-                          <Link href={`/admin/trucks/${truck.id}`} className="font-medium text-primary hover:underline">
+                          <Link href={`/admin/fleet/trucks/${truck.id}`} className="font-medium text-primary hover:underline">
                             {truck.name}
                           </Link>
                         </td>
@@ -818,7 +818,7 @@ export function TransporterDetailsManager({
                     drivers.map((driver: TransporterDriver) => (
                       <tr key={driver.id} className="hover:bg-muted/10">
                         <td className="px-6 py-4">
-                          <Link href={`/admin/drivers/${driver.id}`} className="font-medium text-primary hover:underline">
+                          <Link href={`/admin/fleet/drivers/${driver.id}`} className="font-medium text-primary hover:underline">
                             {driver.firstName} {driver.lastName}
                           </Link>
                         </td>

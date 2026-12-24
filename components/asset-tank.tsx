@@ -46,18 +46,18 @@ function StatsCard({ rows }: { rows: StatRow[] }) {
               index > 0 && "border-t border-border/70"
             )}
           >
-            <span className="flex items-center gap-2 min-w-0 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-2 min-w-0 text-xs text-muted-foreground">
               <span className="size-6 rounded-md bg-background/80 border border-border/60 flex items-center justify-center shrink-0">
                 <Icon className="size-3.5" />
               </span>
               <span className="truncate">{row.label}</span>
             </span>
             <span className="text-right min-w-0">
-              <span className={cn("block font-mono text-[11px] font-semibold text-foreground", row.valueClass)}>
+              <span className={cn("block font-mono text-xs font-semibold text-foreground", row.valueClass)}>
                 {row.value}
               </span>
               {row.hint ? (
-                <span className="block text-[9px] text-muted-foreground truncate">{row.hint}</span>
+                <span className="block text-xs text-muted-foreground truncate">{row.hint}</span>
               ) : null}
             </span>
           </div>
@@ -278,18 +278,18 @@ export const AssetTank: React.FC<AssetTankProps> = ({
       <div className="flex items-center justify-between w-full gap-2">
         <div className="min-w-0">
           {!isCompact && (
-            <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+            <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
               {isFleet ? "Truck Storage" : type === "gas" ? "Gas Storage" : "Fuel Storage"}
             </span>
           )}
           <h4 className="font-semibold text-sm leading-tight text-foreground truncate">{label}</h4>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border", badgeStyle)}>
+          <span className={cn("px-2 py-0.5 rounded-full text-xs font-mono font-bold border", badgeStyle)}>
             {percentage.toFixed(0)}%
           </span>
           {!isCompact && (
-            <Badge variant="outline" className={cn("text-[9px] font-bold px-2 py-0 border-none", badgeStyle)}>
+            <Badge variant="outline" className={cn("text-xs font-bold px-2 py-0 border-none", badgeStyle)}>
               {statusLabel}
             </Badge>
           )}

@@ -1,70 +1,19 @@
-import { prisma } from "@/lib/db/client";
-import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/guards";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
+import { defineRoute } from "@/lib/api/define-route";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { resolveWaybillTransportInfo } from "@/lib/waybill-transport";
+import { stationAssetsRepo, tenantScope } from "@/lib/db/repositories";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id: stationId } = await params;
-    const actor = await requireTenantActor(PERMISSIONS.TENANT_STATIONS_READ.key, "STATION");
-    const url = new URL(request.url);
-    const useOffset = url.searchParams.has("page");
-
-    const station = await prisma.station.findUnique({
-      where: { id: stationId },
-    });
-
-    if (!station || station.tenantId !== actor.tenantId) {
-      throw new DomainError(404, "not_found", "Station not found.");
-    }
-
-    const where = { stationId, tenantId: actor.tenantId };
-    const include = {
-      delivery: {
-        include: {
-          transport: {
-            include: {
-              transporter: true,
-              truck: true,
-              driver: true,
-            },
-          },
-        },
-      },
-      waybill: {
-        include: {
-          recordedBy: { select: { firstName: true, lastName: true } },
-          allocations: {
-            include: {
-              delivery: {
-                include: {
-                  transport: {
-                    include: {
-                      transporter: true,
-                      truck: true,
-                      driver: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    };
-
-    const mapAllocation = (a: any) => {
-      const transport = a.delivery?.transport || a.waybill?.allocations?.find((wa: any) => wa.delivery?.transport)?.delivery?.transport;
-      const tInfo = resolveWaybillTransportInfo(transport, a.waybill);
-
-      return {
-        ...a,
-        waybill: a.waybill ? {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mapAllocation = (a: any) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const transport = a.delivery?.transport || a.waybill?.allocations?.find((wa: any) => wa.delivery?.transport)?.delivery?.transport;
+  const tInfo = resolveWaybillTransportInfo(transport, a.waybill);
+  return {
+    ...a,
+    waybill: a.waybill
+      ? {
           ...a.waybill,
           truckPlate: tInfo.truckPlate,
           driverName: tInfo.driverName,
@@ -73,33 +22,23 @@ export async function GET(
           oneTimeTransporterName: tInfo.oneTimeTransporterName,
           oneTimeTruckPlate: tInfo.oneTimeTruckPlate,
           oneTimeDriverName: tInfo.oneTimeDriverName,
-        } : a.waybill,
-      };
-    };
+        }
+      : a.waybill,
+  };
+};
 
-    if (useOffset) {
-      const { page, take, skip } = parseOffsetPagination(url.searchParams);
-      const [totalCount, rows] = await Promise.all([
-        prisma.waybillAllocation.count({ where }),
-        prisma.waybillAllocation.findMany({
-          where,
-          orderBy: { createdAt: "desc" },
-          take,
-          skip,
-          include,
-        }),
-      ]);
+/** Waybill allocations to the station with the transport behind each (?page= for offset paging, else all). */
+export const GET = defineRoute({
+  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_STATIONS_READ.key, module: "STATION" },
+  handler: async ({ params, request }) => {
+    const q = new URL(request.url).searchParams;
+    const repo = stationAssetsRepo(tenantScope());
+    await repo.requireStation(params.id);
+    if (q.has("page")) {
+      const { page, take, skip } = parseOffsetPagination(q);
+      const { totalCount, rows } = await repo.waybillAllocationsPage(params.id, { take, skip });
       return ok(rows.map(mapAllocation), buildOffsetPageMeta(totalCount, page, take));
     }
-
-    const allocations = await prisma.waybillAllocation.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include,
-    });
-
-    return ok(allocations.map(mapAllocation));
-  } catch (e) {
-    return handleError(e);
-  }
-}
+    return (await repo.waybillAllocations(params.id)).map(mapAllocation);
+  },
+});

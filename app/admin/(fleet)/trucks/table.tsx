@@ -1,13 +1,9 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
 import { Truck as TruckIcon, Edit, Ban, CheckCircle } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { apiPatch } from "@/lib/client/api";
 import { toast } from "sonner";
@@ -21,12 +17,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { DataTableV2, type DataTableV2Column, StatusBadge, Litres, EmptyState } from "@/components/ds";
+import { formatDate } from "@/lib/format";
+import type { TableState } from "@/lib/ui/table-state";
 
 export type TruckRow = {
   id: string;
   name: string;
   transporterName: string;
-  capacityLiters: number;
+  capacityLiters: string;
   status: string;
   isActive: boolean;
   transportCount: number;
@@ -46,7 +45,7 @@ function ToggleTruckStatusAction({ truck }: { truck: TruckRow }) {
     if (res.error) {
       toast.error(res.error.message);
     } else {
-      toast.success(`Truck ${isCurrentlyActive ? 'deactivated' : 'activated'} successfully`);
+      toast.success(`Truck ${isCurrentlyActive ? "deactivated" : "activated"}`);
       setOpen(false);
       router.refresh();
     }
@@ -55,27 +54,23 @@ function ToggleTruckStatusAction({ truck }: { truck: TruckRow }) {
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}>
-          {isCurrentlyActive ? (
-            <Ban className="w-4 h-4 text-destructive" />
-          ) : (
-            <CheckCircle className="w-4 h-4 text-emerald-500" />
-          )}
+        <Button variant="ghost" size="icon" aria-label={`${isCurrentlyActive ? "Deactivate" : "Activate"} ${truck.name}`}>
+          {isCurrentlyActive ? <Ban className="w-4 h-4 text-destructive" aria-hidden="true" /> : <CheckCircle className="w-4 h-4 text-success" aria-hidden="true" />}
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+      <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogTitle>{isCurrentlyActive ? `Deactivate ${truck.name}?` : `Activate ${truck.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
             {isCurrentlyActive
-              ? "This will deactivate this truck. It will be hidden from selection dropdowns."
-              : "This will reactivate this truck, making it available again."}
+              ? "It will be hidden from selection lists. Its trips and records stay."
+              : "It will be available for new trips again."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isToggling}>Cancel</AlertDialogCancel>
           <Button variant={isCurrentlyActive ? "destructive" : "default"} onClick={handleToggle} disabled={isToggling}>
-            {isToggling ? (isCurrentlyActive ? "Deactivating..." : "Activating...") : (isCurrentlyActive ? "Deactivate" : "Activate")}
+            {isToggling ? (isCurrentlyActive ? "Deactivating…" : "Activating…") : isCurrentlyActive ? "Deactivate" : "Activate"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -83,118 +78,116 @@ function ToggleTruckStatusAction({ truck }: { truck: TruckRow }) {
   );
 }
 
-const columns: ColumnDef<TruckRow>[] = [
-  { 
-    accessorKey: "name", 
-    header: "Truck (Plate / ID)",
-    cell: ({ row }) => {
-      const name = row.original.name;
-      return (
-        <div className="flex items-center gap-3 py-1">
-          <div className="size-10 flex items-center justify-center shrink-0 text-primary bg-primary/10 rounded-md">
-            <TruckIcon className="w-5 h-5" />
-          </div>
-          <div className="flex flex-col">
-            <span className="font-semibold text-foreground">{name}</span>
-            <span className="text-xs text-muted-foreground">{row.original.transporterName}</span>
-          </div>
-        </div>
-      );
-    }
-  },
-  { 
-    accessorKey: "capacityLiters", 
-    header: "Capacity (L)",
-    cell: ({ row }) => row.original.capacityLiters.toLocaleString()
-  },
-  { 
-    accessorKey: "status", 
-    header: "Status",
-    cell: ({ row }) => {
-      const status = row.original.status;
-      const isActive = row.original.isActive;
-      if (!isActive) {
-        return <Badge variant="destructive">Deactivated</Badge>;
-      }
-      return (
-        <Badge variant={status === "ACTIVE" ? "default" : "secondary"}>
-          {status}
-        </Badge>
-      );
-    }
-  },
-  { 
-    accessorKey: "transportCount", 
-    header: "Trips",
-    cell: ({ row }) => row.original.transportCount
-  },
-  { 
-    accessorKey: "createdAt", 
-    header: "Added",
-    cell: ({ row }) => {
-      const dateStr = row.original.createdAt;
-      const date = new Date(dateStr);
-      return (
-        <div className="flex flex-col">
-          <span>{date.toLocaleDateString()}</span>
-          <span className="text-xs text-muted-foreground">
-            {formatDistanceToNow(date, { addSuffix: true })}
-          </span>
-        </div>
-      );
-    }
-  },
+const columns: DataTableV2Column<TruckRow>[] = [
   {
-    id: "actions",
-    cell: ({ row }) => {
-      const truck = row.original;
-      return (
-        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" asChild>
-            <Link href={`/admin/trucks/${truck.id}/edit`}>
-              <Edit className="w-4 h-4 text-muted-foreground" />
-            </Link>
-          </Button>
-          <ToggleTruckStatusAction truck={truck} />
-        </div>
-      );
-    }
-  }
+    key: "name",
+    header: "Truck",
+    sortable: true,
+    cell: (t) => (
+      <span className="flex items-center gap-3 py-1">
+        <span className="size-10 flex items-center justify-center shrink-0 text-primary bg-primary/10 rounded-md">
+          <TruckIcon className="w-5 h-5" aria-hidden="true" />
+        </span>
+        <span className="flex flex-col">
+          <span className="font-semibold text-foreground">{t.name}</span>
+          <span className="text-xs text-muted-foreground">{t.transporterName}</span>
+        </span>
+      </span>
+    ),
+  },
+  { key: "capacityLiters", header: "Capacity", sortable: true, align: "right", cell: (t) => <Litres value={t.capacityLiters} decimals={0} /> },
+  {
+    key: "status",
+    header: "Status",
+    sortable: true,
+    cell: (t) => (t.isActive ? <StatusBadge status={t.status} /> : <StatusBadge tone="danger">Deactivated</StatusBadge>),
+  },
+  { key: "transportCount", header: "Trips", sortable: true, align: "right", cell: (t) => t.transportCount.toLocaleString() },
+  { key: "createdAt", header: "Added", sortable: true, cell: (t) => formatDate(t.createdAt) },
+  {
+    key: "actions",
+    header: "Actions",
+    hideHeader: true,
+    align: "right",
+    cell: (t) => (
+      <span className="flex justify-end gap-1">
+        <Button variant="ghost" size="icon" asChild>
+          <Link href={`/admin/fleet/trucks/${t.id}/edit`} aria-label={`Edit ${t.name}`}>
+            <Edit className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        </Button>
+        <ToggleTruckStatusAction truck={t} />
+      </span>
+    ),
+  },
 ];
 
-export function TrucksTable({ data, serverPagination, filterNode, headerAction }: { data: TruckRow[]; serverPagination?: any; filterNode?: React.ReactNode; headerAction?: React.ReactNode }) {
+const STATUSES = [
+  { value: "", label: "All statuses" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "MAINTENANCE", label: "Maintenance" },
+  { value: "OFFLINE", label: "Offline" },
+  { value: "ISSUE", label: "Issue" },
+];
+
+function StatusFilter({ value }: { value: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const handlePageChange = (newPage: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("page", newPage.toString());
-    router.push(`?${params.toString()}`);
-  };
-
-  const handlePageSizeChange = (newSize: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("take", newSize.toString());
-    params.delete("page");
-    router.push(`?${params.toString()}`);
-  };
-
+  const pathname = usePathname();
+  const params = useSearchParams();
   return (
-    <DataTable
+    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+      <span className="sr-only">Status</span>
+      <select
+        value={value}
+        onChange={(e) => {
+          const p = new URLSearchParams(params.toString());
+          if (e.target.value) p.set("status", e.target.value);
+          else p.delete("status");
+          p.delete("page");
+          router.push(`${pathname}?${p.toString()}`, { scroll: false });
+        }}
+        className="h-9 rounded-md border bg-background px-2 text-foreground"
+      >
+        {STATUSES.map((s) => (
+          <option key={s.value} value={s.value}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** UX-002: first screen on DataTable v2 (URL state, sortable headers, row links, full CSV export). */
+export function TrucksTable({ rows, total, state, status }: { rows: TruckRow[]; total: number; state: TableState; status: string }) {
+  return (
+    <DataTableV2
+      label="Trucks"
       columns={columns}
-      data={data}
-      rowHref={(s) => `/admin/trucks/${s.id}`}
-      filterColumnId="name"
-      searchPlaceholder="Search by plate number or ID…"
-      filterNode={filterNode}
-      headerAction={headerAction}
-      {...(serverPagination ? {
-        serverPagination: {
-          ...serverPagination,
-          onPageChange: handlePageChange,
-          onPageSizeChange: handlePageSizeChange,
-        }
-      } : {})}
+      rows={rows}
+      rowKey={(t) => t.id}
+      rowHref={(t) => `/admin/fleet/trucks/${t.id}`}
+      total={total}
+      state={state}
+      searchPlaceholder="Search by name, plate, number or transporter…"
+      exportHref="/api/tenant/fleet/trucks/export"
+      savedViewsKey="fleet.trucks"
+      toolbar={<StatusFilter value={status} />}
+      empty={
+        state.q ? undefined : status ? (
+          <EmptyState title="No trucks with this status" description="Choose another status or All statuses." />
+        ) : (
+          <EmptyState
+            title="No trucks yet"
+            description="Add the trucks you dispatch so trips, costs and documents can be tracked against them."
+            action={
+              <Button asChild>
+                <Link href="/admin/fleet/trucks/new">Add truck</Link>
+              </Button>
+            }
+          />
+        )
+      }
     />
   );
 }

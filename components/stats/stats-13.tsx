@@ -154,7 +154,7 @@ export function Stats13Combined({
                   />
                 )}
                 <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {item.label}
                   </span>
                   <span className="text-sm font-semibold tabular-nums text-foreground">

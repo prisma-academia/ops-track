@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { ALL_TENANT_PERMISSION_KEYS, splitTenantPermissions } from "@/lib/auth/permissions";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
 import {
   canWriteFleetUsers,
   canWriteStationUsers,
@@ -57,6 +59,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
     if (updatingFleet) requireAnyPermission(actor, canWriteFleetUsers(actor));
     if (updatingStation) requireAnyPermission(actor, canWriteStationUsers(actor));
+    await requireTenantStepUp(actor.userId); // Q31: permission changes need a fresh code
 
     if (updatingStation && actor.organizationId && target.organizationId && actor.organizationId !== target.organizationId) {
       throw new DomainError(403, "forbidden", "You can only manage users in your organization.");
@@ -97,6 +100,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     stationPermissions = Array.from(new Set([...splitFleet.stationPermissions, ...splitStation.stationPermissions]));
 
     const before = { fleetPermissions: target.fleetPermissions, stationPermissions: target.stationPermissions };
+    assertCanChangeGrants({
+      actor: { userId: actor.userId, privileged: actor.isOwner, held: actor.permissions },
+      targetId: target.id,
+      targetPrivileged: target.isOwner,
+      before: [...target.fleetPermissions, ...target.stationPermissions],
+      after: [...fleetPermissions, ...stationPermissions],
+    });
     await prisma.tenantUser.update({
       where: { id },
       data: { fleetPermissions, stationPermissions },

@@ -112,7 +112,7 @@ export function StationManagersSelector({
               {label}
             </label>
             {value.length > 0 && (
-              <Badge variant="secondary" className="text-[10px] px-2 py-0 font-medium">
+              <Badge variant="secondary" className="text-xs px-2 py-0 font-medium">
                 {value.length} selected
               </Badge>
             )}
@@ -166,7 +166,7 @@ export function StationManagersSelector({
               </div>
 
               {/* Quick actions bar */}
-              <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40 border-b text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40 border-b text-xs text-muted-foreground">
                 <span>{users.length} eligible managers</span>
                 <div className="flex items-center gap-2">
                   {users.length > 0 && value.length < users.length && (
@@ -226,7 +226,7 @@ export function StationManagersSelector({
                           />
 
                           <Avatar className="size-8 shrink-0 bg-primary/10 text-primary">
-                            <AvatarFallback className="text-[11px] font-semibold">
+                            <AvatarFallback className="text-xs font-semibold">
                               {getInitials(user)}
                             </AvatarFallback>
                           </Avatar>
@@ -235,7 +235,7 @@ export function StationManagersSelector({
                             <p className="text-xs font-medium text-foreground truncate">
                               {displayName}
                             </p>
-                            <p className="text-[11px] text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground truncate">
                               {user.email}
                             </p>
                           </div>
@@ -250,7 +250,7 @@ export function StationManagersSelector({
               </CommandList>
 
               <div className="p-2 border-t bg-muted/20 flex items-center justify-between">
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {value.length} of {users.length} selected
                 </span>
                 <Button
@@ -273,14 +273,14 @@ export function StationManagersSelector({
       {/* List of Assigned Managers */}
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Assigned Managers ({selectedUsers.length})
           </p>
           {selectedUsers.length > 0 && (
             <button
               type="button"
               onClick={handleClearAll}
-              className="text-[11px] text-muted-foreground hover:text-destructive transition-colors"
+              className="text-xs text-muted-foreground hover:text-destructive transition-colors"
             >
               Remove all
             </button>
@@ -295,7 +295,7 @@ export function StationManagersSelector({
             <p className="text-xs font-semibold text-foreground">
               No managers assigned
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5 max-w-xs mx-auto">
+            <p className="text-xs text-muted-foreground mt-0.5 max-w-xs mx-auto">
               Select one or more station managers above to grant them access to this station on the mobile app.
             </p>
           </div>
@@ -325,14 +325,14 @@ export function StationManagersSelector({
                         </p>
                         <Badge
                           variant="secondary"
-                          className="text-[9px] px-1.5 py-0 h-4 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 gap-1 shrink-0"
+                          className="text-xs px-1.5 py-0 h-4 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 gap-1 shrink-0"
                         >
                           <ShieldCheck size={10} />
                           Manager
                         </Badge>
                       </div>
 
-                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1 truncate">
                           <Mail size={11} className="shrink-0 opacity-70" />
                           <span className="truncate">{user.email}</span>

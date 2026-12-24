@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
+import { ComplianceDocuments } from "@/components/fleet/compliance/compliance-documents";
 import { redirect } from "next/navigation";
 import { TruckDetailsManager } from "./truck-details-manager";
 
@@ -33,10 +34,15 @@ export default async function TruckDetailPage({
   });
 
   if (!truck || truck.tenantId !== actor.tenantId) {
-    redirect("/admin/trucks");
+    redirect("/admin/fleet/trucks");
   }
 
   const serializedTruck = JSON.parse(JSON.stringify(truck));
 
-  return <TruckDetailsManager truck={serializedTruck} />;
+  return (
+    <TruckDetailsManager
+      truck={serializedTruck}
+      documents={<ComplianceDocuments truckId={id} canWrite={hasPermission(actor, PERMISSIONS.TENANT_FLEET_TRUCKS_WRITE.key)} />}
+    />
+  );
 }

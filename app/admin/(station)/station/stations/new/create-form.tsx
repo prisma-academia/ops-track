@@ -210,7 +210,7 @@ export function CreateStationForm({
                     <>
                       <UploadCloud className="size-6 text-muted-foreground mb-1" />
                       <span className="text-xs font-medium text-foreground">Upload station photo</span>
-                      <span className="text-[10px] text-muted-foreground mt-0.5">PNG, JPG, WebP up to 10MB</span>
+                      <span className="text-xs text-muted-foreground mt-0.5">PNG, JPG, WebP up to 10MB</span>
                     </>
                   )}
                   <input

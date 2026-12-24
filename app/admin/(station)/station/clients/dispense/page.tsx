@@ -1,5 +1,5 @@
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
 import { PageHeader } from "@/components/shell";
 import { ClientDispenseTerminal } from "./dispense-terminal";
@@ -45,7 +45,8 @@ export default async function ClientDispensePage() {
         title="Corporate Client Fuel Dispensing Terminal"
         backHref="/admin/station/clients"
       />
-      <ClientDispenseTerminal stations={serializedStations} />
+      {/* COM-002: only supervisors who manage client accounts can void a fill. */}
+      <ClientDispenseTerminal stations={serializedStations} canVoid={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} userId={actor.userId} />
     </div>
   );
 }

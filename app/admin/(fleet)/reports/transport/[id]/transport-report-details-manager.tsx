@@ -239,7 +239,7 @@ export function TransportReportDetailsManager({
         cell: ({ row }) => (
           <Badge
             variant={row.original.transportCostBorneBy === "COMPANY" ? "secondary" : "default"}
-            className="text-[10px]"
+            className="text-xs"
           >
             {row.original.transportCostBorneBy}
           </Badge>
@@ -304,7 +304,7 @@ export function TransportReportDetailsManager({
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
           <Button variant="outline" size="icon" asChild className="h-9 w-9 shrink-0">
-            <Link href="/admin/reports/transport">
+            <Link href="/admin/fleet/reports/transport">
               <ChevronLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -315,7 +315,7 @@ export function TransportReportDetailsManager({
             </p>
           </div>
         </div>
-        <Badge variant="outline" className="w-fit text-[10px] uppercase tracking-wider">
+        <Badge variant="outline" className="w-fit text-xs uppercase tracking-wider">
           {transport.status.replace(/_/g, " ")}
         </Badge>
       </div>
@@ -330,6 +330,14 @@ export function TransportReportDetailsManager({
           <Meta label="Primary destination" value={primary} />
           <Meta label="Haulage rate" value={`${fmtMoney(transport.ratePerLiter)}/L`} />
           <Meta label="Loss deduction" value={deductionLabel(transport)} />
+          {transport.tolerance ? (
+            <Meta
+              label="Transit loss tolerance"
+              value={`${transport.tolerance.pct}% of ${transport.tolerance.product} (${fmtQty(transport.tolerance.allowedLitres)} L): ${
+                transport.shortage <= 0 ? "no shortage" : transport.tolerance.within ? "shortage within tolerance" : "shortage over tolerance"
+              }`}
+            />
+          ) : null}
         </CardContent>
       </Card>
 
@@ -415,9 +423,9 @@ function SummaryCard({
   return (
     <Card className="shadow-xs">
       <CardContent className="p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
         <p className={`mt-1 font-mono text-lg font-semibold tabular-nums ${className ?? ""}`}>{value}</p>
-        <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
   );
@@ -426,7 +434,7 @@ function SummaryCard({
 function Meta({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="mt-1 text-sm font-medium">{value}</p>
     </div>
   );

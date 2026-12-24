@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/pagination";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 export async function GET(request: Request) {
   try {
@@ -102,8 +103,7 @@ export async function GET(request: Request) {
           orderBy: { createdAt: "desc" },
           take,
           skip,
-          include: { tenant: { select: { name: true } } },
-        }),
+        }).then(withTenantNames),
         prisma.activityLog.count({ where: baseWhere }),
         prisma.activityLog.count({
           where: {
@@ -136,8 +136,7 @@ export async function GET(request: Request) {
           orderBy: { createdAt: "desc" },
           take,
           ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-          include: { tenant: { select: { name: true } } },
-        }),
+        }).then(withTenantNames),
         prisma.activityLog.count({ where: baseWhere }),
         prisma.activityLog.count({
           where: {

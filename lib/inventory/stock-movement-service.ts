@@ -12,6 +12,12 @@ export interface CreateStockMovementParams {
   referenceId?: string;
   notes?: string;
   recordedById?: string;
+  /**
+   * INV-003: when the movement happened, if not now (a transfer sent or
+   * received at a backdated time), so it lands on the same tank-sheet day as
+   * the dip-interval arithmetic. Defaults to the time it is recorded.
+   */
+  recordedAt?: Date;
 }
 
 export interface ExecuteStockMovementOptions {
@@ -51,7 +57,11 @@ async function executeStockMovement(
     balanceAfter = new Prisma.Decimal(0);
   }
 
-  // 3. Create the movement log
+  // 3. Create the movement log. DM-005: a book-affecting row stores the change
+  // actually applied (after clamping), so the book always equals the sum of
+  // book-affecting quantities.
+  const applied = applyToTank ? balanceAfter.minus(tank.currentLiters) : quantity;
+  const clampedNote = applyToTank && !applied.eq(quantity) ? `Requested ${quantity.toString()} L; applied ${applied.toString()} L (book can't go below 0).` : null;
   const movement = await tx.stockMovement.create({
     data: {
       tenantId: params.tenantId,
@@ -59,12 +69,14 @@ async function executeStockMovement(
       tankId: params.tankId,
       movementType: type,
       productType: params.productType,
-      quantity: quantity,
-      balanceAfter: applyToTank ? balanceAfter : starting,
+      quantity: applied,
+      balanceAfter: applyToTank ? balanceAfter : tank.currentLiters,
+      affectsBook: applyToTank,
       referenceId: params.referenceId,
       referenceType: referenceType,
-      notes: params.notes,
+      notes: [params.notes, clampedNote].filter(Boolean).join(" ") || null,
       recordedById: params.recordedById,
+      ...(params.recordedAt ? { recordedAt: params.recordedAt } : {}),
     },
   });
 
@@ -126,7 +138,44 @@ export const StockMovementService = {
     }, "Loss");
   },
 
+  /**
+   * INV-003: stock leaving for (negative) or arriving from (positive) another
+   * station. Signed; `referenceType` says which leg ("StockTransferOut",
+   * "StockTransferIn", "StockTransferReturn").
+   */
+  async recordTransfer(tx: Prisma.TransactionClient, params: CreateStockMovementParams, referenceType: string) {
+    return executeStockMovement(tx, StockMovementType.TRANSFER, params, referenceType);
+  },
+
   async recordOpeningBalance(tx: Prisma.TransactionClient, params: CreateStockMovementParams) {
     return executeStockMovement(tx, StockMovementType.OPENING_BALANCE, params, "OpeningBalance");
-  }
+  },
+
+  /**
+   * DM-005: set a tank to an absolute level (a physical dip, a rebuild from
+   * the last dip, a manual correction) by appending the difference as an
+   * adjustment. The only way request code may change tank.currentLiters to a
+   * level rather than by an amount.
+   */
+  async setTankLevel(
+    tx: Prisma.TransactionClient,
+    params: { tankId: string; target: Prisma.Decimal | number | string; referenceType: string; referenceId?: string; notes?: string; recordedById?: string },
+  ) {
+    const tank = await tx.tank.findUniqueOrThrow({ where: { id: params.tankId }, select: { tenantId: true, stationId: true, productType: true, currentLiters: true } });
+    const target = new Prisma.Decimal(params.target);
+    const delta = target.minus(tank.currentLiters);
+    if (delta.eq(0)) return null;
+    return executeStockMovement(
+      tx,
+      StockMovementType.ADJUSTMENT,
+      { tenantId: tank.tenantId, stationId: tank.stationId, tankId: params.tankId, productType: tank.productType, quantity: delta, referenceId: params.referenceId, notes: params.notes, recordedById: params.recordedById },
+      params.referenceType,
+    );
+  },
 };
+
+/** DM-005: book stock of a tank = Σ book-affecting movements. */
+export async function bookStock(db: Pick<Prisma.TransactionClient, "stockMovement">, tankId: string) {
+  const agg = await db.stockMovement.aggregate({ where: { tankId, affectsBook: true }, _sum: { quantity: true } });
+  return agg._sum.quantity ?? new Prisma.Decimal(0);
+}

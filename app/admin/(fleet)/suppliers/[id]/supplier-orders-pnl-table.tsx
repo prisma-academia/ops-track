@@ -31,7 +31,7 @@ export function SupplierOrdersPnlTable({ data }: { data: FleetPnlTableRow[] }) {
       tableId="supplier-orders-pnl"
       filterFields={filterFields}
       searchPlaceholder="Search order, depot, truck..."
-      rowHref={(row) => `/admin/fleet-pnl-report/${row.id}`}
+      rowHref={(row) => `/admin/fleet/fleet-pnl-report/${row.id}`}
       emptyMessage="No orders found for this supplier."
     />
   );

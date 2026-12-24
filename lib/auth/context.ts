@@ -1,52 +1,43 @@
-import { apexHostname } from "@/lib/env";
+import { classifyHost, hostConfigFromEnv, isReservedSubdomain, RESERVED_SUBDOMAINS, type HostClass } from "@/lib/hosts";
 
-export const RESERVED_SLUGS = new Set([
-  "admin",
-  "api",
-  "www",
-  "app",
-  "auth",
-  "static",
-  "assets",
-  "mail",
-  "_next",
-]);
+/** @deprecated use isReservedSubdomain / RESERVED_SUBDOMAINS from lib/hosts. */
+export const RESERVED_SLUGS = RESERVED_SUBDOMAINS;
 
-export type HostContext =
-  | { mode: "platform"; slug: null }
-  | { mode: "tenant"; slug: string }
-  | { mode: "unknown"; slug: string };
+/**
+ * Host context for the current request (todov1/22 §1).
+ *
+ * SEC-011: resolution fails closed. A missing host, an IP address, a foreign
+ * domain or a reserved/nested subdomain is "unknown" and never "platform";
+ * the platform console only answers on PLATFORM_HOST (default admin.<apex>).
+ */
+export type HostContext = HostClass;
 
 export function resolveHost(host: string | null | undefined): HostContext {
-  if (!host) return { mode: "platform", slug: null };
-  const hostname = host.split(":")[0].toLowerCase();
-  const apex = apexHostname().toLowerCase();
-
-  if (hostname === apex) return { mode: "platform", slug: null };
-  if (!hostname.endsWith(`.${apex}`)) {
-    // Outside of the configured domain — treat as platform (safe default).
-    return { mode: "platform", slug: null };
-  }
-  const sub = hostname.slice(0, -1 * (apex.length + 1));
-  if (sub.length === 0) return { mode: "platform", slug: null };
-  if (sub.includes(".")) return { mode: "unknown", slug: sub };
-  if (RESERVED_SLUGS.has(sub)) return { mode: "platform", slug: null };
-  return { mode: "tenant", slug: sub };
+  return classifyHost(host, hostConfigFromEnv());
 }
 
 export const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 
 export function isValidSlug(slug: string): boolean {
-  if (RESERVED_SLUGS.has(slug)) return false;
+  if (isReservedSubdomain(slug)) return false;
   return SLUG_REGEX.test(slug);
 }
 
+/**
+ * Mobile/API clients name their workspace with `x-tenant-slug`. It is only
+ * honoured on hosts that do not already carry an identity (api./account./
+ * marketing), never to override a tenant or platform host.
+ */
 export function resolveTenantFromHeaders(
   host: string | null | undefined,
   xTenantSlug: string | null | undefined
 ): HostContext {
+  const ctx = resolveHost(host);
   if (xTenantSlug && isValidSlug(xTenantSlug)) {
-    return { mode: "tenant", slug: xTenantSlug };
+    if (ctx.mode === "api" || ctx.mode === "account" || ctx.mode === "marketing") {
+      return { mode: "tenant", slug: xTenantSlug };
+    }
+    if (ctx.mode === "tenant" && ctx.slug === xTenantSlug) return ctx;
   }
-  return resolveHost(host);
+  return ctx;
 }

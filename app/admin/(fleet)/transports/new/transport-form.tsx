@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { apiPost } from "@/lib/client/api";
+import { apiGet, apiPost } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,7 +98,7 @@ export function CreateTransportForm({
 
 
 
-  const { register, handleSubmit, formState, setValue, watch, control } = useForm<Values>({
+  const { register, handleSubmit, formState, setValue, watch, control, getValues } = useForm<Values>({
     resolver: zodResolver(Schema) as any,
     defaultValues: {
       orderId: preselectedOrderId || "",
@@ -161,19 +161,52 @@ export function CreateTransportForm({
     }
   }, [selectedOrderId, orders, setValue]);
 
+  // DM-007: pre-fill each trip's rate from the rate card on its lane (order depot → destination),
+  // unless someone has typed a rate of their own. The hint says where the figure came from.
+  const [rateHints, setRateHints] = useState<Record<number, string>>({});
+  const autoRates = useRef<Record<number, number>>({});
+  const rateKey = JSON.stringify([selectedOrderId, selectedProductType, assignmentsWatch.map((a) => [a.destination, a.isOneTime ? "" : a.transporterId])]);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const list = getValues("assignments");
+      const orderId = getValues("orderId");
+      const productType = getValues("productType");
+      const hints: Record<number, string> = {};
+      await Promise.all(list.map(async (a, i) => {
+        if (!a.destination) return;
+        const qs = new URLSearchParams({ destination: a.destination });
+        if (orderId) qs.set("orderId", orderId);
+        if (productType) qs.set("productType", productType);
+        if (!a.isOneTime && a.transporterId) qs.set("transporterId", a.transporterId);
+        const res = await apiGet<{ lane: { id: string } | null; rate: { ratePerLiter: number; transporterSpecific: boolean; effectiveFrom: string } | null }>(`/api/tenant/fleet/rate-suggestion?${qs}`);
+        if (cancelled || res.error || !res.data?.rate) return;
+        const current = Number(getValues(`assignments.${i}.ratePerLiter`)) || 0;
+        const untouched = !current || autoRates.current[i] === current;
+        if (untouched) {
+          setValue(`assignments.${i}.ratePerLiter`, res.data.rate.ratePerLiter as never, { shouldValidate: true });
+          autoRates.current[i] = res.data.rate.ratePerLiter;
+        }
+        hints[i] = `Rate card: ₦${res.data.rate.ratePerLiter}/L (${res.data.rate.transporterSpecific ? "this transporter's rate" : "default rate"} from ${res.data.rate.effectiveFrom})${untouched ? "" : ". You entered your own rate."}`;
+      }));
+      if (!cancelled) setRateHints(hints);
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [rateKey, getValues, setValue]);
+
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
     const payload = {
       ...values,
       orderId: values.orderId || null,
     };
-    const res = await apiPost<{ transports: { id: string }[] }>("/api/tenant/fleet/transports/fulfill", payload);
+    const res = await apiPost<{ transports: { id: string }[] }>("/api/tenant/fleet/transports", payload);
     if (res.error) {
       setError(res.error.message);
       return;
     }
     toast.success("Transport(s) dispatched successfully");
-    router.push(`/admin/transports`);
+    router.push(`/admin/fleet/transports`);
     router.refresh();
   });
 
@@ -182,7 +215,7 @@ export function CreateTransportForm({
       <Card>
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => router.push("/admin/transports")}>
+            <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => router.push("/admin/fleet/transports")}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
@@ -278,7 +311,7 @@ export function CreateTransportForm({
                   {/* Top Progress & Target Header */}
                   <div className="flex items-baseline justify-between">
                     <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Order Target: </span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Order Target: </span>
                       <span className="font-mono font-bold text-sm text-foreground">{targetVolume.toLocaleString()}L</span>
                     </div>
                     <div className="font-mono text-xs">
@@ -570,7 +603,7 @@ export function CreateTransportForm({
                       const truckCapacity = selectedTruck?.capacityLiters ? Number(selectedTruck.capacityLiters) : 0;
                       if (truckCapacity > 0 && Number(lC) > truckCapacity) {
                         return (
-                          <p className="text-[11px] text-amber-600 dark:text-amber-500 mt-1 flex items-center gap-1">
+                          <p className="text-xs text-amber-600 dark:text-amber-500 mt-1 flex items-center gap-1">
                             <AlertTriangle className="h-3 w-3" />
                             Volume exceeds truck capacity ({truckCapacity.toLocaleString()}L).
                           </p>
@@ -594,6 +627,7 @@ export function CreateTransportForm({
                         />
                       )}
                     />
+                    {rateHints[index] && <p className="text-xs text-muted-foreground">{rateHints[index]}</p>}
                     {fieldErrors?.ratePerLiter && <p className="text-xs text-destructive">{String(fieldErrors.ratePerLiter.message)}</p>}
                   </div>
                 </div>
@@ -641,7 +675,7 @@ export function CreateTransportForm({
       </div>
 
       <div className="max-w-6xl pt-6 mt-8 border-t border-border flex justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => router.push("/admin/transports")} className="h-10 rounded-full px-5">
+        <Button type="button" variant="outline" onClick={() => router.push("/admin/fleet/transports")} className="h-10 rounded-full px-5">
           Cancel
         </Button>
         <Button type="submit" disabled={formState.isSubmitting || isOverAllocated} className="h-10 rounded-full px-5 gap-2 min-w-[140px]">

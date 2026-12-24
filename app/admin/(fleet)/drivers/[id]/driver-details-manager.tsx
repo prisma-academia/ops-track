@@ -18,8 +18,14 @@ import {
 
 export function DriverDetailsManager({
   driver,
+  documents,
+  cash,
 }: {
   driver: any;
+  /** FLT-007: compliance documents section. */
+  documents?: React.ReactNode;
+  /** FLT-010 follow-up: the driver's cash across trips. */
+  cash?: React.ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -32,7 +38,7 @@ export function DriverDetailsManager({
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="outline" size="icon" asChild className="h-10 w-10 shrink-0">
-              <Link href="/admin/drivers">
+              <Link href="/admin/fleet/drivers">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
             </Button>
@@ -42,7 +48,7 @@ export function DriverDetailsManager({
           </div>
           <div className="flex gap-2">
             <Button variant="outline" asChild>
-              <Link href={`/admin/drivers/${driver.id}/edit`}>Edit Driver</Link>
+              <Link href={`/admin/fleet/drivers/${driver.id}/edit`}>Edit Driver</Link>
             </Button>
           </div>
         </CardHeader>
@@ -69,7 +75,7 @@ export function DriverDetailsManager({
                 <User size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Full Name</p>
                 <p className="font-semibold text-foreground text-sm">{driver.firstName} {driver.lastName}</p>
               </div>
             </div>
@@ -79,7 +85,7 @@ export function DriverDetailsManager({
                 <Phone size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Phone Number</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Phone Number</p>
                 <p className="font-medium text-foreground text-sm">{driver.phone || "N/A"}</p>
               </div>
             </div>
@@ -89,7 +95,7 @@ export function DriverDetailsManager({
                 <FileText size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">License Information</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">License Information</p>
                 <p className="font-mono text-foreground font-semibold text-sm">{driver.licenseNumber || "N/A"}</p>
                 {driver.licenseExpiryDate && (
                   <p className="text-xs text-muted-foreground mt-0.5">Expires: {formatHumanReadableDate(driver.licenseExpiryDate)}</p>
@@ -102,7 +108,7 @@ export function DriverDetailsManager({
                 <MapPin size={14} />
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Address</p>
+                <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Address</p>
                 <p className="font-medium text-foreground text-sm">{driver.address || "N/A"}</p>
               </div>
             </div>
@@ -119,12 +125,12 @@ export function DriverDetailsManager({
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-center items-center text-center p-6">
             <Building2 size={48} className="text-stone-300 dark:text-stone-700 mb-4" />
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Employed By</p>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Employed By</p>
             <p className="text-lg font-bold text-foreground mt-1 mb-4">{driver.transporter?.name || "Unknown Transporter"}</p>
             
             {driver.transporter && (
               <Button variant="outline" asChild className="h-8 text-xs">
-                <Link href={`/admin/transporters/${driver.transporter.id}`}>
+                <Link href={`/admin/fleet/transporters/${driver.transporter.id}`}>
                   View Transporter Profile
                 </Link>
               </Button>
@@ -139,6 +145,8 @@ export function DriverDetailsManager({
           <TabsList className="h-4 px-1.5 py-2 justify-start md:w-auto gap-1">
             <TabsTrigger value="overview" className="px-6 py-4 text-[15px] font-semibold">Overview</TabsTrigger>
             <TabsTrigger value="transports" className="px-6 py-4 text-[15px] font-semibold">Transport History ({transports.length})</TabsTrigger>
+            {documents ? <TabsTrigger value="documents" className="px-6 py-4 text-[15px] font-semibold">Documents</TabsTrigger> : null}
+            {cash ? <TabsTrigger value="cash" className="px-6 py-4 text-[15px] font-semibold">Trip cash</TabsTrigger> : null}
           </TabsList>
         </div>
 
@@ -173,7 +181,7 @@ export function DriverDetailsManager({
                         <td className="px-6 py-4 font-medium text-foreground">{t.destination}</td>
                         <td className="px-6 py-4 text-muted-foreground text-xs">
                           {t.truck ? (
-                            <Link href={`/admin/trucks/${t.truck.id}`} className="hover:underline text-primary">
+                            <Link href={`/admin/fleet/trucks/${t.truck.id}`} className="hover:underline text-primary">
                               {t.truck.name} <br/> {t.truck.plateNumber}
                             </Link>
                           ) : "—"}
@@ -195,6 +203,16 @@ export function DriverDetailsManager({
             </div>
           </Card>
         </TabsContent>
+        {documents ? (
+          <TabsContent value="documents" className="mt-0 animate-in fade-in duration-500">
+            {documents}
+          </TabsContent>
+        ) : null}
+        {cash ? (
+          <TabsContent value="cash" className="mt-0 animate-in fade-in duration-500">
+            {cash}
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

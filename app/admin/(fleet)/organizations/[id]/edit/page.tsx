@@ -14,7 +14,7 @@ export default async function EditOrganizationPage({
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_ORGANIZATIONS_WRITE.key);
 
   if (actor.organizationId) {
-    redirect(`/admin/organizations/${id}`);
+    redirect(`/admin/workspace/organizations/${id}`);
   }
 
   const org = await prisma.organization.findUnique({
@@ -31,7 +31,7 @@ export default async function EditOrganizationPage({
 
   return (
     <div>
-      <PageHeader title="Edit Organization" backHref={`/admin/organizations/${org.id}`} />
+      <PageHeader title="Edit Organization" backHref={`/admin/workspace/organizations/${org.id}`} />
       <EditOrgForm
         users={users}
         organization={{

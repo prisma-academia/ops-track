@@ -20,6 +20,8 @@ export type BankAccountRow = {
   bankSlug?: string | null;
   bankCode?: string | null;
   isActive: boolean;
+  /** Q10: listed on the client portal's Payments page. */
+  showToClients?: boolean;
   stationAssignments?: { stationId: string; station: { id: string; name: string; code: string } }[];
 };
 
@@ -95,6 +97,9 @@ export function BankAccountsTable({
           ) : (
             <><XCircle className="size-4 text-muted-foreground" /><span className="text-sm">Inactive</span></>
           )}
+          {row.original.scope === "STATION" && row.original.showToClients ? (
+            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Shown to clients</span>
+          ) : null}
         </div>
       ),
     },
@@ -139,7 +144,7 @@ export function BankAccountsTable({
           if (detailBase) return `${detailBase}/${row.id}`;
           return scopeFilter === "STATION"
             ? `/admin/station/bank-accounts/${row.id}`
-            : `/admin/bank-accounts/${row.id}`;
+            : `/admin/finance/bank-accounts/${row.id}`;
         }}
         headerAction={
           <Button onClick={() => {

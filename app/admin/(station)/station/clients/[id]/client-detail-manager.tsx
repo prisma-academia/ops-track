@@ -18,8 +18,11 @@ import {
     Users
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useConfirm } from "@/components/ds";
+import { toast } from "sonner";
 
 interface ClientDetailProps {
   client: any;
@@ -48,6 +51,7 @@ type ClientDashboardLedgerEntry = {
 export function ClientDetailManager({ client: initialClient, allStations }: ClientDetailProps) {
   const router = useRouter();
   const [client, setClient] = useState(initialClient);
+  const [confirm, confirmDialog] = useConfirm();
   const [activeTab, setActiveTab] = useState<"overview" | "stations" | "vehicles" | "drivers" | "orders" | "ledger">("overview");
   const balanceValue = client.billingModel === "PREPAID"
     ? Number(client.depositBalance)
@@ -136,10 +140,10 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   // Handle Delete Vehicle
   const handleDeleteVehicle = async (vehicleId: string) => {
-    if (!confirm("Are you sure you want to remove or deactivate this vehicle?")) return;
+    if (!(await confirm({ title: "Remove this vehicle?", description: "If it has history it is deactivated instead of deleted.", confirmLabel: "Remove vehicle", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/vehicles/${vehicleId}`);
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
     setClient((prev: any) => ({
@@ -177,10 +181,10 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   // Handle Delete Driver
   const handleDeleteDriver = async (driverId: string) => {
-    if (!confirm("Are you sure you want to remove or deactivate this driver?")) return;
+    if (!(await confirm({ title: "Remove this driver?", description: "If they have history they are deactivated instead of deleted.", confirmLabel: "Remove driver", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/drivers/${driverId}`);
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
     setClient((prev: any) => ({
@@ -199,7 +203,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
     setSavingStations(false);
 
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
 
@@ -217,6 +221,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <section className="grid gap-3 xl:grid-cols-[1.1fr_1.2fr_1fr]">
         <Card className="flex min-h-40 flex-col justify-between p-4">
           <div className="flex items-center justify-between gap-2">
@@ -325,7 +330,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     <span className="block text-sm font-semibold tabular-nums text-foreground">
                       ₦{Number(order.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
-                    <span className="block text-[11px] text-muted-foreground">{order.status}</span>
+                    <span className="block text-xs text-muted-foreground">{order.status}</span>
                   </span>
                 </li>
               ))}
@@ -383,7 +388,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <span className="block truncate text-xs font-medium text-foreground">
                         {entry.description || entry.reference || entry.type}
                       </span>
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {new Date(entry.createdAt).toLocaleDateString()}
                       </span>
                     </span>
@@ -518,9 +523,9 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <div>
                         <div className="font-semibold text-sm text-foreground">{st.name}</div>
                         <div className="text-xs text-muted-foreground font-mono">{st.code}</div>
-                        {st.location && <div className="text-[11px] text-muted-foreground mt-1">{st.location}</div>}
+                        {st.location && <div className="text-xs text-muted-foreground mt-1">{st.location}</div>}
                       </div>
-                      <Badge variant="outline" className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
+                      <Badge variant="outline" className="text-xs text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30">
                         Authorized
                       </Badge>
                     </div>
@@ -549,7 +554,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     >
                       <div>
                         <div className="font-semibold">{st.name}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono">{st.code}</div>
+                        <div className="text-xs text-muted-foreground font-mono">{st.code}</div>
                       </div>
                       <div
                         className={`size-4 rounded flex items-center justify-center border ${
@@ -606,7 +611,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <td className="py-2.5 px-3 font-mono font-bold text-foreground">{v.plateNumber}</td>
                       <td className="py-2.5 px-3">{v.makeModel || "—"}</td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {v.fuelType}
                         </Badge>
                       </td>
@@ -658,7 +663,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                     <div className="font-semibold text-sm text-foreground">{d.fullName}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">{d.phone}</div>
                     {d.licenseNumber && (
-                      <div className="text-[10px] text-muted-foreground font-mono mt-1">Lic: {d.licenseNumber}</div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">Lic: {d.licenseNumber}</div>
                     )}
                   </div>
                   <button
@@ -706,7 +711,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                       <td className="py-2.5 px-3 font-mono font-bold text-foreground">{o.vehicle?.plateNumber}</td>
                       <td className="py-2.5 px-3">{o.driver?.fullName}</td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {o.productType}
                         </Badge>
                       </td>
@@ -753,11 +758,17 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
                         {new Date(l.createdAt).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="outline" className="text-[10px] font-mono">
+                        <Badge variant="outline" className="text-xs font-mono">
                           {l.type}
                         </Badge>
                       </td>
-                      <td className="py-2.5 px-3 max-w-xs truncate">{l.description || l.reference || "—"}</td>
+                      <td className="py-2.5 px-3 max-w-xs truncate">
+                        {l.reference && ["DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT", "CREDIT_APPLIED"].includes(l.type) ? (
+                          <Link href={`/admin/finance/invoices/receipts/${encodeURIComponent(l.reference)}`} className="hover:underline" title="Open receipt">
+                            {l.description || l.reference}
+                          </Link>
+                        ) : (l.description || l.reference || "—")}
+                      </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold">
                         ₦{Number(l.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>

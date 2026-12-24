@@ -1,5 +1,6 @@
 import { formatShortCurrency } from "@/lib/utils";
 import type { FleetStatGroup } from "@/app/admin/(fleet)/types";
+import { formatLitres } from "@/lib/format";
 
 export const STATION_PRODUCT_TYPES = ["PMS", "AGO", "DPK", "LPG"] as const;
 
@@ -47,7 +48,7 @@ export function buildStationProductStatGroups(
         {
           label: "Stock",
           icon: "ordered",
-          value: `${stock.toLocaleString()} L`,
+          value: formatLitres(stock),
           tooltip: formatLitersFull(stock),
         },
         {
@@ -59,7 +60,7 @@ export function buildStationProductStatGroups(
         {
           label: "Outstock",
           icon: "sold",
-          value: `${outstock.toLocaleString()} L`,
+          value: formatLitres(outstock),
           tooltip: `${formatLitersFull(outstock)} sold in period`,
         },
       ],

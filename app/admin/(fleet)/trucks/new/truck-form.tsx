@@ -85,7 +85,7 @@ export function CreateTruckForm({
         setError(res.error.message);
         return;
       }
-      router.push(`/admin/trucks/${truck.id}`);
+      router.push(`/admin/fleet/trucks/${truck.id}`);
       router.refresh();
     } else {
       const res = await apiPost<{ truck: { id: string } }>("/api/tenant/fleet/trucks", values);
@@ -94,7 +94,7 @@ export function CreateTruckForm({
         return;
       }
       if (res.data?.truck.id) {
-        router.push(`/admin/trucks`);
+        router.push(`/admin/fleet/trucks`);
         router.refresh();
       }
     }
@@ -109,7 +109,7 @@ export function CreateTruckForm({
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-full"
-            onClick={() => router.push("/admin/trucks")}
+            onClick={() => router.push("/admin/fleet/trucks")}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -289,7 +289,7 @@ export function CreateTruckForm({
         <Button 
           type="button" 
           variant="outline" 
-          onClick={() => router.push("/admin/trucks")}
+          onClick={() => router.push("/admin/fleet/trucks")}
           className="h-10 rounded-full px-5"
         >
           Cancel

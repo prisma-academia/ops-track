@@ -2,12 +2,15 @@ import { randomBytes } from "node:crypto";
 import {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db/client";
+import { keyIsFor } from "./file-ref";
 
 /**
  * Tenant branding object storage (PRD §5.8, §8.3, §16.6).
@@ -35,7 +38,7 @@ const CONTENT_TYPE_EXT: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-export type PresignKind = "payment-receipt" | "sales-receipt" | "settings" | "waybill-uploads" | "expense-receipt" | "logo" | "profile" | "receipt";
+export type PresignKind = "payment-receipt" | "sales-receipt" | "settings" | "waybill-uploads" | "expense-receipt" | "logo" | "profile" | "receipt" | "kyc" | "arrival-photo";
 
 export function isAllowedImageType(contentType: string): boolean {
   return (
@@ -92,7 +95,7 @@ function getClient(): S3Client {
   return client;
 }
 
-/** Presigned PUT URLs must use an endpoint reachable from the uploader (browser / mobile). */
+/** Signed read links must use an endpoint the browser or mobile app can reach. */
 function getPresignClient(): S3Client {
   if (!s3Configured()) {
     throw new Error("S3 is not configured (S3_REGION/S3_BUCKET/credentials).");
@@ -159,21 +162,8 @@ export async function uploadObject(input: {
   return { key, publicUrl: publicUrlForKey(key) };
 }
 
-export async function createPresignedUpload(input: {
-  tenantId: string;
-  contentType: string;
-  kind: PresignKind;
-}): Promise<{ url: string; key: string; publicUrl: string }> {
-  const key = await buildObjectKey(input.tenantId, input.kind, input.contentType);
-
-  const command = new PutObjectCommand({
-    Bucket: env.S3_BUCKET!,
-    Key: key,
-    ContentType: input.contentType,
-  });
-  const url = await getSignedUrl(getPresignClient(), command, { expiresIn: 300 });
-  return { url, key, publicUrl: publicUrlForKey(key) };
-}
+// SEC-015: no presigned PUT is issued any more (it carried no size limit);
+// every upload goes through /api/tenant/upload/direct, which checks size and bytes.
 
 export async function checkS3Health(): Promise<boolean> {
   if (!s3Configured()) return false;
@@ -183,6 +173,55 @@ export async function checkS3Health(): Promise<boolean> {
     return true;
   } catch (e) {
     console.error("S3 Health Check Failed:", e);
+    return false;
+  }
+}
+
+/** D-65: personal documents go to the private bucket and are never given a public link. */
+const privateBucket = () => env.S3_PRIVATE_BUCKET ?? env.S3_BUCKET!;
+
+export async function uploadPrivateObject(input: { tenantId: string; contentType: string; kind: PresignKind; body: Uint8Array | Buffer }): Promise<{ key: string }> {
+  const key = await buildObjectKey(input.tenantId, input.kind, input.contentType);
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: input.contentType, Body: input.body }));
+  return { key };
+}
+
+/** BIL-011: a workspace export archive, private bucket only (never a public link). */
+export async function uploadPrivateExport(input: { tenantId: string; body: Buffer }): Promise<{ key: string }> {
+  const key = `tenants/${input.tenantId}/workspace-export/${randomBytes(8).toString("hex")}.zip`;
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: "application/zip", Body: input.body }));
+  return { key };
+}
+
+/** Q4 follow-up (CON-012): a data subject export archive, private bucket only (console-owned, not under a workspace). */
+export async function uploadPrivateDsrExport(input: { body: Buffer }): Promise<{ key: string }> {
+  const key = `platform/dsr-export/${randomBytes(12).toString("hex")}.zip`;
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: "application/zip", Body: input.body }));
+  return { key };
+}
+
+/** A link that opens a private object for a few minutes. */
+export async function presignPrivateGet(key: string, expiresIn = 300): Promise<string> {
+  return getSignedUrl(getPresignClient(), new GetObjectCommand({ Bucket: privateBucket(), Key: key }), { expiresIn });
+}
+
+/** Whether an object key was issued for this tenant and kind (keys look like tenants/<slug>-<tenantId>/<kind>/<random>.<ext>). */
+export function keyBelongsTo(key: string, tenantId: string, kind: PresignKind): boolean {
+  return keyIsFor(key, tenantId, kind);
+}
+
+/** OPS-009: remove an object (private bucket by default). */
+export async function deleteObject(key: string, bucket: "private" | "public" = "private"): Promise<void> {
+  await getClient().send(new DeleteObjectCommand({ Bucket: bucket === "private" ? privateBucket() : env.S3_BUCKET!, Key: key }));
+}
+
+/** OPS-009: the private bucket answers (health checks). */
+export async function checkPrivateBucketHealth(): Promise<boolean> {
+  if (!s3Configured()) return false;
+  try {
+    await getClient().send(new HeadBucketCommand({ Bucket: privateBucket() }));
+    return true;
+  } catch {
     return false;
   }
 }

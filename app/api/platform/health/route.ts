@@ -1,41 +1,39 @@
 import { NextResponse } from "next/server";
-import { requirePlatformActor, PERMISSIONS } from "@/lib/auth/guards";
-import { hasPermission } from "@/lib/auth/permissions";
-import { prisma } from "@/lib/db/client";
-import { checkS3Health } from "@/lib/storage/s3";
+import { PERMISSIONS } from "@/lib/auth/guards";
+import { defineRoute } from "@/lib/api/define-route";
+import { checkPrivateBucketHealth, checkS3Health } from "@/lib/storage/s3";
 import { checkSmtpHealth } from "@/lib/email/transport";
 import { checkRedisHealth } from "@/lib/auth/rate-limit";
+import { checkDatabaseHealth, checkWhatsAppHealth, checkYusrHealth } from "@/lib/ops/health";
+import { checkSmsHealth } from "@/lib/comms/sms";
 
-export async function GET() {
-  try {
-    // Restrict this endpoint to users who have platform activity read permission.
-    const actor = await requirePlatformActor(PERMISSIONS.PLATFORM_ACTIVITY_READ.key);
-
-    const [dbResult, s3Result, smtpResult, redisResult] = await Promise.allSettled([
-      prisma.tenant.findFirst({ select: { id: true } }).then(() => true).catch(() => false),
-      checkS3Health(),
+/** System health for the console page: one boolean (or null: not set up here) per service, not the envelope. */
+export const GET = defineRoute({
+  // Restrict this endpoint to users who have platform activity read permission.
+  auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
+  handler: async () => {
+    const [dbResult, s3Result, smtpResult, redisResult, whatsappResult, yusrResult, smsResult] = await Promise.allSettled([
+      checkDatabaseHealth(),
+      // OPS-009: both buckets (public branding + private evidence) must answer.
+      Promise.all([checkS3Health(), checkPrivateBucketHealth()]).then(([pub, priv]) => pub && priv),
       checkSmtpHealth(),
       checkRedisHealth(),
+      // CON-011: outside services; null = not set up on this server.
+      checkWhatsAppHealth(),
+      checkYusrHealth(),
+      // NOT-004 follow-up: the SMS provider.
+      checkSmsHealth(),
     ]);
 
-    const dbHealth = dbResult.status === "fulfilled" ? dbResult.value : false;
-    const s3Health = s3Result.status === "fulfilled" ? s3Result.value : false;
-    const smtpHealth = smtpResult.status === "fulfilled" ? smtpResult.value : false;
-    const redisHealth = redisResult.status === "fulfilled" ? redisResult.value : false;
-
+    const settled = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : false);
     return NextResponse.json({
-      database: dbHealth,
-      s3: s3Health, // Actually MinIO
-      smtp: smtpHealth,
-      redis: redisHealth,
-      capabilities: {
-        databaseBackup: hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key),
-      },
+      database: settled(dbResult),
+      s3: settled(s3Result), // Actually MinIO
+      smtp: settled(smtpResult),
+      redis: settled(redisResult),
+      whatsapp: settled(whatsappResult),
+      yusr: settled(yusrResult),
+      sms: settled(smsResult),
     });
-  } catch (error: any) {
-    if (error.status === 401 || error.status === 403) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
-  }
-}
+  },
+});

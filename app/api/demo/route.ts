@@ -1,21 +1,18 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { ok } from "@/lib/api/respond";
-import { handleError, DomainError } from "@/lib/api/errors";
+import { handleError } from "@/lib/api/errors";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
+import { clientIpFrom } from "@/lib/net/client-ip";
+import { enforceRateLimit } from "@/lib/auth/rate-limit";
+import { verifyCaptcha } from "@/lib/auth/signup-guard";
+import { DomainError } from "@/lib/api/domain-error";
+import { demoRequestStaffEmail } from "@/lib/email/templates";
+import { urls } from "@/lib/hosts";
 
-// Simple in-memory rate limiter (per-IP, 3 submissions per hour)
-const submissionLog = new Map<string, number[]>();
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const hour = 60 * 60 * 1000;
-  const log = (submissionLog.get(ip) ?? []).filter((t) => now - t < hour);
-  if (log.length >= 3) return true;
-  submissionLog.set(ip, [...log, now]);
-  return false;
-}
+// PLAT-002: shared (Redis-backed) limiter, 3 submissions per IP per hour.
+const DEMO_PRESET = { name: "demo-request", limit: 3, windowSeconds: 60 * 60 } as const;
 
 const Body = z.object({
   companyName:  z.string().min(1).max(200),
@@ -27,20 +24,18 @@ const Body = z.object({
   country:      z.string().max(100).optional(),
   interestedIn: z.array(z.string()).default([]),
   message:      z.string().max(2000).optional(),
+  stationCount: z.number().int().min(0).max(100_000).optional(),
+  truckCount:   z.number().int().min(0).max(100_000).optional(),
+  captchaToken: z.string().max(4096).optional(),
   // Honeypot — must be empty
   _hp:          z.string().max(0).optional(),
 });
 
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    const ip = clientIpFrom(request.headers) ?? "unknown";
 
-    if (isRateLimited(ip)) {
-      return NextResponse.json(
-        { data: null, error: { code: "rate_limited", message: "Too many submissions. Please try again later." } },
-        { status: 429 }
-      );
-    }
+    await enforceRateLimit(DEMO_PRESET, [ip]);
 
     const raw = await request.json();
 
@@ -50,6 +45,10 @@ export async function POST(request: Request) {
     }
 
     const body = Body.parse(raw);
+    // PLAT-002: same Turnstile check as sign-up (no-op until TURNSTILE_SECRET_KEY is set).
+    if (!(await verifyCaptcha(body.captchaToken, ip === "unknown" ? null : ip))) {
+      throw new DomainError(400, "captcha_failed", "Please complete the security check and try again.");
+    }
 
     const demoRequest = await prisma.demoRequest.create({
       data: {
@@ -62,6 +61,8 @@ export async function POST(request: Request) {
         country:      body.country ?? null,
         interestedIn: body.interestedIn,
         message:      body.message ?? null,
+        stationCount: body.stationCount ?? null,
+        truckCount:   body.truckCount ?? null,
         status:       "PENDING",
       },
     });
@@ -70,19 +71,22 @@ export async function POST(request: Request) {
     try {
       await sendEmail({
         to: env.PLATFORM_ADMIN_EMAIL ?? "admin@opstrack.app",
-        subject: `New Demo Request — ${body.companyName}`,
-        html: `
-          <h2>New Demo Request</h2>
-          <p><strong>Company:</strong> ${body.companyName}</p>
-          <p><strong>Contact:</strong> ${body.contactName} (${body.email})</p>
-          <p><strong>Phone:</strong> ${body.phone ?? "—"}</p>
-          <p><strong>Size:</strong> ${body.companySize ?? "—"}</p>
-          <p><strong>Industry:</strong> ${body.industry ?? "—"}</p>
-          <p><strong>Country:</strong> ${body.country ?? "—"}</p>
-          <p><strong>Interested in:</strong> ${body.interestedIn.join(", ") || "—"}</p>
-          <p><strong>Message:</strong> ${body.message ?? "—"}</p>
-          <p><a href="${env.APP_DOMAIN ? `https://app.${env.APP_DOMAIN}` : ""}/demo-requests/${demoRequest.id}">View in platform admin →</a></p>
-        `,
+        subject: `New Demo Request — ${body.companyName.replace(/[\r\n]+/g, " ").slice(0, 120)}`,
+        html: demoRequestStaffEmail({
+          fields: [
+            ["Company", body.companyName],
+            ["Contact", `${body.contactName} (${body.email})`],
+            ["Phone", body.phone],
+            ["Size", body.companySize],
+            ["Industry", body.industry],
+            ["Country", body.country],
+            ["Interested in", body.interestedIn.join(", ")],
+            ["Stations", body.stationCount != null ? String(body.stationCount) : null],
+            ["Trucks", body.truckCount != null ? String(body.truckCount) : null],
+          ],
+          message: body.message,
+          consoleUrl: urls.platform(`/demo-requests/${demoRequest.id}`),
+        }),
       });
     } catch {
       // Email failure should not block the response

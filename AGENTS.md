@@ -20,3 +20,17 @@ Tenant-scoped Prisma access is guarded by a client extension
 (`enterContext`) or, for pages, `lib/db/page-context.ts`. It fails closed: a
 tenant-scoped query with no bound context throws. Scripts that need
 cross-tenant access use the un-extended `lib/db/raw-client.ts`.
+
+# Tenant walls: composite FKs and the RLS pilot (ARCH-012)
+
+Pilot contexts (`lib/db/rls-contexts.ts`): notifications, client_invoicing, ai.
+Their child tables carry composite `(tenantId, parentId)` foreign keys and
+Postgres RLS policies (migration `20261224002000_tenant_walls_rls_pilot`;
+listed as database-only in `prisma/check-drift.mjs`). The policies are inert
+unless a transaction sets `app.rls_contexts`; `withTenantRls(context, db => ...)`
+in `lib/db/rls.ts` does that when the workspace's `rls_<context>` console
+switch is on, and otherwise hands back the normal client. Inside it, use the
+`db` argument, not the global `prisma`. The Prisma guard stays the primary
+wall. Policies only bind a role that is not a superuser, not the table owner
+and has no BYPASSRLS. A new pilot table needs: policy in a migration, entry in
+`RLS_CONTEXTS`, entry in `DB_ONLY.policies`.

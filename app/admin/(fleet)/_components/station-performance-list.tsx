@@ -54,7 +54,7 @@ function StationPerformanceRow({
           </Avatar>
           <div
             className={cn(
-              "absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold",
+              "absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold",
               isTop3 ? cn("text-foreground", badgeColor[index]) : "bg-muted text-muted-foreground"
             )}
           >

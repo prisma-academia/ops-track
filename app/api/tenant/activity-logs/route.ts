@@ -7,6 +7,7 @@ import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageM
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { validateStationAccess, buildStationActivityWhere } from "@/lib/station/station-activity";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 export async function GET(request: Request) {
   try {
@@ -67,8 +68,7 @@ export async function GET(request: Request) {
             orderBy: { createdAt: "desc" },
             take,
             skip,
-            include: { tenant: { select: { name: true } } },
-          }),
+          }).then(withTenantNames),
           prisma.activityLog.count({ where: baseStationWhere }),
           prisma.activityLog.count({
             where: {
@@ -100,8 +100,7 @@ export async function GET(request: Request) {
           orderBy: { createdAt: "desc" },
           take,
           ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-          include: { tenant: { select: { name: true } } },
-        });
+        }).then(withTenantNames);
         meta = buildPageMeta(rows, take);
       }
 
@@ -207,8 +206,7 @@ export async function GET(request: Request) {
           orderBy: { createdAt: "desc" },
           take,
           skip,
-          include: { tenant: { select: { name: true } } },
-        }),
+        }).then(withTenantNames),
         prisma.activityLog.count({ where: moduleOverviewWhere }),
         prisma.activityLog.count({
           where: {
@@ -240,8 +238,7 @@ export async function GET(request: Request) {
         orderBy: { createdAt: "desc" },
         take,
         ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-        include: { tenant: { select: { name: true } } },
-      });
+      }).then(withTenantNames);
       meta = buildPageMeta(rows, take);
     }
 

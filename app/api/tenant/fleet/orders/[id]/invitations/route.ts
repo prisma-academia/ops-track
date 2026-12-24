@@ -3,9 +3,12 @@ import { prisma } from "@/lib/db/client";
 import { requireTenantActor, withTenantContext } from "@/lib/auth/guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { audit, requestMeta } from "@/lib/auth/audit";
+import { requireCsrf } from "@/lib/api/csrf-guard";
+import { announceOffer } from "@/lib/fleet/transporter-portal/portal";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    await requireCsrf(req);
     const { id } = await params;
     const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_ORDERS_WRITE.key, "FLEET");
 
@@ -54,6 +57,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         userAgent: meta.userAgent,
       });
 
+      // FLT-012: the transporter's portal logins hear about the offer (best effort).
+      await announceOffer(actor.tenantId, invitation.id);
       return NextResponse.json({ data: invitation });
     });
   } catch (err: any) {

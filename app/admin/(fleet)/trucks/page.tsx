@@ -1,103 +1,60 @@
-import { prisma } from "@/lib/db/client";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
-import { TrucksTable } from "./table";
-import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
-import { Plus } from "lucide-react";
+import { PlanLimitNotice } from "@/components/billing/plan-limit-notice";
+import { tenantScope, trucksRepo, TRUCK_SORTS } from "@/lib/db/repositories";
+import { parseTableState } from "@/lib/ui/table-state";
+import type { AssetStatus } from "@/lib/generated/prisma/client";
+import { TrucksTable } from "./table";
+
+const STATUSES: readonly AssetStatus[] = ["ACTIVE", "MAINTENANCE", "OFFLINE", "ISSUE"];
 
 export default async function TrucksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; take?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_TRUCKS_READ.key, "FLEET");
-  const { status, page: pageParam, take: takeParam } = await searchParams;
+  const params = await searchParams;
+  // UX-002: paging, sort and search come from the URL (DataTable v2).
+  const state = parseTableState(params, { sortable: TRUCK_SORTS, defaultSort: null, defaultDir: "desc" });
+  const statusParam = typeof params.status === "string" ? params.status : "";
+  const status = (STATUSES as readonly string[]).includes(statusParam) ? (statusParam as AssetStatus) : null;
 
-  const page = Math.max(1, parseInt(pageParam || "1", 10) || 1);
-  const take = Math.min(100, Math.max(1, parseInt(takeParam || "25", 10) || 25));
-  const skip = (page - 1) * take;
-
-  const where: Record<string, unknown> = { tenantId: actor.tenantId };
-  if (status) where.status = status;
-
-  const [filteredCount, list] = await Promise.all([
-    prisma.truck.count({ where: where as any }),
-    prisma.truck.findMany({
-      where: where as any,
-      orderBy: { createdAt: "desc" },
-      skip,
-      take,
-      include: {
-        transporter: {
-          select: { id: true, name: true },
-        },
-        _count: {
-          select: {
-            transports: true,
-          },
-        },
-      },
-    }),
-  ]);
-
-  const rows = list.map((t) => ({
-    id: t.id,
-    name: t.name,
-    transporterName: t.transporter.name,
-    capacityLiters: Number(t.capacityLiters),
-    status: t.status,
-    isActive: t.isActive,
-    transportCount: t._count.transports,
-    createdAt: t.createdAt.toISOString(),
-  }));
-
-  const totalPages = Math.ceil(filteredCount / take);
+  const { total, rows } = await trucksRepo(tenantScope()).list(state, { status });
 
   return (
-    <div>
+    <div className="space-y-4">
       <DataTableToolbar
         title="Trucks"
         description="Registered fleet vehicles and haulage capacity."
         action={
           <Button asChild>
-            <Link href="/admin/trucks/new">
-              <Plus className="mr-2 h-4 w-4" />
-              Add Truck
+            <Link href="/admin/fleet/trucks/new">
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Add truck
             </Link>
           </Button>
         }
       />
-
+      <PlanLimitNotice tenantId={actor.tenantId} limit="trucks" isOwner={actor.isOwner} />
       <TrucksTable
-        data={rows}
-        serverPagination={{
-          page,
-          pageSize: take,
-          totalCount: filteredCount,
-          totalPages,
-          hasNextPage: page < totalPages,
-          hasPreviousPage: page > 1,
-        }}
-        filterNode={
-          <DataTableFilterDrawer
-            filters={[
-              {
-                type: "select",
-                paramName: "status",
-                label: "Status",
-                options: [
-                  { value: "ACTIVE", label: "Active" },
-                  { value: "MAINTENANCE", label: "Maintenance" },
-                  { value: "OFFLINE", label: "Offline" },
-                  { value: "ISSUE", label: "Issue" },
-                ],
-              },
-            ]}
-          />
-        }
+        rows={rows.map((t) => ({
+          id: t.id,
+          name: t.name,
+          transporterName: t.transporter.name,
+          capacityLiters: t.capacityLiters.toString(),
+          status: t.status,
+          isActive: t.isActive,
+          transportCount: t._count.transports,
+          createdAt: t.createdAt.toISOString(),
+        }))}
+        total={total}
+        state={state}
+        status={status ?? ""}
       />
     </div>
   );

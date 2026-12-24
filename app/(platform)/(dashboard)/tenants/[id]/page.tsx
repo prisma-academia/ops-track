@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requirePlatformPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { tenantWorkspaceNotices } from "@/lib/tenant/workspace-state";
 import { WorkspaceNoticeList } from "@/components/tenant/workspace-notice";
@@ -12,8 +12,10 @@ import { buildOffsetPageMeta } from "@/lib/api/pagination";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { PageHeader } from "@/components/shell";
 import { Card, CardAction, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { TenantActions, TenantModuleToggle, TrialControls, WorkspaceAccessToggles, CapacityControls, TenantNotesEditor, RevokeSubscriptionButton } from "./actions";
+import { TenantModuleToggle, TrialControls, WorkspaceAccessToggles, CapacityControls, TenantNotesEditor, RevokeSubscriptionButton } from "./actions";
 import { TenantActivityTab } from "./activity-tab";
+import { Tenant360Overview } from "./tenant-360";
+import { loadTenant360 } from "@/lib/platform/tenant-360";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -45,6 +47,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 function initials(name: string) {
   return (
@@ -77,17 +80,23 @@ export default async function TenantDrilldownPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePlatformPage(PERMISSIONS.PLATFORM_TENANTS_READ.key);
+  const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_TENANTS_READ.key);
   const { id } = await params;
   const tenant = await prisma.tenant.findUnique({
     where: { id },
     include: {
-      _count: { select: { users: true, clients: true, stations: true, organizations: true } },
+      // Q22: the organisations limit counts partner (EXTERNAL) organisations only.
+      _count: { select: { users: true, clients: true, stations: true, organizations: { where: { type: "EXTERNAL" } } } },
       modules: { select: { module: true, status: true } },
       subscriptions: { orderBy: { recordedAt: "desc" } },
     },
   });
   if (!tenant) notFound();
+  // CON-003: tenant 360 (lifecycle, approvals, billing, usage, health, history).
+  const overview = await loadTenant360(id);
+  const canWrite = hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key);
+  const canBilling = hasPermission(actor, PERMISSIONS.PLATFORM_BILLING_WRITE.key);
+  const canRestore = hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
 
   const users = await prisma.tenantUser.findMany({
     where: { tenantId: id },
@@ -110,8 +119,7 @@ export default async function TenantDrilldownPage({
       where: { tenantId: id },
       orderBy: { createdAt: "desc" },
       take: ACTIVITY_PAGE_SIZE,
-      include: { tenant: { select: { name: true } } },
-    }),
+    }).then(withTenantNames),
   ]);
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -132,8 +140,9 @@ export default async function TenantDrilldownPage({
 
   const owner = users.find((u) => u.isOwner) ?? null;
   const settings = parseTenantSettings(tenant.settingsJson);
+  const nowMs = new Date().getTime();
   const hasActiveSub = tenant.subscriptions.some(
-    (sub) => sub.status === "ACTIVE" && sub.endDate.getTime() > Date.now(),
+    (sub) => sub.status === "ACTIVE" && sub.endDate.getTime() > nowMs,
   );
   const workspaceNotices = tenantWorkspaceNotices({
     settingsJson: tenant.settingsJson,
@@ -151,7 +160,7 @@ export default async function TenantDrilldownPage({
     { title: "Users", value: tenant._count.users, icon: Users, tone: "text-sky-600" },
     { title: "Clients", value: tenant._count.clients, icon: UserRound, tone: "text-indigo-600" },
     { title: "Stations", value: tenant._count.stations, icon: Fuel, tone: "text-teal-600" },
-    { title: "Organizations", value: tenant._count.organizations, icon: Landmark, tone: "text-primary" },
+    { title: "Partner organisations", value: tenant._count.organizations, icon: Landmark, tone: "text-primary" },
   ];
 
   const websiteHref = tenant.website
@@ -162,7 +171,18 @@ export default async function TenantDrilldownPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={tenant.name} backHref="/tenants" action={<TenantActions tenantId={tenant.id} status={tenant.status} />} />
+      <PageHeader
+        title={tenant.name}
+        backHref="/tenants"
+        action={
+          canRestore ? (
+            // OPS-008: tenant-level restore from a backup copy (dry run first).
+            <Link href={`/operations/tenant-restore?tenant=${encodeURIComponent(tenant.slug)}`} className="text-sm underline underline-offset-4">
+              Restore from backup
+            </Link>
+          ) : undefined
+        }
+      />
 
       <Card>
         <CardHeader className="border-b border-border/40 pb-4">
@@ -227,8 +247,9 @@ export default async function TenantDrilldownPage({
 
       <WorkspaceNoticeList notices={workspaceNotices} />
 
-      <Tabs defaultValue="controls" className="w-full">
+      <Tabs defaultValue="overview" className="w-full">
         <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="controls">Controls</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
@@ -236,6 +257,10 @@ export default async function TenantDrilldownPage({
         </TabsList>
 
 
+
+        <TabsContent value="overview" className="mt-4">
+          <Tenant360Overview data={overview} viewerId={actor.userId} canWrite={canWrite} canBilling={canBilling} />
+        </TabsContent>
 
         <TabsContent value="users" className="mt-4">
           <Card>
@@ -356,7 +381,7 @@ export default async function TenantDrilldownPage({
               <Card>
                 <CardHeader className="border-b border-border/40 pb-3">
                   <CardTitle className="text-sm font-semibold">Capacity</CardTitle>
-                  <CardDescription className="text-xs">Limits for users, stations, and organizations.</CardDescription>
+                  <CardDescription className="text-xs">Limits for users, stations and partner organisations (the internal one is free).</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-4">
                   <CapacityControls
@@ -485,8 +510,8 @@ export default async function TenantDrilldownPage({
         <TabsContent value="activity" className="mt-4">
           <TenantActivityTab
             tenantId={tenant.id}
-            initialData={initialActivityRows as any}
-            initialMeta={initialActivityMeta as any}
+            initialData={initialActivityRows}
+            initialMeta={initialActivityMeta}
           />
         </TabsContent>
       </Tabs>

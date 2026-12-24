@@ -299,7 +299,7 @@ export default function CommercialPerformancePage() {
               {/* Center label */}
               <div className="absolute flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-2xl font-bold">145.2K</span>
-                <span className="text-[10px] text-muted-foreground uppercase font-medium tracking-wide">Litres Sold</span>
+                <span className="text-xs text-muted-foreground uppercase font-medium tracking-wide">Litres Sold</span>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t text-center">
@@ -310,7 +310,7 @@ export default function CommercialPerformancePage() {
                     {item.name}
                   </div>
                   <span className="text-sm font-bold mt-1 text-foreground">{item.value}%</span>
-                  <span className="text-[10px] text-muted-foreground">{item.volume}</span>
+                  <span className="text-xs text-muted-foreground">{item.volume}</span>
                 </div>
               ))}
             </div>
@@ -342,11 +342,11 @@ export default function CommercialPerformancePage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Avatar className="h-7 w-7 border">
-                            <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{station.initial}</AvatarFallback>
+                            <AvatarFallback className="text-xs bg-primary/10 text-primary">{station.initial}</AvatarFallback>
                           </Avatar>
                           <div className="truncate max-w-[200px]">
                             <div className="font-semibold text-xs sm:text-sm">{station.name.split(" - ")[0]}</div>
-                            <div className="text-[10px] text-muted-foreground">{station.manager}</div>
+                            <div className="text-xs text-muted-foreground">{station.manager}</div>
                           </div>
                         </div>
                       </TableCell>

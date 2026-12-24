@@ -4,15 +4,6 @@ import Link from "next/link";
 import { differenceInCalendarDays, format } from "date-fns";
 import { ArrowLeft, Check, Clock } from "lucide-react";
 import { Pie, PieChart } from "recharts";
-import {
-  AnalyticsUpIcon,
-  Fuel01Icon,
-  Invoice01Icon,
-  MoneyReceive01Icon,
-  ReceiptDollarIcon,
-  TruckDeliveryIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +15,8 @@ import {
 } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import type { WaybillProfitBreakdown, WaybillProfitRow } from "@/lib/station/waybill-profit";
+import { TrendingUp as AnalyticsUpIcon, Fuel as Fuel01Icon, ReceiptText as Invoice01Icon, HandCoins as MoneyReceive01Icon, Receipt as ReceiptDollarIcon, Truck as TruckDeliveryIcon } from "lucide-react";
+import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
 
 function fmtMoney(n: number | null) {
   if (n == null || Number.isNaN(n)) return "—";
@@ -58,7 +51,7 @@ function StatCard({
   hint,
   tone,
 }: {
-  icon: IconSvgElement;
+  icon: AppIconType;
   label: string;
   value: string;
   hint?: string;
@@ -70,10 +63,10 @@ function StatCard({
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">{label}</p>
           <p className={cn("mt-1 font-mono text-lg font-semibold tabular-nums", tone)}>{value}</p>
-          {hint ? <p className="mt-1 truncate text-[11px] text-muted-foreground">{hint}</p> : null}
+          {hint ? <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p> : null}
         </div>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-          <HugeiconsIcon icon={icon} size={18} />
+          <AppIcon icon={icon} size={18} />
         </span>
       </CardContent>
     </Card>
@@ -215,7 +208,7 @@ export function WaybillProfitDetails({
                     </PieChart>
                   </ChartContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[11px] text-muted-foreground">Net profit</span>
+                    <span className="text-xs text-muted-foreground">Net profit</span>
                     <span className={cn("font-mono text-sm font-semibold tabular-nums", profitTone)}>
                       {profit == null ? "—" : fmtMoney(profit)}
                     </span>
@@ -243,7 +236,7 @@ export function WaybillProfitDetails({
                       <span className="font-mono text-xs font-semibold tabular-nums text-rose-600">{fmtMoney(profit)}</span>
                     </div>
                   ) : null}
-                  <p className="pt-2 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
                     {profit != null && profit < -0.009
                       ? "Purchase cost, transport, and expenses are higher than the sales value, so the result is a loss. Unsold litres are not included."
                       : "Purchase cost, transport, expenses, and profit are the parts of the sales value. Only litres already sold are costed."}
@@ -303,19 +296,19 @@ export function WaybillProfitDetails({
             </div>
             <div className="grid grid-cols-3 gap-3 text-sm">
               <div>
-                <p className="text-[11px] text-muted-foreground">Received</p>
+                <p className="text-xs text-muted-foreground">Received</p>
                 <p className="font-mono font-medium tabular-nums">{fmtQty(row.receivedQty)}</p>
               </div>
               <div>
-                <p className="text-[11px] text-muted-foreground">Sold</p>
+                <p className="text-xs text-muted-foreground">Sold</p>
                 <p className="font-mono font-medium tabular-nums">{fmtQty(row.soldQty)}</p>
               </div>
               <div>
-                <p className="text-[11px] text-muted-foreground">Sold share</p>
+                <p className="text-xs text-muted-foreground">Sold share</p>
                 <p className="font-mono font-medium tabular-nums">{soldPct.toFixed(0)}%</p>
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Stock value still on hand is {fmtMoney(row.remainingQty * row.purchasePrice)}. The bar is the product left, not the amount sold.
             </p>
           </CardContent>
@@ -391,7 +384,7 @@ export function WaybillProfitDetails({
                           fmtQty(sale.liters)
                         )}
                         {sale.saleLiters - sale.liters > 0.009 ? (
-                          <span className="mt-0.5 block text-[11px] text-muted-foreground">Part of {fmtQty(sale.saleLiters)}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">Part of {fmtQty(sale.saleLiters)}</span>
                         ) : null}
                       </td>
                       <td className="px-3 py-2.5 font-mono tabular-nums">{fmtMoney(sale.pricePerLiter)}/L</td>
@@ -439,7 +432,7 @@ export function WaybillProfitDetails({
                       <td className="px-5 py-2.5 font-mono tabular-nums">
                         {fmtMoney(expense.share)}
                         {expense.sharedAcross > 1 ? (
-                          <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
                             Split across {expense.sharedAcross} open cycles
                           </span>
                         ) : null}

@@ -1,0 +1,54 @@
+{
+  "$comment": "PERF-002: performance budgets (todov1/14 §1, §5, §6). The k6 scenarios read their thresholds from here; change a budget here, not in a script. Durations are milliseconds.",
+  "version": 1,
+  "slo": {
+    "readP95Ms": 300,
+    "writeP95Ms": 600,
+    "syncBatchP95Ms": 800,
+    "errorRate": 0.005,
+    "webhookProcessedWithinMs": 300000,
+    "readModelLagMs": 120000
+  },
+  "bundles": {
+    "$comment": "Initial JS per route, gzipped KB (§5). Checked by the Lighthouse/bundle job (QA-015), listed here so all budgets live in one file.",
+    "stationAppInitialJsKb": 170,
+    "backOfficeInitialJsKb": 250
+  },
+  "scenarios": {
+    "smoke": {
+      "http_req_failed": ["rate<0.01"],
+      "http_req_duration{kind:read}": ["p(95)<300"],
+      "http_req_duration{kind:write}": ["p(95)<600"],
+      "http_req_duration{kind:sync}": ["p(95)<800"],
+      "checks": ["rate>0.99"]
+    },
+    "morning-rush": {
+      "http_req_failed": ["rate<0.001"],
+      "http_req_duration{kind:read}": ["p(95)<300"],
+      "http_req_duration{kind:write}": ["p(95)<600"],
+      "checks": ["rate>0.999"]
+    },
+    "day-close-burst": {
+      "http_req_failed": ["rate<0.005"],
+      "http_req_duration{kind:sync}": ["p(95)<800"],
+      "http_req_duration{kind:write}": ["p(95)<600"],
+      "checks": ["rate>0.99"]
+    },
+    "exec-dashboards": {
+      "http_req_failed": ["rate<0.005"],
+      "http_req_duration{kind:read}": ["p(95)<300"],
+      "checks": ["rate>0.99"]
+    },
+    "webhook-storm": {
+      "http_req_failed": ["rate<0.001"],
+      "http_req_duration{kind:webhook}": ["p(95)<600"],
+      "checks": ["rate>0.999"]
+    },
+    "soak": {
+      "http_req_failed": ["rate<0.005"],
+      "http_req_duration{kind:read}": ["p(95)<300", "p(99)<1000"],
+      "http_req_duration{kind:sync}": ["p(95)<800"],
+      "checks": ["rate>0.995"]
+    }
+  }
+}

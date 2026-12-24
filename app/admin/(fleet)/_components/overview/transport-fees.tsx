@@ -1,6 +1,6 @@
 import type { FleetOverviewData } from "../../types"
-import { Coins01Icon } from "@hugeicons/core-free-icons"
 import { DashboardOverviewCardV3 } from "@/components/dashboards/dashboard-card"
+import { Coins as Coins01Icon } from "lucide-react";
 
 export function TransportFees({ data }: { data: FleetOverviewData }) {
   return (

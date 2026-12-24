@@ -29,9 +29,10 @@ export async function issueOtp(input: {
   if (recent >= RATE_MAX) return { sent: false, reason: "rate_limited" };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  console.log(`\n\n================================`);
-  console.log(`🔑 DEVELOPMENT OTP CODE: ${code}`);
-  console.log(`================================\n\n`);
+  // SEC-005: never log codes outside local development.
+  if (process.env.NODE_ENV === "development" && process.env.LOG_DEV_OTP === "1") {
+    console.log(`[dev] OTP for ${input.identifier}: ${code}`);
+  }
   const codeHash = hashCode(code);
   await prisma.otpRequest.create({
     data: {

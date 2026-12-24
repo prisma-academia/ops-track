@@ -26,22 +26,55 @@
   --card-foreground: oklch(0.18 0.012 240);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.012 240);
-  --primary: oklch(0.62 0.14 175);
-  --primary-foreground: oklch(0.985 0.005 175);
+  /* UX-001: darkened from L 0.62 so white text on primary passes 4.5:1 */
+  --primary: oklch(0.664 0.169 41);
+  --primary-foreground: oklch(0.17 0.06 265);
   --secondary: oklch(0.96 0.004 240);
   --secondary-foreground: oklch(0.18 0.012 240);
   --muted: oklch(0.96 0.004 240);
   --muted-foreground: oklch(0.5 0.02 240);
-  --accent: oklch(0.94 0.02 175);
-  --accent-foreground: oklch(0.18 0.012 240);
+  --accent: oklch(0.95 0.03 41);
+  --accent-foreground: oklch(0.17 0.06 265);
   --destructive: oklch(0.58 0.22 25);
   --destructive-foreground: oklch(1 0 0);
   --warning: oklch(0.75 0.15 70);
   --warning-foreground: oklch(0.2 0.03 70);
+  /* UX-001 semantic tokens: solid fill + foreground, and a soft tint for badges and banners */
+  --success: oklch(0.5 0.13 150);
+  --success-foreground: oklch(0.99 0 0);
+  --success-soft: oklch(0.95 0.04 150);
+  --success-soft-foreground: oklch(0.36 0.09 150);
+  --success-border: oklch(0.8 0.08 150);
+  --info: oklch(0.5 0.15 250);
+  --info-foreground: oklch(0.99 0 0);
+  --info-soft: oklch(0.95 0.03 250);
+  --info-soft-foreground: oklch(0.38 0.12 250);
+  --info-border: oklch(0.8 0.07 250);
+  --neutral: oklch(0.48 0.02 240);
+  --neutral-foreground: oklch(0.99 0 0);
+  --neutral-soft: oklch(0.95 0.005 240);
+  --neutral-soft-foreground: oklch(0.34 0.015 240);
+  --neutral-border: oklch(0.86 0.006 240);
+  --warning-soft: oklch(0.96 0.05 85);
+  --warning-soft-foreground: oklch(0.42 0.1 60);
+  --warning-border: oklch(0.82 0.1 75);
+  --destructive-soft: oklch(0.96 0.03 25);
+  --destructive-soft-foreground: oklch(0.47 0.17 25);
+  --destructive-border: oklch(0.82 0.08 25);
+  /* UX-001: text links in the brand orange, dark enough for 4.5:1 (11 §5.1: never #e76a2f for text) */
+  --link: oklch(0.52 0.15 41);
+  /* UX-001: tenant accent. Defaults to the brand; a tenant colour replaces it after a contrast check (lib/ui/contrast.ts) */
+  --tenant-accent: var(--primary);
+  --tenant-accent-foreground: var(--primary-foreground);
+  --tenant-accent-text: var(--link);
+  /* UX-001 motion tokens: durations (reduced motion zeroes them); easings are in @theme */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
   --border: oklch(0.9 0.006 240);
   --input: oklch(0.9 0.006 240);
-  --ring: oklch(0.62 0.14 175 / 45%);
-  --chart-1: oklch(0.78 0.15 175);
+  --ring: oklch(0.664 0.169 41 / 45%);
+  --chart-1: oklch(0.664 0.169 41);
   --chart-2: oklch(0.68 0.15 200);
   --chart-3: oklch(0.6 0.14 225);
   --chart-4: oklch(0.75 0.15 70);
@@ -49,8 +82,8 @@
   /* Sidenav stays on the dark theme in both light and dark mode */
   --sidebar: oklch(0.185 0.014 240);
   --sidebar-foreground: oklch(0.94 0.004 240);
-  --sidebar-primary: oklch(0.78 0.15 175);
-  --sidebar-primary-foreground: oklch(0.14 0.02 175);
+  --sidebar-primary: oklch(0.664 0.169 41);
+  --sidebar-primary-foreground: oklch(0.17 0.06 265);
   --sidebar-accent: oklch(0.26 0.012 240);
   --sidebar-accent-foreground: oklch(0.94 0.004 240);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -87,30 +120,53 @@
   --card-foreground: oklch(0.94 0.004 240);
   --popover: oklch(0.205 0.014 240);
   --popover-foreground: oklch(0.94 0.004 240);
-  --primary: oklch(0.78 0.15 175);
-  --primary-foreground: oklch(0.14 0.02 175);
+  --primary: oklch(0.72 0.16 41);
+  --primary-foreground: oklch(0.17 0.06 265);
   --secondary: oklch(0.26 0.012 240);
   --secondary-foreground: oklch(0.94 0.004 240);
   --muted: oklch(0.24 0.012 240);
   --muted-foreground: oklch(0.65 0.018 240);
-  --accent: oklch(0.27 0.03 175);
+  --accent: oklch(0.3 0.05 41);
   --accent-foreground: oklch(0.94 0.004 240);
-  --destructive: oklch(0.66 0.21 25);
+  /* UX-001: darkened from L 0.66 so text on red passes 4.5:1 */
+  --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.98 0 0);
   --warning: oklch(0.78 0.15 70);
   --warning-foreground: oklch(0.16 0.02 70);
+  --success: oklch(0.72 0.15 150);
+  --success-foreground: oklch(0.15 0.02 150);
+  --success-soft: oklch(0.26 0.05 150);
+  --success-soft-foreground: oklch(0.86 0.1 150);
+  --success-border: oklch(0.42 0.08 150);
+  --info: oklch(0.74 0.12 250);
+  --info-foreground: oklch(0.15 0.02 250);
+  --info-soft: oklch(0.26 0.05 250);
+  --info-soft-foreground: oklch(0.87 0.07 250);
+  --info-border: oklch(0.44 0.08 250);
+  --neutral: oklch(0.7 0.018 240);
+  --neutral-foreground: oklch(0.15 0.01 240);
+  --neutral-soft: oklch(0.25 0.01 240);
+  --neutral-soft-foreground: oklch(0.88 0.005 240);
+  --neutral-border: oklch(0.36 0.01 240);
+  --warning-soft: oklch(0.27 0.05 70);
+  --warning-soft-foreground: oklch(0.88 0.11 80);
+  --warning-border: oklch(0.46 0.09 70);
+  --destructive-soft: oklch(0.26 0.06 25);
+  --destructive-soft-foreground: oklch(0.86 0.09 25);
+  --destructive-border: oklch(0.46 0.12 25);
+  --link: oklch(0.75 0.14 45);
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.78 0.15 175 / 50%);
-  --chart-1: oklch(0.78 0.15 175);
+  --ring: oklch(0.72 0.16 41 / 50%);
+  --chart-1: oklch(0.72 0.16 41);
   --chart-2: oklch(0.68 0.15 200);
   --chart-3: oklch(0.58 0.14 225);
   --chart-4: oklch(0.78 0.15 70);
   --chart-5: oklch(0.66 0.21 25);
   --sidebar: oklch(0.185 0.014 240);
   --sidebar-foreground: oklch(0.94 0.004 240);
-  --sidebar-primary: oklch(0.78 0.15 175);
-  --sidebar-primary-foreground: oklch(0.14 0.02 175);
+  --sidebar-primary: oklch(0.72 0.16 41);
+  --sidebar-primary-foreground: oklch(0.17 0.06 265);
   --sidebar-accent: oklch(0.26 0.012 240);
   --sidebar-accent-foreground: oklch(0.94 0.004 240);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -126,6 +182,63 @@
   --shadow-lg: 0 4px 8px -2px oklch(0 0 0 / 0.4), 0 2px 4px -1px oklch(0 0 0 / 0.3);
   --shadow-xl: 0 8px 16px -4px oklch(0 0 0 / 0.45), 0 4px 6px -2px oklch(0 0 0 / 0.3);
   --shadow-2xl: 0 16px 32px -8px oklch(0 0 0 / 0.5);
+}
+
+/*
+  UX-001 Field theme: high-contrast light for forecourts in direct sunlight.
+  Pure white surfaces, near-black text (AAA), solid borders, a thick focus ring.
+*/
+.field {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.1 0.01 240);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.1 0.01 240);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.1 0.01 240);
+  --primary: oklch(0.17 0.06 265);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.004 240);
+  --secondary-foreground: oklch(0.1 0.01 240);
+  --muted: oklch(0.95 0.004 240);
+  --muted-foreground: oklch(0.3 0.02 240);
+  --accent: oklch(0.94 0.03 41);
+  --accent-foreground: oklch(0.1 0.01 240);
+  --destructive: oklch(0.47 0.19 25);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.8 0.15 80);
+  --warning-foreground: oklch(0.16 0.03 70);
+  --success: oklch(0.42 0.12 150);
+  --info: oklch(0.42 0.15 250);
+  --neutral: oklch(0.38 0.02 240);
+  --success-soft-foreground: oklch(0.3 0.08 150);
+  --info-soft-foreground: oklch(0.32 0.12 250);
+  --neutral-soft-foreground: oklch(0.26 0.015 240);
+  --warning-soft-foreground: oklch(0.34 0.09 60);
+  --destructive-soft-foreground: oklch(0.4 0.16 25);
+  --link: oklch(0.45 0.15 41);
+  --border: oklch(0.55 0.01 240);
+  --input: oklch(0.45 0.01 240);
+  --ring: oklch(0.17 0.06 265);
+}
+
+.field :focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* UX-001: honour reduced motion everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @theme inline {
@@ -147,6 +260,31 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-foreground: var(--neutral-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-success-border: var(--success-border);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-info-border: var(--info-border);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-soft-foreground: var(--neutral-soft-foreground);
+  --color-neutral-border: var(--neutral-border);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-warning-border: var(--warning-border);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-destructive-border: var(--destructive-border);
+  --color-link: var(--link);
+  --color-tenant-accent: var(--tenant-accent);
+  --color-tenant-accent-foreground: var(--tenant-accent-foreground);
+  --color-tenant-accent-text: var(--tenant-accent-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -184,6 +322,11 @@
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
   --shadow-2xl: var(--shadow-2xl);
+
+  /* UX-001 motion: `ease-standard`, `ease-enter`, `ease-exit` utilities */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
 @layer base {
@@ -203,6 +346,10 @@
   }
   code, kbd, .font-data {
     @apply font-mono;
+  }
+  /* UX-001: figures line up in columns (money, litres). */
+  td, th, output, .font-data {
+    font-variant-numeric: tabular-nums;
   }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;

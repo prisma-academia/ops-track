@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
+import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     await requireCsrf(request);
     const actor = await requireTenantActor(PERMISSIONS.TENANT_FLEET_TRUCKS_WRITE.key, "FLEET");
     const body = CreateTruckSchema.parse(await request.json());
+    await assertWithinPlanLimit(actor.tenantId, "trucks");
     const meta = requestMeta(request);
 
     const truck = await prisma.truck.create({

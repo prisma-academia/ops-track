@@ -51,7 +51,9 @@ export async function POST(request: Request) {
     const existing = await prisma.client.findUnique({
       where: { tenantId_email: { tenantId: tenant.id, email: normalized } },
     });
-    if (existing) {
+    // COM-003: a team member's e-mail already signs in to another client account.
+    const member = existing ? null : await prisma.clientMember.findFirst({ where: { tenantId: tenant.id, email: normalized }, select: { id: true } });
+    if (existing || member) {
       throw new DomainError(409, "email_taken", "An account with this email already exists. Sign in instead.");
     }
 
@@ -96,6 +98,6 @@ export async function POST(request: Request) {
 
     return ok({ step: "otp" as const });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

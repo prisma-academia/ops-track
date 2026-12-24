@@ -38,11 +38,11 @@ export function StationStockSummary({ data }: StationStockSummaryProps) {
       <div className="flex flex-col items-center justify-center gap-1">
         <span className="font-semibold text-sm">{formatNumber(stock)}</span>
         {expected > 0 ? (
-          <Badge variant="outline" className="text-[10px] h-4 px-1.5 bg-blue-50/50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800">
+          <Badge variant="outline" className="text-xs h-4 px-1.5 bg-blue-50/50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800">
             +{formatNumber(expected)}
           </Badge>
         ) : (
-          <span className="text-[10px] text-muted-foreground opacity-50">-</span>
+          <span className="text-xs text-muted-foreground opacity-50">-</span>
         )}
       </div>
     );
@@ -53,7 +53,7 @@ export function StationStockSummary({ data }: StationStockSummaryProps) {
       <CardHeader className="py-3 px-4 bg-muted/30 border-b border-stone-200 dark:border-stone-800">
         <CardTitle className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center justify-between">
           <span>Station Stock Overview</span>
-          <span className="text-[10px] lowercase tracking-normal">Stock / Expected</span>
+          <span className="text-xs lowercase tracking-normal">Stock / Expected</span>
         </CardTitle>
       </CardHeader>
       <div className="overflow-x-auto">
@@ -73,7 +73,7 @@ export function StationStockSummary({ data }: StationStockSummaryProps) {
                 <TableCell className="font-medium text-xs pl-4">
                   <div className="flex flex-col">
                     <span>{row.stationName}</span>
-                    <span className="text-[10px] text-muted-foreground">{row.stationCode}</span>
+                    <span className="text-xs text-muted-foreground">{row.stationCode}</span>
                   </div>
                 </TableCell>
                 <TableCell className="p-2 align-top">{renderStockCell(row.stock.PMS, row.expected.PMS)}</TableCell>

@@ -352,6 +352,7 @@ model Tenant {
   taxRules                 TaxRule[]
   taxEntries               TaxEntry[]
   eInvoiceSubmissions      EInvoiceSubmission[]
+  eInvoiceNotes            EInvoiceNote[]
   transporterMembers       TransporterMember[]
   generators               Generator[]
   generatorLogs            GeneratorLog[]
@@ -813,6 +814,8 @@ model ClientInvoice {
   allocations      ClientInvoicePayment[]
   /// FIN-011: the NRS e-invoice submission (IRN and QR) when the tenant has e-invoicing on.
   eInvoice         EInvoiceSubmission?
+  /// FIN-011: NRS credit notes for this invoice (credit notes raised, or cancellation after an IRN).
+  eInvoiceNotes    EInvoiceNote[]
   /// FIN-003: reminders sent so far (at 1, 7 and 14 days past due).
   remindersSent    Int                       @default(0)
   lastReminderAt   DateTime?
@@ -5881,6 +5884,10 @@ model TenantTaxProfile {
   eInvoiceEnabled  Boolean  @default(false)
   /// Which transport the adapter uses; "stub" until a licensed provider is contracted.
   eInvoiceProvider String   @default("stub")
+  /// FIN-011 (NRS transport): the business UUID NRS gave this taxpayer (business_id on every call); empty = NRS_EINVOICE_BUSINESS_ID.
+  nrsBusinessId    String?
+  /// FIN-011: the 8-character NRS service ID (middle part of every IRN); empty = NRS_EINVOICE_SERVICE_ID.
+  nrsServiceId     String?
   updatedById      String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -5951,26 +5958,77 @@ model TaxEntry {
 
 /// FIN-011 (US-16.2): an invoice sent to NRS through the e-invoice adapter; failures wait in a retry queue.
 model EInvoiceSubmission {
-  id            String         @id @default(uuid())
-  tenantId      String
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoiceId     String         @unique
-  invoice       ClientInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  provider      String
-  status        EInvoiceStatus @default(PENDING)
+  id               String         @id @default(uuid())
+  tenantId         String
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId        String         @unique
+  invoice          ClientInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  provider         String
+  status           EInvoiceStatus @default(PENDING)
   /// Invoice Reference Number assigned by NRS.
-  irn           String?
+  irn              String?
   /// What the invoice's QR code encodes.
-  qrData        String?        @db.Text
-  attempts      Int            @default(0)
-  lastError     String?
-  nextAttemptAt DateTime?
-  submittedAt   DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  qrData           String?        @db.Text
+  attempts         Int            @default(0)
+  lastError        String?
+  nextAttemptAt    DateTime?
+  submittedAt      DateTime?
+  /// FIN-011: true when the IRN came from the live NRS API (false = stub/test transport).
+  live             Boolean        @default(false)
+  /// FIN-011: last payment status NRS accepted for this IRN (PENDING, PARTIAL, PAID); null = not reported since signing.
+  paymentStatus    String?
+  /// Amount paid when paymentStatus was last reported.
+  paymentAmount    Decimal?       @db.Decimal(18, 2)
+  paymentSyncedAt  DateTime?
+  /// Last failure reporting the payment status (cleared on success).
+  paymentSyncError String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@index([tenantId, status, nextAttemptAt])
   @@map("e_invoice_submissions")
+}
+
+enum EInvoiceNoteKind {
+  /// A credit note raised on the invoice (ClientInvoiceAdjustment CREDIT_NOTE).
+  CREDIT_NOTE
+  /// The invoice was cancelled after NRS gave it an IRN: a full credit note reverses it.
+  CANCELLATION
+}
+
+/// FIN-011 (Q1/R2-1): a credit note sent to NRS (credit note type code, billing_reference = the invoice IRN).
+model EInvoiceNote {
+  id            String           @id @default(uuid())
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId     String
+  invoice       ClientInvoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  /// The ClientInvoiceAdjustment for CREDIT_NOTE; null for CANCELLATION.
+  adjustmentId  String?
+  kind          EInvoiceNoteKind
+  /// One note per source: "adj:<adjustmentId>" or "cancel:<invoiceId>".
+  sourceKey     String
+  /// The note number used in its IRN (e.g. CN000001), letters and digits only.
+  noteNumber    String
+  /// Credited amount, VAT included.
+  amount        Decimal          @db.Decimal(18, 2)
+  vatAmount     Decimal          @default(0) @db.Decimal(18, 2)
+  provider      String
+  status        EInvoiceStatus   @default(PENDING)
+  irn           String?
+  qrData        String?          @db.Text
+  live          Boolean          @default(false)
+  attempts      Int              @default(0)
+  lastError     String?
+  nextAttemptAt DateTime?
+  submittedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([tenantId, sourceKey])
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, status, nextAttemptAt])
+  @@map("e_invoice_notes")
 }
 
 enum TransporterMemberRole {

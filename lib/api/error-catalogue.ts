@@ -494,6 +494,11 @@ export const ERROR_CATALOGUE = {
   dsr_not_exportable: 409,
   /** Q4 follow-up: the request has no e-mail address to send the download link to. */
   dsr_export_no_email: 409,
+  // FIN-011 / Q15: the NRS e-invoicing transport (test transport only in test workspaces; live NRS only where switched on)
+  einvoice_transport_unavailable: 409,
+  einvoice_not_submitted: 409,
+  einvoice_provider_error: 502,
+  einvoice_nrs_identity_invalid: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

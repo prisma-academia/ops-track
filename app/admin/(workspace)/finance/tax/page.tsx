@@ -4,6 +4,7 @@ import { todayFor } from "@/lib/finance/bank-reconciliation";
 import { PERIOD_RE, taxReport } from "@/lib/tax/report";
 import { getTaxProfile, listTaxRules, ruleInForce } from "@/lib/tax/rules";
 import { eInvoiceQueue } from "@/lib/tax/einvoice/service";
+import { eInvoiceAvailability } from "@/lib/tax/einvoice/transports";
 import { PageHeader } from "@/components/shell";
 import { TaxWorkspace } from "./tax-workspace";
 
@@ -23,7 +24,7 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
   const params = await searchParams;
   const today = await todayFor(actor.tenantId);
   const period = params.period && PERIOD_RE.test(params.period) ? params.period : today.slice(0, 7);
-  const [report, rules, profile, queue] = await Promise.all([taxReport(actor.tenantId, period), listTaxRules(actor.tenantId), getTaxProfile(actor.tenantId), eInvoiceQueue(actor.tenantId)]);
+  const [report, rules, profile, queue, availability] = await Promise.all([taxReport(actor.tenantId, period), listTaxRules(actor.tenantId), getTaxProfile(actor.tenantId), eInvoiceQueue(actor.tenantId), eInvoiceAvailability(actor.tenantId)]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -41,7 +42,8 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
           active: r.active, inForce: ruleInForce(r, today),
         }))}
         profile={profile}
-        queue={queue.map((q) => ({ invoiceId: q.invoiceId, invoiceNumber: q.invoice.invoiceNumber, status: q.status, attempts: q.attempts, lastError: q.lastError, nextAttemptAt: q.nextAttemptAt?.toISOString() ?? null }))}
+        availability={{ stub: availability.stub, nrs: availability.nrs }}
+        queue={queue.map((q) => ({ id: q.id, kind: q.kind, invoiceId: q.invoiceId, number: q.number, status: q.status, attempts: q.attempts, lastError: q.lastError, nextAttemptAt: q.nextAttemptAt?.toISOString() ?? null }))}
         today={today}
         isOwner={actor.isOwner}
         canRetry={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)}

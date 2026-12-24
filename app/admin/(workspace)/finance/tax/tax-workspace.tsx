@@ -16,8 +16,10 @@ import { RemittancesSection, type Remittance } from "./remittances";
 type Rule = { id: string; kind: "VAT" | "WHT"; appliesTo: "SALES" | "PURCHASES"; itemCode: string | null; name: string; ratePercent: string; effectiveFrom: string; effectiveTo: string | null; active: boolean; inForce: boolean };
 type Entry = { id: string; date: string; kind: string; direction: "OUTPUT" | "WHT_CREDIT" | "WHT_PAYABLE"; sourceType: string; sourceId: string; sourceLabel: string | null; partyName: string | null; itemCode: string | null; baseAmount: string; ratePercent: string | null; taxAmount: string; posted: boolean };
 type Report = { period: string; totals: { vatOutput: string; vatTaxable: string; whtCredit: string; whtCreditBase: string; whtPayable: string; whtPayableBase: string; vatDue: string; vatRemitted: string; vatOutstanding: string; whtRemitted: string; whtOutstanding: string }; unposted: number; entries: Entry[]; remittances: Remittance[] };
-type Profile = { tin: string | null; vatNumber: string | null; eInvoiceEnabled: boolean; eInvoiceProvider: string };
-type QueueItem = { invoiceId: string; invoiceNumber: string; status: string; attempts: number; lastError: string | null; nextAttemptAt: string | null };
+type Profile = { tin: string | null; vatNumber: string | null; eInvoiceEnabled: boolean; eInvoiceProvider: string; nrsBusinessId: string | null; nrsServiceId: string | null };
+type TransportStatus = { allowed: boolean; reason: string | null };
+type Availability = { stub: TransportStatus; nrs: TransportStatus };
+type QueueItem = { id: string; kind: "invoice" | "credit_note"; invoiceId: string; number: string; status: string; attempts: number; lastError: string | null; nextAttemptAt: string | null };
 
 const ITEMS: { value: string; label: string }[] = [
   { value: "", label: "Everything (default rate)" },
@@ -46,8 +48,8 @@ function sourceHref(e: Entry) {
   return null;
 }
 
-export function TaxWorkspace({ period, maxPeriod, report, rules, profile, queue, today, isOwner, canRetry }: {
-  period: string; maxPeriod: string; report: Report; rules: Rule[]; profile: Profile; queue: QueueItem[]; today: string; isOwner: boolean; canRetry: boolean;
+export function TaxWorkspace({ period, maxPeriod, report, rules, profile, availability, queue, today, isOwner, canRetry }: {
+  period: string; maxPeriod: string; report: Report; rules: Rule[]; profile: Profile; availability: Availability; queue: QueueItem[]; today: string; isOwner: boolean; canRetry: boolean;
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
@@ -66,7 +68,7 @@ export function TaxWorkspace({ period, maxPeriod, report, rules, profile, queue,
         onChanged={() => router.refresh()}
       />
       <RulesSection rules={rules} today={today} isOwner={isOwner} confirm={confirm} onChanged={() => router.refresh()} />
-      <SettingsSection profile={profile} isOwner={isOwner} confirm={confirm} onChanged={() => router.refresh()} />
+      <SettingsSection profile={profile} availability={availability} isOwner={isOwner} confirm={confirm} onChanged={() => router.refresh()} />
       {profile.eInvoiceEnabled || queue.length ? <QueueSection queue={queue} canRetry={canRetry} onChanged={() => router.refresh()} /> : null}
     </div>
   );
@@ -248,10 +250,18 @@ function RulesSection({ rules, today, isOwner, confirm, onChanged }: { rules: Ru
   );
 }
 
-function SettingsSection({ profile, isOwner, confirm, onChanged }: { profile: Profile; isOwner: boolean; confirm: Confirm; onChanged: () => void }) {
+const TRANSPORT_LABEL: Record<string, string> = {
+  stub: "Test transport (STUB- IRNs, nothing reaches NRS)",
+  nrs: "Live NRS e-invoicing (real IRNs)",
+};
+
+function SettingsSection({ profile, availability, isOwner, confirm, onChanged }: { profile: Profile; availability: Availability; isOwner: boolean; confirm: Confirm; onChanged: () => void }) {
   const [tin, setTin] = useState(profile.tin ?? "");
   const [vatNumber, setVatNumber] = useState(profile.vatNumber ?? "");
+  const [businessId, setBusinessId] = useState(profile.nrsBusinessId ?? "");
+  const [serviceId, setServiceId] = useState(profile.nrsServiceId ?? "");
   const [busy, setBusy] = useState(false);
+  const current = profile.eInvoiceProvider === "nrs" ? availability.nrs : availability.stub;
 
   async function save(patch: Record<string, unknown>, done: string) {
     setBusy(true);
@@ -263,10 +273,29 @@ function SettingsSection({ profile, isOwner, confirm, onChanged }: { profile: Pr
   }
 
   async function toggleEInvoice(on: boolean) {
+    const live = profile.eInvoiceProvider === "nrs";
     const ok = await confirm(on
-      ? { title: "Turn NRS e-invoicing on?", description: "Every invoice you issue from now on is sent for an IRN and QR code. Until a licensed provider is connected, the test transport makes a test IRN and sends nothing to NRS.", confirmLabel: "Turn on" }
-      : { title: "Turn NRS e-invoicing off?", description: "New invoices won't be sent. IRNs already received stay on their invoices.", confirmLabel: "Turn off", destructive: true });
+      ? {
+          title: "Turn NRS e-invoicing on?",
+          description: live
+            ? "Every invoice you issue from now on is validated and signed by NRS, and gets a real IRN and QR code. Payments and credit notes are reported to NRS too."
+            : "Every invoice you issue from now on gets a test IRN and QR code from the test transport. Nothing is sent to NRS.",
+          confirmLabel: "Turn on",
+        }
+      : { title: "Turn NRS e-invoicing off?", description: "New invoices won't be sent. IRNs already received stay on their invoices, and credit notes on them still go to NRS.", confirmLabel: "Turn off", destructive: true });
     if (ok) await save({ eInvoiceEnabled: on }, on ? "E-invoicing is on." : "E-invoicing is off.");
+  }
+
+  async function chooseTransport(next: string) {
+    if (next === profile.eInvoiceProvider) return;
+    const ok = await confirm({
+      title: next === "nrs" ? "Use live NRS e-invoicing?" : "Use the test transport?",
+      description: next === "nrs"
+        ? "Invoices issued from now on are sent to the real NRS API and get legal IRNs. Invoices that already have a test IRN keep it."
+        : "Invoices issued from now on get test IRNs only. Nothing is sent to NRS.",
+      confirmLabel: "Switch",
+    });
+    if (ok) await save({ eInvoiceProvider: next }, "Transport changed.");
   }
 
   return (
@@ -275,7 +304,7 @@ function SettingsSection({ profile, isOwner, confirm, onChanged }: { profile: Pr
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void save({ tin: tin.trim() || null, vatNumber: vatNumber.trim() || null }, "Tax details saved.");
+          void save({ tin: tin.trim() || null, vatNumber: vatNumber.trim() || null, nrsBusinessId: businessId.trim() || null, nrsServiceId: serviceId.trim() || null }, "Tax details saved.");
         }}
         className="grid max-w-2xl gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2"
       >
@@ -287,17 +316,43 @@ function SettingsSection({ profile, isOwner, confirm, onChanged }: { profile: Pr
           <Label htmlFor="tax-vat">VAT registration number (optional)</Label>
           <Input id="tax-vat" value={vatNumber} disabled={!isOwner} onChange={(e) => setVatNumber(e.target.value)} />
         </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="tax-nrs-business">NRS business ID</Label>
+          <Input id="tax-nrs-business" value={businessId} disabled={!isOwner} onChange={(e) => setBusinessId(e.target.value)} placeholder="From the NRS dashboard" className="font-mono text-xs" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="tax-nrs-service">NRS service ID</Label>
+          <Input id="tax-nrs-service" value={serviceId} disabled={!isOwner} maxLength={8} onChange={(e) => setServiceId(e.target.value.toUpperCase())} placeholder="8 letters and digits" className="font-mono" />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="tax-transport">Transport</Label>
+          <select
+            id="tax-transport"
+            value={profile.eInvoiceProvider}
+            disabled={!isOwner || busy}
+            onChange={(e) => void chooseTransport(e.target.value)}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {(["stub", "nrs"] as const).map((p) => (
+              <option key={p} value={p} disabled={!availability[p].allowed && p !== profile.eInvoiceProvider}>
+                {TRANSPORT_LABEL[p]}{availability[p].allowed ? "" : " (not available)"}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex items-center justify-between gap-3 sm:col-span-2">
           <div className="flex items-center gap-2">
-            <Switch id="tax-einvoice" checked={profile.eInvoiceEnabled} disabled={!isOwner || busy} onCheckedChange={(v) => void toggleEInvoice(v)} />
+            <Switch id="tax-einvoice" checked={profile.eInvoiceEnabled} disabled={!isOwner || busy || (!profile.eInvoiceEnabled && !current.allowed)} onCheckedChange={(v) => void toggleEInvoice(v)} />
             <Label htmlFor="tax-einvoice">NRS e-invoicing (IRN and QR on issued invoices)</Label>
           </div>
           {isOwner ? <Button type="submit" size="sm" disabled={busy}>Save details</Button> : null}
         </div>
-        <p className="text-xs text-muted-foreground sm:col-span-2">
-          Transport: {profile.eInvoiceProvider === "stub" ? "test transport (no licensed provider connected yet; IRNs start with STUB- and nothing reaches NRS)" : profile.eInvoiceProvider}.
-          {!isOwner ? " Only the business owner can change these." : ""}
-        </p>
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
+          <p>The NRS business ID and service ID come from your NRS e-invoicing account. The service ID is the middle part of every IRN (for example INV000123-94ND90NR-20270102).</p>
+          {current.reason ? <p className="text-amber-700 dark:text-amber-400">{current.reason}</p> : null}
+          {profile.eInvoiceProvider === "stub" && !availability.nrs.allowed && availability.nrs.reason ? <p>Live NRS: {availability.nrs.reason}</p> : null}
+          {!isOwner ? <p>Only the business owner can change these.</p> : null}
+        </div>
       </form>
     </section>
   );
@@ -305,12 +360,13 @@ function SettingsSection({ profile, isOwner, confirm, onChanged }: { profile: Pr
 
 function QueueSection({ queue, canRetry, onChanged }: { queue: QueueItem[]; canRetry: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
-  async function retry(id: string) {
-    setBusy(id);
-    const res = await apiPost<{ outcome: { status: string; error?: string | null } }>(`/api/tenant/clients/invoices/${id}/e-invoice`, {});
+  async function retry(q: QueueItem) {
+    setBusy(q.id);
+    const body = q.kind === "credit_note" ? { action: "submit_note", noteId: q.id } : {};
+    const res = await apiPost<{ outcome: { status: string; error?: string | null } }>(`/api/tenant/clients/invoices/${q.invoiceId}/e-invoice`, body);
     setBusy(null);
     if (res.error) return toast.error(res.error.message);
-    if (res.data?.outcome.status === "SUBMITTED") toast.success("Sent: the invoice has its IRN.");
+    if (res.data?.outcome.status === "SUBMITTED") toast.success(q.kind === "credit_note" ? "Sent: the credit note has its IRN." : "Sent: the invoice has its IRN.");
     else toast.error(res.data?.outcome.error ?? "It failed again.");
     onChanged();
   }
@@ -318,19 +374,21 @@ function QueueSection({ queue, canRetry, onChanged }: { queue: QueueItem[]; canR
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">E-invoices waiting</h2>
       {queue.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Every issued invoice has its IRN.</p>
+        <p className="text-sm text-muted-foreground">Every issued invoice and credit note has its IRN.</p>
       ) : (
         <ul className="flex flex-col divide-y rounded-xl border">
           {queue.map((q) => (
-            <li key={q.invoiceId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+            <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
               <div className="flex flex-col">
-                <Link href={`/admin/station/clients/invoices/${q.invoiceId}`} className="font-medium hover:underline">{q.invoiceNumber}</Link>
+                <Link href={`/admin/station/clients/invoices/${q.invoiceId}`} className="font-medium hover:underline">
+                  {q.kind === "credit_note" ? `Credit note ${q.number}` : q.number}
+                </Link>
                 <span className="text-muted-foreground">
                   {q.status === "FAILED" ? "Failed" : "Waiting"} after {q.attempts} {q.attempts === 1 ? "try" : "tries"}{q.lastError ? `: ${q.lastError}` : ""}
                   {q.nextAttemptAt ? ` · next try ${new Date(q.nextAttemptAt).toLocaleString("en-NG")}` : q.status === "FAILED" ? " · no automatic retry" : ""}
                 </span>
               </div>
-              {canRetry ? <Button size="sm" variant="outline" disabled={busy === q.invoiceId} onClick={() => void retry(q.invoiceId)}>{busy === q.invoiceId ? "Sending…" : "Retry now"}</Button> : null}
+              {canRetry ? <Button size="sm" variant="outline" disabled={busy === q.id} onClick={() => void retry(q)}>{busy === q.id ? "Sending…" : "Retry now"}</Button> : null}
             </li>
           ))}
         </ul>

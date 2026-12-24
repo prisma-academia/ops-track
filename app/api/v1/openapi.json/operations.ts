@@ -937,4 +937,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/users/[id]/open-work", tag: "Console", summary: "Open support tickets and data requests a console staff member holds, and who can take them over (ID-006)", spec: consoleStaffOpenWork.GET.spec },
   { method: "POST", path: "/platform/dsr/[id]/export", tag: "Console", summary: "Copy of a person's data for an export request: build it, e-mail the signed 7-day link, or show the link (Q4, step-up to send, audited)", spec: conDsrExport.POST.spec },
   { method: "GET", path: "/platform/dsr/[id]/export/download", tag: "Console", summary: "Download the copy of a person's data: signed link (no sign-in, 7 days) or console staff (Q4, audited)", spec: conDsrExportDownload.GET.spec },
+  { method: "GET", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "An invoice's NRS e-invoice: submission, payment status, NRS credit notes, and the signed copy from NRS (live transport) (FIN-011, Q15)", spec: invoiceEInvoice.GET.spec },
 ];

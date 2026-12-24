@@ -157,5 +157,6 @@ export function integrationStatus(env: Record<string, string | undefined> = proc
     { key: "cron", label: "Scheduled jobs secret", purpose: "Protects the cron endpoints", configured: set("CRON_SECRET") },
     { key: "ntfy", label: "Ops alerts (ntfy)", purpose: "Push alerts to the on-call phone", configured: set("NTFY_URL", "NTFY_TOPIC") },
     { key: "backups", label: "Database backup check", purpose: "Alerts when the newest database backup is missing or old", configured: set("BACKUP_S3_BUCKET") },
+    { key: "nrs_einvoice", label: "NRS e-invoicing", purpose: "Live IRNs and QR codes from the NRS e-invoicing API (per workspace: console switch einvoice_nrs)", configured: (env.EINVOICE_TRANSPORT ?? "").trim().toLowerCase() === "nrs" && set("NRS_EINVOICE_API_KEY", "NRS_EINVOICE_API_SECRET", "NRS_EINVOICE_PUBLIC_KEY", "NRS_EINVOICE_CERTIFICATE") },
   ];
 }

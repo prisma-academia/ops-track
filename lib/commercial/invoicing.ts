@@ -8,7 +8,7 @@ import { applyWalletCredit } from "./client-credit";
 import { businessDateOf } from "@/lib/shared/time";
 import { loadRules, pickRule, taxOn } from "@/lib/tax/rules";
 import { postTaxEntryQuietly, recordTaxEntry, reverseTaxJournalsQuietly, voidTaxEntries } from "@/lib/tax/entries";
-import { submitEInvoiceQuietly } from "@/lib/tax/einvoice/service";
+import { queueCancellationEInvoiceQuietly, submitEInvoiceQuietly } from "@/lib/tax/einvoice/service";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { postInvoiceAdjustmentQuietly } from "@/lib/ledger/client-invoice-adjustments";
 import { writeOffInTx } from "./invoice-adjustments";
@@ -200,6 +200,8 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
   });
   if (voidedTax.length) await reverseTaxJournalsQuietly(input.tenantId, voidedTax, `Invoice cancelled: ${reason ?? "no reason recorded"}`, input.actorId);
   await postInvoiceAdjustmentQuietly(adjustmentId);
+  // FIN-011: an invoice NRS already signed is reversed there with a credit note (NRS has no cancel).
+  if (input.action === "cancel" && inv.status !== "DRAFT") await queueCancellationEInvoiceQuietly(input.tenantId, inv.id);
   if (input.action !== "issue") return updated;
   await postTaxEntryQuietly(taxEntryId);
   // FIN-011: NRS e-invoice (IRN and QR) when the workspace has it on; a failure waits in the retry queue.

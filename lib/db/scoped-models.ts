@@ -146,6 +146,7 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "TaxRule",
   "TaxEntry",
   "EInvoiceSubmission",
+  "EInvoiceNote",
   // FLT-012: transporter portal logins
   "TransporterMember",
   // STN-013: generators and the power log

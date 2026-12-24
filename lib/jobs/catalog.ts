@@ -18,7 +18,7 @@ import { rebuildAgeing } from "@/lib/read-models/ageing";
 import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoicing";
 import { runCollections } from "@/lib/commercial/collections";
 import { applyAllWalletCredit } from "@/lib/commercial/client-credit";
-import { retryFailedEInvoices } from "@/lib/tax/einvoice/service";
+import { retryFailedEInvoices, syncEInvoices } from "@/lib/tax/einvoice/service";
 import { backupCheckConfigured, dokployBackupCheckConfigured, runBackupFreshnessCheck, runDokployBackupCheck } from "@/lib/ops/backups";
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
@@ -122,4 +122,6 @@ export const JOBS: Job[] = [
   { name: "outbox-lag", schedule: { kind: "every", minutes: 5 }, run: (now) => checkOutboxLag(now) },
   // Q4 follow-up (CON-012): build queued data subject export archives; delete those whose 7-day link expired.
   { name: "dsr-exports", schedule: { kind: "every", minutes: 5 }, run: (now) => runQueuedDsrExports(now) },
+  // FIN-011 / Q15: NRS e-invoicing: due retries (invoices and credit notes) and payment updates for invoices paid since their IRN.
+  { name: "einvoice-sync", schedule: { kind: "every", minutes: 30 }, run: (now) => syncEInvoices(now) },
 ];

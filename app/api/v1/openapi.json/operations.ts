@@ -399,6 +399,11 @@ import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route"
 import * as tenantWorkspaceModules from "@/app/api/tenant/workspace/modules/route";
 import * as fleetSettlementDisputeDecide from "@/app/api/tenant/fleet/settlement-disputes/[disputeId]/route";
 import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlements/[settlementId]/disputes/route";
+import * as tenantOwnershipTransfer from "@/app/api/tenant/users/[id]/transfer-ownership/route";
+import * as tenantUserScopedLimits from "@/app/api/tenant/users/[id]/approval-limits/route";
+import * as tenantUserScopedLimitRemove from "@/app/api/tenant/users/[id]/approval-limits/[limitId]/route";
+import * as consoleStaffRoleReapply from "@/app/api/platform/users/role-drift/reapply/route";
+import * as consoleStaffOpenWork from "@/app/api/platform/users/[id]/open-work/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -916,4 +921,10 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
   { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
+  { method: "POST", path: "/tenant/users/[id]/transfer-ownership", tag: "Workspace", summary: "Owner hands workspace ownership to an active colleague; fresh code and typed e-mail (Q31)", spec: tenantOwnershipTransfer.POST.spec },
+  { method: "GET", path: "/tenant/users/[id]/approval-limits", tag: "Workspace", summary: "A user's approval limits per expense category or station, with the choices (owner, ID-002)", spec: tenantUserScopedLimits.GET.spec },
+  { method: "PUT", path: "/tenant/users/[id]/approval-limits", tag: "Workspace", summary: "Add or change a category or station approval limit; the lowest matching limit applies (owner, fresh code, ID-002)", spec: tenantUserScopedLimits.PUT.spec },
+  { method: "DELETE", path: "/tenant/users/[id]/approval-limits/[limitId]", tag: "Workspace", summary: "Remove a category or station approval limit (owner, fresh code, ID-002)", spec: tenantUserScopedLimitRemove.DELETE.spec },
+  { method: "POST", path: "/platform/users/role-drift/reapply", tag: "Console", summary: "Re-apply the recorded template or named role preset to several console staff; each item checked against the shown difference (ID-007)", spec: consoleStaffRoleReapply.POST.spec },
+  { method: "GET", path: "/platform/users/[id]/open-work", tag: "Console", summary: "Open support tickets and data requests a console staff member holds, and who can take them over (ID-006)", spec: consoleStaffOpenWork.GET.spec },
 ];

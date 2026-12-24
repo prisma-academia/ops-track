@@ -7,6 +7,7 @@ import { currentMfaEnrolmentPrompt } from "@/lib/auth/tenant-mfa-settings";
 import { SupportSessionBanner } from "@/components/tenant/support-session-banner";
 import { StepUpDialog } from "@/components/auth/step-up-dialog";
 import { MfaEnrolmentPrompt } from "@/components/profile/mfa-enrolment-prompt";
+import { MfaEnrolmentBanner } from "@/components/profile/mfa-enrolment-banner";
 
 /**
  * Wraps the entire tenant-admin segment (`admin/auth/*`, `admin/(station)/*`,
@@ -32,10 +33,12 @@ export default async function AdminLayout({
   return (
     <FormatProvider prefs={prefs}>
       {support ? <SupportSessionBanner staff={support.staff} reason={support.reason} readOnly={support.readOnly} expiresAt={support.expiresAt.toISOString()} actingAs={support.actingAs} sessionId={support.id} /> : null}
+      {/* Q5 follow-up: during the grace period a banner with the deadline; after it, the blocking prompt. */}
+      {enrol && !enrol.blocking ? <MfaEnrolmentBanner isOwner={enrol.isOwner} policy={enrol.policy} deadline={enrol.deadline} /> : null}
       {children}
       {/* ID-005: authenticator prompt when an action needs a fresh code (two-step sign-in on). */}
       <StepUpDialog loginPath="/admin/auth/login" />
-      {enrol ? <MfaEnrolmentPrompt isOwner={enrol.isOwner} policy={enrol.policy} /> : null}
+      {enrol?.blocking ? <MfaEnrolmentPrompt isOwner={enrol.isOwner} policy={enrol.policy} /> : null}
     </FormatProvider>
   );
 }

@@ -31,3 +31,17 @@ export async function requireTenantStepUp(userId: string) {
   if (session?.impersonationId) throw new DomainError(403, "support_action_forbidden", "OpsTrack support can't do this in a support session. Ask the workspace owner.");
   await requireStepUp({ type: "TENANT", id: userId }, session);
 }
+
+/**
+ * Q31 follow-up: the strict form for handing over workspace ownership. A fresh
+ * code is always needed, so an owner without two-step sign-in sets it up first
+ * (requireStepUp alone lets them through).
+ */
+export async function requireTenantFreshCode(userId: string) {
+  const session = await getSession(await readSessionToken("TENANT"));
+  if (session?.impersonationId) throw new DomainError(403, "support_action_forbidden", "OpsTrack support can't do this in a support session. Ask the workspace owner.");
+  if (!(await mfaStatus({ type: "TENANT", id: userId })).enabledAt) {
+    throw new DomainError(409, "enrol_mfa_first", "Turn on two-step sign-in for your own account (My profile) first: this needs a fresh code.");
+  }
+  await requireStepUp({ type: "TENANT", id: userId }, session);
+}

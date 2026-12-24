@@ -478,6 +478,10 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  // Q28 follow-up: an owner past the 30-day grace must accept the legal documents before billing or settings changes
+  legal_acceptance_required: 403,
+  // Q31 follow-up: ownership hand-over to someone who can't take it (inactive, already the owner, a client login)
+  owner_transfer_invalid: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

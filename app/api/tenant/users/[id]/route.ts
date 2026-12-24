@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
@@ -35,6 +36,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     // ID-006: ?handOverTo=<userId> moves their open work to a colleague; omitted = unassigned.
     const handOverTo = new URL(request.url).searchParams.get("handOverTo") || null;
     if (handOverTo) await assertHandOverTarget(actor.tenantId, id, handOverTo);
+    await requireTenantStepUp(actor.userId); // Q31 follow-up: suspending someone needs a fresh code, as banning does
     await prisma.tenantUser.update({
       where: { id },
       // NOT-002: a suspended user gets no pushes; their sessions end now.

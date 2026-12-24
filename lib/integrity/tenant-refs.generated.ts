@@ -1452,6 +1452,22 @@ export const TENANT_REFS: readonly TenantRef[] = [
     parentTable: "fleet_trucks"
   },
   {
+    model: "UserApprovalLimit",
+    table: "user_approval_limits",
+    column: "stationId",
+    relation: "station",
+    parentModel: "Station",
+    parentTable: "stations"
+  },
+  {
+    model: "UserApprovalLimit",
+    table: "user_approval_limits",
+    column: "userId",
+    relation: "user",
+    parentModel: "TenantUser",
+    parentTable: "TenantUser"
+  },
+  {
     model: "VarianceLog",
     table: "variance_logs",
     column: "tankId",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { assertWithinPlanLimit } from "@/lib/billing/limits";
 import { hashPassword, generateTempPassword, recordPassword } from "@/lib/auth/password";
 import { sendEmail } from "@/lib/email/send";
@@ -205,6 +206,8 @@ export async function POST(request: Request) {
     const allowed = new Set<string>(ALL_TENANT_PERMISSION_KEYS);
     const requestedPerms = (body.permissions ?? role.permissions).filter((p) => allowed.has(p));
     const perms = filterPermissionsForModule(requestedPerms, inviteContext);
+    // Q31 follow-up: creating (or attaching) a user with permissions needs a fresh code, like changing them.
+    if (perms.length > 0) await requireTenantStepUp(actor.userId);
 
     const stationOrgId = inviteContext === "STATION"
       ? await resolveStationOrgId(actor, body.organizationId ?? role.organizationId)

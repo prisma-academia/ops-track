@@ -83,6 +83,18 @@ export async function legalAcceptanceBlocks(actor: TenantActor, now = new Date()
   }
 }
 
+/**
+ * Q28 follow-up: the API side of the gate (lib/auth/guards.ts calls it for
+ * changes under LEGAL_GATED_API_PREFIXES). Throws 403 legal_acceptance_required
+ * for an owner past the grace period; same fail-open rule as the pages.
+ */
+export async function assertLegalAcceptedForApi(actor: TenantActor, now = new Date()) {
+  const status = await legalAcceptanceBlocks(actor, now);
+  if (!status) return;
+  const due = status.items.filter((i) => i.overdue).map((i) => i.label.toLowerCase());
+  throw new DomainError(403, "legal_acceptance_required", `Accept the updated ${due.join(", ") || "legal documents"} (use Accept in the legal banner at the top of the page) before changing billing or settings.`);
+}
+
 /** The owner accepts a published version for the workspace (accepting twice returns the first acceptance). */
 export async function acceptLegal(actor: TenantActor, input: z.infer<typeof AcceptLegalInput>, meta: { ip: string | null; userAgent: string | null }, now = new Date()) {
   if (!actor.isOwner) throw new DomainError(403, "forbidden", "Only the business owner can accept legal documents for the workspace.");

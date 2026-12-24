@@ -17,6 +17,8 @@ const select = {
   activeModules: true,
   /** Q5: the workspace two-step sign-in policy (lib/auth/tenant-mfa-policy.ts). */
   staffMfaPolicy: true,
+  /** Q5 follow-up: the enrolment grace period in days. */
+  staffMfaGraceDays: true,
   modules: { where: { status: "ACTIVE" as const } },
 };
 

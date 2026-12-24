@@ -41,3 +41,17 @@ export type LegalStatus = {
   /** Q28: the owner must accept before billing or settings open (some pending version is overdue). */
   blocking: boolean;
 };
+
+/**
+ * Q28 follow-up: the API routes behind the same gate as the billing and
+ * settings pages. Changes (POST, PUT, PATCH, DELETE) through them are refused
+ * for an owner past the grace period with 403 `legal_acceptance_required`;
+ * reads stay open, because other pages read settings too. Workspace export and
+ * deletion stay open (a person's own data and leaving are never held back).
+ */
+export const LEGAL_GATED_API_PREFIXES = ["/api/tenant/billing", "/api/tenant/settings", "/api/tenant/policy", "/api/tenant/workspace/modules"] as const;
+
+export function legalGatedApiPath(path: string | null | undefined): boolean {
+  if (!path) return false;
+  return LEGAL_GATED_API_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+}

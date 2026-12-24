@@ -7,12 +7,14 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertCanActOnUser } from "@/lib/auth/grant-policy";
 import { cutAccess } from "@/lib/auth/offboard";
+import { assertConsoleHandOverTarget, handOverConsoleWork } from "@/lib/auth/console-hand-over";
 
 /**
  * ID-006: offboard platform staff. DELETE deactivates (sessions, reset links
  * and hand-off codes go; the account and everything it authored stay);
  * PATCH {status:"ACTIVE"} restores it. Never yourself, never the last active
- * super admin.
+ * super admin. ID-006 follow-up: DELETE ?handOverTo=<staff id> hands their open
+ * support tickets and data requests to that colleague (omitted = unassigned).
  */
 async function load(request: Request, ctx: { params: Promise<{ id: string }> }, action: string) {
   await requireCsrf(request);
@@ -38,8 +40,11 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
       const others = await prisma.platformUser.count({ where: { isSuperAdmin: true, status: "ACTIVE", id: { not: user.id } } });
       if (others === 0) throw new DomainError(409, "last_super_admin", "Make someone else a super admin first.");
     }
+    const handOverTo = new URL(request.url).searchParams.get("handOverTo") || null;
+    if (handOverTo) await assertConsoleHandOverTarget(user.id, handOverTo);
     await prisma.platformUser.update({ where: { id: user.id }, data: { status: "SUSPENDED" } });
     const cut = await cutAccess("PLATFORM", user.id);
+    const handedOver = await handOverConsoleWork({ fromUserId: user.id, toUserId: handOverTo, actorId: actor.userId });
     const meta = requestMeta(request);
     await audit({
       actorType: "PLATFORM_USER",
@@ -48,11 +53,11 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
       tenantId: null,
       targetType: "PlatformUser",
       targetId: user.id,
-      after: { status: "SUSPENDED", ...cut },
+      after: { status: "SUSPENDED", ...cut, handedOver },
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ deactivated: true });
+    return ok({ deactivated: true, handedOver });
   } catch (e) {
     return handleError(e);
   }

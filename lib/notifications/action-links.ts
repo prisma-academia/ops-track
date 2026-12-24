@@ -6,6 +6,7 @@ import { drainSoon } from "@/lib/outbox/run";
 import { hashOpaqueToken, newOpaqueToken } from "@/lib/auth/tokens";
 import { verifyPassword } from "@/lib/auth/password";
 import { APPROVAL_RULES, decideApproval } from "@/lib/auth/approvals";
+import { effectiveLimit, scopedLimitsFor } from "@/lib/auth/approval-limits";
 import { canonicalPermissions } from "@/lib/auth/permission-merge";
 import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { audit } from "@/lib/auth/audit";
@@ -89,8 +90,12 @@ export async function sendExpenseApprovalLinks(event: { tenantId: string | null;
   const amount = Number(expense.amount);
   const rule = APPROVAL_RULES["expense.approve"];
   const sentTo = new Set(already.map((a) => a.userId));
+  // ID-002 follow-up: category and station limits narrow who gets a link.
+  const scope = { category: expense.category, stationId: expense.stationId };
+  const scoped = await scopedLimitsFor(tenantId, candidates.filter((u) => !u.isOwner).map((u) => u.id), scope);
   const approvers = candidates.filter((u) => {
     if (sentTo.has(u.id)) return false;
+    const limit = effectiveLimit(u.approvalLimit != null ? Number(u.approvalLimit) : null, scoped.get(u.id) ?? [], scope);
     const decision = decideApproval(
       rule,
       { userId: u.id, isOwner: u.isOwner, permissions: new Set(canonicalPermissions(u.stationPermissions)) },
@@ -100,7 +105,7 @@ export async function sendExpenseApprovalLinks(event: { tenantId: string | null;
         amount,
         ownerMaySelfApprove: policy.approvals.ownerMaySelfApprove,
         ownerThreshold: policy.approvals.expenseAmount,
-        userLimit: u.approvalLimit != null ? Number(u.approvalLimit) : null,
+        userLimit: limit?.limit ?? null,
       },
     );
     return decision.ok;

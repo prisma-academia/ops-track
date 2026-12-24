@@ -3,6 +3,7 @@ import type { ErrorCode } from "@/lib/api/error-catalogue";
 import { prisma } from "@/lib/db/client";
 import type { PermissionKey } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { effectiveLimit, scopedLimitsFor, type ApprovalScope } from "@/lib/auth/approval-limits";
 
 /**
  * ID-002: approval rules in one place. Each rule says what is being approved,
@@ -11,7 +12,9 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  *  1. the approver holds the (web) permission; owners always do,
  *  2. maker ≠ checker; the owner is exempt unless the tenant policy says otherwise,
  *  3. amounts at or above the policy's owner threshold need the owner,
- *  4. below that, a user with an approval limit can approve up to it.
+ *  4. below that, a user with an approval limit can approve up to it; limits
+ *     for the item's expense category or station (ID-002 follow-up,
+ *     lib/auth/approval-limits.ts) also apply, and the lowest wins.
  */
 export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "expense.void" | "payment.review" | "settlement.approve" | "price.approve" | "cash.confirm" | "trip_cash.approve";
 
@@ -40,6 +43,8 @@ export type ApprovalFacts = {
   ownerMaySelfApprove: boolean;
   ownerThreshold: number;
   userLimit: number | null;
+  /** ID-002 follow-up: set when the limit that applies is a category or station limit (for the message). */
+  userLimitLabel?: string | null;
 };
 export type ApprovalDecision = { ok: true } | { ok: false; status: number; code: ErrorCode; message: string };
 
@@ -59,7 +64,7 @@ export function decideApproval(rule: Rule, actor: ApprovalActor, f: ApprovalFact
       return { ok: false, status: 403, code: "owner_approval_required", message: `Amounts of ${naira(f.ownerThreshold)} or more need the owner's approval.` };
     }
     if (f.userLimit != null && f.amount > f.userLimit) {
-      return { ok: false, status: 403, code: "approval_limit_exceeded", message: `This is above your approval limit of ${naira(f.userLimit)}. Ask someone with a higher limit, or the owner.` };
+      return { ok: false, status: 403, code: "approval_limit_exceeded", message: `This is above your approval limit of ${naira(f.userLimit)}${f.userLimitLabel ? ` for ${f.userLimitLabel}` : ""}. Ask someone with a higher limit, or the owner.` };
     }
   }
   return { ok: true };
@@ -69,17 +74,22 @@ export function decideApproval(rule: Rule, actor: ApprovalActor, f: ApprovalFact
 export async function assertApproval(
   actor: ApprovalActor & { tenantId: string },
   ruleKey: ApprovalRuleKey,
-  input: { permission: PermissionKey; recordedById?: string | null; amount?: number | null },
+  input: { permission: PermissionKey; recordedById?: string | null; amount?: number | null; /** ID-002 follow-up: the item's expense category and station, for scoped limits. */ scope?: ApprovalScope },
 ) {
   const rule = APPROVAL_RULES[ruleKey];
   const policy = await getTenantPolicy(actor.tenantId);
   const needsLimit = rule.amountLimited && !actor.isOwner && input.amount != null;
   const user = needsLimit ? await prisma.tenantUser.findUnique({ where: { id: actor.userId }, select: { approvalLimit: true } }) : null;
+  const scoped = needsLimit ? ((await scopedLimitsFor(actor.tenantId, [actor.userId], input.scope)).get(actor.userId) ?? []) : [];
+  const limit = effectiveLimit(user?.approvalLimit != null ? Number(user.approvalLimit) : null, scoped, input.scope);
   const decision = decideApproval(rule, actor, {
-    ...input,
+    permission: input.permission,
+    recordedById: input.recordedById,
+    amount: input.amount,
     ownerMaySelfApprove: policy.approvals.ownerMaySelfApprove,
     ownerThreshold: rule.ownerThreshold?.(policy) ?? 0,
-    userLimit: user?.approvalLimit != null ? Number(user.approvalLimit) : null,
+    userLimit: limit?.limit ?? null,
+    userLimitLabel: limit?.label ?? null,
   });
   if (!decision.ok) throw new DomainError(decision.status, decision.code, decision.message);
 }

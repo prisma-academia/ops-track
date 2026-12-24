@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserX, UserCheck } from "lucide-react";
-import { apiDelete, apiPatch } from "@/lib/client/api";
+import { apiDelete, apiGet, apiPatch } from "@/lib/client/api";
+import { useConfirm } from "@/components/ds/confirm-dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -17,12 +20,50 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-/** ID-006: offboard (deactivate) or restore a platform staff account. */
+type OpenWork = { tickets: number; dsrs: number; candidates: Array<{ id: string; name: string; isOwner: boolean }> };
+const UNASSIGNED = "__none";
+
+/** ID-006: offboard (deactivate) or restore a platform staff account; open tickets and data requests go to a chosen colleague (follow-up). */
 export function StaffAccess({ userId, active, isSelf, mfaOn = false }: { userId: string; active: boolean; isSelf: boolean; mfaOn?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endpoint = `/api/platform/users/${userId}`;
+  const [work, setWork] = useState<OpenWork | null>(null);
+  const [handOverTo, setHandOverTo] = useState(UNASSIGNED);
+  const [confirm, dialog] = useConfirm();
+
+  useEffect(() => {
+    if (!active || isSelf) return;
+    let live = true;
+    void apiGet<OpenWork>(`/api/platform/users/${userId}/open-work`).then((res) => {
+      if (live && res.data) setWork(res.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active, isSelf, userId]);
+
+  async function deactivate() {
+    const to = handOverTo !== UNASSIGNED ? work?.candidates.find((c) => c.id === handOverTo) : null;
+    const open = (work?.tickets ?? 0) + (work?.dsrs ?? 0);
+    const ok = await confirm({
+      title: "Deactivate this account?",
+      description: `They are signed out now and cannot sign in again until an admin restores the account.${open ? (to ? ` Their open work goes to ${to.name}.` : " Their open work becomes unassigned.") : ""}`,
+      confirmLabel: "Deactivate",
+      destructive: true,
+    });
+    if (!ok) return;
+    setPending(true);
+    setError(null);
+    const res = await apiDelete(handOverTo !== UNASSIGNED ? `${endpoint}?handOverTo=${encodeURIComponent(handOverTo)}` : endpoint);
+    setPending(false);
+    if (res.error) {
+      setError(res.error.message);
+      return;
+    }
+    router.refresh();
+  }
 
   async function run() {
     setPending(true);
@@ -52,11 +93,40 @@ export function StaffAccess({ userId, active, isSelf, mfaOn = false }: { userId:
 
   return (
     <div className="mt-4 flex flex-col gap-3">
+      {dialog}
       <p className="text-sm text-muted-foreground">
         {active
           ? "Deactivating signs them out everywhere and cancels any password-reset link. Their audit history and everything they created stay."
           : "This account is deactivated. Restoring it unlocks the account and asks for a new password at the next sign-in."}
       </p>
+      {active && work && work.tickets + work.dsrs > 0 ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border/60 p-3 text-sm">
+          <p>
+            They hold {work.tickets} open support {work.tickets === 1 ? "ticket" : "tickets"} and {work.dsrs} open data {work.dsrs === 1 ? "request" : "requests"}.
+          </p>
+          <Label>Hand their open work to</Label>
+          <Select value={handOverTo} onValueChange={setHandOverTo}>
+            <SelectTrigger className="sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNASSIGNED}>No one (leave unassigned)</SelectItem>
+              {work.candidates.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                  {c.isOwner ? " (owner)" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      {active ? (
+        <Button variant="destructive" size="sm" className="w-fit gap-2" disabled={pending} onClick={() => void deactivate()}>
+          <UserX className="size-4" aria-hidden />
+          Deactivate account
+        </Button>
+      ) : (
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button variant={active ? "destructive" : "outline"} size="sm" className="w-fit gap-2" disabled={pending}>
@@ -79,6 +149,7 @@ export function StaffAccess({ userId, active, isSelf, mfaOn = false }: { userId:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      )}
       {mfaOn && active ? (
         <AlertDialog>
           <AlertDialogTrigger asChild>

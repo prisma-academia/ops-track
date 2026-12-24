@@ -4,7 +4,10 @@ import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
 import { runWithContext, enterContext, IMPERSONATION_READ_ONLY } from "@/lib/db/tenant-context";
 import { checkImpersonation, impersonationContext, recordSupportWrite } from "@/lib/auth/impersonation-session";
-import { mfaGateExempt, tenantMfaEnrolmentPending } from "@/lib/auth/tenant-mfa-policy";
+import { mfaGateExempt, tenantMfaEnrolmentState } from "@/lib/auth/tenant-mfa-policy";
+import { startMfaGrace } from "@/lib/auth/tenant-mfa-settings";
+import { legalGatedApiPath } from "@/lib/legal/acceptance-shared";
+import { assertLegalAcceptedForApi } from "@/lib/legal/acceptance";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
@@ -121,8 +124,13 @@ export async function requireTenantActor(
   // Q5: staff the workspace two-step policy applies to read only until they enrol (browser sessions; app and kiosk later).
   // The app sends its session as a Bearer token (a browser page can't read the httpOnly cookie to do the same).
   const appRequest = h.get("x-mobile-app") === "1" && /^bearer\s/i.test(h.get("authorization") ?? "") ? "1" : null;
-  if (isMutation && !opts?.allowMfaEnrolment && !mfaGateExempt(session, appRequest) && tenantMfaEnrolmentPending(tenant.staffMfaPolicy, user)) {
-    throw new DomainError(403, "mfa_enrolment_required", "Set up two-step sign-in in My profile to continue: this workspace requires it for your role.");
+  // Q5 follow-up: within the grace period (default 14 days) changes still go through; the banner shows the deadline.
+  if (isMutation && !opts?.allowMfaEnrolment && !mfaGateExempt(session, appRequest)) {
+    const enrolment = tenantMfaEnrolmentState(tenant.staffMfaPolicy, tenant.staffMfaGraceDays, user);
+    if (enrolment.pending && enrolment.needsStart) await startMfaGrace(session.tenantId, user.id);
+    if (enrolment.pending && enrolment.blocking) {
+      throw new DomainError(403, "mfa_enrolment_required", "Set up two-step sign-in in My profile to continue: this workspace requires it for your role and the time to set it up has run out.");
+    }
   }
   // Q32: in a support edit session every change is logged under the staff member with the session id, before it runs.
   if (impersonation && !impersonation.readOnly && isMutation) {
@@ -160,6 +168,8 @@ export async function requireTenantActor(
       throw new AuthError(403, "Forbidden.");
     }
   }
+  // Q28 follow-up: billing and settings changes wait for an overdue owner's legal acceptance (the path is set by the proxy only).
+  if (isMutation && user.isOwner && legalGatedApiPath(h.get("x-opstrack-path"))) await assertLegalAcceptedForApi(actor);
   return actor;
 }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, AuthError } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { audit, requestMeta } from "@/lib/auth/audit";
 import { ok } from "@/lib/api/respond";
 import { handleError } from "@/lib/api/errors";
@@ -45,6 +46,10 @@ export async function PUT(request: Request) {
     if (!actor.isOwner) throw new AuthError(403, "Only the account owner can change operating policies.");
     const body = Body.parse(await request.json());
     const before = await getTenantPolicy(actor.tenantId);
+    // Q31: changing approval limits needs a fresh code.
+    const a = before.approvals as Record<string, unknown>;
+    const b = body.policy.approvals as Record<string, unknown>;
+    if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))) await requireTenantStepUp(actor.userId);
     // STN-010: the measurement mode moves one step at a time, forward only on dual-run evidence (or an owner's reason).
     const gate = await assertModeChange({ tenantId: actor.tenantId, from: before.measurementMode, to: body.policy.measurementMode, isOwner: actor.isOwner, overrideReason: body.modeOverrideReason });
     const note = gate.overridden ? [body.note, `Measurement mode override: ${body.modeOverrideReason}`].filter(Boolean).join(" · ").slice(0, 200) : body.note;

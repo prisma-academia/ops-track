@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { prisma } from "@/lib/db/client";
 import { runWithContext, enterContext, IMPERSONATION_READ_ONLY } from "@/lib/db/tenant-context";
-import { checkImpersonation, impersonationContext } from "@/lib/auth/impersonation-session";
+import { checkImpersonation, impersonationContext, recordSupportWrite } from "@/lib/auth/impersonation-session";
+import { mfaGateExempt, tenantMfaEnrolmentPending } from "@/lib/auth/tenant-mfa-policy";
 import { getSession, readSessionToken } from "@/lib/auth/session";
 import { resolveHost } from "@/lib/auth/context";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
@@ -82,7 +83,7 @@ export async function requireTenantActor(
    * actions, and routes outside the proxy such as the direct upload, where
    * `x-opstrack-method` is missing or could come from the caller).
    */
-  opts?: { mutation?: boolean }
+  opts?: { mutation?: boolean; /** Q5: only the two-step setup routes (staff the workspace policy applies to can still enrol). */ allowMfaEnrolment?: boolean }
 ): Promise<TenantActor> {
   const token = await readSessionToken("TENANT");
   const session = await getSession(token);
@@ -98,8 +99,10 @@ export async function requireTenantActor(
   const impersonation = impersonationContext(support);
   const supportPolicy = impersonation?.readOnly ? IMPERSONATION_READ_ONLY : undefined;
   // ID-008: view only means no mutation at all, not just no tenant-table writes (sessions, devices, uploads).
-  const method = (await headers()).get("x-opstrack-method");
-  if (supportPolicy && (opts?.mutation || (method && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())))) {
+  const h = await headers();
+  const method = h.get("x-opstrack-method");
+  const isMutation = !!opts?.mutation || !!(method && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase()));
+  if (supportPolicy && isMutation) {
     throw new DomainError(403, "impersonation_read_only", supportPolicy.message ?? "This is a view-only support session.");
   }
   // Bind tenant context for the remainder of this request handler.
@@ -115,6 +118,16 @@ export async function requireTenantActor(
   if (!tenant) throw new AuthError(401, "Authentication required.");
   // TEN-001: suspended / archived / maintenance apply to APIs too, not only pages.
   assertTenantOpen(tenant, "admin", { maintenanceMessage: await globalMaintenance() });
+  // Q5: staff the workspace two-step policy applies to read only until they enrol (browser sessions; app and kiosk later).
+  // The app sends its session as a Bearer token (a browser page can't read the httpOnly cookie to do the same).
+  const appRequest = h.get("x-mobile-app") === "1" && /^bearer\s/i.test(h.get("authorization") ?? "") ? "1" : null;
+  if (isMutation && !opts?.allowMfaEnrolment && !mfaGateExempt(session, appRequest) && tenantMfaEnrolmentPending(tenant.staffMfaPolicy, user)) {
+    throw new DomainError(403, "mfa_enrolment_required", "Set up two-step sign-in in My profile to continue: this workspace requires it for your role.");
+  }
+  // Q32: in a support edit session every change is logged under the staff member with the session id, before it runs.
+  if (impersonation && !impersonation.readOnly && isMutation) {
+    await recordSupportWrite({ impersonation, tenantId: session.tenantId, viewAsUserId: user.id, method: method ?? "ACTION", path: h.get("x-opstrack-path"), requestId: h.get("x-request-id"), ip: clientIpFrom(h), userAgent: h.get("user-agent") });
+  }
 
   if (module && tenant && !tenant.activeModules.includes(module)) {
     throw new AuthError(403, `Module ${module} is not enabled for this tenant.`);

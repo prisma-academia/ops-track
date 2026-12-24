@@ -14,12 +14,14 @@ import { Label } from "@/components/ui/label";
  * on the staff profile pages. Same flow as the console's My Security: set up
  * with a QR code, confirm with a first code, see the recovery codes once,
  * turn off with a current code.
+ * Q5: when the workspace requires it for this person (owners by default) it
+ * can't be turned off here, and `onEnabled` lets the enrolment prompt close.
  */
 
-type Status = { enabled: boolean; enabledAt: string | null; recoveryLeft: number };
+type Status = { enabled: boolean; enabledAt: string | null; recoveryLeft: number; required?: boolean };
 type Setup = { secret: string; uri: string; qrDataUrl: string };
 
-export function TwoStepCard() {
+export function TwoStepCard({ onEnabled }: { onEnabled?: () => void } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState("");
@@ -69,6 +71,7 @@ export function TwoStepCard() {
               onClick={() => {
                 setRecovery(null);
                 reload();
+                onEnabled?.();
               }}
             >
               I&apos;ve saved them
@@ -94,6 +97,9 @@ export function TwoStepCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {status.required ? (
+            <p className="text-sm text-muted-foreground">Your workspace requires two-step sign-in for your role, so it stays on. Lost your phone? Use a recovery code, or ask the owner to reset it.</p>
+          ) : (
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-end"
             onSubmit={(e) => {
@@ -113,6 +119,7 @@ export function TwoStepCard() {
               <ShieldOff className="size-4" aria-hidden /> Turn off
             </Button>
           </form>
+          )}
           {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
         </CardContent>
       </Card>
@@ -122,7 +129,7 @@ export function TwoStepCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Two-step sign-in</CardTitle>
+        <CardTitle className="text-base">Two-step sign-in{status.required ? " (required by your workspace)" : ""}</CardTitle>
         <CardDescription>
           Ask for a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, …) after your password.
           The mobile app asks for the code too once it supports it; until then, sign in on the web.

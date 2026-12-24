@@ -5,6 +5,7 @@ import { enqueue } from "@/lib/outbox";
 import { drainSoon } from "@/lib/outbox/run";
 import { NOTIFICATION_EVENT } from "@/lib/notifications/dispatch";
 import { revokeSupportSessions } from "@/lib/auth/impersonation-session";
+import { maskEmail } from "@/lib/shared/mask";
 
 /**
  * CON-012: the impersonation ("view as tenant") log. The console has no
@@ -38,17 +39,33 @@ async function closeExpired(platformUserId: string, now: Date) {
   }
 }
 
+/**
+ * Q32 (owner decision 2026-12-24): support may change things in a workspace
+ * only under strict controls. View only stays the default; an edit session
+ * needs a super admin, a fresh authenticator code (checked by the route), a
+ * named active user to act as, and shows a red banner in the workspace. Every
+ * change in it is logged with the session id (lib/auth/guards.ts).
+ */
+export function assertEditSessionAllowed(actor: { isSuperAdmin: boolean }, input: { readOnly: boolean; targetUserId?: string }) {
+  if (input.readOnly) return;
+  if (!actor.isSuperAdmin) throw new DomainError(403, "support_edit_owner_only", "Only a console owner (super admin) can start a support session that can make changes.");
+  if (!input.targetUserId) throw new DomainError(400, "support_edit_needs_user", "Choose the workspace user to act as: changes are made in their name.");
+}
+
 export async function startImpersonation(
-  actorId: string,
+  actor: { userId: string; isSuperAdmin: boolean },
   input: z.infer<typeof StartImpersonation>,
   meta: { ip: string | null; userAgent: string | null },
   now = new Date(),
 ) {
+  const actorId = actor.userId;
+  assertEditSessionAllowed(actor, input);
   const tenant = await prisma.tenant.findUnique({ where: { id: input.tenantId }, select: { id: true } });
   if (!tenant) throw new DomainError(404, "tenant_not_found", "Workspace not found.");
   if (input.targetUserId) {
-    const user = await prisma.tenantUser.findFirst({ where: { id: input.targetUserId, tenantId: input.tenantId }, select: { id: true } });
+    const user = await prisma.tenantUser.findFirst({ where: { id: input.targetUserId, tenantId: input.tenantId }, select: { id: true, status: true } });
     if (!user) throw new DomainError(404, "not_found", "That user isn't in this workspace.");
+    if (!input.readOnly && user.status !== "ACTIVE") throw new DomainError(409, "impersonation_no_user", "That user is not active in this workspace.");
   }
   await closeExpired(actorId, now);
   // One at a time per staff member, so every action maps to one reason.
@@ -100,9 +117,9 @@ export async function notifyImpersonationStart(row: { id: string; tenantId: stri
   const until = row.expiresAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" });
   const who = staff?.firstName ? `${staff.firstName} from OpsTrack support` : "OpsTrack support";
   const as = target ? ` as ${target.firstName || "one of your users"}` : "";
-  const title = "OpsTrack support is viewing your workspace";
+  const title = row.readOnly ? "OpsTrack support is viewing your workspace" : "OpsTrack support can make changes in your workspace";
   const body = [
-    `${who} opened ${tenant.name}${as} to help you${row.readOnly ? " (view only: nothing can be changed)" : ""}.`,
+    `${who} opened ${tenant.name}${as} to help you${row.readOnly ? " (view only: nothing can be changed)" : " and can make changes in that person's name. Every change is recorded in your activity log under OpsTrack support"}.`,
     `Reason: ${row.reason}`,
     `Access ends by ${until} (Lagos time). If you did not ask for help, reply to this message or contact OpsTrack support.`,
   ].join("\n");
@@ -155,4 +172,18 @@ export async function listImpersonations(q: z.infer<typeof ImpersonationQuery>, 
   const email = new Map(staff.map((s) => [s.id, s.email]));
   const name = new Map(tenants.map((t) => [t.id, t.name]));
   return rows.map((r) => ({ ...r, staff: email.get(r.platformUserId) ?? r.platformUserId, tenantName: name.get(r.tenantId) ?? null, state: stateOf(r, now) }));
+}
+
+/**
+ * Q32: the active users of a workspace a support edit session can act as
+ * (owners first). E-mails are masked, as elsewhere in the console.
+ */
+export async function supportSessionUsers(tenantId: string) {
+  const rows = await prisma.tenantUser.findMany({
+    where: { tenantId, status: "ACTIVE" },
+    orderBy: [{ isOwner: "desc" }, { firstName: "asc" }],
+    take: 200,
+    select: { id: true, firstName: true, lastName: true, email: true, isOwner: true },
+  });
+  return rows.map((u) => ({ id: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(" ") || maskEmail(u.email), email: maskEmail(u.email), isOwner: u.isOwner }));
 }

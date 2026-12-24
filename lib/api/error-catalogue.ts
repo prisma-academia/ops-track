@@ -463,6 +463,10 @@ export const ERROR_CATALOGUE = {
   void_window_closed: 409,
   void_needs_second_person: 403,
   void_request_missing: 409,
+  // Q32: support sessions that can make changes (super admin, fresh code, named user)
+  support_edit_owner_only: 403,
+  support_edit_needs_user: 400,
+  support_action_forbidden: 403,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

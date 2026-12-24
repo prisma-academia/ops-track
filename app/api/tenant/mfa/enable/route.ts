@@ -7,7 +7,7 @@ import { audit } from "@/lib/auth/audit";
 
 /** ID-005: confirm enrolment with a first code; returns the recovery codes once. */
 export const POST = defineRoute({
-  auth: { kind: "tenant" },
+  auth: { kind: "tenant", allowMfaEnrolment: true }, // Q5: reachable before enrolment
   idempotent: false,
   body: z.object({ code: z.string().min(6).max(20) }),
   handler: async ({ actor, body, meta }) => {

@@ -9,13 +9,15 @@ export * from "./console-settings-shared";
 /**
  * CON-001 / CON-014: console settings kept in PlatformSetting rows.
  * - `console.security`: who must use two-step sign-in, and an optional IP
- *   allowlist. Off (optional, empty list) until an owner sets it.
+ *   allowlist. Q5 (owner decision 2026-12-24): two-step sign-in is required
+ *   for console owners (super admins) by default, optional for other staff;
+ *   the IP allowlist stays empty until an owner sets it.
  * - `legal.documents`: published versions of the terms, privacy notice and DPA.
  * Platform context.
  */
 
 const SECURITY_KEY = "console.security";
-const DEFAULT_SECURITY: ConsoleSecurity = { mfaPolicy: "optional", ipAllowlist: [] };
+const DEFAULT_SECURITY: ConsoleSecurity = { mfaPolicy: "owners", ipAllowlist: [] };
 const TTL_MS = 15_000;
 let cached: { at: number; value: ConsoleSecurity } | null = null;
 
@@ -30,7 +32,7 @@ export async function getConsoleSecurity(now = Date.now(), db: SettingsReader = 
     const parsed = ConsoleSecuritySchema.partial().safeParse(row?.value ?? {});
     if (parsed.success) value = { ...DEFAULT_SECURITY, ...parsed.data };
   } catch {
-    // Settings unreadable (e.g. before migration): defaults are the safe "off" state.
+    // Settings unreadable (e.g. before migration): the defaults apply (owners enrol; no allowlist).
   }
   cached = { at: now, value };
   return value;

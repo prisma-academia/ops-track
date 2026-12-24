@@ -294,7 +294,8 @@ export async function seedStationChain(ctx: SeedCtx): Promise<StationChainResult
       const count = poisson(crng, c.seed.fillsPerDay);
       for (let k = 0; k < count; k++) {
         const v = pick(crng, c.vehicles);
-        const station = stations.find((s) => s.seed.code === pick(crng, c.seed.stations))!;
+        const stationCode = pick(crng, c.seed.stations);
+        const station = stations.find((s) => s.seed.code === stationCode)!;
         const litres = r2(between(crng, v.perFill[0], v.perFill[1]));
         const o = odo.get(v.id)! + intBetween(crng, 180, 900);
         odo.set(v.id, o);

@@ -203,7 +203,7 @@ async function postFleetBooks(tenantId: string) {
 main().then(
   () => process.exit(0),
   (e) => {
-    console.error("seed-demo failed:", e instanceof Error ? e.message : e);
+    console.error("seed-demo failed:", e instanceof Error ? (e.stack ?? e.message) : e);
     process.exit(1);
   },
 );

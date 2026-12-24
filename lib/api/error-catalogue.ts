@@ -484,6 +484,10 @@ export const ERROR_CATALOGUE = {
   legal_acceptance_required: 403,
   // Q31 follow-up: ownership hand-over to someone who can't take it (inactive, already the owner, a client login)
   owner_transfer_invalid: 409,
+  // Q22 follow-up: a workspace has at most one INTERNAL (own-business) organisation
+  internal_organization_exists: 409,
+  // OPS-008: the console tenant-restore copy needs the workspace slug typed to confirm
+  restore_confirmation_mismatch: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

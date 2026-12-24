@@ -44,7 +44,10 @@ export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<Wor
     hasStation: active.has("STATION") && moduleInPlan(plan, "STATION"),
     enabledFeatures: Array.from(new Set([...settings.enabledModules, ...Array.from(active, (m) => m.toLowerCase())])),
     flags: { billing: selfServeBillingEnabled(), ai: aiGloballyEnabled() },
-    moduleOffers: actor.isOwner
+    // Q21 follow-up: only while plan rules apply. With them off (billing off or no
+    // subscription) every module is "included", so a station-only workspace would see
+    // a permanent "Turn on Fleet" item; the Modules card on Billing still offers it.
+    moduleOffers: actor.isOwner && plan
       ? moduleStates({ activeModules: Array.from(active), activeRows: [], planModules: plan?.modules ?? null })
           .filter((m) => m.state !== "on")
           .map((m) => ({ module: m.module, state: m.state === "locked" ? ("locked" as const) : ("available" as const) }))

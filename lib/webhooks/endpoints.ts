@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { seal } from "@/lib/crypto/secret-box";
 import { DomainError } from "@/lib/api/domain-error";
-import type { Prisma, WebhookDeliveryStatus } from "@/lib/generated/prisma/client";
+import { Prisma, type WebhookDeliveryStatus } from "@/lib/generated/prisma/client";
+import { rotateRing } from "./secret-ring";
 import { TEST_EVENT, eventsForScope, normaliseSubscription, type WebhookScope } from "./catalogue";
 import { checkEndpointUrl } from "./url-guard";
 import { generateSecret, secretHint } from "./signing";
@@ -137,16 +138,14 @@ export async function updateEndpoint(owner: WebhookOwner, id: string, input: z.i
 export async function rotateSecret(owner: WebhookOwner, id: string, now = new Date()) {
   const e = await load(owner, id);
   const secret = generateSecret();
+  const previousValidUntil = new Date(now.getTime() + ROTATION_OVERLAP_HOURS * 3_600_000);
+  // ARCH-014 sweep: a secret rotated out earlier and still in its window stays valid (secret-ring.ts).
+  const ring = rotateRing(e, seal(secret), previousValidUntil, now);
   await prisma.webhookEndpoint.updateMany({
     where: { id, tenantId: owner.tenantId },
-    data: {
-      secretSealed: seal(secret),
-      secretHint: secretHint(secret),
-      previousSecretSealed: e.secretSealed,
-      previousSecretExpiresAt: new Date(now.getTime() + ROTATION_OVERLAP_HOURS * 3_600_000),
-    },
+    data: { ...ring, olderSecrets: ring.olderSecrets.length ? ring.olderSecrets : Prisma.DbNull, secretHint: secretHint(secret) },
   });
-  return { secret, secretHint: secretHint(secret), previousValidUntil: new Date(now.getTime() + ROTATION_OVERLAP_HOURS * 3_600_000) };
+  return { secret, secretHint: secretHint(secret), previousValidUntil, olderValid: ring.olderSecrets.length };
 }
 
 export async function deleteEndpoint(owner: WebhookOwner, id: string) {

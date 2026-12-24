@@ -17,6 +17,8 @@ import { LiveRefresh } from "@/components/notifications/live-refresh";
 
 export const metadata = { title: "Command Center" };
 
+const MONEY_KEYS = ["margin", "cash", "receivables", "payables"];
+
 const TONE: Record<Kpi["tone"], { ring: string; label: string | null }> = {
   good: { ring: "border-emerald-500/30", label: "On track" },
   warning: { ring: "border-amber-500/40", label: "Check" },
@@ -70,8 +72,8 @@ export default async function CommandCenterPage() {
     showBrief ? latestBrief(actor.tenantId) : Promise.resolve(null),
   ]);
   const when = formatDate(`${o.yesterday}T12:00:00Z`);
-  const stationKpis = o.kpis.filter((k) => !["margin", "cash", "receivables"].includes(k.key));
-  const moneyKpis = o.kpis.filter((k) => ["margin", "cash", "receivables"].includes(k.key));
+  const stationKpis = o.kpis.filter((k) => !MONEY_KEYS.includes(k.key));
+  const moneyKpis = o.kpis.filter((k) => MONEY_KEYS.includes(k.key));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
@@ -109,7 +111,7 @@ export default async function CommandCenterPage() {
       {moneyKpis.length ? (
         <section aria-labelledby="money-h" className="flex flex-col gap-2">
           <h2 id="money-h" className="text-sm font-medium text-muted-foreground">Money</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {moneyKpis.map((k) => (
               <Link key={k.key} href={k.href} className={cn("rounded-xl border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring", TONE[k.tone].ring)}>
                 <p className="text-xs text-muted-foreground">{k.label}</p>

@@ -5,7 +5,9 @@ import { listExceptions } from "@/lib/exceptions/inbox";
 import { fleetExceptions } from "@/lib/exceptions/fleet";
 import { profitAndLoss } from "@/lib/ledger/pnl";
 import { formatMoney } from "@/lib/format";
+import { logger } from "@/lib/logger";
 import { moneySeries } from "./money-series";
+import { ageingNote, ageingSummary } from "./ageing-summary";
 
 /**
  * CMD-001: the Command Center's data. Station figures come from the KPI read
@@ -21,6 +23,7 @@ import { moneySeries } from "./money-series";
  */
 const num = (v: unknown) => Number(v ?? 0);
 const DAYS = 14;
+export const LOAD_TARGET_MS = 2000;
 
 export type Kpi = {
   key: string;
@@ -41,6 +44,7 @@ export type StationRow = { stationId: string; name: string; reported: boolean; l
 export type OverviewScope = { tenantId: string; userId: string; orgId: string | null; modules: string[]; hasStation?: boolean; hasFleet?: boolean };
 
 export async function commandOverview(scope: OverviewScope, now = new Date()) {
+  const started = performance.now();
   const hasStation = scope.hasStation ?? scope.modules.includes("STATION");
   const hasFleet = scope.hasFleet ?? scope.modules.includes("FLEET");
   const policy = await getTenantPolicy(scope.tenantId, now);
@@ -120,8 +124,9 @@ export async function commandOverview(scope: OverviewScope, now = new Date()) {
     }).sort((a, b) => Number(a.reported) - Number(b.reported) || Number(b.varianceOver) - Number(a.varianceOver) || (b.variancePct ?? 0) - (a.variancePct ?? 0));
   }
 
-  // Money: margin and cash position from the ledger, receivables from open invoices.
-  const [pnl, cashSums, ledgerAccounts, receivables] = await Promise.all([
+  // Money: margin and cash position from the ledger; receivables and payables
+  // from the ageing read model (DM-008), open invoices when it is still empty.
+  const [pnl, cashSums, ledgerAccounts, receivables, ageing] = await Promise.all([
     profitAndLoss({ tenantId: scope.tenantId, from: yesterday, to: yesterday, by: "none" }),
     prisma.journalLine.groupBy({
       by: ["accountId"],
@@ -135,10 +140,13 @@ export async function commandOverview(scope: OverviewScope, now = new Date()) {
           select: { totalAmount: true, amountPaid: true, status: true },
         })
       : Promise.resolve([]),
+    ageingSummary(scope.tenantId),
   ]);
+  let arSeries: number[] | undefined;
   if (ledgerAccounts > 0) {
-    // CMD-001 follow-up: 14-day sparklines on the margin and cash tiles.
+    // CMD-001 follow-up: 14-day sparklines on the margin, cash and receivables tiles.
     const series = await moneySeries(scope.tenantId, from, yesterday);
+    if (series.receivables.some((v) => v !== 0)) arSeries = series.receivables;
     const margin = pnl.total.grossMarginPct;
     if (margin !== null) {
       kpis.push({ key: "margin", label: "Gross margin", value: Number(margin), unit: "percent", baseline: null, tone: Number(margin) < 0 ? "critical" : "neutral", href: "/admin/finance/profit-and-loss", series: series.margin, note: `${formatMoney(pnl.total.grossProfit, { compact: true })} gross profit` });
@@ -146,12 +154,27 @@ export async function commandOverview(scope: OverviewScope, now = new Date()) {
     const cash = cashSums.reduce((n, s) => n + num(s._sum.debit) - num(s._sum.credit), 0);
     kpis.push({ key: "cash", label: "Cash and bank", value: cash, unit: "naira", baseline: null, tone: cash < 0 ? "critical" : "neutral", href: "/admin/finance/ledger", series: series.cash, note: "Cash on hand, in transit and in the bank, per the books" });
   }
-  if (receivables.length) {
+  if (ageing.receivable) {
+    const r = ageing.receivable;
+    kpis.push({
+      key: "receivables", label: "Receivables", value: r.total, unit: "naira", baseline: null,
+      tone: r.over90 > 0 ? "critical" : r.overdue > 0 ? "warning" : "neutral", href: "/admin/finance/ageing",
+      series: arSeries, note: ageingNote(r, { one: "customer", many: "customers" }),
+    });
+  } else if (receivables.length) {
     const open = receivables.reduce((n, r) => n + num(r.totalAmount) - num(r.amountPaid), 0);
     const overdue = receivables.filter((r) => r.status === "OVERDUE").reduce((n, r) => n + num(r.totalAmount) - num(r.amountPaid), 0);
     kpis.push({
       key: "receivables", label: "Client receivables", value: open, unit: "naira", baseline: null, tone: overdue > 0 ? "warning" : "neutral", href: "/admin/finance/invoices",
-      note: overdue > 0 ? `${formatMoney(overdue, { compact: true })} overdue` : `${receivables.length} open invoice${receivables.length === 1 ? "" : "s"}`,
+      series: arSeries, note: overdue > 0 ? `${formatMoney(overdue, { compact: true })} overdue` : `${receivables.length} open invoice${receivables.length === 1 ? "" : "s"}`,
+    });
+  }
+  if (ageing.payable) {
+    const p = ageing.payable;
+    kpis.push({
+      key: "payables", label: "Payables", value: p.total, unit: "naira", baseline: null,
+      tone: p.over90 > 0 ? "critical" : p.overdue > 0 ? "warning" : "neutral", href: "/admin/finance/ageing",
+      note: ageingNote(p, { one: "supplier or transporter", many: "suppliers and transporters" }),
     });
   }
 
@@ -161,7 +184,13 @@ export async function commandOverview(scope: OverviewScope, now = new Date()) {
     hasFleet ? fleetSummary(scope.tenantId, yesterday, policy.timezone, now) : Promise.resolve(null),
   ]);
 
+  // CMD-001 sweep: measure the load against the < 2 s target (`11` §4.4); slow loads log a warning.
+  const ms = Math.round(performance.now() - started);
+  if (ms > LOAD_TARGET_MS) logger.warn({ tenantId: scope.tenantId, ms, hasStation, hasFleet }, "command_overview_slow");
+  else logger.debug({ tenantId: scope.tenantId, ms }, "command_overview_loaded");
+
   return {
+    loadMs: ms,
     yesterday: yesterday as BusinessDate,
     hasStation,
     hasFleet,

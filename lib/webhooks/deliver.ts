@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { SIGNATURE_HEADER, signatureHeader } from "./signing";
 import { postSigned, type SendResult } from "./sender";
 import { notifyEndpointDisabled } from "./disabled-notice";
+import { validSealedSecrets, type Ring } from "./secret-ring";
 
 /**
  * ARCH-014: webhook delivery with retries, backoff and a log of every attempt.
@@ -37,10 +38,9 @@ export function retryDelayMs(attempt: number): number {
   return RETRY_MINUTES[i]! * MINUTE;
 }
 
-function signingSecrets(e: { secretSealed: string; previousSecretSealed: string | null; previousSecretExpiresAt: Date | null }, now: Date): string[] {
-  const out = [open(e.secretSealed)];
-  if (e.previousSecretSealed && e.previousSecretExpiresAt && e.previousSecretExpiresAt > now) out.push(open(e.previousSecretSealed));
-  return out;
+/** Current secret first, then every rotated-out one still inside its overlap window (ARCH-014 sweep). */
+function signingSecrets(e: Ring, now: Date): string[] {
+  return validSealedSecrets(e, now).map(open);
 }
 
 export type AttemptOutcome = { ok: boolean; statusCode: number | null; error: string | null; status: "PENDING" | "DELIVERED" | "FAILED"; attempt: number };

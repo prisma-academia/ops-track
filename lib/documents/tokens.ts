@@ -13,7 +13,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * JSON so the QR code stays readable on a thermal printout. The key is
  * derived from SESSION_SECRET, so rotating it invalidates every link.
  */
-export const DOCUMENT_KINDS = ["invoice", "receipt", "waybill", "statement"] as const;
+// "delivery" (UX-010 sweep): the fleet delivery invoice or, for a transfer, delivery note.
+export const DOCUMENT_KINDS = ["invoice", "receipt", "waybill", "statement", "delivery"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export type DocumentRef = {

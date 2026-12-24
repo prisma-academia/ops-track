@@ -8,7 +8,8 @@ import { canReadBrief, latestBrief } from "@/lib/ai/tenant-api";
 import { tasksFor, type Task } from "@/lib/tasks/inbox";
 import { DAY_STEPS, stationHome, stepOf } from "@/lib/tasks/home";
 import { loadWorkspaceAccess } from "@/lib/workspace/nav-server";
-import { formatDateTime, formatDecimal } from "@/lib/format";
+import { formatDateTime, formatDecimal, formatMoney } from "@/lib/format";
+import { procurementHome } from "@/lib/command/procurement-home";
 import { MorningBriefCard } from "@/components/ai/morning-brief-card";
 import { PageHeader } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
@@ -60,12 +61,15 @@ export default async function TodayPage() {
   const canApprove = actor.isOwner || hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_APPROVE.key);
   const showStations = modules.includes("STATION") && (canApprove || hasPermission(actor, PERMISSIONS.TENANT_STATION_DAY_OPERATE.key));
   const showBrief = canReadBrief(actor);
-  const [tasks, brief, me, policy, stations] = await Promise.all([
+  // UX-004 sweep: procurement home (depot stock and exposure) for fleet report readers.
+  const showProcurement = modules.includes("FLEET") && (actor.isOwner || access.fleetPermissions.has(PERMISSIONS.TENANT_FLEET_REPORTS_READ.key));
+  const [tasks, brief, me, policy, stations, procurement] = await Promise.all([
     tasksFor(actor, { orgId, modules }),
     showBrief ? latestBrief(actor.tenantId) : Promise.resolve(null),
     prisma.tenantUser.findUnique({ where: { id: actor.userId }, select: { firstName: true } }),
     getTenantPolicy(actor.tenantId),
     showStations ? stationHome({ tenantId: actor.tenantId, userId: actor.userId, orgId }) : Promise.resolve(null),
+    showProcurement ? procurementHome(actor.tenantId) : Promise.resolve(null),
   ]);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: policy.timezone }).format(new Date()));
   const total = tasks.reduce((n, t) => n + t.count, 0);
@@ -146,6 +150,52 @@ export default async function TodayPage() {
                 </tbody>
               </table>
             </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {procurement ? (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle className="text-base">Depot stock and exposure</CardTitle>
+            <Link href="/admin/fleet/exposure" className="text-sm text-primary hover:underline">Open</Link>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+              <div>
+                <dt className="text-xs text-muted-foreground">At the depot, not lifted</dt>
+                <dd className="font-semibold tabular-nums">{formatDecimal(procurement.atDepotLitres, 0)} L</dd>
+                <dd className="text-xs text-muted-foreground tabular-nums">{formatMoney(procurement.atDepotValue, { compact: procurement.atDepotValue >= 1_000_000 })}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Paid, not lifted</dt>
+                <dd className="font-semibold tabular-nums">{formatMoney(procurement.paidNotLifted, { compact: procurement.paidNotLifted >= 1_000_000 })}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">On trucks now</dt>
+                <dd className="font-semibold tabular-nums">{formatDecimal(procurement.inTransitLitres, 0)} L</dd>
+                <dd className="text-xs text-muted-foreground tabular-nums">{formatMoney(procurement.inTransitValue, { compact: procurement.inTransitValue >= 1_000_000 })}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Supplier credit notes</dt>
+                <dd className="font-semibold tabular-nums">{formatMoney(procurement.creditValue, { compact: procurement.creditValue >= 1_000_000 })}</dd>
+              </div>
+            </dl>
+            {procurement.staleOrders ? (
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                {formatDecimal(procurement.staleLitres, 0)} L on {procurement.staleOrders} order{procurement.staleOrders === 1 ? "" : "s"} waiting at the depot for over 30 days.
+              </p>
+            ) : null}
+            {procurement.depots.length ? (
+              <ul className="flex flex-col divide-y divide-border text-sm">
+                {procurement.depots.map((d) => (
+                  <li key={`${d.depot}|${d.productType}`} className="flex items-center justify-between gap-3 py-2">
+                    <span className="min-w-0 truncate">{d.depot} · {d.productType}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{formatDecimal(d.litres, 0)} L · oldest {d.oldestDays} d</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

@@ -86,6 +86,21 @@ export const FLAGS = {
     scopes: ["global", "plan", "tenant"],
     default: false,
   },
+  // Q15 (FIN-011): NRS e-invoicing stays in test and demo workspaces until a provider is contracted.
+  einvoice_test: {
+    kind: "feature",
+    label: "E-invoicing: test transport",
+    description: "Test and demo workspaces only. The workspace may turn e-invoicing on with the test transport: invoices get STUB- IRNs and nothing is sent to NRS. Off = the test transport is refused on the live server (it is always allowed in development).",
+    scopes: ["global", "plan", "tenant"],
+    default: false,
+  },
+  einvoice_nrs: {
+    kind: "feature",
+    label: "E-invoicing: live NRS submission",
+    description: "The workspace may send invoices to the real NRS e-invoicing API (validate, sign, confirm; real IRNs). Needs EINVOICE_TRANSPORT=nrs and the NRS keys on the server. Off = no live submission; invoices wait with a clear error.",
+    scopes: ["global", "plan", "tenant"],
+    default: false,
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FlagKey = keyof typeof FLAGS;

@@ -478,6 +478,11 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  // FIN-011 / Q15: the NRS e-invoicing transport (test transport only in test workspaces; live NRS only where switched on)
+  einvoice_transport_unavailable: 409,
+  einvoice_not_submitted: 409,
+  einvoice_provider_error: 502,
+  einvoice_nrs_identity_invalid: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -11,7 +11,7 @@ import { INVOICE_STATUS_LABEL, clientName } from "../labels";
 import { DocumentActions } from "@/components/documents/document-actions";
 import QRCode from "qrcode";
 import { getTaxProfile, loadRules, pickRule, taxOn } from "@/lib/tax/rules";
-import { eInvoiceFor } from "@/lib/tax/einvoice/service";
+import { desiredPaymentStatus, eInvoiceFor, eInvoiceNotesFor } from "@/lib/tax/einvoice/service";
 import { businessDateOf } from "@/lib/shared/time";
 import { EInvoiceRetry } from "./e-invoice-retry";
 import { paymentInstructions } from "@/lib/finance/pay-instructions";
@@ -32,9 +32,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!inv) notFound();
   // FIN-011: the business TIN, the NRS e-invoice (IRN and QR), and the WHT the client may withhold.
   // FIN-009: where to pay and which code to quote, printed on the invoice.
-  const [taxProfile, eInvoice, whtRules, pay] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES"), paymentInstructions(actor.tenantId, inv.client.id)]);
+  const [taxProfile, eInvoice, whtRules, pay, eNotes] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES"), paymentInstructions(actor.tenantId, inv.client.id), eInvoiceNotesFor(actor.tenantId, inv.id)]);
   const whtRule = pickRule(whtRules, { kind: "WHT", appliesTo: "SALES", day: businessDateOf(new Date()) });
   const qrSvg = eInvoice?.qrData ? await QRCode.toString(eInvoice.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 112 }) : null;
+  // FIN-011: NRS credit notes (credit notes raised on this invoice, or its cancellation) with their own IRN and QR.
+  const noteQrs = await Promise.all(eNotes.map((n) => (n.qrData ? QRCode.toString(n.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 80 }) : Promise.resolve(null))));
+  const wantPayment = desiredPaymentStatus({ status: inv.status, amountPaid: inv.amountPaid.toString(), creditedAmount: inv.creditedAmount.toString() });
+  const paymentBehind = eInvoice?.status === "SUBMITTED" && !!wantPayment && eInvoice.paymentStatus !== "PAID" && (eInvoice.paymentStatus !== wantPayment.status || Number(eInvoice.paymentAmount ?? 0) < wantPayment.paid);
   const balance = inv.status === "WRITTEN_OFF" ? 0 : Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
   // Q1: amountPaid counts payments and credit notes; show them apart.
   const credited = Number(inv.creditedAmount);
@@ -129,6 +133,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <>
                   <p>IRN <span className="font-mono">{eInvoice.irn}</span></p>
                   {eInvoice.provider === "stub" ? <p className="text-xs text-amber-700 dark:text-amber-400 print:hidden">Test IRN from the stub transport: not sent to NRS.</p> : null}
+                  {eInvoice.live ? <p className="text-xs text-muted-foreground">Signed by NRS{eInvoice.submittedAt ? ` on ${formatDate(eInvoice.submittedAt)}` : ""}. Scan the QR with the MBS 360 app to verify.</p> : null}
+                  <p className="text-xs text-muted-foreground print:hidden">
+                    Payment status at NRS: {eInvoice.paymentStatus ?? "PENDING"}{eInvoice.paymentSyncedAt ? ` (reported ${formatDate(eInvoice.paymentSyncedAt)})` : ""}
+                    {eInvoice.paymentSyncError ? <span className="text-amber-700 dark:text-amber-400">. Last report failed: {eInvoice.paymentSyncError}</span> : null}
+                  </p>
+                  {canWrite && paymentBehind ? <EInvoiceRetry invoiceId={inv.id} action="sync_payment" /> : null}
                 </>
               ) : (
                 <p className="text-muted-foreground print:hidden">
@@ -139,6 +149,33 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {canWrite && eInvoice?.status !== "SUBMITTED" ? <EInvoiceRetry invoiceId={inv.id} /> : null}
             </div>
             {qrSvg ? <div className="size-28 shrink-0" aria-label="E-invoice QR code" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : null}
+            {eNotes.length ? (
+              <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
+                <h3 className="text-xs font-medium text-muted-foreground">NRS credit notes</h3>
+                <ul className="flex flex-col gap-3">
+                  {eNotes.map((n, i) => {
+                    const noteQr = noteQrs[i];
+                    return (
+                      <li key={n.id} className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-col gap-0.5">
+                          <p>{n.kind === "CANCELLATION" ? "Cancellation" : "Credit note"} {n.noteNumber} · {formatMoney(Number(n.amount))}</p>
+                          {n.status === "SUBMITTED" && n.irn ? (
+                            <p className="text-xs">IRN <span className="font-mono">{n.irn}</span>{n.live ? "" : " (test, not sent to NRS)"}</p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground print:hidden">
+                              {n.status === "FAILED" ? `Not sent yet: ${n.lastError ?? "the provider failed"}.` : "Not sent yet."}
+                              {n.nextAttemptAt ? ` Next try ${formatDate(n.nextAttemptAt)}.` : ""}
+                            </p>
+                          )}
+                          {canWrite && n.status !== "SUBMITTED" ? <EInvoiceRetry invoiceId={inv.id} action="submit_note" noteId={n.id} /> : null}
+                        </div>
+                        {noteQr ? <div className="size-20 shrink-0" aria-label={`QR code for ${n.noteNumber}`} dangerouslySetInnerHTML={{ __html: noteQr }} /> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </section>
         ) : null}
         {inv.status === "CANCELLED" && inv.issuedAt && !inv.lines.length ? (

@@ -120,11 +120,13 @@ export async function setTaxRuleActive(tenantId: string, id: string, active: boo
 
 // ── Tax profile ─────────────────────────────────────────────────────────────
 
-export type TaxProfile = { tin: string | null; vatNumber: string | null; eInvoiceEnabled: boolean; eInvoiceProvider: string };
-export const DEFAULT_TAX_PROFILE: TaxProfile = { tin: null, vatNumber: null, eInvoiceEnabled: false, eInvoiceProvider: "stub" };
+/** nrsBusinessId / nrsServiceId: this taxpayer's NRS identity for the live transport (empty = the deployment defaults). */
+export type TaxProfile = { tin: string | null; vatNumber: string | null; eInvoiceEnabled: boolean; eInvoiceProvider: string; nrsBusinessId: string | null; nrsServiceId: string | null };
+export const DEFAULT_TAX_PROFILE: TaxProfile = { tin: null, vatNumber: null, eInvoiceEnabled: false, eInvoiceProvider: "stub", nrsBusinessId: null, nrsServiceId: null };
+const PROFILE_SELECT = { tin: true, vatNumber: true, eInvoiceEnabled: true, eInvoiceProvider: true, nrsBusinessId: true, nrsServiceId: true } as const;
 
 export async function getTaxProfile(tenantId: string): Promise<TaxProfile> {
-  const p = await prisma.tenantTaxProfile.findUnique({ where: { tenantId }, select: { tin: true, vatNumber: true, eInvoiceEnabled: true, eInvoiceProvider: true } });
+  const p = await prisma.tenantTaxProfile.findUnique({ where: { tenantId }, select: PROFILE_SELECT });
   return p ?? DEFAULT_TAX_PROFILE;
 }
 
@@ -136,7 +138,7 @@ export async function saveTaxProfile(tenantId: string, patch: Partial<TaxProfile
     where: { tenantId },
     create: { tenantId, ...next, updatedById: actorId },
     update: { ...patch, updatedById: actorId },
-    select: { tin: true, vatNumber: true, eInvoiceEnabled: true, eInvoiceProvider: true },
+    select: PROFILE_SELECT,
   });
   return { before, after: saved };
 }

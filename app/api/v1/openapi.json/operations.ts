@@ -916,4 +916,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
   { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
+  { method: "GET", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "An invoice's NRS e-invoice: submission, payment status, NRS credit notes, and the signed copy from NRS (live transport) (FIN-011, Q15)", spec: invoiceEInvoice.GET.spec },
 ];

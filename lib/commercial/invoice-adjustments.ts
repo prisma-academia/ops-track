@@ -8,6 +8,7 @@ import { recordTaxEntry } from "@/lib/tax/entries";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
 import { moneyString, roundMoney, toDecimal, ZERO_MONEY, type DecimalInput, type Money } from "@/lib/shared/money";
+import { queueCreditNoteEInvoiceQuietly } from "@/lib/tax/einvoice/service";
 
 /**
  * Q1/Q2 (FIN-001/FIN-002): money a client no longer owes on an invoice.
@@ -149,6 +150,8 @@ export async function issueCreditNote(input: { tenantId: string; invoiceId: stri
     return { adjustmentId, number, amount: moneyString(amount), invoiceNumber: inv.invoiceNumber, status: to, fromStatus: inv.status };
   });
   await postInvoiceAdjustmentQuietly(result.adjustmentId);
+  // FIN-011 (R2-1): the credit note also goes to NRS when the invoice has (or is waiting for) an IRN.
+  await queueCreditNoteEInvoiceQuietly(input.tenantId, result.adjustmentId);
   return result;
 }
 

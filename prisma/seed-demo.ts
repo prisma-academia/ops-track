@@ -6,6 +6,8 @@
  *   npm run seed:demo -- --days 90          # shorter history (default 120)
  *   npm run seed:demo -- --allow-mixed      # the database holds other workspaces too
  *   npm run seed:demo -- --confirm <db>     # required when NODE_ENV=production
+ *   npm run seed:demo -- --password <pw>    # demo login password (else DEMO_PASSWORD); for one-off
+ *                                           # container commands that cannot set env
  *
  * Two workspaces, both on a 30-day trial:
  *   demo-arewa-petroleum  four stations in Kano, Kaduna and Abuja (dips,
@@ -71,8 +73,8 @@ async function main() {
   const dbName = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
   const production = process.env.NODE_ENV === "production";
   if (production && arg("confirm") !== dbName) fail(`NODE_ENV is production: pass --confirm ${dbName || "<database-name>"} to write demo workspaces here.`);
-  const password = process.env.DEMO_PASSWORD || (production ? "" : DEV_DEFAULT_PASSWORD);
-  if (password.length < 12) fail("set DEMO_PASSWORD (12+ characters) for the demo logins.");
+  const password = arg("password") || process.env.DEMO_PASSWORD || (production ? "" : DEV_DEFAULT_PASSWORD);
+  if (password.length < 12) fail("set DEMO_PASSWORD or pass --password (12+ characters) for the demo logins.");
   const daysArg = Number(arg("days") ?? 120);
   if (!Number.isInteger(daysArg) || daysArg < 35 || daysArg > 400) fail("--days must be a whole number from 35 to 400.");
 
@@ -126,7 +128,7 @@ async function main() {
     console.log(`\nDone in ${((Date.now() - started) / 1000).toFixed(0)} s: ${journals} journals posted.`);
     console.log(`\nWorkspace ${DEMO_SLUGS[0]}:\n  ${station.logins.join("\n  ")}`);
     console.log(`\nWorkspace ${DEMO_SLUGS[1]}:\n  ${fleet.logins.join("\n  ")}`);
-    console.log(`\nPassword: ${process.env.DEMO_PASSWORD ? "the value of DEMO_PASSWORD" : `${DEV_DEFAULT_PASSWORD} (local default; set DEMO_PASSWORD to change it)`}`);
+    console.log(`\nPassword: ${arg("password") ? "the --password value" : process.env.DEMO_PASSWORD ? "the value of DEMO_PASSWORD" : `${DEV_DEFAULT_PASSWORD} (local default; set DEMO_PASSWORD to change it)`}`);
   } finally {
     await db.$disconnect();
   }

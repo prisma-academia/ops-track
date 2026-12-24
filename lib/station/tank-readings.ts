@@ -136,9 +136,19 @@ export const closingKind = (reason: string): TankReadingKind => (reason === "END
 const n = (v: unknown) => (v == null ? null : Number(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * STN-002: a waybill discharge's before and after dips are readings on the
+ * day's sheet too. They come from WaybillDipping (the receipt flow) rather
+ * than tank_readings, so they never become the day's opening or closing; the
+ * litres they add are already in `receipts` (DELIVERY movements).
+ */
+export type DischargeReadingKind = "DISCHARGE_BEFORE" | "DISCHARGE_AFTER";
+
 export type SheetReading = {
   id: string;
-  kind: TankReadingKind;
+  kind: TankReadingKind | DischargeReadingKind;
+  /** Discharge readings only: the waybill the product came on. */
+  waybillNumber?: string | null;
   liters: number;
   dipCm: number | null;
   waterCm: number | null;
@@ -199,14 +209,27 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
     }),
   ]);
   const tankIds = tanks.map((t) => t.id);
-  const before = tankIds.length
-    ? await prisma.tankReading.findMany({
-        where: { tenantId, tankId: { in: tankIds }, businessDate: { lt: date } },
-        orderBy: { recordedAt: "desc" },
-        distinct: ["tankId"],
-        select: { tankId: true, liters: true, liters15: true },
-      })
-    : [];
+  const [before, discharges] = tankIds.length
+    ? await Promise.all([
+        prisma.tankReading.findMany({
+          where: { tenantId, tankId: { in: tankIds }, businessDate: { lt: date } },
+          orderBy: { recordedAt: "desc" },
+          distinct: ["tankId"],
+          select: { tankId: true, liters: true, liters15: true },
+        }),
+        // STN-002: discharge dips taken on this business date (before-dip by when it
+        // was recorded, after-dip by when the product went in, as INV-002 times receipts).
+        prisma.waybillDipping.findMany({
+          where: {
+            tenantId,
+            tankId: { in: tankIds },
+            OR: [{ createdAt: { gte: start, lt: end } }, { dischargedAt: { gte: start, lt: end } }],
+          },
+          select: { id: true, tankId: true, beforeLiters: true, afterLiters: true, createdAt: true, dischargedAt: true, waybill: { select: { number: true } } },
+        }),
+      ])
+    : [[], []];
+  const dischargeReadings = dischargeSheetReadings(discharges, start, end);
   const carried = new Map(before.map((b) => [b.tankId, b]));
   const received = new Map(receipts.map((r) => [r.tankId, Number(r._sum.quantity ?? 0)]));
   const moved = new Map(transfers.map((r) => [r.tankId, Number(r._sum.quantity ?? 0)]));
@@ -247,20 +270,52 @@ export async function tankSheet(tenantId: string, stationId: string, day: Busine
       variancePct,
       tolerancePct,
       withinTolerance: variancePct === null ? null : Math.abs(variancePct) <= tolerancePct,
-      readings: mine.map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        liters: Number(r.liters),
-        dipCm: n(r.dipCm),
-        waterCm: n(r.waterCm),
-        waterLiters: n(r.waterLiters),
-        temperatureC: n(r.temperatureC),
-        liters15: n(r.liters15),
-        recordedAt: r.recordedAt.toISOString(),
-      })),
+      readings: [
+        ...mine.map((r): SheetReading => ({
+          id: r.id,
+          kind: r.kind,
+          liters: Number(r.liters),
+          dipCm: n(r.dipCm),
+          waterCm: n(r.waterCm),
+          waterLiters: n(r.waterLiters),
+          temperatureC: n(r.temperatureC),
+          liters15: n(r.liters15),
+          recordedAt: r.recordedAt.toISOString(),
+        })),
+        ...(dischargeReadings.get(t.id) ?? []),
+      ].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)),
     };
   });
   return { businessDate: String(day), mode: modeFor(policy, stationId), tanks: lines };
+}
+
+/**
+ * STN-002: waybill discharge dips as sheet readings, per tank. The before-dip
+ * counts when it was recorded and the after-dip when the product went in
+ * (`dischargedAt`, falling back to the row's time for old rows); each is kept
+ * only when it falls inside the day's window. Litres only (the receipt flow
+ * takes no cm yet).
+ */
+export function dischargeSheetReadings(
+  rows: { id: string; tankId: string; beforeLiters: unknown; afterLiters: unknown; createdAt: Date; dischargedAt: Date | null; waybill?: { number: string | null } | null }[],
+  start: Date,
+  end: Date,
+): Map<string, SheetReading[]> {
+  const inDay = (d: Date) => d >= start && d < end;
+  const out = new Map<string, SheetReading[]>();
+  const push = (tankId: string, r: SheetReading) => out.set(tankId, [...(out.get(tankId) ?? []), r]);
+  const blank = { dipCm: null, waterCm: null, waterLiters: null, temperatureC: null, liters15: null };
+  for (const d of rows) {
+    const waybillNumber = d.waybill?.number ?? null;
+    if (inDay(d.createdAt)) {
+      push(d.tankId, { id: `${d.id}:before`, kind: "DISCHARGE_BEFORE", waybillNumber, liters: Number(d.beforeLiters), ...blank, recordedAt: d.createdAt.toISOString() });
+    }
+    const afterAt = d.dischargedAt ?? d.createdAt;
+    if (d.afterLiters != null && inDay(afterAt)) {
+      push(d.tankId, { id: `${d.id}:after`, kind: "DISCHARGE_AFTER", waybillNumber, liters: Number(d.afterLiters), ...blank, recordedAt: afterAt.toISOString() });
+    }
+  }
+  return out;
 }
 
 /** The tank sheet of one station day (404 when the day isn't the station's). */

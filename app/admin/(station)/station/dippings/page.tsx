@@ -125,7 +125,7 @@ export default async function DippingsPage() {
     const expectedBefore = expectedOpeningBeforeSessionFromRows(
       session,
       sessions,
-      waybillDippings,
+      receiptRows, // INV-003: transfers count in the expected opening too
     );
     rows.push({
       id: `session-open-${session.id}`,
@@ -157,7 +157,7 @@ export default async function DippingsPage() {
       const after = Number(closing.closingLiters);
       const isFirstClosing = sortedClosings[0]?.id === closing.id;
       const expectedMinOpening = isFirstClosing
-        ? expectedOpeningBeforeSessionFromRows(session, sessions, waybillDippings)
+        ? expectedOpeningBeforeSessionFromRows(session, sessions, receiptRows)
         : null;
       const linkedSale = saleByClosingId.get(closing.id);
       const appliedPrice = Number(closing.appliedPrice);

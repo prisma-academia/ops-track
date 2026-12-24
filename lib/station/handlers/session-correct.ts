@@ -8,16 +8,31 @@ import { fetchExpectedOpeningBeforeSession } from "@/lib/dipping/session-context
 import { soldLitersForClosingInterval } from "@/lib/dipping/expected-opening";
 import { receiptLitres } from "@/lib/dipping/receipts";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
-import { correctReadingLiters } from "@/lib/station/tank-readings";
+import { correctReadingLiters, correctReadingMeasured } from "@/lib/station/tank-readings";
+import { litresFromEntry } from "@/lib/station/strapping-service";
 import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import type { StationRouteCtx } from "@/lib/station/route-ctx";
 
 /** Correcting a session's opening dip (moved out of the route, ARCH-003). */
 
-export const CorrectSchema = z.object({
-  closingLiters: z.coerce.number().nonnegative(),
-  reason: z.string().min(3).max(2000),
-});
+export const CorrectSchema = z
+  .object({
+    closingLiters: z.coerce.number().nonnegative().optional(),
+    reason: z.string().min(3).max(2000),
+    /**
+     * STN-002: the corrected closing dip in cm (with optional water dip and
+     * temperature), worked out through the tank's strapping chart like the
+     * closing correction. When given it replaces closingLiters and the reading
+     * keeps the cm it came from.
+     */
+    closingDipCm: z.coerce.number().nonnegative().max(2000).optional(),
+    closingWaterCm: z.coerce.number().nonnegative().max(2000).optional(),
+    closingTemperatureC: z.coerce.number().min(-10).max(60).optional(),
+  })
+  .refine((b) => b.closingLiters !== undefined || b.closingDipCm !== undefined, {
+    message: "Give the closing in litres or in cm.",
+    path: ["closingLiters"],
+  });
 
 export async function correctDippingSession({ actor, params, body, meta }: StationRouteCtx<z.output<typeof CorrectSchema>>) {
   const { id: stationId, sessionId } = params;
@@ -59,10 +74,16 @@ export async function correctDippingSession({ actor, params, body, meta }: Stati
     );
   }
 
+  // STN-002: a closing given in cm is worked out through the tank's strapping chart.
+  const closingEntry =
+    body.closingDipCm === undefined
+      ? null
+      : await litresFromEntry({ tenantId: actor.tenantId, tankId: session.tankId, product: session.tank.productType, dipCm: body.closingDipCm, waterCm: body.closingWaterCm, temperatureC: body.closingTemperatureC });
+
   const oldOpening = session.openingLiters.toNumber();
   const oldClosing = closing.closingLiters.toNumber();
   const newOpening = expectedOpening;
-  const newClosing = body.closingLiters;
+  const newClosing = closingEntry ? closingEntry.liters : body.closingLiters!;
   // INV-002: product received since the session opened counts towards what was available to sell.
   const received = await receiptLitres(prisma, { tenantId: actor.tenantId, tankId: session.tankId, after: session.openedAt, upTo: closing.recordedAt });
   const newLitersSold = soldLitersForClosingInterval(newOpening + received, newClosing);
@@ -82,7 +103,8 @@ export async function correctDippingSession({ actor, params, body, meta }: Stati
     });
     // STN-002: keep the day's tank sheet in step.
     await correctReadingLiters(tx, "DippingSession", session.id, newOpening);
-    await correctReadingLiters(tx, "DippingClosing", closing.id, newClosing);
+    if (closingEntry?.measured) await correctReadingMeasured(tx, "DippingClosing", closing.id, newClosing, closingEntry.measured);
+    else await correctReadingLiters(tx, "DippingClosing", closing.id, newClosing);
 
     const price = salesLog.pricePerLiter.toNumber();
     const expectedAmount = newLitersSold * price;
@@ -150,8 +172,9 @@ export async function correctDippingSession({ actor, params, body, meta }: Stati
       oldOpening,
       newOpening,
       oldClosing,
-      newClosing: body.closingLiters,
+      newClosing,
       salesLogId: salesLog.id,
+      ...(closingEntry?.measured ? { closingDipCm: closingEntry.measured.dipCm, chartVersion: closingEntry.measured.chartVersion } : {}),
     } as object,
     ip: meta.ip,
     userAgent: meta.userAgent,

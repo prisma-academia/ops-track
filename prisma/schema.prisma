@@ -495,6 +495,7 @@ model TenantUser {
   resolvedTickets         Ticket[]              @relation("TicketResolver")
   verifiedTickets         Ticket[]              @relation("TicketVerifier")
   approvedTickets         Ticket[]              @relation("TicketApprover")
+  chargedTickets          Ticket[]              @relation("TicketChargedTo")
   recordedWaybills        Waybill[]
   attendantShifts         ShiftLog[]            @relation("AttendantShifts")
   reconciledShifts        ShiftLog[]            @relation("ReconciledShifts")
@@ -1557,11 +1558,19 @@ model Ticket {
   verifiedBy      TenantUser?       @relation("TicketVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
   closedAt        DateTime?
 
+  /// EXC-001 (US-4.4): a shortage resolved as STAFF_RECEIVABLE names the staff
+  /// member who owes it and the amount; the per-attendant staff receivables
+  /// register reads these (the day already booked the total to 1210).
+  chargedToId   String?
+  chargedTo     TenantUser? @relation("TicketChargedTo", fields: [chargedToId], references: [id], onDelete: SetNull)
+  chargedAmount Decimal?    @db.Decimal(14, 2)
+
   @@index([tenantId])
   @@index([tenantId, status, dueAt])
   @@index([ownerId])
   @@index([stationId])
   @@index([raisedById])
+  @@index([tenantId, chargedToId])
   @@index([approvedById])
   @@index([parentTicketId])
   @@map("tickets")

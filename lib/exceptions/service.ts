@@ -7,6 +7,8 @@ import { ACTIVE_EXCEPTION_STATUSES, EXCEPTION_RULES, SLA_HOURS, dueAtFor } from 
 import { checkResolutionFits, postResolution } from "./postings";
 import { applyPumpStep } from "./pump-repair";
 import { raiseRecalibrationTasks } from "./recalibration";
+import { tenantScope } from "@/lib/db/repositories";
+import { resolveStaffCharge } from "./staff-receivables";
 
 /**
  * EXC-001 (L13): the exception lifecycle on tickets. Worker-safe (no next/*).
@@ -32,6 +34,9 @@ export type ExceptionInput = {
   severity?: ExceptionSeverity;
   resolutionType?: string;
   remark?: string;
+  /** EXC-001 (US-4.4): STAFF_RECEIVABLE only: who owes the shortage and how much (defaults from the source). */
+  chargedToId?: string | null;
+  chargedAmount?: number | null;
   now?: Date;
 };
 
@@ -65,7 +70,11 @@ export async function actOnException(input: ExceptionInput) {
     }
     if (!remark) throw new DomainError(400, "remark_required", "Say what was done.");
     await checkResolutionFits(t, input.resolutionType);
-    data = { ...data, resolutionType: input.resolutionType, resolvedById: input.actorId, resolvedAt: now, remark };
+    // US-4.4: charging a shortage to staff names who owes it; any other resolution clears a charge.
+    const charge = input.resolutionType === "STAFF_RECEIVABLE"
+      ? await resolveStaffCharge(tenantScope(), t, { chargedToId: input.chargedToId, chargedAmount: input.chargedAmount })
+      : { chargedToId: null, chargedAmount: null };
+    data = { ...data, resolutionType: input.resolutionType, resolvedById: input.actorId, resolvedAt: now, remark, ...charge };
   } else {
     // verify / reject_resolution: someone other than the resolver (SoD).
     if (t.resolvedById && t.resolvedById === input.actorId) {
@@ -74,7 +83,7 @@ export async function actOnException(input: ExceptionInput) {
     if (input.action === "verify") data = { ...data, verifiedById: input.actorId, closedAt: now };
     else {
       if (!remark) throw new DomainError(400, "remark_required", "Say why the resolution is not accepted.");
-      data = { ...data, resolutionType: null, resolvedById: null, resolvedAt: null, dueAt: dueAtFor(t.severity, now) };
+      data = { ...data, resolutionType: null, resolvedById: null, resolvedAt: null, chargedToId: null, chargedAmount: null, dueAt: dueAtFor(t.severity, now) };
     }
   }
 

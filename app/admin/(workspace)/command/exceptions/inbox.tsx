@@ -22,6 +22,8 @@ type Item = {
   escalationLevel: number; resolutionType: string | null; resolvedById: string | null; remark: string | null;
   station: { id: string; name: string }; owner: Person | null;
   pump: { id: string; name: string; status: PumpStatus } | null;
+  /** US-4.4: STAFF_RECEIVABLE resolutions name who owes the shortage. */
+  chargedTo?: Person | null; chargedAmount?: number | null;
   actions: Action[];
 };
 type FleetItem = {
@@ -89,6 +91,8 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
   const [severity, setSeverity] = useState<Severity>("MEDIUM");
   const [resolution, setResolution] = useState<string>("");
   const [remark, setRemark] = useState("");
+  const [chargedToId, setChargedToId] = useState<string>("");
+  const [chargedAmount, setChargedAmount] = useState("");
   const [pending, setPending] = useState(false);
 
   const rows = useMemo<Row[]>(() => {
@@ -118,6 +122,8 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
     setSeverity(item.severity);
     setResolution("");
     setRemark("");
+    setChargedToId("");
+    setChargedAmount("");
   }
 
   async function submit() {
@@ -128,6 +134,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
       action,
       ...(action === "triage" ? { ownerId: ownerId || null, severity } : {}),
       ...(action === "resolve" ? { resolutionType: resolution } : {}),
+      ...(action === "resolve" && resolution === "STAFF_RECEIVABLE" ? { chargedToId: chargedToId || null, ...(chargedAmount.trim() ? { chargedAmount: Number(chargedAmount.replace(/,/g, "")) } : {}) } : {}),
       ...(remark.trim() ? { remark: remark.trim() } : {}),
     });
     setPending(false);
@@ -226,6 +233,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                   {r.type === "ticket" ? `${r.item.station.name} · ${name(r.item.owner)} · ` : ""}
                   <span className={r.overdue ? "text-destructive" : undefined} title={formatDateTime(r.dueAt)}>{clock(r.dueAt, nowMs)}</span>
                   {r.type === "ticket" && r.item.resolutionType ? ` · ${RESOLUTION_LABEL[r.item.resolutionType] ?? r.item.resolutionType}` : ""}
+                  {r.type === "ticket" && r.item.chargedTo ? ` (${name(r.item.chargedTo)}${r.item.chargedAmount != null ? `, ₦${r.item.chargedAmount.toLocaleString("en-NG")}` : ""})` : ""}
                   {r.type === "ticket" && r.item.category === "EQUIPMENT_FAULT" && r.item.pump ? ` · ${r.item.pump.name} ${PUMP_STATUS_LABEL[r.item.pump.status]}` : ""}
                 </p>
               </div>
@@ -284,6 +292,22 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                     </Select>
                     {resolveNote ? <p className="text-xs text-muted-foreground">{resolveNote}</p> : null}
                   </div>
+                ) : null}
+                {open.action === "resolve" && resolution === "STAFF_RECEIVABLE" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="exc-charged">Who owes it?</Label>
+                      <Select value={chargedToId} onValueChange={(v) => setChargedToId(v ?? "")}>
+                        <SelectTrigger id="exc-charged"><SelectValue placeholder="Choose the staff member" /></SelectTrigger>
+                        <SelectContent>{staff.map((p) => <SelectItem key={p.id} value={p.id}>{name(p)}</SelectItem>)}</SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">For a shift handover, leave empty to charge the outgoing supervisor.</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="exc-charged-amount">Amount (₦)</Label>
+                      <input id="exc-charged-amount" inputMode="decimal" className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={chargedAmount} onChange={(e) => setChargedAmount(e.target.value)} placeholder="Leave empty to use the recorded shortage" />
+                    </div>
+                  </>
                 ) : null}
                 {verifyNote ? <p className="rounded-md border border-border bg-muted/40 p-3 text-sm">{verifyNote}</p> : null}
                 {pumpNote ? <p className="rounded-md border border-border bg-muted/40 p-3 text-sm">{pumpNote}</p> : null}

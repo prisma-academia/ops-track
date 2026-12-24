@@ -12,6 +12,9 @@ const Body = z.object({
   severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
   resolutionType: z.string().trim().min(1).max(40).optional(),
   remark: z.string().trim().max(2000).optional(),
+  /** EXC-001 (US-4.4): STAFF_RECEIVABLE only. */
+  chargedToId: z.string().min(1).nullish(),
+  chargedAmount: z.coerce.number().positive().max(1_000_000_000).nullish(),
 });
 
 /** EXC-001: move an exception through triage → investigation → resolution → verification. */
@@ -26,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await audit({
       actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId,
       action: `exception.${body.action}`, targetType: "Ticket", targetId: id,
-      after: { status: ticket.status, severity: ticket.severity, resolutionType: ticket.resolutionType, journalId: ticket.journalId, pump: ticket.pump },
+      after: { status: ticket.status, severity: ticket.severity, resolutionType: ticket.resolutionType, journalId: ticket.journalId, pump: ticket.pump, ...(ticket.chargedToId ? { chargedToId: ticket.chargedToId, chargedAmount: Number(ticket.chargedAmount) } : {}) },
       ip: meta.ip, userAgent: meta.userAgent,
     });
     return ok({ ticket, journalId: ticket.journalId, pump: ticket.pump });

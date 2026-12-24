@@ -439,6 +439,8 @@ export const ERROR_CATALOGUE = {
   // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
   webhook_signature_invalid: 400,
   webhook_not_configured: 503,
+  // EXC-001 (US-4.4): a STAFF_RECEIVABLE resolution without a staff member or amount
+  staff_charge_required: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

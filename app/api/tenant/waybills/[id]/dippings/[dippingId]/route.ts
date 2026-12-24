@@ -10,11 +10,14 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { reconcileTankCurrentLiters } from "@/lib/inventory/tank-balance";
 import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
+import { DischargeCmFields, dischargeLitres } from "@/lib/dipping/discharge-cm";
 
 const UpdateWaybillDippingSchema = z.object({
   tankId: z.string().min(1).optional(),
-  beforeLiters: z.coerce.number().nonnegative("Before liters must be a positive number or zero."),
-  afterLiters: z.coerce.number().nonnegative("After liters must be a positive number or zero."),
+  // STN-002: litres as read, or the dips in cm (with water) through the tank's strapping chart.
+  beforeLiters: z.coerce.number().nonnegative("Before liters must be a positive number or zero.").optional().nullable(),
+  afterLiters: z.coerce.number().nonnegative("After liters must be a positive number or zero.").optional().nullable(),
+  ...DischargeCmFields,
   // Q24: optional; leaving them out keeps what was recorded, null clears them.
   temperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
   density15: z.coerce.number().min(653).max(1075).optional().nullable(),
@@ -42,12 +45,8 @@ export async function PATCH(
       throw new DomainError(403, "forbidden", "You do not have permission to edit waybill dippings.");
     }
 
-    const body = UpdateWaybillDippingSchema.parse(await request.json());
+    const input = UpdateWaybillDippingSchema.parse(await request.json());
     const meta = requestMeta(request);
-
-    if (body.afterLiters <= body.beforeLiters) {
-      throw new DomainError(400, "invalid_liters", "After liters must be greater than before liters.");
-    }
 
     const dipping = await prisma.waybillDipping.findUnique({
       where: { id: dippingId },
@@ -66,7 +65,7 @@ export async function PATCH(
       throw new DomainError(404, "not_found", "Waybill dipping not found.");
     }
 
-    const targetTankId = body.tankId || dipping.tankId;
+    const targetTankId = input.tankId || dipping.tankId;
     const targetTank = await prisma.tank.findUnique({
       where: { id: targetTankId },
     });
@@ -85,6 +84,14 @@ export async function PATCH(
         "product_mismatch",
         `Tank "${targetTank.name}" product type (${targetTank.productType}) does not match waybill product (${dipping.waybill.productType}).`
       );
+    }
+
+    // STN-002: cm dips become the chart's net litres (water removed).
+    const litres = await dischargeLitres(actor.tenantId, targetTank, input);
+    if (litres.afterLiters == null) throw new DomainError(400, "validation_error", "Enter the after-discharge dip in litres or in centimetres.");
+    const body = { ...input, beforeLiters: litres.beforeLiters, afterLiters: litres.afterLiters };
+    if (body.afterLiters <= body.beforeLiters) {
+      throw new DomainError(400, "invalid_liters", "After liters must be greater than before liters.");
     }
 
     if (body.afterLiters > Number(targetTank.capacity)) {
@@ -125,6 +132,7 @@ export async function PATCH(
           afterLiters: body.afterLiters,
           ...(body.temperatureC !== undefined ? { temperatureC: body.temperatureC } : {}),
           ...(body.density15 !== undefined ? { density15: body.density15 } : {}),
+          ...litres.measured,
           ...(dipping.dischargedAt ? {} : { dischargedAt: new Date(), sessionId: openSession?.id ?? null }),
         },
       });
@@ -231,6 +239,7 @@ export async function PATCH(
         afterLiters: body.afterLiters,
         netDischarged: newNet,
         totalAllocationReceived: result.totalReceived,
+        ...litres.measured,
         reason: body.reason,
       } as object,
       ip: meta.ip,

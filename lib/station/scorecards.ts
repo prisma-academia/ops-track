@@ -18,7 +18,7 @@ export const ScorecardQuery = z.object({
   stationId: z.string().min(1).optional(),
 });
 
-export async function attendantScorecards(input: { tenantId: string; from?: BusinessDate; to?: BusinessDate; stationId?: string | null; orgId?: string | null; now?: Date }) {
+export async function attendantScorecards(input: { tenantId: string; from?: BusinessDate; to?: BusinessDate; stationId?: string | null; orgId?: string | null; /** Only these stations (the "my card" view). */ stationIds?: string[] | null; now?: Date }) {
   const policy = await getTenantPolicy(input.tenantId);
   const today = businessDateOf(input.now ?? new Date(), policy.timezone);
   const to = input.to ?? today;
@@ -27,7 +27,11 @@ export async function attendantScorecards(input: { tenantId: string; from?: Busi
   if (daysBetween(from, to) >= MAX_SCORECARD_DAYS) throw new DomainError(400, "validation_error", `Choose at most ${MAX_SCORECARD_DAYS} days.`);
 
   const stations = await prisma.station.findMany({
-    where: { tenantId: input.tenantId, ...(input.orgId ? { organizationId: input.orgId } : {}), ...(input.stationId ? { id: input.stationId } : {}) },
+    where: {
+      tenantId: input.tenantId,
+      ...(input.orgId ? { organizationId: input.orgId } : {}),
+      ...(input.stationId ? { id: input.stationId } : input.stationIds ? { id: { in: input.stationIds } } : {}),
+    },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
@@ -111,3 +115,30 @@ export async function attendantScorecards(input: { tenantId: string; from?: Busi
 }
 
 export type AttendantScorecardsResult = Awaited<ReturnType<typeof attendantScorecards>>;
+
+/**
+ * Q26 follow-up ("my card"): the signed-in attendant's own scorecard, and
+ * nobody else's. Scored against the stations they worked at in the period, so
+ * "share of shortages" and the speed comparison stay meaningful, but only
+ * their own card is returned: no colleague names, no per-person figures.
+ */
+export async function myScorecard(input: { tenantId: string; userId: string; from?: BusinessDate; to?: BusinessDate; now?: Date }) {
+  const policy = await getTenantPolicy(input.tenantId);
+  const to = input.to ?? businessDateOf(input.now ?? new Date(), policy.timezone);
+  const from = input.from ?? addDays(to, -29);
+  if (daysBetween(from, to) < 0) throw new DomainError(400, "validation_error", "The start date must be on or before the end date.");
+  if (daysBetween(from, to) >= MAX_SCORECARD_DAYS) throw new DomainError(400, "validation_error", `Choose at most ${MAX_SCORECARD_DAYS} days.`);
+
+  const worked = await prisma.shiftLog.findMany({
+    where: { tenantId: input.tenantId, attendantId: input.userId, closingMeter: { not: null }, shiftDate: { gte: toDbDate(from), lte: toDbDate(to) } },
+    distinct: ["nozzleId"],
+    select: { nozzle: { select: { pump: { select: { stationId: true } } } } },
+    take: 500,
+  });
+  const stationIds = [...new Set(worked.map((w) => w.nozzle.pump.stationId))];
+  if (!stationIds.length) return { from, to, cashTolerance: policy.tolerances.cashShort, card: null };
+  const all = await attendantScorecards({ tenantId: input.tenantId, from, to, stationIds, now: input.now });
+  return { from, to, cashTolerance: all.cashTolerance, card: all.cards.find((c) => c.attendantId === input.userId) ?? null };
+}
+
+export type MyScorecardResult = Awaited<ReturnType<typeof myScorecard>>;

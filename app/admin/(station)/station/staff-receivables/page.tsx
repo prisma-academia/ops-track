@@ -5,7 +5,8 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
 import { DomainError } from "@/lib/api/domain-error";
 import { tenantScope } from "@/lib/db/repositories";
-import { parseBusinessDate } from "@/lib/shared/time";
+import { businessDateOf, parseBusinessDate } from "@/lib/shared/time";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 import { formatDateTime } from "@/lib/format";
 import { staffReceivables } from "@/lib/exceptions/staff-receivables";
 import { PageHeader } from "@/components/shell";
@@ -13,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, Money, StatusBadge } from "@/components/ds";
+import { RecordRepayment } from "./record-repayment";
 
 export const metadata: Metadata = { title: "Staff receivables" };
 
@@ -21,11 +23,14 @@ type Register = Awaited<ReturnType<typeof staffReceivables>>;
 /**
  * EXC-001 (US-4.4): what each staff member owes for cash shortages charged to
  * them from the exceptions inbox, verified and awaiting verification.
+ * R2-2: day approvers and owners only; repayments (cash or payroll) lower
+ * what each person still owes.
  */
 export default async function StaffReceivablesPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; stationId?: string }> }) {
-  const actor = await requireTenantPage(PERMISSIONS.TENANT_TICKETS_READ.key, "STATION");
+  const actor = await requireTenantPage(PERMISSIONS.TENANT_STATION_DAY_APPROVE.key, "STATION"); // R2-2: day approvers and owners only
   const sp = await searchParams;
   const orgId = await resolveActiveOrgId(actor);
+  const today = businessDateOf(new Date(), (await getTenantPolicy(actor.tenantId)).timezone);
 
   let result: Register | null = null;
   let error: string | null = null;
@@ -51,7 +56,8 @@ export default async function StaffReceivablesPage({ searchParams }: { searchPar
       <p className="text-sm text-muted-foreground">
         Cash shortages resolved as &ldquo;charge to staff&rdquo; in the <Link href="/admin/command/exceptions" className="text-primary hover:underline">exceptions inbox</Link>,
         per person. The station day already put each shortage on staff receivables; this shows who owes what. A charge counts as verified once someone
-        other than the resolver has checked it.
+        other than the resolver has checked it. Record a repayment when the person pays back in cash or through a pay deduction; &ldquo;Still owed&rdquo;
+        counts every charge and repayment, whatever the period.
       </p>
 
       <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Register period">
@@ -88,9 +94,15 @@ export default async function StaffReceivablesPage({ searchParams }: { searchPar
 
       {result ? (
         <>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="People charged">{result.lines.length}</Stat>
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <Stat label="People">{result.lines.length}</Stat>
             <Stat label="Shortages">{result.totals.count}</Stat>
+            <Stat label="Repaid in period">
+              <Money value={result.totals.repaid} decimals={0} />
+            </Stat>
+            <Stat label="Still owed">
+              <Money value={result.totals.outstanding} decimals={0} />
+            </Stat>
             <Stat label="Verified">
               <Money value={result.totals.verified} decimals={0} />
             </Stat>
@@ -110,13 +122,18 @@ export default async function StaffReceivablesPage({ searchParams }: { searchPar
                       <div>
                         <CardTitle className="text-base">{l.user.name}</CardTitle>
                         <p className="text-xs text-muted-foreground">
-                          {l.count} shortage{l.count === 1 ? "" : "s"}
+                          {l.count} shortage{l.count === 1 ? "" : "s"} in period (<Money value={l.total} decimals={0} />)
+                          {l.repaid ? <> · repaid <Money value={l.repaid} decimals={0} /></> : null}
                           {l.user.active ? "" : " · no longer active"}
                         </p>
                       </div>
-                      <span className="text-lg font-semibold tabular-nums">
-                        <Money value={l.total} decimals={0} />
-                      </span>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-lg font-semibold tabular-nums" title="Still owed, all time">
+                          <Money value={l.outstanding} decimals={0} />
+                        </span>
+                        <span className="text-xs text-muted-foreground">still owed</span>
+                        <RecordRepayment user={{ id: l.user.id, name: l.user.name }} outstanding={l.outstanding} stations={result.stations} today={today} />
+                      </div>
                     </CardHeader>
                     <CardContent>
                       <ul className="divide-y divide-border text-sm">
@@ -135,6 +152,24 @@ export default async function StaffReceivablesPage({ searchParams }: { searchPar
                               <StatusBadge tone={i.verified ? "success" : "warning"}>{i.verified ? "Verified" : "Awaiting verification"}</StatusBadge>
                               <span className="tabular-nums">
                                 <Money value={i.amount} decimals={0} />
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                        {l.repayments.map((p) => (
+                          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                            <div className="min-w-0">
+                              <span className="block truncate">{p.method === "CASH" ? "Repaid in cash" : "Deducted from pay"}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {p.paidOn}
+                                {p.station ? ` · ${p.station.name}` : ""}
+                                {p.note ? ` · ${p.note}` : ""}
+                              </span>
+                            </div>
+                            <span className="flex items-center gap-2">
+                              <StatusBadge tone="info">{p.method === "CASH" ? (p.posted ? "In the books" : "Not posted") : "Payroll"}</StatusBadge>
+                              <span className="tabular-nums">
+                                <Money value={-p.amount} signed decimals={0} />
                               </span>
                             </span>
                           </li>

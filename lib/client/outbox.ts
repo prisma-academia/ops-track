@@ -1,4 +1,4 @@
-import { apiPost } from "@/lib/client/api";
+import { apiPost, newIdempotencyKey, type ApiResponse } from "@/lib/client/api";
 
 /**
  * UX-012 (`todov1/11` §6): the web outbox for field screens. A write that
@@ -103,6 +103,23 @@ export async function removeOutbox(id: string): Promise<void> {
 
 async function put(item: OutboxItem) {
   await tx("readwrite", (s) => s.put(item));
+}
+
+/**
+ * UX-012 (station receipt and expense forms): send a write, and when the
+ * network is down queue it on this device with the key it was sent with, so
+ * the replay is applied once. Never queues a body carrying a driver PIN or code
+ * (Q3), and only routes that honour the Idempotency-Key may use it. The caller
+ * keeps `key` across a person's retries of the same submission.
+ */
+export async function postOrQueue<T>(input: { url: string; body: unknown; label: string; key?: string }): Promise<{ queued: false; res: ApiResponse<T> } | { queued: true; item: OutboxItem }> {
+  const key = input.key ?? newIdempotencyKey();
+  const res = await apiPost<T>(input.url, input.body, { idempotencyKey: key, retries: 1, timeoutMs: 20_000 });
+  if (res.error && isOfflineError(res.error) && outboxSupported() && !carriesDriverProof(input.body)) {
+    const item = await enqueueOutbox({ url: input.url, body: input.body, idempotencyKey: key, label: input.label });
+    return { queued: true, item };
+  }
+  return { queued: false, res };
 }
 
 /** A network-level failure: the write may or may not have reached the server, so it is safe to keep and replay. */

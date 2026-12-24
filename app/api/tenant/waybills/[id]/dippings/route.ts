@@ -9,11 +9,15 @@ import { StockMovementService } from "@/lib/inventory/stock-movement-service";
 import { recomputeTransportLoss } from "@/lib/fleet/transport-volume";
 import { checkAndCreateVarianceTicket } from "@/lib/variance";
 import { matchReceipt } from "@/lib/receiving/three-way-match";
+import { idempotent } from "@/lib/api/idempotency";
+import { DischargeCmFields, dischargeLitres, type DischargeLitres } from "@/lib/dipping/discharge-cm";
 const CreateWaybillDippingSchema = z.object({
   dippings: z.array(z.object({
     tankId: z.string().min(1),
-    beforeLiters: z.coerce.number().nonnegative(),
+    // STN-002: litres as read, or the dips in cm (with water) through the tank's strapping chart.
+    beforeLiters: z.coerce.number().nonnegative().optional().nullable(),
     afterLiters: z.coerce.number().nonnegative().optional().nullable(),
+    ...DischargeCmFields,
     observations: z.string().optional().nullable(),
     // Q24: product temperature at the discharge dip (°C) and density at 15 °C (kg/m³), both optional.
     temperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
@@ -22,7 +26,7 @@ const CreateWaybillDippingSchema = z.object({
   completeWithShortage: z.boolean().optional().default(false),
 });
 
-export async function POST(
+async function postHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -67,6 +71,14 @@ export async function POST(
         throw new DomainError(404, "not_found", "One or more tanks not found or belong to a different station.");
       }
     }
+    // STN-002: dips entered in cm become the chart's net litres (water removed) before any check.
+    const dips: (Omit<(typeof body.dippings)[number], "beforeLiters" | "afterLiters"> & { beforeLiters: number; afterLiters: number | null; measured: DischargeLitres["measured"] })[] = [];
+    for (const dip of body.dippings) {
+      const tank = tanks.find((t) => t.id === dip.tankId)!;
+      const l = await dischargeLitres(actor.tenantId, tank, dip);
+      dips.push({ ...dip, beforeLiters: l.beforeLiters, afterLiters: l.afterLiters, measured: l.measured });
+    }
+
     // INV-002 (US-5.3): discharge is allowed while a tank's session is open; the receipt is
     // attributed to that session and counted in its sold-litres maths.
     const openSessions = await prisma.dippingSession.findMany({
@@ -105,7 +117,7 @@ export async function POST(
     }
 
     // Validate capacity limits before entering transaction
-    for (const dip of body.dippings) {
+    for (const dip of dips) {
       if (dip.afterLiters !== null && dip.afterLiters !== undefined) {
         if (dip.afterLiters <= dip.beforeLiters) {
           throw new DomainError(
@@ -132,7 +144,7 @@ export async function POST(
       const createdDippings = [];
       let totalNetDischarged = 0;
 
-      for (const dip of body.dippings) {
+      for (const dip of dips) {
         const dipping = await tx.waybillDipping.create({
           data: {
             tenantId: actor.tenantId,
@@ -144,6 +156,7 @@ export async function POST(
             observations: dip.observations || null,
             temperatureC: dip.temperatureC ?? null,
             density15: dip.density15 ?? null,
+            ...dip.measured,
             recordedById: actor.userId,
             dischargedAt: dip.afterLiters != null ? new Date() : null,
             sessionId: openSessionByTank.get(dip.tankId) ?? null,
@@ -186,7 +199,7 @@ export async function POST(
       }
 
       const updateData: any = {};
-      if (totalNetDischarged > 0 || body.dippings.some(d => d.afterLiters !== null && d.afterLiters !== undefined)) {
+      if (totalNetDischarged > 0 || dips.some(d => d.afterLiters !== null && d.afterLiters !== undefined)) {
         updateData.litersReceived = currentReceived;
       }
       if (shouldComplete) {
@@ -236,8 +249,8 @@ export async function POST(
       after: {
         waybillAllocationId,
         waybillId: allocation.waybillId,
-        dippingsCount: body.dippings.length,
-        dippings: body.dippings,
+        dippingsCount: dips.length,
+        dippings: dips,
         completed: result.completed,
         variance: result.variance,
       } as object,
@@ -269,3 +282,6 @@ export async function POST(
     return handleError(e);
   }
 }
+
+/** UX-012: a discharge queued offline replays with its Idempotency-Key and is applied once (ARCH-007). */
+export const POST = idempotent(postHandler);

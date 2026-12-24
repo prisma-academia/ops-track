@@ -149,6 +149,7 @@ export default async function SalesReportDetailsPage({
     sessionId: string;
     tankName: string;
     closingLiters: number;
+    tankId: string;
   };
 
   let dippingContext: DippingUiContext | null = null;
@@ -164,6 +165,7 @@ export default async function SalesReportDetailsPage({
       sessionId: session.id,
       tankName: session.tank.name,
       closingLiters: Number(linkedDippingClosing.closingLiters),
+      tankId: session.tankId,
     };
     dippingContext = base;
     if (

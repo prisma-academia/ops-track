@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +43,8 @@ import {
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import { FilePreviewButton } from "@/components/file-viewer-modal";
-import { apiPost } from "@/lib/client/api";
+import { apiPost, newIdempotencyKey } from "@/lib/client/api";
+import { postOrQueue } from "@/lib/client/outbox";
 import { toast } from "sonner";
 import { TableInsightCards, type TableInsightStat } from "@/components/tables";
 import { ReasonDialog } from "@/components/ds";
@@ -132,6 +133,8 @@ export function ExpensesManager({
   const [createAmount, setCreateAmount] = useState<string>("");
   const [createDescription, setCreateDescription] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // UX-012: one Idempotency-Key per submission, kept while the person retries the same expense.
+  const submission = useRef<{ key: string; fingerprint: string } | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
 
   const [openStationSelect, setOpenStationSelect] = useState(false);
@@ -205,14 +208,32 @@ export function ExpensesManager({
 
     setIsSubmitting(true);
     try {
-      const res = await apiPost<{ expense: ExpenseRow }>("/api/tenant/expenses", {
+      // UX-012: with no network the expense waits on this device and sends itself (once) when the connection is back.
+      const body = {
         stationId: createStationId,
         category: createCategory,
         paymentMethod: createPaymentMethod,
         amount: amt,
         description: createDescription.trim(),
         bankAccountId: createPaymentMethod === "CASH" ? null : createBankAccountId,
+      };
+      const fingerprint = JSON.stringify(body);
+      if (submission.current?.fingerprint !== fingerprint) submission.current = { key: newIdempotencyKey(), fingerprint };
+      const sent = await postOrQueue<{ expense: ExpenseRow }>({
+        url: "/api/tenant/expenses",
+        body,
+        key: submission.current.key,
+        label: `Expense ₦${amt.toLocaleString("en-NG")}: ${createDescription.trim().slice(0, 40)}`,
       });
+      if (sent.queued || !sent.res.error || (sent.res.error.status ?? 500) < 500) submission.current = null;
+      if (sent.queued) {
+        toast.success("No connection: the expense is queued on this device and will be sent when the network is back.");
+        closeDialog();
+        setCreateAmount("");
+        setCreateDescription("");
+        return;
+      }
+      const res = sent.res;
 
       if (res.error) {
         setCreateError(res.error.message || "Failed to record expense");

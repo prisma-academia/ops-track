@@ -6,6 +6,10 @@ import { FILL_VOIDED_EVENT } from "./fill-receipt";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
 import { FROZEN, asDate } from "@/lib/station/day";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { notifyInApp } from "@/lib/notifications/in-app";
+import { formatMoney } from "@/lib/format";
+import { logger } from "@/lib/logger";
 
 /**
  * COM-002 (L14 FuelAuthorisation: Dispensed → Voided): a supervisor reverses a
@@ -127,7 +131,7 @@ export async function requestOrVoidFill(actor: VoidActor, orderId: string, reaso
   const amount = Number(o.totalAmount);
   if (!actor.isOwner && threshold > 0 && amount > threshold) {
     if (!reason) throw new DomainError(400, "remark_required", "Say why the fill is voided; the client sees it.");
-    return prisma.$transaction(async (tx) => {
+    const requested = await prisma.$transaction(async (tx) => {
       const n = await tx.clientFuelOrder.updateMany({
         where: { id: o.id, tenantId: actor.tenantId, status: "DISPENSED", voidRequestedById: null },
         data: { voidRequestedAt: now, voidRequestedById: actor.userId, voidRequestReason: reason },
@@ -136,9 +140,35 @@ export async function requestOrVoidFill(actor: VoidActor, orderId: string, reaso
       await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "request_void", fromState: "DISPENSED", toState: "DISPENSED", actorId: actor.userId, reason });
       return { id: o.id, status: "VOID_REQUESTED" as const, amount, threshold };
     });
+    await tellVoidApprovers(actor.tenantId, actor.userId, amount, reason);
+    return requested;
   }
 
   return voidFill({ tenantId: actor.tenantId, orderId: o.id, actorId: actor.userId, reason, now });
+}
+
+/**
+ * Q8 follow-up: an in-app notice to everyone who can approve a waiting void
+ * (owners and other active staff with client rights), never the requester.
+ * Best effort: the request stands even if the notice fails.
+ */
+async function tellVoidApprovers(tenantId: string, requesterId: string, amount: number, reason: string) {
+  try {
+    const users = await prisma.tenantUser.findMany({
+      where: { tenantId, status: "ACTIVE", id: { not: requesterId }, OR: [{ isOwner: true }, { stationPermissions: { has: PERMISSIONS.TENANT_CLIENTS_WRITE.key } }] },
+      select: { id: true },
+    });
+    if (!users.length) return;
+    await notifyInApp({
+      tenantId,
+      module: "STATION",
+      title: "A fill void needs your approval",
+      body: `A colleague asked to void a client fill of ${formatMoney(amount)}: "${reason}". Approve or decline it on Client fills (Station → Clients → Dispense).`,
+      userIds: users.map((u) => u.id),
+    });
+  } catch (err) {
+    logger.warn({ err, tenantId }, "fill_void_request_notice_failed");
+  }
 }
 
 /** Decline a waiting void request (or the requester withdraws it). The fill stays dispensed; nothing moves. */

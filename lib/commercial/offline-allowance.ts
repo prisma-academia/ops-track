@@ -6,6 +6,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { hasPermission, type TenantActor } from "@/lib/auth/permissions";
 import { findPriceAt } from "@/lib/pricing/current-price";
 import { enqueue } from "@/lib/outbox";
+import { getTenantPolicy } from "@/lib/tenant/policy";
 import { litresToday, remaining, tenantTimeZone, verifyDriver, type AuthMethod } from "./fuel-authorisation";
 import { FILL_DISPENSED_EVENT } from "./fill-receipt";
 import { DISPENSE_AUTH } from "./dispense";
@@ -24,6 +25,7 @@ import type { OfflineFill } from "@opstrack/contracts/sync";
  * fills always need a connection.
  */
 
+/** The default; each business sets its own in the policy (`offline.allowanceTtlHours`, Settings → Compliance). */
 export const OFFLINE_ALLOWANCE_TTL_HOURS = 6;
 /** A capture this long before the allowance was issued means the device clock is wrong. */
 const ISSUE_SKEW_MS = 5 * 60_000;
@@ -99,7 +101,8 @@ export async function issueOfflineAllowances(tenantId: string, stationId: string
   });
   const timeZone = await tenantTimeZone(tenantId);
   const iat = now.getTime();
-  const exp = iat + OFFLINE_ALLOWANCE_TTL_HOURS * 3_600_000;
+  const ttlHours = (await getTenantPolicy(tenantId, now)).offline?.allowanceTtlHours ?? OFFLINE_ALLOWANCE_TTL_HOURS;
+  const exp = iat + ttlHours * 3_600_000;
   const prices = new Map<ProductType, number | null>();
   const priceOf = async (p: ProductType) => {
     if (!prices.has(p)) prices.set(p, (await findPriceAt(prisma, { tenantId, stationId, productType: p, at: now }))?.pricePerLiter ?? null);

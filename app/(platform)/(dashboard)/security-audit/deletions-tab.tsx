@@ -62,8 +62,8 @@ export function DeletionsTab({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        After the 30-day cooling-off the daily job deletes the workspace for good. Issued invoices are kept for 6 years (buyer anonymised unless the policy below keeps name and TIN); the audit log keeps its rows with the workspace id. Until the job starts, support can still cancel the deletion from the workspace&apos;s page.
-        {data.enabled ? "" : " The job is switched off on this server (TENANT_HARD_DELETE), so nothing is deleted yet."}
+        After the 30-day cooling-off the daily job deletes the workspace for good. Issued invoices are kept for the retention period set in Settings → Compliance (6 years by default; buyer anonymised unless the policy below keeps name and TIN); the audit log keeps its rows with the workspace id. Until the job starts, support can still cancel the deletion from the workspace&apos;s page.
+        {data.enabled ? "" : " Hard delete is switched off (Settings → Compliance), so nothing is deleted yet."}
       </p>
       <RetentionPolicyCard canWrite={canWrite} />
       <Card>

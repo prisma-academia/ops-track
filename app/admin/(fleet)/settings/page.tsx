@@ -18,6 +18,8 @@ import { Suspense } from "react";
 import { SettingsPageTabs } from "./settings-page-tabs";
 import { FleetSettingsSection } from "./fleet-settings-section";
 import { PolicySettings } from "@/components/settings/policy-settings";
+import { ComplianceSettings } from "@/components/settings/compliance-settings";
+import { eInvoiceAccessFor, getComplianceSettings } from "@/lib/platform/settings-compliance";
 import { WorkspaceModules } from "@/components/billing/workspace-modules";
 
 function textOrFallback(value: string | null | undefined) {
@@ -60,6 +62,8 @@ export default async function TenantSettingsProfilePage({
   // UX-003: Settings is open to every tenant; the fleet accounting tab only
   // makes sense when the tenant runs the fleet module.
   const showFleetTab = canManageFleetAccounting && tenant.activeModules.includes("FLEET");
+  // Platform compliance values shown read-only on the owner's Compliance tab.
+  const platformCompliance = canManageFleetAccounting ? await getComplianceSettings() : null;
   
   const logoUrl =
     settings.logoKey?.startsWith("http")
@@ -303,9 +307,9 @@ export default async function TenantSettingsProfilePage({
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {showFleetTab
-            ? "Company profile, branding, operating policies and fleet accounting rules (owner only)."
+            ? "Company profile, branding, operating policies, compliance and fleet accounting rules (owner only)."
             : canManageFleetAccounting
-              ? "Company profile, branding and operating policies (owner only)."
+              ? "Company profile, branding, operating policies and compliance (owner only)."
               : "Company profile and branding."}
         </p>
       </div>
@@ -320,6 +324,11 @@ export default async function TenantSettingsProfilePage({
             ) : null
           }
           policies={canManageFleetAccounting ? <PolicySettings /> : null}
+          compliance={
+            platformCompliance ? (
+              <ComplianceSettings platform={{ legalGraceDays: platformCompliance.legalGraceDays, shareLinkDays: platformCompliance.shareLinkDays, eInvoiceAccess: eInvoiceAccessFor(platformCompliance, actor.tenantId) }} />
+            ) : null
+          }
         />
       </Suspense>
     </div>

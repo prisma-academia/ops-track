@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { logger } from "@/lib/logger";
 import { getTaxProfile } from "@/lib/tax/rules";
+import { eInvoiceAccess } from "@/lib/platform/settings-compliance";
 import { EInvoiceError, MAX_AUTO_ATTEMPTS, eInvoiceTransport, payloadProblems, retryDelayMs, type EInvoicePayload } from "./adapter";
 
 /**
@@ -48,6 +49,9 @@ export type SubmitOutcome = { status: "SUBMITTED" | "FAILED" | "SKIPPED"; irn?: 
 export async function submitEInvoice(tenantId: string, invoiceId: string, now = new Date()): Promise<SubmitOutcome> {
   const profile = await getTaxProfile(tenantId);
   if (!profile.eInvoiceEnabled) return { status: "SKIPPED", error: "E-invoicing is off for this workspace." };
+  // Q15: the console mode (Settings → Compliance) decides whether anything is sent, and who may use a live provider.
+  const access = await eInvoiceAccess(tenantId);
+  if (access === "off") return { status: "SKIPPED", error: "NRS e-invoicing is switched off on this platform." };
   const inv = await prisma.clientInvoice.findFirst({ where: { id: invoiceId, tenantId }, select: { status: true } });
   if (!inv) throw new DomainError(404, "not_found", "Invoice not found.");
   if (!SENDABLE.includes(inv.status)) throw new DomainError(409, "einvoice_not_issued", "Only issued invoices can be sent to NRS.");
@@ -66,6 +70,7 @@ export async function submitEInvoice(tenantId: string, invoiceId: string, now = 
 
   const transport = eInvoiceTransport(profile.eInvoiceProvider);
   if (!transport) return fail(`The e-invoice provider "${profile.eInvoiceProvider}" isn't available on this server.`, false);
+  if (!transport.isTest && access !== "live") return fail("This workspace may use only test e-invoice connections until the platform allows it on the live provider.", false);
   if (!profile.tin) return fail("Enter the business TIN in Tax settings.", false);
   const payload = await buildPayload(tenantId, invoiceId, profile.tin, profile.vatNumber);
   const problems = payloadProblems(payload);

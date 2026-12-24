@@ -22,10 +22,7 @@ type Policy = {
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
-  /** Q2: VAT reversal on write-offs and credit notes (off by default). */
-  invoicing?: { reverseVatOnCredit: boolean };
-  fills: { voidSecondPersonAmount: number };
-  litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };
+  // VAT on write-offs, litre tests, fill voids, driver cash and offline allowances: Compliance tab (compliance-settings.tsx).
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -159,19 +156,12 @@ export function PolicySettings() {
         <CardContent className="flex flex-col gap-5">
           <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
             onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, expenseAmount: v } })} />
-          <Num id="driver-cash-approval" label="Driver cash settlements and write-offs above this amount need a second person (0 = never)" step="1000" suffix="₦" value={policy.approvals.driverCashAmount}
-            onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, driverCashAmount: v } })} />
           <Num id="price-auto" label="Price changes larger than this need a second person's approval" step="1" suffix="%" value={policy.pricing.autoApprovePct}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
           <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, backdateHours: v } })} />
           <Num id="lodge-days" label="Bank lodgements not confirmed after this many days are flagged" step="1" suffix="days" value={policy.cash.lodgementConfirmDays}
             onChange={(v) => setPolicy({ ...policy, cash: { lodgementConfirmDays: v } })} />
-          <div className="flex flex-col gap-1">
-            <Num id="fill-void" label="Client fill voids above this amount need a second person (owners excepted; 0 = never)" step="10000" suffix="₦" value={policy.fills.voidSecondPersonAmount}
-              onChange={(v) => setPolicy({ ...policy, fills: { voidSecondPersonAmount: v } })} />
-            <p className="text-xs text-muted-foreground">Only the owner can void a fill once its station day has been submitted.</p>
-          </div>
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}
               onCheckedChange={(v) => setPolicy({ ...policy, documents: { blockDispatchOnExpired: v } })} />
@@ -188,31 +178,10 @@ export function PolicySettings() {
               <p className="text-xs text-muted-foreground">Turn off once someone else can approve, so every entry is checked by a second person. Per-user approval limits are set on each user&apos;s page.</p>
             </div>
           </div>
-          <div className="flex items-start gap-3">
-            <Switch id="vat-credit" checked={policy.invoicing?.reverseVatOnCredit ?? false}
-              onCheckedChange={(v) => setPolicy({ ...policy, invoicing: { reverseVatOnCredit: v } })} />
-            <div>
-              <Label htmlFor="vat-credit">Take VAT off VAT output when a client invoice is written off or credited</Label>
-              <p className="text-xs text-muted-foreground">Leave off until your accountant confirms bad-debt VAT relief applies. When off, the VAT share stays owed to NRS and is booked to bad debts.</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Pump litre tests</CardTitle>
-          <CardDescription>
-            Check these against the current NMDPRA and Weights and Measures rules for your stations. A change applies to tests recorded from now; past results keep the limits they were judged by.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-4">
-          <Num id="lt-tol" label="Allowed deviation (±)" step="0.05" suffix="%" value={policy.litreTests.tolerancePct}
-            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, tolerancePct: v } })} />
-          <Num id="lt-test" label="Litre test every" step="1" suffix="days" value={policy.litreTests.testIntervalDays}
-            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, testIntervalDays: v } })} />
-          <Num id="lt-cal" label="Calibration every" step="1" suffix="days" value={policy.litreTests.calibrationIntervalDays}
-            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, calibrationIntervalDays: v } })} />
+          <p className="text-xs text-muted-foreground">
+            VAT on write-offs, pump litre-test limits, the second-person amounts for fill voids and driver cash, and offline pump allowances are on the{" "}
+            <a href="?tab=compliance" className="text-primary underline-offset-2 hover:underline">Compliance</a> tab.
+          </p>
         </CardContent>
       </Card>
 

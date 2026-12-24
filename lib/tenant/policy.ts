@@ -60,10 +60,12 @@ export const PolicySchema = z.object({
     ownerMaySelfApprove: z.boolean(),
   }),
   /**
-   * Q2 (FIN-002/FIN-011): when an invoice is written off or credited, also
-   * take its VAT share off VAT output (bad-debt VAT relief). Off until the
-   * accountant confirms the treatment; when off, the VAT share is absorbed in
-   * bad debts 6100 and stays owed to NRS.
+   * Q2 (FIN-002/FIN-011): when an invoice is written off, also take its VAT
+   * share off VAT output (bad-debt VAT relief). Off until the accountant
+   * confirms the treatment; when off, the VAT share is absorbed in bad debts
+   * 6100 and stays owed to NRS. R2-1 (owner decision 2026-12-24): credit
+   * notes always reverse VAT output, whatever this switch says; despite its
+   * name it now covers write-offs only.
    */
   invoicing: z.object({ reverseVatOnCredit: z.boolean() }).default({ reverseVatOnCredit: false }),
   /** Q8 (COM-002): client fuel-fill voids. */
@@ -84,6 +86,11 @@ export const PolicySchema = z.object({
     /** The next calibration is due this many days after one. */
     calibrationIntervalDays: z.number().int().min(1).max(1825),
   }).default({ tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 }),
+  /** COM-005: offline pump allowances for prepaid clients. */
+  offline: z.object({
+    /** A cached allowance can be used for this many hours after it was issued. */
+    allowanceTtlHours: z.number().int().min(1).max(24),
+  }).default({ allowanceTtlHours: 6 }),
 });
 export type TenantPolicyDoc = z.infer<typeof PolicySchema>;
 
@@ -105,6 +112,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   invoicing: { reverseVatOnCredit: false },
   fills: { voidSecondPersonAmount: 200_000 },
   litreTests: { tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 },
+  offline: { allowanceTtlHours: 6 },
 };
 
 type Plain = Record<string, unknown>;

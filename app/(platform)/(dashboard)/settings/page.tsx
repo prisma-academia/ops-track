@@ -10,14 +10,15 @@ import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, staffRoleLabel } from "@/lib/a
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { allowlistActive, getConsoleSecurity, getLegalDocuments, integrationStatus, LEGAL_DOC_LABELS, LEGAL_DOCS, mfaRequiredFor } from "@/lib/platform/console-settings";
 import { legalAcceptanceCounts, versionInForce } from "@/lib/legal/acceptance";
-import { acceptanceRequiredFrom, LEGAL_ACCEPTANCE_GRACE_DAYS } from "@/lib/legal/acceptance-shared";
+import { acceptanceRequiredFrom } from "@/lib/legal/acceptance-shared";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
 import { currentPlatformSessionId, listStaffSessions } from "@/lib/platform/staff-sessions";
 import { SecurityForm, LegalVersionForm, StaffSessionsTable } from "./forms";
 
 /** CON-014: console settings. Integration rows say only whether a value is set, never the value. */
 export default async function PlatformSettingsPage() {
   const actor = await requirePlatformPage(PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
-  const [security, legal, staff, acceptances, sessions] = await Promise.all([
+  const [security, legal, staff, acceptances, sessions, compliance] = await Promise.all([
     getConsoleSecurity(0),
     getLegalDocuments(),
     prisma.platformUser.findMany({
@@ -27,6 +28,7 @@ export default async function PlatformSettingsPage() {
     }),
     legalAcceptanceCounts(),
     currentPlatformSessionId().then((current) => listStaffSessions(current)),
+    getComplianceSettings(0),
   ]);
   const accepted = (d: string, v: string) => acceptances.byVersion[`${d}:${v}`] ?? 0;
   const ip = clientIpFrom(await headers());
@@ -38,6 +40,14 @@ export default async function PlatformSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Platform settings" />
+
+      <Card className="p-6 space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Compliance</h2>
+          <Link href="/settings/compliance" className="text-sm text-primary underline-offset-4 hover:underline">Open compliance settings</Link>
+        </div>
+        <p className="text-sm text-muted-foreground">Record and audit log retention, permanent deletion, data request erasure, legal document grace period, link lifetime, NRS e-invoicing mode and the bank match threshold.</p>
+      </Card>
 
       <Card className="p-6 space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -111,7 +121,7 @@ export default async function PlatformSettingsPage() {
                 {current ? (
                   <>
                     <p className="mt-1">Version <span className="font-medium">{current.version}</span>, in effect from {current.effectiveFrom}</p>
-                    <p className="text-xs text-muted-foreground">Owners must accept it from {acceptanceRequiredFrom(current.effectiveFrom)} to open billing and settings</p>
+                    <p className="text-xs text-muted-foreground">Owners must accept it from {acceptanceRequiredFrom(current.effectiveFrom, compliance.legalGraceDays)} to open billing and settings</p>
                     {inForce && inForce.version !== current.version ? <p className="text-xs text-muted-foreground">Not in effect yet. In force now: {inForce.version}</p> : null}
                     <p className="mt-1 text-xs">
                       Accepted by <span className="font-medium">{accepted(d, current.version)}</span> of {acceptances.activeWorkspaces} active workspaces
@@ -132,7 +142,7 @@ export default async function PlatformSettingsPage() {
           })}
         </div>
         <LegalVersionForm />
-        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Once a version is in force, each workspace owner is asked to accept it in the app, and after {LEGAL_ACCEPTANCE_GRACE_DAYS} days billing and settings open only once it is accepted; who accepted, when and from which address is kept.</p>
+        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Once a version is in force, each workspace owner is asked to accept it in the app, and after {compliance.legalGraceDays} days (set in Compliance settings) billing and settings open only once it is accepted; who accepted, when and from which address is kept.</p>
       </Card>
 
       <Card className="p-6 space-y-4">

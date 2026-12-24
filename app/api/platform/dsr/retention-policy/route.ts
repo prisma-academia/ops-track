@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Q4 / Q13: what is kept after erasure and workspace deletion, and whether hard delete is on in this environment. */
 export const GET = defineRoute({
   auth: { kind: "platform", permission: PERMISSIONS.PLATFORM_ACTIVITY_READ.key },
-  handler: async () => ({ ...(await getRetentionPolicy()), hardDeleteEnabled: hardDeleteEnabled() }),
+  handler: async () => ({ ...(await getRetentionPolicy()), hardDeleteEnabled: await hardDeleteEnabled() }),
 });
 
 /** Q4: keep the buyer's name and TIN on invoices kept after deletion (owners only, fresh two-step check, reason required to switch on). */
@@ -23,6 +23,6 @@ export const PUT = defineRoute({
     await requirePlatformStepUp(actor.userId); // ID-005
     const { before, after } = await setRetentionPolicy(body, actor.userId);
     await audit({ actorType: "PLATFORM_USER", actorId: actor.userId, action: "platform_settings.retention_policy", tenantId: null, targetType: "PlatformSetting", targetId: "privacy.retention", before, after, ip: meta.ip, userAgent: meta.userAgent });
-    return { ...after, hardDeleteEnabled: hardDeleteEnabled() };
+    return { ...after, hardDeleteEnabled: await hardDeleteEnabled() };
   },
 });

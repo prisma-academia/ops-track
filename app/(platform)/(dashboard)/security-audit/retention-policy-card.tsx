@@ -64,7 +64,7 @@ export function RetentionPolicyCard({ canWrite }: { canWrite: boolean }) {
         <p>
           Permanent deletion on this server:{" "}
           <Badge variant={policy.hardDeleteEnabled ? "destructive" : "outline"}>{policy.hardDeleteEnabled ? "on" : "off"}</Badge>{" "}
-          <span className="text-muted-foreground">Switch it on (TENANT_HARD_DELETE) in production only once counsel has confirmed the retention rules (6 years for invoices) and a backup restore drill has passed.</span>
+          <span className="text-muted-foreground">Switch it on in <a href="/settings/compliance" className="text-primary underline-offset-2 hover:underline">Settings → Compliance</a> only once counsel has confirmed the retention rules (6 years for invoices) and a backup restore drill has passed; both dates are asked for.</span>
         </p>
         <p className="text-muted-foreground">
           Always kept: invoices, payments, ledger journals and the audit log. Audit rows keep the id of the workspace they came from after it is deleted, and the log shows its name marked &quot;(deleted)&quot;. Erasing a person blanks their names, e-mails and phones only.

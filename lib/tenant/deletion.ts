@@ -9,6 +9,7 @@ import { invalidateTenantAccess } from "@/lib/billing/access";
 import { deleteObject, s3Configured } from "@/lib/storage/s3";
 import { invalidateTenant } from "./gate-cache";
 import { getRetentionPolicy } from "@/lib/platform/dsr-retention-policy";
+import { getComplianceSettings, hardDeleteActive } from "@/lib/platform/settings-compliance";
 
 /**
  * TEN-004: carrying out a scheduled workspace deletion (L1: PENDING_DELETION
@@ -30,16 +31,20 @@ import { getRetentionPolicy } from "@/lib/platform/dsr-retention-policy";
  * is retried on the next runs up to MAX_ATTEMPTS, then waits for a person
  * (console: Security & audit → Workspace deletions → Retry).
  *
- * Off unless TENANT_HARD_DELETE=on: deleting real data automatically is
- * switched on deliberately per environment. Worker-safe: no next/* imports.
+ * Off until a console owner switches it on (Settings → Compliance, Q13: once
+ * counsel has confirmed retention and a restore drill passed; both dates are
+ * required). TENANT_HARD_DELETE on the server still overrides: "off" stops
+ * it, "on" keeps the older per-environment switch. Worker-safe: no next/*
+ * imports.
  */
 export const MAX_ATTEMPTS = 3;
 const STUCK_AFTER_MS = 2 * 60 * 60_000;
 const BATCH = 5;
 const SYSTEM_ACTOR = "system:tenant-deletion";
 
-export function hardDeleteEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.TENANT_HARD_DELETE === "on";
+/** Q13: whether deletions are carried out (console setting, with the server override). */
+export async function hardDeleteEnabled(env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  return hardDeleteActive(env);
 }
 
 /** cancel_deletion and restore must not race a purge that already started. */
@@ -83,6 +88,8 @@ export async function deleteDueTenants(now = new Date()) {
   const report = { due: due.length, deleted: 0, failed: 0, skipped: 0, closedNoticesSent: 0, retainedInvoicesPurged: 0 };
   // Q4: buyer name and TIN stay on kept invoices only if the console policy says tax rules need them.
   const buyer = due.length ? { keepBuyerIdentity: (await getRetentionPolicy()).keepBuyerIdentityOnRetainedInvoices } : { keepBuyerIdentity: false };
+  // Q13: how long the kept invoices stay (console setting, 6 years by default).
+  const retentionYears = due.length ? (await getComplianceSettings()).retention.recordYears : undefined;
   for (const t of due) {
     const c = await claim(t, now);
     if (!c) {
@@ -92,7 +99,7 @@ export async function deleteDueTenants(now = new Date()) {
     try {
       // Read before the purge: once it commits, the owners' rows are gone.
       const owners = await prisma.tenantUser.findMany({ where: { tenantId: t.id, isOwner: true, status: "ACTIVE" }, select: { email: true, firstName: true } });
-      const r = await purgeTenant(t.id, now, buyer);
+      const r = await purgeTenant(t.id, now, buyer, retentionYears);
       if (!r.deleted) {
         // Cancelled or restored meanwhile: nothing was removed.
         await prisma.tenantDeletion.delete({ where: { id: c.id } });
@@ -174,7 +181,7 @@ export async function listDeletions(now = new Date()) {
   ]);
   const runByTenant = new Map(runs.map((r) => [r.tenantId, r]));
   return {
-    enabled: hardDeleteEnabled(),
+    enabled: await hardDeleteEnabled(),
     waiting: waiting.map((t) => {
       const run = runByTenant.get(t.id);
       return {

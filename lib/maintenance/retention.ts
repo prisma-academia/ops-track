@@ -1,10 +1,14 @@
 import { prisma } from "@/lib/db/client";
 import { logger } from "@/lib/logger";
 import { purgeSyncRows } from "@/lib/sync/retention";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
+import { purgeAuditLogBefore } from "@/lib/db/repositories/audit-retention";
 
 /**
  * DM-013 / `10` §4: daily purge of short-lived auth and signup data.
- * Financial records, audit logs and operational data are never touched here.
+ * Financial records and operational data are never touched here. Audit log
+ * rows are removed only when the console's audit log retention is set (0 =
+ * keep for ever, the default), through the database's audit_purge_before.
  * Run in platform context (the cron route binds it).
  */
 export type RetentionConfig = {
@@ -49,7 +53,20 @@ export async function purgeExpired(now = new Date(), cfg: RetentionConfig = DEFA
   const integrityFindings = (await prisma.integrityFinding.deleteMany({ where: { resolvedAt: { lt: before(now, 180) } } })).count;
   // ARCH-009: finished offline commands 30 days, the change log 14 days.
   const sync = await purgeSyncRows(now);
+  // Audit log retention (console Settings → Compliance): 0 years (the default) keeps every row.
+  let auditLogRows = 0;
+  try {
+    const years = (await getComplianceSettings()).retention.auditLogYears;
+    if (years >= 2) {
+      const cutoff = new Date(now);
+      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
+      auditLogRows = await purgeAuditLogBefore(cutoff);
+    }
+  } catch (err) {
+    logger.error({ err }, "audit_log_retention_failed");
+  }
   const report = {
+    auditLogRows,
     idempotencyRecords: idempotency,
     handoffCodes,
     integrityFindings,

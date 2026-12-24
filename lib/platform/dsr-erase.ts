@@ -5,6 +5,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { hashPassword } from "@/lib/auth/password";
 import type { SessionUserType } from "@/lib/generated/prisma/enums";
 import { findSubjectRecords } from "./dsr";
+import { getComplianceSettings } from "./settings-compliance";
 
 /**
  * Q4 (owner decision 2026-12-24, CON-012): carrying out a data subject
@@ -45,6 +46,15 @@ export const ERASE_SUMMARY = {
   kept: ["invoices, payments and receipts", "ledger journals", "fuel sales and stock records", "the audit log", "business name, RC number and TIN of customer companies"],
 } as const;
 
+/** What an erase changes and keeps under the console setting `dsrKeepsBuyerTaxIdentity` (Settings → Compliance). */
+export function eraseSummary(keepsBuyerTaxIdentity: boolean): { blanked: string[]; kept: string[] } {
+  if (keepsBuyerTaxIdentity) return { blanked: [...ERASE_SUMMARY.blanked], kept: [...ERASE_SUMMARY.kept] };
+  return {
+    blanked: [...ERASE_SUMMARY.blanked, "business name, RC number and TIN of customer companies"],
+    kept: ERASE_SUMMARY.kept.filter((k) => !k.startsWith("business name")),
+  };
+}
+
 export async function eraseDsrSubject(id: string, actorId: string, input: z.infer<typeof EraseDsrInput>, now = new Date()) {
   const r = await prisma.dataSubjectRequest.findFirst({ where: { id } });
   if (!r) throw new DomainError(404, "not_found", "Request not found.");
@@ -62,6 +72,10 @@ export async function eraseDsrSubject(id: string, actorId: string, input: z.infe
     leads: found.leads.map((x) => x.id),
   };
   if (ids.staff.includes(actorId)) throw new DomainError(409, "dsr_erase_owner", "You can't erase your own console account.");
+
+  // Q4: a customer company's business name, RC number and TIN stay (needed on invoices) unless the console setting says otherwise.
+  const keepsBuyer = (await getComplianceSettings()).dsrKeepsBuyerTaxIdentity;
+  const buyerFields = keepsBuyer ? {} : { companyName: null, rcNumber: null, tin: null };
 
   // One unusable password hash for every erased login (nobody knows the input).
   const deadHash = await hashPassword(randomBytes(32).toString("base64url"));
@@ -83,7 +97,7 @@ export async function eraseDsrSubject(id: string, actorId: string, input: z.infe
     for (const cid of ids.clients) {
       await tx.client.updateMany({
         where: { id: cid },
-        data: { email: erasedEmail(cid), firstName: ERASED_LABEL, lastName: "customer", otherName: null, phone: null, contactPerson: null, address: null, status: "SUSPENDED", passwordHash: null },
+        data: { email: erasedEmail(cid), firstName: ERASED_LABEL, lastName: "customer", otherName: null, phone: null, contactPerson: null, address: null, status: "SUSPENDED", passwordHash: null, ...buyerFields },
       });
     }
     if (ids.drivers.length) {

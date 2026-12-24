@@ -5,6 +5,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { audit } from "@/lib/auth/audit";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { getLegalDocuments } from "@/lib/platform/console-settings";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
 import { acceptanceRequiredFrom, type LegalStatus, type LegalStatusItem } from "./acceptance-shared";
 import { LEGAL_DOC_LABELS, LEGAL_DOCS, type LegalDoc, type LegalDocuments, type LegalVersion } from "@/lib/platform/console-settings-shared";
 
@@ -39,6 +40,8 @@ export type { LegalStatus, LegalStatusItem };
 /** What this workspace has accepted of the versions in force (and any already published for later). */
 export async function legalStatus(actor: TenantActor, now = new Date(), docs?: LegalDocuments): Promise<LegalStatus> {
   const all = docs ?? (await getLegalDocuments());
+  // Q28: the grace period is a console setting (Settings → Compliance, 30 days by default).
+  const graceDays = (await getComplianceSettings()).legalGraceDays;
   const wanted = LEGAL_DOCS.flatMap((d) => {
     const cur = versionInForce(all[d], now);
     const next = upcomingVersion(all[d], now);
@@ -53,7 +56,7 @@ export async function legalStatus(actor: TenantActor, now = new Date(), docs?: L
   const t = today(now);
   const items: LegalStatusItem[] = wanted.map(({ d, v, upcoming }) => {
     const at = got.get(`${d}:${v.version}`) ?? null;
-    const requiredFrom = acceptanceRequiredFrom(v.effectiveFrom);
+    const requiredFrom = acceptanceRequiredFrom(v.effectiveFrom, graceDays);
     return { document: d, label: LEGAL_DOC_LABELS[d], version: v.version, effectiveFrom: v.effectiveFrom, url: v.url ?? null, note: v.note ?? null, accepted: !!at, acceptedAt: at?.toISOString() ?? null, upcoming, requiredFrom, overdue: !at && !upcoming && requiredFrom <= t };
   });
   const pending = items.filter((i) => !i.accepted && !i.upcoming);

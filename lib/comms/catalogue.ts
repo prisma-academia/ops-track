@@ -33,6 +33,8 @@ export const BILLING_TEMPLATE_KINDS = [
   "workspace_restored",
   "workspace_read_only",
   "workspace_read_only_ended",
+  // Q6 (BIL-013): an add-on price rise, 30 days before it reaches the workspace.
+  "addon_price_change",
 ] as const;
 export type BillingTemplateKind = (typeof BILLING_TEMPLATE_KINDS)[number];
 
@@ -42,7 +44,7 @@ export const billingTemplateKey = (kind: BillingTemplateKind) => `billing.${kind
 export const BILLING_VARIABLES: TemplateVariable[] = [
   { name: "tenantName", description: "Workspace (business) name", required: false, sample: "Kano Fuels Ltd" },
   { name: "billingUrl", description: "Link to the workspace's Billing page", required: true, sample: "https://kano-fuels.opstrack.test/admin/workspace/billing" },
-  { name: "planName", description: "Plan name", required: false, sample: "Growth" },
+  { name: "planName", description: "Plan name (the add-on's name in an add-on price notice)", required: false, sample: "Growth" },
   { name: "amount", description: "Amount in naira, formatted", required: false, sample: "₦45,000.00" },
   { name: "invoiceNumber", description: "Invoice number (may be empty)", required: false, sample: "OT-2027-0042" },
   { name: "date", description: "The date that matters for this notice", required: false, sample: "Fri Jan 15 2027" },
@@ -179,6 +181,12 @@ const BILLING_TEXT: Record<BillingTemplateKind, { name: string; email: TemplateC
     "Your OpsTrack workspace can make changes again",
     "Read-only lifted",
     "{{tenantName}} is no longer read-only. Your team can work as normal again.",
+  ),
+  addon_price_change: both(
+    "Add-on price rise notice",
+    "The price of {{planName}} goes up on {{date}}",
+    "Add-on price change",
+    "The price of the {{planName}} add-on goes up to {{amount}} per unit. {{tenantName}} keeps paying the current price until {{date}}; the new price applies from the first bill after that.\nYou can change or remove add-ons in Billing: {{billingUrl}}",
   ),
 };
 

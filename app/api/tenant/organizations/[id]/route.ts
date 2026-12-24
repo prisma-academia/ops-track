@@ -6,6 +6,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertOrgAccess } from "@/lib/auth/org-scope";
+import { assertTenantCapacity } from "@/lib/tenant/capacity";
 
 const UpdateOrgSchema = z.object({
   name: z.string().min(2).max(100).optional(),
@@ -70,6 +71,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (!existing) {
       throw new DomainError(404, "not_found", "Organization not found");
+    }
+
+    // Q22: turning the internal organisation into a partner makes it count against the limit.
+    if (body.type === "EXTERNAL" && existing.type !== "EXTERNAL") {
+      await assertTenantCapacity(actor.tenantId, "organizations");
     }
 
     const org = await prisma.organization.update({

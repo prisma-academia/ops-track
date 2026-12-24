@@ -6,6 +6,7 @@ import { invalidateTenantAccess } from "./access";
 import { parseItems } from "./activation";
 import { startInvoicePayment } from "./checkout";
 import { enqueueBillingNotice } from "./comms";
+import { addonUnitPrices } from "./addon-price";
 import { sendBillingFollowUps } from "./follow-ups";
 import { settleInvoiceFromCredit } from "./credit";
 import { addInterval, type LineInput } from "./invoice-builder";
@@ -100,13 +101,15 @@ export async function generateRenewals(now: Date, yusr: YusrClient | null, repor
       const addons = itemSet.length
         ? await prisma.billingAddon.findMany({ where: { id: { in: itemSet.map((i) => i.addonId) } } })
         : [];
+      // Q6: a period that starts while an add-on price notice runs keeps the old price.
+      const unitPrices = await addonUnitPrices(prisma, sub.tenantId, addons, periodStart);
       const lines: LineInput[] = [
         { kind: "PLAN", description: `${version.plan.name} (${version.interval === "YEAR" ? "yearly" : "monthly"})`, quantity: 1, unitKobo: version.priceKobo },
         ...itemSet
           .filter((i) => i.quantity > 0)
           .map((i) => {
             const a = addons.find((x) => x.id === i.addonId);
-            return { kind: "ADDON" as const, description: a?.name ?? "Add-on", quantity: i.quantity, unitKobo: a?.unitPriceKobo ?? BigInt(0) };
+            return { kind: "ADDON" as const, description: a?.name ?? "Add-on", quantity: i.quantity, unitKobo: unitPrices.get(i.addonId) ?? a?.unitPriceKobo ?? BigInt(0) };
           }),
       ];
       const invoice = await issueInvoice(

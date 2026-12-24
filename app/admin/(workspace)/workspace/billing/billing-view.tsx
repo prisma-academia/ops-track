@@ -38,6 +38,8 @@ type Overview = {
   access: { access: string; banner: { tone: string; title: string; body: string } | null } | null;
   creditKobo: string;
   coupon: { code: string; name: string; description: string; periods: number | null; used: number; planCodes: string[] } | null;
+  /** Q6: add-on price rises announced to this workspace, before they apply. */
+  addonPriceRises?: Array<{ addonCode: string; addonName: string; currentPriceKobo: string; newPriceKobo: string; effectiveAt: string }>;
   entitlements: Record<string, number | null | string[] | Record<string, boolean>> | null;
   usage: Record<string, number> | null;
   invoices: Invoice[];
@@ -303,6 +305,19 @@ export function BillingView({ signupPlan = null }: { signupPlan?: string | null 
           <p className="text-sm text-muted-foreground">{data.access.banner.body}</p>
         </div>
       )}
+
+      {data.addonPriceRises?.length ? (
+        <div role="status" className="rounded-lg border border-info-border bg-info-soft p-4 text-sm text-info-soft-foreground">
+          <p className="font-medium">Add-on price changes</p>
+          <ul className="mt-1 space-y-1">
+            {data.addonPriceRises.map((r) => (
+              <li key={`${r.addonCode}-${r.effectiveAt}`}>
+                {r.addonName}: you pay {naira(r.currentPriceKobo)} per unit until {day(r.effectiveAt)}, then {naira(r.newPriceKobo)} from the first bill after that.
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card className="md:col-span-2">

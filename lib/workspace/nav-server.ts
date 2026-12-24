@@ -5,6 +5,7 @@ import { parseTenantSettings } from "@/lib/tenant/settings";
 import { selfServeBillingEnabled } from "@/lib/billing/access";
 import { aiGloballyEnabled } from "@/lib/ai/gateway";
 import { moduleInPlan, planEntitlements } from "@/lib/tenant/entitlements";
+import { moduleStates } from "@/lib/tenant/modules";
 import { buildLenses, type NavAccess } from "./nav";
 import type { LensNav } from "./lens";
 
@@ -17,7 +18,9 @@ export type WorkspaceAccess = NavAccess & { lenses: LensNav[] };
  * cached per request so the layouts and pages can share it. A module that is
  * switched on but not in the plan is left out of the lenses: its pages answer
  * "not in your plan" (the page guards check the same), and Billing stays in
- * the Workspace lens for the owner to upgrade.
+ * the Workspace lens for the owner to upgrade. Q21: owners also get a locked
+ * item per module outside the plan, and a "Turn on" item per module the plan
+ * includes but that is off; both open Billing.
  */
 export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<WorkspaceAccess> => {
   const [user, tenant, plan] = await Promise.all([
@@ -41,6 +44,11 @@ export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<Wor
     hasStation: active.has("STATION") && moduleInPlan(plan, "STATION"),
     enabledFeatures: Array.from(new Set([...settings.enabledModules, ...Array.from(active, (m) => m.toLowerCase())])),
     flags: { billing: selfServeBillingEnabled(), ai: aiGloballyEnabled() },
+    moduleOffers: actor.isOwner
+      ? moduleStates({ activeModules: Array.from(active), activeRows: [], planModules: plan?.modules ?? null })
+          .filter((m) => m.state !== "on")
+          .map((m) => ({ module: m.module, state: m.state === "locked" ? ("locked" as const) : ("available" as const) }))
+      : undefined,
   };
   return { ...access, lenses: buildLenses(access) };
 });

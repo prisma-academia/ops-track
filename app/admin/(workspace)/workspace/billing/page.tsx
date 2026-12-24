@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell";
 import { BillingView } from "./billing-view";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { WorkspaceData } from "./workspace-exit";
+import { WorkspaceModules } from "@/components/billing/workspace-modules";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Billing" };
@@ -34,12 +35,18 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         // TEN-001: the page guard sends staff here when a module is on but not in the plan.
         <p role="status" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           Your plan doesn&apos;t include the {upsell} module.{" "}
-          {actor.isOwner ? "Choose a plan that includes it below to open it again." : "Ask the workspace owner to upgrade the plan."}
+          {actor.isOwner ? "Choose a plan that includes it below, then turn it on under Modules." : "Ask the workspace owner to upgrade the plan."}
         </p>
       ) : limitUpsell ? (
         <p role="status" className="mb-6 rounded-lg border border-info-border bg-info-soft p-4 text-sm text-info-soft-foreground">
           Need more {limitUpsell}? Pick a bigger plan or add more below.
         </p>
+      ) : null}
+      {/* Q21: owners switch on the modules their plan includes; others are locked. */}
+      {actor.isOwner ? (
+        <section className="mb-8">
+          <WorkspaceModules />
+        </section>
       ) : null}
       {!selfServeBillingEnabled() ? (
         <p className="rounded-lg border p-6 text-sm text-muted-foreground">

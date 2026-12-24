@@ -457,6 +457,8 @@ export const ERROR_CATALOGUE = {
   // OPS-008: tenant-level restore from a restored backup copy
   restore_source_unconfigured: 409,
   restore_table_unknown: 400,
+  // Q21: owner switches on a module (unknown module name)
+  invalid_module: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

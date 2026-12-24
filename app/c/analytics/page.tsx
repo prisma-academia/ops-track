@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { clientCan } from "@/lib/auth/permissions";
 import { PortalShell } from "../_components/portal-shell";
+import { BreakdownChart, DailyLitresChart } from "./analytics-charts";
 
 export const metadata = { title: "Analytics" };
 
@@ -47,6 +48,15 @@ export default async function ClientAnalyticsPage() {
           Your prepaid balance runs out in about {a.burn.daysLeft} days at the current pace. Top up to keep your drivers fuelling.
         </p>
       ) : null}
+
+      {/* COM-004: richer charts (litres per day, where the money went). */}
+      <section className="rounded-xl border border-border bg-card p-4">
+        <DailyLitresChart days={a.daily} />
+      </section>
+      <section className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-4"><BreakdownChart title="Spend by station" keyHeader="Station" rows={a.byStation} /></div>
+        <div className="rounded-xl border border-border bg-card p-4"><BreakdownChart title="Spend by product" keyHeader="Product" rows={a.byProduct} /></div>
+      </section>
 
       <section className="rounded-xl border border-border bg-card">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">

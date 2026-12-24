@@ -381,6 +381,8 @@ import * as finExportSchedule from "@/app/api/tenant/finance/exports/schedule/ro
 import * as finExportScheduleSend from "@/app/api/tenant/finance/exports/schedule/send/route";
 import * as finTaxRemittances from "@/app/api/tenant/finance/tax/remittances/route";
 import * as finTaxRemittanceVoid from "@/app/api/tenant/finance/tax/remittances/[id]/void/route";
+import * as clientDocumentPdfRoute from "@/app/api/client/documents/[kind]/[id]/route";
+import * as clientFillApproveLink from "@/app/api/client/approve-link/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -875,4 +877,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/finance/exports/schedule/send", tag: "Finance", summary: "E-mail one month's books to the accountant now (owner only, FIN-010)", spec: finExportScheduleSend.POST.spec },
   { method: "POST", path: "/tenant/finance/tax/remittances", tag: "Finance", summary: "Record VAT or WHT paid to NRS for a month; posts to the books (owner only, FIN-011)", spec: finTaxRemittances.POST.spec },
   { method: "POST", path: "/tenant/finance/tax/remittances/[id]/void", tag: "Finance", summary: "Void a wrongly recorded tax payment; reverses its journal (owner only, FIN-011)", spec: finTaxRemittanceVoid.POST.spec },
+  { method: "GET", path: "/client/documents/[kind]/[id]", tag: "Client portal", summary: "The client's own invoice, fill receipt or statement (id 'me') as a server PDF with a QR verification code (COM-004)", spec: clientDocumentPdfRoute.GET.spec },
+  { method: "GET", path: "/client/approve-link", tag: "Client portal", summary: "What a one-time fill approve link is for (no sign-in; null when not a link of this workspace) (COM-002)", spec: clientFillApproveLink.GET.spec },
+  { method: "POST", path: "/client/approve-link", tag: "Client portal", summary: "Approve or decline a waiting fill from its one-time link, until the request expires (no sign-in; audited) (COM-002)", spec: clientFillApproveLink.POST.spec },
 ];

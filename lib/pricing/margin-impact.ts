@@ -7,7 +7,9 @@ import { buildCostBook, type StationPnlAllocationInput, type StationPnlSaleInput
  * PRC-003 (US-6.3): price history and its effect on margin, per station and
  * product. Each price period runs from its effective time to the next
  * price's. Sales (approved, not debt repayments) fall into the period active
- * at midday of their business date, and are costed at the weighted-average
+ * when their dipping reading was taken (PRC-002 segments: each closing is one
+ * price segment, with its own time and price), or, for sales with no reading
+ * (manual entries), at midday of their business date. They are costed at the weighted-average
  * landed cost (DM-006, the same cost book as the station P&L). The
  * simulator inputs are the latest price, cost and the last 14 days' volume.
  */
@@ -17,7 +19,8 @@ const SIM_VOLUME_DAYS = 14;
 const DAY = 86_400_000;
 
 export type PriceRow = { id: string; productType: ProductType; pricePerLiter: number; effectiveFrom: Date; change?: { proposedBy: string | null; decidedBy: string | null; reason: string | null; status: string } | null };
-type Sale = StationPnlSaleInput & { id: string };
+/** `at`: when the dipping reading behind the sale was taken (PRC-002 segment end), when there is one. */
+type Sale = StationPnlSaleInput & { id: string; at?: Date | null };
 
 export type PricePeriod = {
   priceId: string;
@@ -42,6 +45,29 @@ export type PricePeriod = {
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 const noonOf = (d: Date | string) => new Date(new Date(d).getTime() + DAY / 2).getTime();
 
+/**
+ * PRC-003: the price period a sale belongs to (index into `rows`, oldest
+ * first), or -1. A sale from a dipping reading is placed by the reading's
+ * time. The interim reading taken on a price change is recorded just after
+ * the new price starts but sold at the old one, so when the period at that
+ * time has another price and the one before matches the sale's price, the
+ * sale goes to the one before. Pure.
+ */
+export function periodIndexOf(rows: { pricePerLiter: number; effectiveFrom: Date }[], sale: { logDate: Date | string; pricePerLiter: unknown; at?: Date | null }): number {
+  const t = sale.at ? sale.at.getTime() : noonOf(sale.logDate);
+  let idx = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].effectiveFrom.getTime() <= t) idx = i;
+    else break;
+  }
+  if (idx > 0 && sale.at) {
+    const price = Number(sale.pricePerLiter ?? 0);
+    const same = (a: number) => Math.abs(a - price) < 0.005;
+    if (!same(rows[idx].pricePerLiter) && same(rows[idx - 1].pricePerLiter)) idx -= 1;
+  }
+  return idx;
+}
+
 export function pricePeriods(prices: PriceRow[], sales: Sale[], allocations: StationPnlAllocationInput[], now: Date): PricePeriod[] {
   const book = buildCostBook(allocations, sales);
   const out: PricePeriod[] = [];
@@ -49,14 +75,12 @@ export function pricePeriods(prices: PriceRow[], sales: Sale[], allocations: Sta
   for (const product of products) {
     const rows = prices.filter((p) => p.productType === product && p.effectiveFrom.getTime() <= now.getTime()).sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
     const productSales = sales.filter((s) => s.productType === product);
+    const periodOf = new Map(productSales.map((s) => [s, periodIndexOf(rows, s)] as const));
     let prev: PricePeriod | null = null;
     rows.forEach((row, i) => {
       const start = row.effectiveFrom.getTime();
       const end = rows[i + 1]?.effectiveFrom.getTime() ?? null;
-      const inPeriod = productSales.filter((s) => {
-        const t = noonOf(s.logDate);
-        return t >= start && (end === null || t < end);
-      });
+      const inPeriod = productSales.filter((s) => periodOf.get(s) === i);
       let liters = 0, revenue = 0, cost = 0, uncosted = 0;
       for (const s of inPeriod) {
         const l = Number(s.litersSold ?? 0) || 0;
@@ -139,7 +163,7 @@ export async function priceMarginImpact(tenantId: string, stationId: string, now
     }),
     prisma.salesLog.findMany({
       where: { tenantId, stationId, status: "APPROVED", isDebtRepayment: false, logDate: { gte: new Date(since.getTime() - DAY) } },
-      select: { id: true, stationId: true, productType: true, litersSold: true, pricePerLiter: true, logDate: true },
+      select: { id: true, stationId: true, productType: true, litersSold: true, pricePerLiter: true, logDate: true, dippingClosing: { select: { recordedAt: true } } },
     }),
     // All receipts (not only the window) so opening stock is costed right.
     prisma.waybillAllocation.findMany({
@@ -158,7 +182,8 @@ export async function priceMarginImpact(tenantId: string, stationId: string, now
     effectiveFrom: c.effectiveFrom,
     change: c.priceChange ? { status: c.priceChange.status, reason: c.priceChange.reason, proposedBy: person(c.priceChange.proposedBy), decidedBy: person(c.priceChange.decidedBy) } : null,
   }));
-  const saleRows: Sale[] = sales.map((s) => ({ ...s }));
+  // PRC-003: a sale made from a dipping reading carries the reading's time (its price segment).
+  const saleRows: Sale[] = sales.map(({ dippingClosing, ...s }) => ({ ...s, at: dippingClosing?.recordedAt ?? null }));
   const periods = pricePeriods(prices, saleRows, allocations, now);
   const products = [...new Set(periods.map((p) => p.productType))];
   return {

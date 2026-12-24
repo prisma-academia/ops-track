@@ -46,6 +46,8 @@ const PUBLIC_CLIENT = [
   "/auth/forgot-password",
   "/auth/reset-password",
   "/auth/change-password",
+  // COM-002: approve or decline a waiting fill from a one-time link (no sign-in).
+  "/auth/approve-fill",
 ];
 
 function inList(path: string, list: string[]): boolean {

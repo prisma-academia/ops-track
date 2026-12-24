@@ -65,7 +65,7 @@ export async function notifyAccountChange(tenantId: string, clientId: string, de
       prisma.tenant.findUnique({ where: { id: tenantId } }),
     ]);
     if (!client || !tenant) return;
-    const portal = urls.tenant(tenant.slug, "/c/dashboard");
+    const portal = urls.tenant(tenant.slug, "/dashboard");
     const terms = client.billingModel === "POSTPAID"
       ? `Your terms: postpaid, credit limit ${formatMoney(Number(client.creditLimit))}, billed every ${client.billingCycleDays} days.`
       : "Your terms: prepaid. Pay money into your account before your drivers fuel.";

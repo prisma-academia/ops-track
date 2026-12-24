@@ -85,7 +85,7 @@ async function sendLowBalanceAlert(
   if (!tenant) return;
   const title = `Low balance on your ${tenant.name} account`;
   const body = `Your prepaid balance is ${formatMoney(balance)}, below the ${formatMoney(amount)} you asked to be told about.\nPay money into your account so your drivers can keep fuelling. The Payments page in the client portal shows how to pay.`;
-  const payments = urls.tenant(tenant.slug, "/c/payments");
+  const payments = urls.tenant(tenant.slug, "/payments");
   try {
     await sendEmail({
       to: c.email,

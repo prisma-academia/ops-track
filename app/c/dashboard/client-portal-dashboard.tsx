@@ -6,7 +6,7 @@ import { ClientDashboardBanner, ClientMetricCards, type HeroClient } from "./cli
 import { ClientInsightsCard } from "./client-insights-card";
 import { ClientDashboardTabs } from "./client-dashboard-tabs";
 import { OverviewPanel, StationsPanel, type AccountClient } from "./client-account-panels";
-import { LedgerPanel, OrdersPanel, type FuelOrderRow, type WalletLedgerRow } from "./client-history-panels";
+import type { FuelOrderRow, WalletLedgerRow } from "./client-history-types";
 import { FleetProvider } from "./fleet-context";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- vehicle and driver rows pass through to the islands as is */
@@ -17,7 +17,8 @@ export type PortalClient = HeroClient &
     vehicles: any[];
     drivers: any[];
     fuelOrders: FuelOrderRow[];
-    walletLedgers: WalletLedgerRow[];
+    /** No longer shown here (COM-004: the Statement section); kept optional for older callers. */
+    walletLedgers?: WalletLedgerRow[];
   };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -26,7 +27,6 @@ export function ClientPortalDashboard({ client, tenantName, weekly, canManageFle
   const totals = orderTotals(client.fuelOrders);
   const balance = balanceAmount(client);
   const stationCount = client.allowedStations?.length || 0;
-  const orderCount = client.fuelOrders?.length || 0;
 
   return (
     <FleetProvider
@@ -46,12 +46,9 @@ export function ClientPortalDashboard({ client, tenantName, weekly, canManageFle
         <ClientDashboardTabs
           billingModel={client.billingModel}
           stationCount={stationCount}
-          orderCount={orderCount}
           panels={{
             overview: <OverviewPanel client={client} tenantName={tenantName} />,
             stations: <StationsPanel client={client} tenantName={tenantName} />,
-            orders: <OrdersPanel orders={client.fuelOrders || []} />,
-            ledger: <LedgerPanel ledgers={client.walletLedgers || []} />,
           }}
         />
       </div>

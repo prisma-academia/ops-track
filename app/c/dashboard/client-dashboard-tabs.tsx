@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Car, CreditCard, Fuel, LayoutDashboard, MapPin, Plus, Receipt, User, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 import { useFleet } from "./fleet-context";
 import { DriversPanel, VehiclesPanel } from "./client-fleet-panels";
 
-type TabKey = "overview" | "stations" | "vehicles" | "drivers" | "orders" | "ledger";
+type TabKey = "overview" | "stations" | "vehicles" | "drivers";
 
 /**
  * Client island: the tab bar and quick actions. Read-only panels are rendered
@@ -17,13 +18,11 @@ type TabKey = "overview" | "stations" | "vehicles" | "drivers" | "orders" | "led
 export function ClientDashboardTabs({
   billingModel,
   stationCount,
-  orderCount,
   panels,
 }: {
   billingModel: string;
   stationCount: number;
-  orderCount: number;
-  panels: { overview: ReactNode; stations: ReactNode; orders: ReactNode; ledger: ReactNode };
+  panels: { overview: ReactNode; stations: ReactNode };
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const { vehicles, drivers, openModal, canManage } = useFleet();
@@ -33,8 +32,6 @@ export function ClientDashboardTabs({
     { key: "stations", label: `Permitted Branches (${stationCount})`, icon: MapPin },
     { key: "vehicles", label: `Fleet Vehicles (${vehicles.length})`, icon: Car },
     { key: "drivers", label: `Authorized Drivers (${drivers.length})`, icon: Users },
-    { key: "orders", label: `Fuel Dispenses (${orderCount})`, icon: Fuel },
-    { key: "ledger", label: "Wallet Ledger", icon: Receipt },
   ] as const;
 
   return (
@@ -58,6 +55,20 @@ export function ClientDashboardTabs({
               </button>
             );
           })}
+          {/* COM-004: fill history and the ledger have their own sections now. */}
+          {[
+            { href: "/fills", label: "Fuel Dispenses", icon: Fuel },
+            { href: "/statement", label: "Wallet Ledger", icon: Receipt },
+          ].map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-xs whitespace-nowrap transition-colors text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+            >
+              <AppIcon icon={l.icon} size={16} strokeWidth={2} className="size-4 shrink-0 text-current" />
+              <span>{l.label}</span>
+            </Link>
+          ))}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -98,8 +109,6 @@ export function ClientDashboardTabs({
       {activeTab === "stations" && panels.stations}
       {activeTab === "vehicles" && <VehiclesPanel />}
       {activeTab === "drivers" && <DriversPanel />}
-      {activeTab === "orders" && panels.orders}
-      {activeTab === "ledger" && panels.ledger}
     </>
   );
 }

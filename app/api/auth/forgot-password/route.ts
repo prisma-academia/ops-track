@@ -212,7 +212,7 @@ export async function POST(request: Request) {
               lastName: client.lastName,
               email: client.email,
             }),
-            resetPath: "/c/auth/reset-password",
+            resetPath: "/auth/reset-password", // the tenant host serves the portal at the root (proxy rewrites to /c)
             brand: emailBrandFromTenant(tenant),
           });
         }

@@ -439,6 +439,14 @@ export const ERROR_CATALOGUE = {
   // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
   webhook_signature_invalid: 400,
   webhook_not_configured: 503,
+  // FIN-003: promises to pay (date out of range; already closed)
+  promise_date_invalid: 400,
+  promise_closed: 409,
+  // FIN-011: VAT/WHT remittances (a month after the payment date; voided twice)
+  tax_remittance_invalid: 400,
+  tax_remittance_voided: 409,
+  // FIN-010: "Send now" with no accountant address set
+  export_no_recipients: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

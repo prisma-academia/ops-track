@@ -9,16 +9,21 @@
  *   text     the candidate's reference, a client's transfer code or an
  *            invoice number appearing in the narration or reference
  *
+ * Money out (a negative line) is matched only to PAYMENT_OUT candidates: a
+ * supplier, transporter or expense payment from this account, or an owner
+ * drawing from it. These are already in the books, so a match only
+ * reconciles the line.
+ *
  * Confidence is 0–100. A suggestion is only offered when the amount fits and
  * the date is in the window, except a client transfer code or invoice number,
  * which identifies the payer whatever the amount.
  */
 
-export type MatchKind = "LODGEMENT" | "POS_SETTLEMENT" | "TRANSFER" | "CLIENT_PAYMENT";
+export type MatchKind = "LODGEMENT" | "POS_SETTLEMENT" | "TRANSFER" | "CLIENT_PAYMENT" | "PAYMENT_OUT";
 
 export type MatchCandidate = {
   kind: MatchKind;
-  /** CashMovement | PosSettlement | SalesPayment | Client */
+  /** CashMovement | PosSettlement | SalesPayment | Client | ClientInvoice | Transaction | Journal (owner drawing) */
   targetType: string;
   targetId: string;
   /** Expected amount (null for a client payment: any amount is accepted). */
@@ -49,7 +54,10 @@ export const DEFAULT_POS_FEE = { rate: 0.005, cap: 1000 } as const;
 export const AUTO_MATCH_CONFIDENCE = 90;
 
 export function scoreCandidate(line: StatementLineForMatch, c: MatchCandidate): MatchSuggestion | null {
-  if (!(line.amount > 0)) return null;
+  // Money in matches what should reach the bank; money out only what was paid from it.
+  const outgoing = c.kind === "PAYMENT_OUT";
+  const amount = outgoing ? -line.amount : line.amount;
+  if (!(amount > 0)) return null;
   const text = squash(`${line.description} ${line.reference ?? ""}`);
   const tokenHit = c.tokens.map(squash).some((t) => t.length >= 4 && text.includes(t));
   const reasons: string[] = [];
@@ -68,7 +76,7 @@ export function scoreCandidate(line: StatementLineForMatch, c: MatchCandidate): 
   }
 
   if (c.amount === null || c.date === null) return null;
-  difference = round2(line.amount - c.amount);
+  difference = round2(amount - c.amount);
   if (Math.abs(difference) < 0.01) {
     score += 55;
     reasons.push("Same amount");

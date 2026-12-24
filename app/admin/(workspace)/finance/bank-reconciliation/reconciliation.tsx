@@ -11,6 +11,7 @@ type Suggestion = { kind: string; targetType: string; targetId: string; label: s
 type Line = {
   id: string; valueDate: string; description: string; reference: string | null; amount: number; balance: number | null;
   status: "UNMATCHED" | "MATCHED" | "IGNORED"; matchKind: string | null; matchLabel: string | null; matchConfidence: number | null; note: string | null; suggestions: Suggestion[];
+  category: Category | null;
 };
 type View = {
   account: { id: string; label: string };
@@ -20,9 +21,18 @@ type View = {
   confidentCount: number;
 };
 type Status = "UNMATCHED" | "MATCHED" | "IGNORED" | "ALL";
+type Category = "BANK_CHARGE" | "INTEREST" | "OWNER" | "OTHER";
+
+/** FIN-007: what an explanation books. All but "Something else" post a journal against the bank. */
+const CATEGORY: Record<Category, { label: string; hint: string }> = {
+  BANK_CHARGE: { label: "Bank charge", hint: "Booked to bank and card charges (6010)." },
+  INTEREST: { label: "Interest", hint: "Money in is interest income (4920); money out is interest and finance costs (6020)." },
+  OWNER: { label: "Owner money", hint: "Money in is the owner putting money in (3000); money out is an owner drawing (3100). Don't use this for a drawing already recorded on the Owner drawings page." },
+  OTHER: { label: "Something else", hint: "Already in the books another way (for example a supplier payment). Nothing is posted." },
+};
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const KIND: Record<string, string> = { LODGEMENT: "Lodgement", POS_SETTLEMENT: "POS settlement", TRANSFER: "Transfer sale", CLIENT_PAYMENT: "Client payment", OTHER: "Explained" };
+const KIND: Record<string, string> = { LODGEMENT: "Lodgement", POS_SETTLEMENT: "POS settlement", TRANSFER: "Transfer sale", CLIENT_PAYMENT: "Client payment", PAYMENT_OUT: "Payment out", OTHER: "Explained" };
 const STATUS_TABS: { key: Status; label: string }[] = [
   { key: "UNMATCHED", label: "To match" },
   { key: "MATCHED", label: "Matched" },
@@ -35,7 +45,7 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
   const [status, setStatus] = useState<Status>("UNMATCHED");
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [aside, setAside] = useState<{ line: Line; action: "explain" | "ignore" } | null>(null);
+  const [aside, setAside] = useState<{ line: Line; action: "explain" | "ignore"; category?: Category } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -84,7 +94,7 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
   }
 
   async function unmatch(line: Line) {
-    const ok = await confirm({ title: "Undo this match?", description: line.matchKind === "LODGEMENT" ? "The line goes back to the list. The lodgement stays confirmed; dispute it on the station page if it was wrong." : "The line goes back to the list to be matched again.", confirmLabel: "Undo match", destructive: true });
+    const ok = await confirm({ title: "Undo this match?", description: line.matchKind === "LODGEMENT" ? "The line goes back to the list. The lodgement stays confirmed; dispute it on the station page if it was wrong." : line.category && line.category !== "OTHER" ? "The line goes back to the list, and its journal is reversed today." : "The line goes back to the list to be matched again.", confirmLabel: "Undo match", destructive: true });
     if (!ok) return;
     setBusy(line.id);
     const res = await apiPost(`/api/tenant/finance/bank-reconciliation/lines/${line.id}`, { action: "unmatch" });
@@ -95,7 +105,7 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
 
   async function setLineAside(reason: string) {
     if (!aside) return false;
-    const res = await apiPost(`/api/tenant/finance/bank-reconciliation/lines/${aside.line.id}`, { action: aside.action, note: reason });
+    const res = await apiPost(`/api/tenant/finance/bank-reconciliation/lines/${aside.line.id}`, aside.action === "explain" ? { action: "explain", note: reason, category: aside.category ?? "OTHER" } : { action: aside.action, note: reason });
     if (res.error) { toast.error(res.error.message); return false; }
     void load();
     return true;
@@ -173,7 +183,7 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
                   <td className="min-w-80 px-3 py-2">
                     {l.status === "UNMATCHED" ? (
                       <div className="flex flex-col gap-2">
-                        {l.suggestions.length === 0 ? <span className="text-xs text-muted-foreground">{l.amount < 0 ? "Money out: explain or set aside." : "No suggestion. Check the lodgements, POS terminals and client codes, or explain it."}</span> : null}
+                        {l.suggestions.length === 0 ? <span className="text-xs text-muted-foreground">{l.amount < 0 ? "No payment or owner drawing from this account fits. Explain it (bank charge, interest, owner) or set it aside." : "No suggestion. Check the lodgements, POS terminals and client codes, or explain it."}</span> : null}
                         {l.suggestions.map((s) => (
                           <div key={`${s.targetType}:${s.targetId}`} className="flex flex-wrap items-center gap-2 rounded-md border bg-background p-2">
                             <StatusBadge tone={s.confidence >= 90 ? "success" : s.confidence >= 70 ? "info" : "neutral"}>{s.confidence}%</StatusBadge>
@@ -186,14 +196,23 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
                         ))}
                         {canWrite ? (
                           <div className="flex gap-2">
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setAside({ line: l, action: "explain" })}>Explain…</Button>
+                            <label className="sr-only" htmlFor={`explain-${l.id}`}>Explain as</label>
+                            <select
+                              id={`explain-${l.id}`}
+                              value=""
+                              onChange={(e) => { const c = e.target.value as Category; if (c) setAside({ line: l, action: "explain", category: c }); }}
+                              className="h-8 rounded-md border bg-background px-2 text-sm"
+                            >
+                              <option value="">Explain as…</option>
+                              {(Object.keys(CATEGORY) as Category[]).map((c) => <option key={c} value={c}>{CATEGORY[c].label}</option>)}
+                            </select>
                             <Button type="button" size="sm" variant="ghost" onClick={() => setAside({ line: l, action: "ignore" })}>Set aside…</Button>
                           </div>
                         ) : null}
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge tone={l.status === "MATCHED" ? "success" : "neutral"}>{l.status === "MATCHED" ? KIND[l.matchKind ?? ""] ?? "Matched" : "Set aside"}</StatusBadge>
+                        <StatusBadge tone={l.status === "MATCHED" ? "success" : "neutral"}>{l.status === "MATCHED" ? (l.category && l.category !== "OTHER" ? CATEGORY[l.category].label : KIND[l.matchKind ?? ""] ?? "Matched") : "Set aside"}</StatusBadge>
                         <span className="min-w-0 flex-1 text-xs text-muted-foreground">{l.matchLabel ?? l.note}{l.matchConfidence ? ` (${l.matchConfidence}%)` : ""}</span>
                         {canWrite && l.matchKind !== "CLIENT_PAYMENT" ? <Button type="button" size="sm" variant="ghost" disabled={busy === l.id} onClick={() => unmatch(l)}>Undo</Button> : null}
                       </div>
@@ -220,8 +239,8 @@ export function BankReconciliation({ accounts, canWrite }: { accounts: Account[]
       <ReasonDialog
         open={aside !== null}
         onOpenChange={(o) => { if (!o) setAside(null); }}
-        title={aside?.action === "explain" ? "What is this line?" : "Set this line aside"}
-        description={aside?.action === "explain" ? "For example: bank charges, SMS alert fee, interest, transfer from the owner. It counts as reconciled." : "For example: a reversal the bank cancelled out the same day. It stays on record but needs nothing."}
+        title={aside?.action === "explain" ? `${CATEGORY[aside.category ?? "OTHER"].label}: what is this line?` : "Set this line aside"}
+        description={aside?.action === "explain" ? `For example: SMS alert fee, account maintenance, overdraft interest. It counts as reconciled. ${CATEGORY[aside.category ?? "OTHER"].hint}` : "For example: a reversal the bank cancelled out the same day. It stays on record but needs nothing."}
         confirmLabel={aside?.action === "explain" ? "Save" : "Set aside"}
         onConfirm={setLineAside}
       />

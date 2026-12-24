@@ -35,6 +35,8 @@ import { runFleetAlerts } from "@/lib/fleet/fleet-alerts";
 import { flagOverduePosSettlements } from "@/lib/finance/pos-terminals";
 import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
 import { restoreDrillCheckConfigured, runRestoreDrillCheck } from "@/lib/ops/restore-drill";
+import { reviewPromises } from "@/lib/finance/collection-notes";
+import { sendDueAccountingExports } from "@/lib/finance/export-schedule";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -102,4 +104,8 @@ export const JOBS: Job[] = [
   { name: "support-alerts", schedule: { kind: "every", minutes: 10 }, run: (now) => runSupportAlerts(now) },
   // OPS-008: while RESTORE_DRILL_DATABASE_URL is set (during a drill), compare the restored copy with live. Use "Run now" on the console.
   { name: "restore-drill-check", schedule: { kind: "daily", at: "10:30" }, enabled: restoreDrillCheckConfigured, run: () => runRestoreDrillCheck() },
+  // FIN-003: open promises to pay are closed as kept (paid since) or broken (date passed).
+  { name: "collection-promises", schedule: { kind: "daily", at: "05:20" }, run: (now) => reviewPromises(now) },
+  // FIN-010: last month's books e-mailed to the accountant on each workspace's chosen day (once per month).
+  { name: "accounting-export-email", schedule: { kind: "daily", at: "06:40" }, run: (now) => sendDueAccountingExports(now) },
 ];

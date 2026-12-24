@@ -8,6 +8,8 @@ import { REMINDER_DAYS, collectionStage, daysPastDue, type CollectionStage } fro
 import { REMINDER_COOLDOWN_HOURS } from "@/lib/finance/reminders";
 import { clientName } from "../invoices/labels";
 import { RemindButton } from "./remind-button";
+import { notesForClients } from "@/lib/finance/collection-notes";
+import { AddCollectionNote, CollectionsLogList } from "./collections-log";
 
 export const metadata = { title: "Collections" };
 
@@ -52,6 +54,9 @@ export default async function CollectionsPage() {
   const totalOwed = groups.reduce((s, g) => s + g.owed, 0);
   const totalOverdue = groups.reduce((s, g) => s + g.overdue, 0);
   const onHold = groups.filter((g) => g.client.creditHoldAt).length;
+  // FIN-003: the latest calls, visits and promises per client.
+  const notes = await notesForClients(actor.tenantId, groups.map((g) => g.client.id));
+  const brokenPromises = [...notes.values()].filter((list) => list[0]?.promiseStatus === "BROKEN").length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -67,6 +72,7 @@ export default async function CollectionsPage() {
         <Stat label="Clients owing" value={String(groups.length)} />
         <Stat label="On credit hold" value={String(onHold)} tone={onHold > 0 ? "bad" : undefined} />
       </dl>
+      {brokenPromises > 0 ? <p className="text-sm text-destructive">{brokenPromises} client{brokenPromises === 1 ? "'s" : "s'"} latest promise to pay was broken. Follow up today.</p> : null}
       {groups.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nothing to collect. Every issued invoice is paid.</p>
       ) : (
@@ -84,9 +90,11 @@ export default async function CollectionsPage() {
                   ) : null}
                   {Number(g.client.depositBalance) > 0 ? <Badge variant="outline">Credit {formatMoney(g.client.depositBalance.toString())}</Badge> : null}
                   <span className="tabular-nums font-semibold">{formatMoney(g.owed)}</span>
+                  {canRemind ? <AddCollectionNote clientId={g.client.id} clientName={clientName(g.client)} invoices={g.invoices.map((i) => ({ id: i.id, number: i.invoiceNumber }))} owed={Math.round(g.owed * 100) / 100} /> : null}
                   <Link href={`/admin/station/clients/${g.client.id}`} className="text-sm text-primary hover:underline">Record payment</Link>
                 </div>
               </header>
+              <CollectionsLogList notes={notes.get(g.client.id) ?? []} canWrite={canRemind} />
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted-foreground">

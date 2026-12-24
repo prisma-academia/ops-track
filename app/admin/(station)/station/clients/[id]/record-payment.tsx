@@ -31,6 +31,8 @@ export function RecordPayment({ clientId, billingModel, invoice, whtSuggestion }
   const [note, setNote] = useState("");
   const [wht, setWht] = useState("");
   const [busy, setBusy] = useState(false);
+  // FIN-002: e-mail the receipt (skipped by the server when the client has no address).
+  const [emailReceipt, setEmailReceipt] = useState(true);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +41,7 @@ export function RecordPayment({ clientId, billingModel, invoice, whtSuggestion }
     const withheld = wht.trim() ? Number(wht.replace(/,/g, "")) : 0;
     if (!Number.isFinite(withheld) || withheld < 0) return toast.error("Enter the WHT withheld as an amount, or leave it empty.");
     setBusy(true);
-    const res = await apiPost<{ payment: { reference: string } }>(`/api/tenant/clients/${clientId}/payments`, {
+    const res = await apiPost<{ payment: { reference: string }; receiptSentTo: string | null }>(`/api/tenant/clients/${clientId}/payments`, {
       amount: naira,
       purpose: invoice ? "INVOICE_PAYMENT" : prepaid ? "DEPOSIT" : "DEBT_SETTLEMENT",
       invoiceId: invoice?.id,
@@ -47,11 +49,13 @@ export function RecordPayment({ clientId, billingModel, invoice, whtSuggestion }
       reference: reference.trim() || undefined,
       note: note.trim() || undefined,
       whtWithheld: !prepaid && withheld > 0 ? withheld : undefined,
+      emailReceipt,
     });
     setBusy(false);
     if (res.error) return toast.error(res.error.message);
     const ref = res.data?.payment.reference;
-    toast.success("Payment recorded.", ref ? { action: { label: "Receipt", onClick: () => router.push(`/admin/finance/invoices/receipts/${encodeURIComponent(ref)}`) } } : undefined);
+    const sentTo = res.data?.receiptSentTo;
+    toast.success(sentTo ? `Payment recorded. Receipt e-mailed to ${sentTo}.` : "Payment recorded.", ref ? { action: { label: "Receipt", onClick: () => router.push(`/admin/finance/invoices/receipts/${encodeURIComponent(ref)}`) } } : undefined);
     setOpen(false);
     setAmount(""); setReference(""); setNote(""); setWht("");
     router.refresh();
@@ -124,6 +128,10 @@ export function RecordPayment({ clientId, billingModel, invoice, whtSuggestion }
               <Label htmlFor="pay-note">Note (optional)</Label>
               <Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={emailReceipt} onChange={(e) => setEmailReceipt(e.target.checked)} className="size-4" />
+              E-mail the receipt to the client
+            </label>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={busy}>{busy ? "Recording…" : "Record payment"}</Button>

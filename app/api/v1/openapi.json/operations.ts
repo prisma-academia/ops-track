@@ -371,6 +371,13 @@ import * as tenantMfaDisable from "@/app/api/tenant/mfa/disable/route";
 import * as tenantUserMfaReset from "@/app/api/tenant/users/[id]/mfa/route";
 import * as consoleWebhookSupport from "@/app/api/platform/webhooks/workspaces/route";
 import * as archTenantWalls from "@/app/api/platform/operations/tenant-walls/route";
+import * as finReceiptEmail from "@/app/api/tenant/finance/receipts/[reference]/email/route";
+import * as finCollectionNotes from "@/app/api/tenant/finance/collections/notes/route";
+import * as finCollectionPromise from "@/app/api/tenant/finance/collections/notes/[id]/promise/route";
+import * as finExportSchedule from "@/app/api/tenant/finance/exports/schedule/route";
+import * as finExportScheduleSend from "@/app/api/tenant/finance/exports/schedule/send/route";
+import * as finTaxRemittances from "@/app/api/tenant/finance/tax/remittances/route";
+import * as finTaxRemittanceVoid from "@/app/api/tenant/finance/tax/remittances/[id]/void/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -853,4 +860,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/users/[id]/mfa", tag: "Workspace", summary: "Owner resets a staff member's authenticator (signs them out) (ID-005)", spec: tenantUserMfaReset.DELETE.spec },
   { method: "GET", path: "/platform/webhooks/workspaces", tag: "Console", summary: "Support view of workspace webhook endpoints: health and last failure, never secrets (?tenantId=&status=attention)", spec: consoleWebhookSupport.GET.spec },
   { method: "GET", path: "/platform/operations/tenant-walls", tag: "Console", summary: "Database tenant walls: row level security per pilot table, composite tenant FKs and the runtime role", spec: archTenantWalls.GET.spec },
+  { method: "POST", path: "/tenant/finance/receipts/[reference]/email", tag: "Finance", summary: "E-mail the receipt for a recorded client payment (FIN-002)", spec: finReceiptEmail.POST.spec },
+  { method: "GET", path: "/tenant/finance/collections/notes", tag: "Finance", summary: "A client's collections log: calls, visits, notes and promises to pay (FIN-003)", spec: finCollectionNotes.GET.spec },
+  { method: "POST", path: "/tenant/finance/collections/notes", tag: "Finance", summary: "Add a call, visit, note or promise to pay to a client's collections log (FIN-003)", spec: finCollectionNotes.POST.spec },
+  { method: "POST", path: "/tenant/finance/collections/notes/[id]/promise", tag: "Finance", summary: "Close an open promise to pay as kept, broken or withdrawn (FIN-003)", spec: finCollectionPromise.POST.spec },
+  { method: "GET", path: "/tenant/finance/exports/schedule", tag: "Finance", summary: "The monthly e-mail of the books to the accountant (FIN-010)", spec: finExportSchedule.GET.spec },
+  { method: "PUT", path: "/tenant/finance/exports/schedule", tag: "Finance", summary: "Set up the monthly e-mail of the books: addresses, format, day (owner only, FIN-010)", spec: finExportSchedule.PUT.spec },
+  { method: "POST", path: "/tenant/finance/exports/schedule/send", tag: "Finance", summary: "E-mail one month's books to the accountant now (owner only, FIN-010)", spec: finExportScheduleSend.POST.spec },
+  { method: "POST", path: "/tenant/finance/tax/remittances", tag: "Finance", summary: "Record VAT or WHT paid to NRS for a month; posts to the books (owner only, FIN-011)", spec: finTaxRemittances.POST.spec },
+  { method: "POST", path: "/tenant/finance/tax/remittances/[id]/void", tag: "Finance", summary: "Void a wrongly recorded tax payment; reverses its journal (owner only, FIN-011)", spec: finTaxRemittanceVoid.POST.spec },
 ];

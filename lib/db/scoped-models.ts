@@ -151,6 +151,10 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   // STN-013: generators and the power log
   "Generator",
   "GeneratorLog",
+  // FIN-003 collections log; FIN-011 VAT/WHT remittances; FIN-010 monthly export schedule (the senders run in platform context)
+  "CollectionNote",
+  "TaxRemittance",
+  "AccountingExportSchedule",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

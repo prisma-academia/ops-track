@@ -9,6 +9,7 @@ import { Bell, Check, Contrast, Info, Moon, Search, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useRef, useState } from "react"
 import { emitLiveUpdate, parseLiveUpdate } from "@/lib/notifications/live-client"
+import { publishInboxCount } from "@/lib/workspace/inbox-count"
 
 import {
   Sheet,
@@ -84,6 +85,11 @@ export default function HeaderV2({
   const [items, setItems] = useState<InboxItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [modKey, setModKey] = useState("Ctrl")
+
+  // UX-003: the phone tab bar shows the same unread badge on its Inbox tab.
+  useEffect(() => {
+    publishInboxCount(unreadCount)
+  }, [unreadCount])
 
   const isDark = theme === "dark" || resolvedTheme === "dark"
 

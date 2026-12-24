@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
+import { records } from "@/lib/db/repositories/records";
 import { getSession, readSessionToken, revokeSession } from "@/lib/auth/session";
 import { checkMfa, type MfaSubject } from "@/lib/auth/mfa";
 import { issueRefreshToken } from "@/lib/auth/devices";
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     else enterContext({ mode: "platform", tenantId: null });
 
     const user = tenantHost
-      ? await prisma.tenantUser.findUnique({ where: { id: session.userId }, select: { status: true, mustChangePassword: true, tenantId: true } })
+      ? await records.tenantUser(session.userId, { status: true, mustChangePassword: true, tenantId: true })
       : await prisma.platformUser.findUnique({ where: { id: session.userId }, select: { status: true, mustChangePassword: true } });
     if (!user || user.status !== "ACTIVE" || (tenantHost && "tenantId" in user && user.tenantId !== session.tenantId)) throw new DomainError(401, "unauthenticated", "Sign in again.");
 
@@ -97,6 +98,6 @@ export async function POST(request: Request) {
       : scope === "MUST_CHANGE_PASSWORD" ? "/auth/change-password" : "/dashboard";
     return ok({ verified: true, method, redirect, ...refresh });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

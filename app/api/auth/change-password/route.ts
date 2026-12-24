@@ -198,6 +198,6 @@ export async function POST(request: Request) {
 
     throw new DomainError(400, "not_supported", "Unsupported session type.");
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

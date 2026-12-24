@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { records } from "@/lib/db/repositories/records";
 import { DomainError } from "@/lib/api/domain-error";
 import { sendEmail } from "@/lib/email/send";
 import { notificationEmail } from "@/lib/email/templates";
@@ -52,10 +53,7 @@ export async function setLowBalanceAmount(tenantId: string, clientId: string, am
  */
 export async function checkLowBalance(clientId: string, now = new Date()): Promise<"sent" | "rearmed" | "none"> {
   try {
-    const c = await prisma.client.findUnique({
-      where: { id: clientId },
-      select: { id: true, tenantId: true, email: true, phone: true, companyName: true, firstName: true, billingModel: true, accountStage: true, status: true, depositBalance: true, lowBalanceAlertAmount: true, lowBalanceAlertedAt: true },
-    });
+    const c = await records.client(clientId, { id: true, tenantId: true, email: true, phone: true, companyName: true, firstName: true, billingModel: true, accountStage: true, status: true, depositBalance: true, lowBalanceAlertAmount: true, lowBalanceAlertedAt: true });
     if (!c || c.lowBalanceAlertAmount === null || c.billingModel !== "PREPAID") return "none";
     const balance = Number(c.depositBalance);
     const amount = Number(c.lowBalanceAlertAmount);
@@ -110,6 +108,6 @@ async function sendLowBalanceAlert(
 /** Outbox subscriber on a dispensed fill: check the client's balance. */
 export async function deliverLowBalanceCheck(event: { aggregateId: string | null }) {
   if (!event.aggregateId) return;
-  const o = await prisma.clientFuelOrder.findUnique({ where: { id: event.aggregateId }, select: { clientId: true } });
+  const o = await records.clientFuelOrder(event.aggregateId, { clientId: true });
   if (o) await checkLowBalance(o.clientId);
 }

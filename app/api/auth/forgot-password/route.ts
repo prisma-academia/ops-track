@@ -247,6 +247,6 @@ export async function POST(request: Request) {
 
     throw new DomainError(400, "bad_surface", "Invalid surface.");
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

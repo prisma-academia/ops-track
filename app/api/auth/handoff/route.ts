@@ -91,6 +91,6 @@ export async function POST(request: Request) {
     const home = modules.includes("FLEET") || modules.includes("STATION") ? TENANT_HOME : "/admin";
     return ok({ redirect: user.mustChangePassword ? "/admin/auth/change-password" : home });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

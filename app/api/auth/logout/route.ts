@@ -58,6 +58,6 @@ export async function POST(request: Request) {
     }
     return res;
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

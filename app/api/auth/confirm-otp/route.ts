@@ -67,6 +67,6 @@ export async function POST(request: Request) {
     if (!row) throw INVALID;
     return ok({ valid: true });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

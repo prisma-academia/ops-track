@@ -25,6 +25,6 @@ export async function POST(request: Request) {
       "Email code sign-in is no longer available. Use email and password, or register for a new account."
     );
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

@@ -108,6 +108,6 @@ export async function POST(request: Request) {
     const profileIncomplete = clientProfileIncomplete(client.profileJson);
     return ok({ redirect: profileIncomplete ? "/profile" : "/dashboard" });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

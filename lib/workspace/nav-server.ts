@@ -21,7 +21,7 @@ export type WorkspaceAccess = NavAccess & { lenses: LensNav[] };
  */
 export const loadWorkspaceAccess = cache(async (actor: TenantActor): Promise<WorkspaceAccess> => {
   const [user, tenant, plan] = await Promise.all([
-    prisma.tenantUser.findUnique({ where: { id: actor.userId }, select: { fleetPermissions: true } }),
+    prisma.tenantUser.findFirst({ where: { id: actor.userId, tenantId: actor.tenantId }, select: { fleetPermissions: true } }),
     prisma.tenant.findUnique({
       where: { id: actor.tenantId },
       select: { settingsJson: true, activeModules: true, modules: { where: { status: "ACTIVE" }, select: { module: true } } },

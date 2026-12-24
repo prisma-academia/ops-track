@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { records } from "@/lib/db/repositories/records";
 import { logger } from "@/lib/logger";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
@@ -20,10 +21,7 @@ import { lodgementCleared, lodgementMade } from "./posting-rules";
  * now, so running it again changes nothing.
  */
 export async function syncLodgement(cashMovementId: string) {
-  const m = await prisma.cashMovement.findUnique({
-    where: { id: cashMovementId },
-    select: { id: true, tenantId: true, stationId: true, type: true, status: true, amount: true, occurredAt: true, decidedAt: true, decidedById: true, recordedById: true, reference: true },
-  });
+  const m = await records.cashMovement(cashMovementId, { id: true, tenantId: true, stationId: true, type: true, status: true, amount: true, occurredAt: true, decidedAt: true, decidedById: true, recordedById: true, reference: true });
   if (!m || m.type !== "LODGEMENT" || !money(String(m.amount)).gt(0)) return { made: null, cleared: null, reversed: false };
   const policy = await getTenantPolicy(m.tenantId);
   const tz = policy.timezone;

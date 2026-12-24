@@ -25,7 +25,7 @@
     "billing:backfill": "tsx prisma/billing-backfill.ts",
     "rebuild:read-models": "tsx prisma/rebuild-read-models.ts",
     "ledger:sync": "tsx prisma/post-ledger.ts",
-    "build:worker": "esbuild worker/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/worker.cjs --log-level=warning --external:pino --alias:next/headers=./worker/next-headers-stub.ts --external:next --external:react --external:react-dom --external:@aws-sdk/client-s3 --external:argon2 --external:ioredis --external:pg-native \"--define:import.meta.url=__worker_import_meta_url\" \"--banner:js=const __worker_import_meta_url = require('node:url').pathToFileURL(__filename).href;\"",
+    "build:worker": "esbuild worker/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/worker.cjs --log-level=warning --external:pino --alias:next/headers=./worker/next-headers-stub.ts --alias:next/server=./worker/next-server-stub.ts --external:next --external:react --external:react-dom --external:@aws-sdk/client-s3 --external:argon2 --external:ioredis --external:pg-native \"--define:import.meta.url=__worker_import_meta_url\" \"--banner:js=const __worker_import_meta_url = require('node:url').pathToFileURL(__filename).href;\"",
     "worker:dev": "tsx worker/index.ts",
     "seed:scale": "tsx prisma/seed-scale.ts",
     "seed:demo": "tsx prisma/seed-demo.ts",

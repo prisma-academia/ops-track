@@ -273,6 +273,7 @@ model Tenant {
   tripSettlements          TripSettlement[]
   tripCashLines            TripCashLine[]
   tripCashSettlements      TripCashSettlement[]
+  settlementDisputes       SettlementDispute[]
   driverTripLinks          DriverTripLink[]
   driverCheckIns           DriverCheckIn[]
   tripProofsOfDelivery     TripProofOfDelivery[]
@@ -2023,6 +2024,12 @@ enum TripCashSettleMethod {
   WRITE_OFF
 }
 
+/// Q12 (FLT-010): a settlement above the tenant's driver-cash amount waits for a second person.
+enum TripCashSettleStatus {
+  PENDING_APPROVAL
+  SETTLED
+}
+
 /// FLT-010: one advance or one expense line on a trip. Voided, never deleted.
 model TripCashLine {
   id          String           @id @default(uuid())
@@ -2070,6 +2077,10 @@ model TripCashSettlement {
   settledAt       DateTime
   settledById     String
   createdAt       DateTime             @default(now())
+  /// Q12: PENDING_APPROVAL above policy.approvals.driverCashAmount until someone else approves; only SETTLED posts to the ledger.
+  status          TripCashSettleStatus @default(SETTLED)
+  approvedAt      DateTime?
+  approvedById    String?
 
   @@index([tenantId])
   @@map("fleet_trip_cash_settlements")
@@ -2204,9 +2215,49 @@ model TripSettlement {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// Q20: disputes raised after approval (each accepted one is an adjustment on the next statement).
+  disputes SettlementDispute[]
+
   @@index([tenantId])
   @@index([tenantId, transporterId, status])
   @@map("fleet_trip_settlements")
+}
+
+enum SettlementDisputeStatus {
+  OPEN
+  ACCEPTED
+  REJECTED
+}
+
+/// Q20 (FLT-012): a transporter's dispute on an APPROVED settlement. The settlement stays final; an accepted
+/// dispute becomes a signed adjustment dated when it was accepted, so it lands on the next statement and posts to the ledger.
+model SettlementDispute {
+  id               String                  @id @default(uuid())
+  tenantId         String
+  tenant           Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  settlementId     String
+  settlement       TripSettlement          @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  transporterId    String?
+  transporter      Transporter?            @relation(fields: [transporterId], references: [id], onDelete: SetNull)
+  transportId      String
+  reason           String                  @db.Text
+  raisedAt         DateTime
+  /// The transporter portal login that raised it (null: recorded by staff, see raisedById).
+  raisedByMemberId String?
+  raisedById       String?
+  status           SettlementDisputeStatus @default(OPEN)
+  decidedAt        DateTime?
+  decidedById      String?
+  decisionNote     String?                 @db.Text
+  /// Accepted only: > 0 more is owed to the transporter, < 0 the transporter owes more.
+  adjustmentAmount Decimal?                @db.Decimal(18, 2)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([tenantId])
+  @@index([settlementId])
+  @@index([tenantId, transporterId, status])
+  @@map("fleet_settlement_disputes")
 }
 
 enum LossLogSource {
@@ -2357,10 +2408,11 @@ model Transporter {
   transactions         Transaction[]
   transportInvitations TransportInvitation[]
 
-  settlements TripSettlement[]
-  rateCards   RateCard[]
+  settlements        TripSettlement[]
+  settlementDisputes SettlementDispute[]
+  rateCards          RateCard[]
   /// FLT-012: the transporter's portal logins.
-  members     TransporterMember[]
+  members            TransporterMember[]
 
   @@index([tenantId])
   @@map("fleet_transporters")
@@ -2805,6 +2857,8 @@ model BankAccount {
   bankSlug       String?
   bankCode       String?
   isActive       Boolean       @default(true)
+  /// Q10 (COM-004): shown on the client portal's Payments page as a transfer account (off until the business turns it on).
+  showToClients  Boolean       @default(false)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

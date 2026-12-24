@@ -10,6 +10,7 @@ import { tripFleetSettings } from "@/lib/fleet/trip";
 import { computeSettlement, type SettlementLine, type SettlementResult } from "@/lib/fleet/settlement-formula";
 import type { FleetSettings } from "@/lib/fleet/fleet-settings";
 import { fleetLedgerWhere } from "@/lib/finance/fleet-ledger";
+import { acceptedAdjustments } from "@/lib/fleet/settlement-disputes";
 
 /**
  * FLT-005 (W8, L10): settle each finished trip once. Prepare computes the
@@ -123,24 +124,26 @@ export async function releaseSettlementForReopen(transportId: string) {
 const paymentsWhere = (tenantId: string, transporterId: string, range?: { gte?: Date; lt?: Date }) =>
   fleetLedgerWhere({ tenantId, type: "OUTFLOW", category: "TRANSPORT_PAYMENT", OR: [{ transporterId }, { transport: { transporterId } }], ...(range ? { createdAt: range } : {}) });
 
-/** What the company owes the transporter (positive) or the transporter owes (negative), at a date. */
+/** What the company owes the transporter (positive) or the transporter owes (negative), at a date. Q20: accepted dispute adjustments count from the day they were accepted. */
 export async function transporterBalance(tenantId: string, transporterId: string, asOf = new Date()) {
-  const [settled, paid] = await Promise.all([
+  const [settled, paid, adjusted] = await Promise.all([
     prisma.tripSettlement.aggregate({ where: { tenantId, transporterId, status: "APPROVED", approvedAt: { lt: asOf } }, _sum: { feeNet: true } }),
     prisma.transaction.aggregate({ where: paymentsWhere(tenantId, transporterId, { lt: asOf }), _sum: { amount: true } }),
+    prisma.settlementDispute.aggregate({ where: { tenantId, transporterId, status: "ACCEPTED", decidedAt: { lt: asOf } }, _sum: { adjustmentAmount: true } }),
   ]);
-  const owed = Number(settled._sum.feeNet ?? 0);
+  const adjustments = Number(adjusted._sum.adjustmentAmount ?? 0);
+  const owed = Math.round((Number(settled._sum.feeNet ?? 0) + adjustments) * 100) / 100;
   const payments = Number(paid._sum.amount ?? 0);
-  return { settled: owed, paid: payments, balance: Math.round((owed - payments) * 100) / 100 };
+  return { settled: owed, paid: payments, adjustments, balance: Math.round((owed - payments) * 100) / 100 };
 }
 
-export type StatementEntry = { date: string; kind: "settlement" | "payment"; label: string; amount: number; transportId: string | null; lines?: { gross: SettlementLine[]; deductions: SettlementLine[] } };
+export type StatementEntry = { date: string; kind: "settlement" | "payment" | "adjustment"; label: string; amount: number; transportId: string | null; lines?: { gross: SettlementLine[]; deductions: SettlementLine[] } };
 
 /** US-10.2: a transporter's statement for a period: opening balance, settled trips, payments, closing balance. */
 export async function transporterStatement(tenantId: string, transporterId: string, from: Date, to: Date) {
   const transporter = await prisma.transporter.findFirst({ where: { id: transporterId, tenantId }, select: { id: true, name: true } });
   if (!transporter) throw new DomainError(404, "not_found", "Transporter not found.");
-  const [opening, settlements, payments] = await Promise.all([
+  const [opening, settlements, payments, adjustments] = await Promise.all([
     transporterBalance(tenantId, transporterId, from),
     prisma.tripSettlement.findMany({
       where: { tenantId, transporterId, status: "APPROVED", approvedAt: { gte: from, lt: to } },
@@ -148,6 +151,7 @@ export async function transporterStatement(tenantId: string, transporterId: stri
       orderBy: { approvedAt: "asc" },
     }),
     prisma.transaction.findMany({ where: paymentsWhere(tenantId, transporterId, { gte: from, lt: to }), select: { transportId: true, amount: true, createdAt: true, description: true }, orderBy: { createdAt: "asc" } }),
+    acceptedAdjustments(tenantId, transporterId, { gte: from, lt: to }),
   ]);
   const entries: StatementEntry[] = [
     ...settlements.map((s) => ({
@@ -159,6 +163,8 @@ export async function transporterStatement(tenantId: string, transporterId: stri
       lines: s.lines as unknown as StatementEntry["lines"],
     })),
     ...payments.map((p) => ({ date: p.createdAt.toISOString(), kind: "payment" as const, label: p.description || "Payment", amount: -Number(p.amount), transportId: p.transportId })),
+    // Q20: an accepted dispute on an approved settlement, on the statement of the month it was accepted.
+    ...adjustments.map((a) => ({ date: a.decidedAt!.toISOString(), kind: "adjustment" as const, label: `Adjustment (dispute accepted)${a.decisionNote ? `: ${a.decisionNote}` : ""}`.slice(0, 240), amount: Number(a.adjustmentAmount ?? 0), transportId: a.transportId })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const closing = Math.round((opening.balance + entries.reduce((s, e) => s + e.amount, 0)) * 100) / 100;
   return { transporter, from: from.toISOString(), to: to.toISOString(), opening: opening.balance, entries, closing };

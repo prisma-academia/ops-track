@@ -159,6 +159,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "ClientInvoiceAdjustment",
   // Q6 (BIL-013): an existing subscriber's old add-on price during the 30-day notice
   "BillingAddonPriceLock",
+  // Q20: disputes on approved transporter settlements (adjustments on the next statement)
+  "SettlementDispute",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

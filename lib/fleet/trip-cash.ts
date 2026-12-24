@@ -5,6 +5,11 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
 import { postTripCashQuietly } from "@/lib/fleet/fleet-ledger";
+import { assertApproval } from "@/lib/auth/approvals";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+import { notifyInApp } from "@/lib/notifications/in-app";
+import { logger } from "@/lib/logger";
 
 /**
  * FLT-010 (US-9.4, `13` D2): driver cash on a trip.
@@ -21,6 +26,14 @@ import { postTripCashQuietly } from "@/lib/fleet/fleet-ledger";
  * Follow-up: every line, void, settlement and reopen is posted to the ledger
  * after it commits (lib/fleet/fleet-ledger.ts), best effort. Drivers can
  * record expenses from the trip link (`source` DRIVER_LINK, lib/fleet/driver-trip.ts).
+ *
+ * Q12 (owner decision): a settlement whose balance (either way, write-offs
+ * included) is above the tenant policy's `approvals.driverCashAmount`
+ * (default ₦100,000; 0 = never) waits as PENDING_APPROVAL. The lines stay
+ * frozen and nothing posts until someone else approves it through the
+ * existing approval rules (`trip_cash.approve`: payments rights, maker ≠
+ * checker, approval limits). Reopening a pending settlement withdraws or
+ * rejects it.
  */
 
 export const CASH_CATEGORIES = ["DIESEL", "TOLLS", "FEEDING", "UNION_LEVY", "POLICE", "REPAIRS", "PARKING", "OTHER"] as const;
@@ -103,7 +116,7 @@ export async function tripCash(tenantId: string, transportId: string) {
     lines: views,
     totals: cashTotals(views.map((l) => ({ ...l, voidedAt: l.voidedAt ? new Date(l.voidedAt) : null }))),
     settlement: settlement
-      ? { id: settlement.id, advanced: Number(settlement.advanced), spent: Number(settlement.spent), balance: Number(settlement.balance), missingReceipts: settlement.missingReceipts, method: settlement.method, note: settlement.note, settledAt: settlement.settledAt.toISOString(), settledById: settlement.settledById }
+      ? { id: settlement.id, advanced: Number(settlement.advanced), spent: Number(settlement.spent), balance: Number(settlement.balance), missingReceipts: settlement.missingReceipts, method: settlement.method, note: settlement.note, settledAt: settlement.settledAt.toISOString(), settledById: settlement.settledById, status: settlement.status, approvedAt: settlement.approvedAt?.toISOString() ?? null, approvedById: settlement.approvedById }
       : null,
   };
 }
@@ -143,7 +156,25 @@ export async function voidCashLine(actor: TenantActor, transportId: string, line
   return view(updated);
 }
 
-/** Freeze the trip's cash: advanced, spent and the balance due either way. */
+/** Pure (Q12): does a settlement of this balance need a second person? Above the limit, either way; 0 turns it off. */
+export function needsSecondApprover(balance: number, limit: number) {
+  return limit > 0 && Math.abs(balance) > limit;
+}
+
+/** Owners and staff with fleet payments rights, other than the settler: who can approve a pending settlement. */
+async function tellApprovers(tenantId: string, exceptUserId: string, title: string, body: string) {
+  try {
+    const users = await prisma.tenantUser.findMany({
+      where: { tenantId, status: "ACTIVE", id: { not: exceptUserId }, OR: [{ isOwner: true }, { fleetPermissions: { has: PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key } }] },
+      select: { id: true },
+    });
+    if (users.length) await notifyInApp({ tenantId, module: "FLEET", title, body, userIds: users.map((u) => u.id) });
+  } catch (err) {
+    logger.warn({ err, tenantId }, "trip_cash_approval_notice_failed");
+  }
+}
+
+/** Freeze the trip's cash: advanced, spent and the balance due either way. Above the policy amount it waits for a second person (Q12). */
 export async function settleTripCash(actor: TenantActor, transportId: string, input: SettleCashInput, now = new Date()) {
   const trip = await loadTrip(actor.tenantId, transportId);
   assertOpen(trip);
@@ -155,6 +186,8 @@ export async function settleTripCash(actor: TenantActor, transportId: string, in
     throw new DomainError(409, "trip_cash_receipts_missing", `${totals.missingReceipts} expense line${totals.missingReceipts === 1 ? " has" : "s have"} no receipt. Attach them, or settle accepting the lines without one.`);
   }
   if (input.method === "WRITE_OFF" && !input.note) throw new DomainError(400, "validation_error", "Say why the balance is written off.");
+  const limit = (await getTenantPolicy(actor.tenantId)).approvals.driverCashAmount;
+  const pending = needsSecondApprover(totals.balance, limit);
   try {
     const settled = await prisma.tripCashSettlement.create({
       data: {
@@ -168,9 +201,15 @@ export async function settleTripCash(actor: TenantActor, transportId: string, in
         note: input.note ?? null,
         settledAt: now,
         settledById: actor.userId,
+        status: pending ? "PENDING_APPROVAL" : "SETTLED",
       },
     });
-    await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
+    if (pending) {
+      const what = input.method === "WRITE_OFF" ? "write-off" : "settlement";
+      await tellApprovers(actor.tenantId, actor.userId, `A driver cash ${what} needs your approval`, `₦${Math.abs(totals.balance).toLocaleString("en-NG")} on a trip is above the ₦${limit.toLocaleString("en-NG")} limit. Open the trip (${transportId}) to approve it or reopen it.`);
+    } else {
+      await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
+    }
     return settled;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new DomainError(409, "trip_cash_settled", "The driver's cash on this trip is already settled.");
@@ -178,7 +217,20 @@ export async function settleTripCash(actor: TenantActor, transportId: string, in
   }
 }
 
-/** Undo a settlement so the lines can be corrected (the settlement is kept in the audit log). */
+/** Q12: a second person approves a pending settlement; it then posts to the ledger like any settlement. */
+export async function approveTripCash(actor: TenantActor, transportId: string, now = new Date()) {
+  await loadTrip(actor.tenantId, transportId);
+  const s = await prisma.tripCashSettlement.findFirst({ where: { tenantId: actor.tenantId, transportId } });
+  if (!s) throw new DomainError(404, "not_found", "This trip's cash is not settled.");
+  if (s.status !== "PENDING_APPROVAL") throw new DomainError(409, "trip_cash_not_pending", "This settlement is not waiting for approval.");
+  await assertApproval({ ...actor }, "trip_cash.approve", { permission: PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, recordedById: s.settledById, amount: Math.abs(Number(s.balance)) });
+  const res = await prisma.tripCashSettlement.updateMany({ where: { id: s.id, tenantId: actor.tenantId, status: "PENDING_APPROVAL" }, data: { status: "SETTLED", approvedAt: now, approvedById: actor.userId } });
+  if (res.count !== 1) throw new DomainError(409, "trip_cash_not_pending", "This settlement is not waiting for approval.");
+  await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
+  return { ...s, status: "SETTLED" as const, approvedAt: now, approvedById: actor.userId };
+}
+
+/** Undo a settlement so the lines can be corrected (the settlement is kept in the audit log). A pending one is withdrawn or rejected. */
 export async function reopenTripCash(actor: TenantActor, transportId: string) {
   await loadTrip(actor.tenantId, transportId);
   const existing = await prisma.tripCashSettlement.findUnique({ where: { transportId } });

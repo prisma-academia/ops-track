@@ -35,7 +35,7 @@ export async function DriverCash({ tenantId, driverId }: { tenantId: string; dri
                     <TableCell className="text-right tabular-nums">{naira(t.advanced)}</TableCell>
                     <TableCell className="text-right tabular-nums">{naira(t.spent)}</TableCell>
                     <TableCell className="text-right tabular-nums">{naira(t.settled ? t.settled.balance : t.balance)}</TableCell>
-                    <TableCell>{t.settled ? <span className="text-sm">{METHOD[t.settled.method] ?? t.settled.method} · {day(t.settled.settledAt)}</span> : <Badge variant="outline">{t.tripStatus === "IN_TRANSIT" ? "On the road" : "Not settled"}</Badge>}</TableCell>
+                    <TableCell>{t.settled ? <span className="text-sm">{METHOD[t.settled.method] ?? t.settled.method} · {day(t.settled.settledAt)}{t.settled.pending ? <> <Badge variant="outline">Awaiting approval</Badge></> : null}</span> : <Badge variant="outline">{t.tripStatus === "IN_TRANSIT" ? "On the road" : "Not settled"}</Badge>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

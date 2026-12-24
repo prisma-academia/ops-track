@@ -13,7 +13,7 @@ export type TransporterRole = (typeof TRANSPORTER_ROLES)[number];
 export const TRANSPORTER_CAPABILITIES = {
   /** Accept or decline a trip offer (choosing the truck and driver). */
   offers: ["ADMIN", "OPERATIONS"],
-  /** Dispute a settlement waiting for approval. */
+  /** Dispute a settlement (waiting for approval, or approved: Q20). */
   disputes: ["ADMIN", "FINANCE"],
   /** Invite people, change roles, switch logins off. */
   users: ["ADMIN"],

@@ -68,6 +68,7 @@ export function statementModel(st: Statement, issuerInfo: { name: string; lines:
   }
   const settled = st.entries.filter((e) => e.kind === "settlement").reduce((s, e) => s + e.amount, 0);
   const paid = -st.entries.filter((e) => e.kind === "payment").reduce((s, e) => s + e.amount, 0);
+  const adjusted = st.entries.filter((e) => e.kind === "adjustment").reduce((s, e) => s + e.amount, 0);
   return {
     title: "Statement",
     number: `TRS-${month.replace("-", "")}`,
@@ -89,9 +90,10 @@ export function statementModel(st: Statement, issuerInfo: { name: string; lines:
       { label: "Opening balance", value: money(st.opening) },
       { label: "Approved settlements", value: money(settled) },
       { label: "Payments", value: money(-paid) },
+      ...(adjusted ? [{ label: "Adjustments (disputes accepted)", value: money(adjusted) }] : []),
       { label: st.closing >= 0 ? "Owed to the transporter" : "Owed by the transporter", value: money(Math.abs(st.closing)), strong: true },
     ],
-    notes: ["Approved trip settlements add to what is owed to the transporter; payments reduce it. Settlements waiting for approval or disputed are not included."],
+    notes: ["Approved trip settlements add to what is owed to the transporter; payments reduce it. Settlements waiting for approval or disputed are not included. Adjustments are disputes on approved settlements the company accepted, dated when accepted."],
   };
 }
 

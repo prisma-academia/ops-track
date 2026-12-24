@@ -15,6 +15,7 @@ import { syncOrderStatus } from "@/lib/fleet/order-status";
 import { settlementMachine, transporterBalance, transporterStatement } from "@/lib/fleet/settlement";
 import type { SettlementLine } from "@/lib/fleet/settlement-formula";
 import type { TransporterActor } from "@/lib/auth/transporter-actor";
+import { disputesBySettlement, raiseApprovedDispute, tellDisputeStaff } from "@/lib/fleet/settlement-disputes";
 
 /**
  * FLT-012 (US-10.3, `13` F3): what a transporter sees and does in its portal.
@@ -338,11 +339,15 @@ export async function portalSettlements(actor: TransporterActor, input: { page?:
       },
     }),
   ]);
+  // Q20: disputes raised after approval, and whether one is still open.
+  const disputes = await disputesBySettlement(rows.filter((s) => s.status === "APPROVED").map((s) => s.id));
   return {
     page,
     pageSize: PORTAL_PAGE_SIZE,
     total,
     settlements: rows.map((s) => {
+      const after = disputes.get(s.id) ?? [];
+      const openAfter = after.some((d) => d.status === "OPEN");
       const lines = (s.lines ?? {}) as { gross?: SettlementLine[]; deductions?: SettlementLine[] };
       return {
         id: s.id,
@@ -358,7 +363,9 @@ export async function portalSettlements(actor: TransporterActor, input: { page?:
         disputedAt: iso(s.disputedAt),
         disputedByYou: !!s.disputedByMemberId,
         trip: { id: s.transport.id, destination: s.transport.destination, litersCarried: num(s.transport.litersCarried), finishedAt: iso(s.transport.completedAt), truck: s.transport.truck ? s.transport.truck.plateNumber || s.transport.truck.name : null },
-        canDispute: settlementMachine.can(s.status, "dispute"),
+        canDispute: settlementMachine.can(s.status, "dispute") || (s.status === "APPROVED" && !openAfter),
+        /** Q20: disputes on the approved settlement; an accepted one is an adjustment on the next statement. */
+        disputes: after,
       };
     }),
   };
@@ -366,12 +373,15 @@ export async function portalSettlements(actor: TransporterActor, input: { page?:
 
 /**
  * Dispute a settlement while it waits for approval (FLT-005 machine:
- * COMPUTED → DISPUTED). Staff see the reason on the trip and recompute;
- * an approved settlement is final here (adjustments are a later step).
+ * COMPUTED → DISPUTED). Staff see the reason on the trip and recompute.
+ * Q20: an approved settlement stays final; a dispute on it is recorded
+ * separately and, if staff accept it, becomes an adjustment on the next
+ * statement (lib/fleet/settlement-disputes.ts).
  */
 export async function disputeSettlement(actor: TransporterActor, settlementId: string, reason: string, meta: Meta, now = new Date()) {
   const s = await prisma.tripSettlement.findFirst({ where: { id: settlementId, tenantId: actor.tenantId, transporterId: actor.transporterId }, select: { id: true, status: true, transportId: true, feeNet: true } });
   if (!s) throw new DomainError(404, "not_found", "Settlement not found.");
+  if (s.status === "APPROVED") return disputeApproved(actor, s, reason, meta, now);
   const to = settlementMachine.next(s.status, "dispute");
   const text = reason.trim();
   const row = await prisma.$transaction(async (tx) => {
@@ -383,6 +393,14 @@ export async function disputeSettlement(actor: TransporterActor, settlementId: s
   const name = await transporterName(actor);
   await tellStaff(actor.tenantId, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key, `${name} disputed a trip settlement`, `Reason: ${text}\nOpen the trip (${s.transportId}) to check the deductions and prepare the settlement again.`);
   return { settlement: { ...row, disputedAt: iso(row.disputedAt) } };
+}
+
+async function disputeApproved(actor: TransporterActor, s: { id: string; transportId: string }, reason: string, meta: Meta, now: Date) {
+  const { dispute } = await raiseApprovedDispute({ tenantId: actor.tenantId, settlementId: s.id, reason, transporterId: actor.transporterId, memberId: actor.userId }, now);
+  await audit({ module: "FLEET", actorType: "TRANSPORTER", actorId: actor.userId, action: "settlement_dispute.raise", tenantId: actor.tenantId, targetType: "SettlementDispute", targetId: dispute.id, after: { settlementId: s.id, reason: dispute.reason, transporterId: actor.transporterId }, ip: meta.ip, userAgent: meta.userAgent });
+  const name = await transporterName(actor);
+  await tellDisputeStaff(actor.tenantId, `${name} disputed an approved settlement`, `Reason: ${dispute.reason}\nOpen the trip (${s.transportId}) to accept it as an adjustment on the next statement, or reject it.`);
+  return { settlement: { id: s.id, status: "APPROVED" as const, disputeReason: dispute.reason, disputedAt: dispute.raisedAt }, dispute };
 }
 
 /* --------------------------------- statement -------------------------------- */

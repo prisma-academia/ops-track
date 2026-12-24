@@ -13,7 +13,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  *  3. amounts at or above the policy's owner threshold need the owner,
  *  4. below that, a user with an approval limit can approve up to it.
  */
-export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "expense.void" | "payment.review" | "settlement.approve" | "price.approve" | "cash.confirm";
+export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "expense.void" | "payment.review" | "settlement.approve" | "price.approve" | "cash.confirm" | "trip_cash.approve";
 
 type Rule = { what: string; sod: boolean; amountLimited: boolean; ownerThreshold?: (p: Awaited<ReturnType<typeof getTenantPolicy>>) => number };
 
@@ -28,6 +28,8 @@ export const APPROVAL_RULES: Record<ApprovalRuleKey, Rule> = {
   // ID-002 follow-up: price changes (PRC) and lodgement confirmations (STN-004) on the same table.
   "price.approve": { what: "a price change", sod: true, amountLimited: false },
   "cash.confirm": { what: "a lodgement", sod: true, amountLimited: false },
+  // Q12 (FLT-010): a driver cash settlement or write-off above policy.approvals.driverCashAmount; the settler can't approve it.
+  "trip_cash.approve": { what: "a driver cash settlement", sod: true, amountLimited: true },
 };
 
 export type ApprovalActor = { userId: string; isOwner: boolean; permissions: ReadonlySet<string> };

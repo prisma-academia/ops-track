@@ -11,8 +11,9 @@ import { DisputeButton } from "./dispute-button";
 export const metadata = { title: "Settlements" };
 
 const STATUS_LABEL: Record<string, string> = { COMPUTED: "Waiting for approval", APPROVED: "Approved", DISPUTED: "Disputed" };
+const DISPUTE_LABEL: Record<string, string> = { OPEN: "Waiting for the company", ACCEPTED: "Accepted", REJECTED: "Not accepted" };
 
-/** FLT-012 (US-10.3): each trip's fee, every deduction with its cause, and a way to dispute before approval. */
+/** FLT-012 (US-10.3): each trip's fee, every deduction with its cause, and a way to dispute it (Q20: after approval too). */
 export default async function PartnerSettlementsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const sp = await searchParams;
   const actor = await requireTransporterPage();
@@ -21,7 +22,7 @@ export default async function PartnerSettlementsPage({ searchParams }: { searchP
   const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
   return (
     <PartnerShell actor={actor} title="Settlements">
-      <p className="text-sm text-muted-foreground">A settlement is worked out when a trip finishes. Check it while it is waiting for approval: once approved it is final and goes on your statement.</p>
+      <p className="text-sm text-muted-foreground">A settlement is worked out when a trip finishes. Check it while it is waiting for approval: once approved it goes on your statement. You can still dispute an approved settlement; if the company agrees, the correction is added to your next statement.</p>
       {r.settlements.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No settlements yet.</p> : null}
       {r.settlements.map((s) => {
         const trip = `${s.trip.truck ? `${s.trip.truck}, ` : ""}${f.litres(s.trip.litersCarried, 0)} to ${s.trip.destination}`;
@@ -56,7 +57,19 @@ export default async function PartnerSettlementsPage({ searchParams }: { searchP
               </div>
             </div>
             {s.status === "DISPUTED" ? <p className="mt-3 rounded-md bg-muted p-2 text-sm">Disputed{s.disputedAt ? ` ${f.date(s.disputedAt)}` : ""}{s.disputedByYou ? " by your company" : ""}: {s.disputeReason}</p> : null}
-            {s.canDispute && canDispute ? <div className="mt-3"><DisputeButton settlementId={s.id} trip={`the trip to ${s.trip.destination}`} /></div> : null}
+            {s.disputes.length ? (
+              <ul className="mt-3 grid gap-2 text-sm">
+                {s.disputes.map((d) => (
+                  <li key={d.id} className="rounded-md bg-muted p-2">
+                    <p><span className="font-medium">Dispute after approval</span> · {f.date(d.raisedAt)} · <Badge variant="outline">{DISPUTE_LABEL[d.status] ?? d.status}</Badge></p>
+                    <p className="text-muted-foreground">{d.reason}</p>
+                    {d.status !== "OPEN" && d.decisionNote ? <p>Company: {d.decisionNote}</p> : null}
+                    {d.status === "ACCEPTED" && d.adjustment !== null ? <p className="tabular-nums">Adjustment on your statement{d.decidedAt ? ` (${f.date(d.decidedAt)})` : ""}: {f.money(d.adjustment)}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {s.canDispute && canDispute ? <div className="mt-3"><DisputeButton settlementId={s.id} trip={`the trip to ${s.trip.destination}`} approved={s.status === "APPROVED"} /></div> : null}
           </article>
         );
       })}

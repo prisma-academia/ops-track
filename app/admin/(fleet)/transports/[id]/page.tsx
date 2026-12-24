@@ -12,6 +12,8 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
 import { TransportDetailsManager } from "./transport-details-manager";
 import { parseTenantSettings } from "@/lib/tenant/settings";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+import { disputesBySettlement } from "@/lib/fleet/settlement-disputes";
 
 
 export default async function TransportDetailsPage({
@@ -108,8 +110,10 @@ export default async function TransportDetailsPage({
   ]);
   const incidents = await prisma.tripIncident.findMany({ where: { tenantId: actor.tenantId, transportId: transport.id }, orderBy: { occurredAt: "desc" } });
   // FLT-010 / FLT-011: driver cash and driver check-ins.
-  const [cash, driver] = await Promise.all([tripCash(actor.tenantId, transport.id), driverActivity(actor.tenantId, transport.id)]);
+  const [cash, driver, policy] = await Promise.all([tripCash(actor.tenantId, transport.id), driverActivity(actor.tenantId, transport.id), getTenantPolicy(actor.tenantId)]);
   const canWriteTrips = hasPermission(actor, PERMISSIONS.TENANT_FLEET_TRANSPORTS_WRITE.key);
+  // Q20: disputes raised after the settlement was approved.
+  const settlementDisputes = settlementRow?.status === "APPROVED" ? (await disputesBySettlement([settlementRow.id])).get(settlementRow.id) ?? [] : [];
 
   return (
     <div className="space-y-6">
@@ -148,6 +152,8 @@ export default async function TransportDetailsPage({
               }
             : null
         }
+        disputes={settlementDisputes}
+        canDecide={hasPermission(actor, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key)}
       />
       <TripDriverLink
         transportId={transport.id}
@@ -166,6 +172,7 @@ export default async function TransportDetailsPage({
         settlement={cash.settlement}
         canWrite={canWriteTrips}
         canSettle={hasPermission(actor, PERMISSIONS.TENANT_FLEET_PAYMENTS_WRITE.key)}
+        approvalAmount={policy.approvals.driverCashAmount}
       />
       <TripIncidents
         transportId={transport.id}

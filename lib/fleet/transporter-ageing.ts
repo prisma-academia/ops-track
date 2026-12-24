@@ -75,13 +75,15 @@ export type TransporterAgeingRow = ReturnType<typeof ageTransporter> & { transpo
 
 /** Every transporter with approved settlements or payments, biggest balance either way first. */
 export async function transporterAgeing(tenantId: string, now = new Date()) {
-  const [transporters, settlements, payments] = await Promise.all([
+  const [transporters, settlements, payments, adjustments] = await Promise.all([
     prisma.transporter.findMany({ where: { tenantId }, select: { id: true, name: true, isActive: true, status: true } }),
     prisma.tripSettlement.findMany({ where: { tenantId, status: "APPROVED", approvedAt: { not: null, lte: now } }, select: { transporterId: true, approvedAt: true, feeNet: true } }),
     prisma.transaction.findMany({
       where: fleetLedgerWhere({ tenantId, type: "OUTFLOW", category: "TRANSPORT_PAYMENT", createdAt: { lte: now } }),
       select: { amount: true, transporterId: true, transport: { select: { transporterId: true } } },
     }),
+    // Q20: accepted dispute adjustments age like a settlement approved the day they were accepted.
+    prisma.settlementDispute.findMany({ where: { tenantId, status: "ACCEPTED", decidedAt: { not: null, lte: now } }, select: { transporterId: true, decidedAt: true, adjustmentAmount: true } }),
   ]);
   const paidBy = new Map<string, number>();
   for (const p of payments) {
@@ -92,6 +94,10 @@ export async function transporterAgeing(tenantId: string, now = new Date()) {
   for (const s of settlements) {
     if (!s.transporterId) continue;
     byT.set(s.transporterId, [...(byT.get(s.transporterId) ?? []), { approvedAt: s.approvedAt!, net: Number(s.feeNet) }]);
+  }
+  for (const a of adjustments) {
+    if (!a.transporterId) continue;
+    byT.set(a.transporterId, [...(byT.get(a.transporterId) ?? []), { approvedAt: a.decidedAt!, net: Number(a.adjustmentAmount ?? 0) }]);
   }
   const rows: TransporterAgeingRow[] = transporters
     .filter((t) => byT.has(t.id) || paidBy.has(t.id))

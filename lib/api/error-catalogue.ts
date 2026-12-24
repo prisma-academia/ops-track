@@ -473,6 +473,11 @@ export const ERROR_CATALOGUE = {
   dsr_erase_owner: 409,
   // Q21: owner switches on a module (unknown module name)
   invalid_module: 400,
+  // Q12: approving a driver cash settlement that isn't waiting for approval
+  trip_cash_not_pending: 409,
+  // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
+  settlement_dispute_open: 409,
+  settlement_dispute_closed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

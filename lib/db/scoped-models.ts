@@ -166,6 +166,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "StaffReceivableRepayment",
   // ID-002 follow-up: approval limits per expense category or station
   "UserApprovalLimit",
+  // SS-002: phone number checks by Termii one-time code
+  "PhoneVerification",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

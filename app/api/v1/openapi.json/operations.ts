@@ -409,6 +409,10 @@ import * as consoleStaffRoleReapply from "@/app/api/platform/users/role-drift/re
 import * as consoleStaffOpenWork from "@/app/api/platform/users/[id]/open-work/route";
 import * as conDsrExport from "@/app/api/platform/dsr/[id]/export/route";
 import * as conDsrExportDownload from "@/app/api/platform/dsr/[id]/export/download/route";
+import * as termiiDeliveryWebhook from "@/app/api/webhooks/termii/route";
+import * as phoneVerificationStart from "@/app/api/tenant/users/me/phone-verification/route";
+import * as phoneVerificationConfirm from "@/app/api/tenant/users/me/phone-verification/confirm/route";
+import * as conSmsProvider from "@/app/api/platform/sms-provider/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -938,4 +942,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/dsr/[id]/export", tag: "Console", summary: "Copy of a person's data for an export request: build it, e-mail the signed 7-day link, or show the link (Q4, step-up to send, audited)", spec: conDsrExport.POST.spec },
   { method: "GET", path: "/platform/dsr/[id]/export/download", tag: "Console", summary: "Download the copy of a person's data: signed link (no sign-in, 7 days) or console staff (Q4, audited)", spec: conDsrExportDownload.GET.spec },
   { method: "GET", path: "/tenant/clients/invoices/[id]/e-invoice", tag: "Finance", summary: "An invoice's NRS e-invoice: submission, payment status, NRS credit notes, and the signed copy from NRS (live transport) (FIN-011, Q15)", spec: invoiceEInvoice.GET.spec },
+  { method: "POST", path: "/webhooks/termii", tag: "Workspace", summary: "Termii SMS delivery reports, signed with X-Termii-Signature (HMAC-SHA512 of the raw body) (NOT-004)", spec: termiiDeliveryWebhook.POST.spec },
+  { method: "POST", path: "/tenant/users/me/phone-verification", tag: "Auth", summary: "Text a one-time code to the mobile number on your profile (Termii, SS-002)", spec: phoneVerificationStart.POST.spec },
+  { method: "POST", path: "/tenant/users/me/phone-verification/confirm", tag: "Auth", summary: "Confirm your mobile number with the texted code (SS-002)", spec: phoneVerificationConfirm.POST.spec },
+  { method: "GET", path: "/platform/sms-provider", tag: "Console", summary: "The SMS provider (Termii): set up or not, balance, sender ids, code route; never the key (NOT-004)", spec: conSmsProvider.GET.spec },
 ];

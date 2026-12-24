@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { Server as CloudServerIcon, Database as Database01Icon, HardDrive as HardDriveIcon, Mail as Mail01Icon, RefreshCw as RefreshIcon, MessageCircle as WhatsAppIcon, MessageSquareText as SmsIcon, CreditCard as PaymentsIcon } from "lucide-react";
 import { AppIcon, type AppIconType } from "@/components/ui/app-icon";
+import { SmsProviderCard } from "@/components/comms/sms-provider-card";
 
 type HealthStatus = {
   database: boolean;
@@ -226,6 +227,7 @@ export default function HealthPage() {
               );
             })}
           </div>
+          <SmsProviderCard />
         </>
       )}
     </div>

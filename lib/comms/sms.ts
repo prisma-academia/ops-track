@@ -1,26 +1,31 @@
 import { timingSafeEqual } from "node:crypto";
+import { TermiiClient, TermiiError, termiiClient, toTermiiNumber, type TermiiChannel } from "./termii";
 
 /**
  * NOT-004: SMS goes through an adapter, like WhatsApp (lib/comms/whatsapp.ts).
- * The first implementation talks to Termii (a Nigerian SMS gateway with
- * delivery reports); another provider plugs in by adding a second
+ * The first implementation talks to Termii through the real client
+ * (lib/comms/termii.ts); another provider plugs in by adding a second
  * `SmsAdapter` and choosing it in `smsAdapter()`. Nothing else knows which
  * one is in use.
  *
  * Config (all optional; without them SMS deliveries are SKIPPED with a reason):
- *   SMS_PROVIDER       "termii" (the only one today)
+ *   SMS_PROVIDER       "termii" or blank (Termii is the only one today)
  *   TERMII_API_KEY     the account's API key
  *   TERMII_SENDER_ID   the approved sender id (3 to 11 characters)
- *   TERMII_BASE_URL    optional, defaults to the provider's public API
- *   SMS_WEBHOOK_TOKEN  shared token the delivery-report webhook must present
+ *   TERMII_BASE_URL    the account's base URL from the Termii dashboard
+ *   SMS_WEBHOOK_TOKEN  legacy shared token for /api/webhooks/sms. Termii itself
+ *                      reports to /api/webhooks/termii (signed, TERMII_WEBHOOK_SECRET).
  */
 
 export type SmsSendResult = { providerMessageId: string | null };
 export type SmsReceipt = { providerMessageId: string; status: "DELIVERED" | "FAILED"; at: Date };
 
+/** "generic" for notices, "dnd" for alerts and codes (Termii routes). */
+export type SmsSendOptions = { channel?: TermiiChannel };
+
 export interface SmsAdapter {
   readonly name: string;
-  sendText(to: string, text: string): Promise<SmsSendResult>;
+  sendText(to: string, text: string, opts?: SmsSendOptions): Promise<SmsSendResult>;
 }
 
 export class SmsSendError extends Error {
@@ -48,47 +53,39 @@ export function smsText(title: string, body: string, max = SMS_MAX_CHARS): strin
 
 const DEFAULT_TERMII_URL = "https://api.ng.termii.com";
 
+/**
+ * Termii through the real client. Notices go on the generic route; alerts
+ * and codes ask for "dnd" (it reaches numbers on the DND list). Only 429,
+ * 5xx and network failures are retried (by the client, then by the
+ * delivery's own backoff); a 4xx refusal fails the delivery at once.
+ */
 export class TermiiAdapter implements SmsAdapter {
   readonly name = "termii";
-  constructor(
-    private readonly apiKey: string,
-    private readonly senderId: string,
-    private readonly baseUrl: string = DEFAULT_TERMII_URL,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  private readonly client: TermiiClient;
+  constructor(apiKey: string, senderId: string, baseUrl: string = DEFAULT_TERMII_URL, fetchImpl: typeof fetch = fetch) {
+    this.client = new TermiiClient({ apiKey, senderId, baseUrl: baseUrl.replace(/\/+$/, ""), otpChannel: "dnd", webhookSecret: "" }, fetchImpl);
+  }
 
-  async sendText(to: string, text: string): Promise<SmsSendResult> {
-    const url = `${this.baseUrl.replace(/\/+$/, "")}/api/sms/send`;
-    let res: Response;
+  async sendText(to: string, text: string, opts: SmsSendOptions = {}): Promise<SmsSendResult> {
+    if (!toTermiiNumber(to)) throw new SmsSendError("The mobile number can't be used for SMS.", false);
     try {
-      res = await this.fetchImpl(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to, from: this.senderId, sms: text, type: "plain", channel: "generic", api_key: this.apiKey }),
-        signal: AbortSignal.timeout(15_000),
-      });
+      const { messageId } = await this.client.send(to, text, opts.channel ?? "generic");
+      return { providerMessageId: messageId };
     } catch (err) {
-      throw new SmsSendError(`SMS provider unreachable: ${err instanceof Error ? err.message : "network error"}`, true);
+      if (err instanceof TermiiError) throw new SmsSendError(err.message.replace(/^Termii/, "SMS provider"), err.retryable);
+      throw new SmsSendError("SMS provider unreachable.", true);
     }
-    const body = (await res.json().catch(() => null)) as { message_id?: unknown; message?: unknown } | null;
-    if (!res.ok) {
-      const detail = typeof body?.message === "string" ? body.message.slice(0, 200) : "";
-      const retryable = res.status >= 500 || res.status === 429 || res.status === 408;
-      throw new SmsSendError(`SMS provider refused the message (${res.status})${detail ? `: ${detail}` : ""}`, retryable);
-    }
-    const id = body?.message_id;
-    return { providerMessageId: typeof id === "string" || typeof id === "number" ? String(id) : null };
   }
 }
 
-/** The configured adapter, or null when SMS is not set up. */
+/** The configured adapter, or null when SMS is not set up (no key or no sender id). */
 export function smsAdapter(env: NodeJS.ProcessEnv = process.env): SmsAdapter | null {
-  const provider = (env.SMS_PROVIDER ?? "").toLowerCase();
-  if (provider !== "termii") return null;
-  const key = env.TERMII_API_KEY;
-  const sender = env.TERMII_SENDER_ID;
+  const provider = (env.SMS_PROVIDER ?? "").trim().toLowerCase();
+  if (provider && provider !== "termii") return null;
+  const key = env.TERMII_API_KEY?.trim();
+  const sender = env.TERMII_SENDER_ID?.trim();
   if (!key || !sender) return null;
-  return new TermiiAdapter(key, sender, env.TERMII_BASE_URL || DEFAULT_TERMII_URL);
+  return new TermiiAdapter(key, sender, env.TERMII_BASE_URL?.trim() || DEFAULT_TERMII_URL);
 }
 
 /** Constant-time check of the webhook token (fails closed when none is configured). */
@@ -132,10 +129,8 @@ export function parseSmsReceipts(payload: unknown, now = new Date()): SmsReceipt
  */
 export async function checkSmsHealth(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
   if (!smsAdapter(env)) return null;
-  const base = (env.TERMII_BASE_URL || DEFAULT_TERMII_URL).replace(/\/+$/, "");
   try {
-    const res = await fetchImpl(`${base}/api/get-balance?api_key=${encodeURIComponent(env.TERMII_API_KEY!)}`, { method: "GET", signal: AbortSignal.timeout(5_000) });
-    return res.ok;
+    return (await termiiClient(env, fetchImpl).balance()) !== null;
   } catch {
     return false;
   }

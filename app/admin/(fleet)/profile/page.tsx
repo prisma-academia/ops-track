@@ -53,6 +53,7 @@ export default async function FleetProfilePage() {
     lastName: user.lastName,
     otherName: user.otherName,
     phone: user.phone,
+    phoneVerifiedAt: user.phoneVerifiedAt,
     isOwner: user.isOwner,
     status: user.status,
     bannedReason: user.bannedReason,

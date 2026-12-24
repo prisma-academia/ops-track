@@ -1155,3 +1155,154 @@ Legend: ✅ done · 🟡 partial · ⏳ next · ⛔ blocked by a decision.
 - **wf7/g5**: PLAT-002: AI lead qualification; PLAT-003: xlsx upload, AI draft setup, ImportCompleted event; PLAT-004: H-14 static rendering
 - **wf7/g5**: Tests for every item (testing postponed)
 - **ARCH-003**: six files written in parallel with the new no-find-unique-by-id rule were put on eslint/legacy-find-by-id.mjs at merge (mfa verify route, lib/auth/mfa, lib/commercial/low-balance, lib/ledger/cash-custody, fleet-payments, pos-settlement). Move their by-id reads into repositories.
+
+## ✅ Owner decision session (2026-12-24)
+
+The 313 open decision lines from batches 1–7 were merged into 32 real questions and 109 low-stakes items. Answers below supersede every earlier "(Open)" line on the same topic.
+
+| # | Topic | Items | Question | Decision |
+|---|---|---|---|---|
+| Q1 | Invoicing | FIN-001, FIN-002, FIN-003 | When staff cancel an invoice already sent to a client, what happens to the fuel on it and the client's debt? Today the debt stays and those fills can never be invoiced again. | **Reissue plus credit note**: Cancel frees the fills so the next cycle re-invoices them; a separate owner-only credit note handles real forgiveness and lowers the debt. |
+| Q2 | Invoicing | FIN-001, FIN-002, FIN-003, FIN-011 | When an overdue client invoice is written off, should it lower the client's debt, post a bad-debt entry to the books, and reverse its VAT? Today only the invoice status changes. | **Lower debt, post bad debt**: Debt drops by the unpaid amount so credit headroom recovers; books record bad debt (new account 6100). Accountant confirms VAT first. |
+| Q3 | Fuel sales | UX-012 | Should forecourt phones queue a client fill offline when it needs the driver's PIN or one-time code? The code is stored on the phone until sent and may expire first. Decide before kiosks go offline. | **No-code fills only**: Only fills that need no driver code can be queued offline; fills needing a code wait for signal. |
+| Q4 | Privacy | CON-012, TEN-004 | When someone asks for their data to be deleted, what do we remove and what do we keep? This also decides whether invoices kept after a workspace is deleted show the buyer's name and tax ID. | **Anonymise, keep records**: Blank names, e-mails and phones; keep financial, ledger and audit rows. Keep buyer name and TIN on invoices only if tax rules need it. |
+| Q5 | Security | CON-001+CON-014, ID-005 | Who must use two-step sign-in (a code from an authenticator app) before production? Today it is optional for console staff and customer workspaces. The mobile app cannot do the code step yet. | **Owners required, others optional**: Console and workspace owners must enrol before production; others later. Ship the mobile code screen before announcing it. |
+| Q6 | Billing | BIL-013 | When an add-on price goes up, should existing subscribers be told and get 30 days before paying more? Today the new add-on price applies at their next renewal with no notice. | **Notice, apply after 30 days**: E-mail a notice and charge existing subscribers the higher price only after 30 days. |
+| Q7 | Console | CON-004, CON-003 | Which console billing actions need a second staff member? Built: credits of NGN 100,000+, coupons of 50%+, NGN 50,000+ per period or forever, and voiding invoices of NGN 100,000+. | **Keep these limits**: Use these for the pilot; later also cover refunds, plan price changes and fraud unlocks, and let finance tune limits in settings. |
+| Q8 | Fuel sales | COM-002 | Who can void a client's fuel fill, and until when? Today anyone with client-edit rights can void any fill not yet invoiced, with no time limit and no second person. | **Time window, big voids two**: Non-owners can void only before the day closes; voids above an amount you set need a second person. |
+| Q9 | Fuel sales | COM-005 | When stations sell to prepaid clients offline, several vehicles can spend the same balance and overdraw it (caught at sync). Offline allowances last 6 hours. Should offline spending be capped? | **Accept for pilot**: Keep as built; overdrafts show as exceptions at sync. Make the 6-hour limit a business setting later. |
+| Q10 | Clients | COM-004 | The client portal's Payments page shows the business's bank accounts for transfers. Which accounts should clients see? Today: every active account linked to stations the client uses. | **Only chosen accounts**: Add a 'show to clients' switch per bank account before production; clients see only accounts the business picks. |
+| Q11 | Comms | CON-006, NOT-004, wf7/g7 | Under Nigeria's data protection law, should platform WhatsApp and SMS broadcasts need people to opt in? Today everyone with a phone number gets them unless they turned that channel off. | **Keep opt-out**: Send unless the person turned the channel off (switches now exist); review with counsel before WhatsApp goes wide. |
+| Q12 | Fleet | FLT-010 | Should settling a driver's trip cash (advances against spending, including write-offs) need a second person above a set amount? Today anyone with payments rights settles alone. | **Second approver above limit**: Add driver cash to the approval rules with a limit, so large settlements and write-offs need two people. |
+| Q13 | Privacy | TEN-004, CON-012 | Permanent deletion of closed workspaces is switched off. When should it be turned on in production, and should kept audit records still show which workspace they came from? | **After counsel and drill**: Turn on once counsel confirms retention (6 years for invoices) and a restore drill passes; change audit rows to keep the workspace id. |
+| Q14 | Security | ARCH-009/CON-001/CON-014 | Console staff role changes need a second approver, but this is skipped when no second staff member exists. Should we require at least two owners before production and remove the skip? | **Keep the skip**: A one-person console can always change roles alone; the audit log notes it. (owner chose against the recommendation) |
+| Q15 | Tax | FIN-011 | Electronic invoicing to the tax authority (NRS) has only a test connection that prints test invoice numbers. Can workspaces switch it on before a licensed provider is chosen and contracted? | **Staging and demo only**: Only test workspaces can turn it on until a licensed provider is contracted; you then choose the provider. |
+| Q16 | Billing | BIL-011 | When an owner deletes their workspace, a paid subscription ends at once with no automatic refund, and only support can undo it during the waiting period. Keep this? | **Keep as built**: One step with a clear warning; support handles refunds and cancelling deletion by hand. |
+| Q17 | Finance | FIN-007 | Bank statement matching auto-applies only at 90% confidence (needs a slip number, terminal ID, client code or invoice number). Exact amount and date alone scores 85. When should we lower it? | **90 now, 85 after review**: Keep 90 for the pilot; lower to 85 once a month of real statements has been reviewed. |
+| Q18 | Finance | DM-007/DM-008/DM-009 | Fuel ordered from the depot but not yet lifted is counted as stock even when unpaid, but the account is named 'paid, not lifted'. Which rule should finance use before the first pilot cut-over? | **Rename, count all ordered**: Rename to 'Inventory at depot (ordered, not lifted)' and keep counting every unlifted litre at order cost. |
+| Q19 | Fleet | FLT-009 | Demurrage (waiting beyond the lane's free hours, 24 h by default, at a daily rate per lane) is only reported today. Should it be billed to customers and paid to transporters? | **Report first, bill later**: Keep it as a report for the pilot; once you confirm usual contract terms, add billing customers and paying transporters. |
+| Q20 | Fleet | FLT-012 | Transporters can dispute deductions only before a settlement is approved. Should they also be able to dispute after approval, with fixes added to their next statement? | **Allow, via next statement**: Staff turn an accepted dispute into an adjustment line on the next statement, posted to the books. |
+| Q21 | Plans | COM-001/COM-002/SS-002, wf7/g8 | Modules chosen at sign-up can only be switched on later by platform staff, and modules outside the plan are hidden. Should owners switch on modules their plan includes themselves? | **Owner self-service**: Owners turn on included modules from Billing/Settings; missing modules show as locked items linking to Billing. |
+| Q22 | Plans | PLAT-002 | A business's own internal organisation counts against the plan's organisations limit, so a limit of 1 leaves no room for a partner. Should only partner (external) organisations count? | **Count partners only**: The limit means partner organisations; the internal one is free. |
+| Q23 | Plans | TEN-001 | How should AI credits be counted for plan limits and the 'extra 1,000 AI credits' add-on? Proposed: one credit per successful AI answer in a calendar month; failed calls are not counted. | **One answer, one credit**: Simple to explain; failed calls free; resets each calendar month. |
+| Q24 | Station | FIN-004/FIN-006/INV-001 | Loading tickets give litres at 15 °C but stations measure deliveries at air temperature. Should the delivery check correct for temperature before judging a shortage? | **Correct, then judge**: Optional temperature and density on waybill and dip; convert with standard tables (ASTM 54B); tolerance applied after correction. |
+| Q25 | Station | FIN-004/FIN-006/INV-001 | If a delivery truck fails its arrival check (for example a broken seal), should discharge be blocked until a supervisor releases it? Today it needs a note and opens a ticket. | **Note and ticket**: Keep as built: the fuel is already at the station, so discharge goes ahead and the issue is followed up. |
+| Q26 | Station | STN-012 | Attendant scorecards show each attendant's cash shortages. Who should see them? Today any attendant who can read shifts can see colleagues' cards. | **Supervisors and owners**: Only people who approve station days; attendants get a 'my card' view later. |
+| Q27 | Station | INV-003/INV-004/STN-009/STN-011 | Pump litre tests use a 0.5% tolerance, a test every 30 days and calibration every 365 days. Should these be checked against current NMDPRA / Weights and Measures rules and become settings? | **Confirm, then settings**: Check against current rules, then let each business adjust them in its policy. |
+| Q28 | Legal | ARCH-009/CON-001/CON-014 | When new terms, privacy or data-processing documents take effect, workspaces that haven't accepted only see a banner. Should owners have to accept after a grace period? | **30-day grace, then required**: After 30 days owners must accept before reaching billing or settings. |
+| Q29 | Privacy | BIL-011, UX-010 | Links to download a workspace export or a shared document work without signing in for 7 days and can't be cancelled one by one. Anyone with the e-mail can open them. Keep 7 days? | **Keep 7 days**: Export and share links last 7 days; add per-link cancelling when a customer asks. |
+| Q30 | Privacy | UX-010 | Scanning the QR code on an invoice, receipt or waybill opens a public page with issuer, number, date, amount, status and the client's name. Is that acceptable? | **Keep as built**: It is all printed on the document anyway; line items and balances stay behind sign-in. |
+| Q31 | Security | wf7/g6 | Which workspace actions should ask for a fresh sign-in code first? Today only an owner resetting someone's authenticator does. | **Add sensitive admin actions**: Also permission and role changes, password resets and approval limits. |
+| Q32 | Security | DM-010/EXC-002/ID-007/ID-008 | Support staff can view a customer workspace as its owner, read-only. Should support ever be allowed to make changes inside a customer's workspace? | **Only with strict controls**: Allow changes only with a super admin, a fresh code check, a named user to act as and a louder banner. |
+
+### Accepted as built (owner accepted all 109 recommendations, 2026-12-24)
+
+- Keep console and cron routes out of the public API document; add an internal route flag later (CON-001, -003, -004, -006, -007, -011)
+- Non-English billing templates: add per-language date/plural formats and a native-speaker check before publishing (CON-007)
+- Console reuses existing permission keys; add comms, ops, support, security keys at next staff-roles pass (CON-007, -009, -011, -012, D-61)
+- Console staff roles (Ops admin, Billing, Support, Comms, Read-only) accepted; old staff kept as Custom (CON-001+CON-014)
+- Console unlock, session sign-out and drill recording: keep current permissions, audited, append-only (CON-012, CON-001, OPS-008)
+- Maintenance mode: nobody but console gets in; later let logged support sessions through (CON-011, CON-012, ID-008, D-52, D-62)
+- Support session view-as uses the first active owner; named user needed for any write session; rows labelled 'by OpsTrack support' (ID-008)
+- Kill switches: signups, ai, maintenance, payments built; payments switch spares invoices paid from credit and in-flight payments (CON-011)
+- Plan-wide switches can take up to 60 s to apply after a plan change; accepted (CON-011)
+- Sync: per-command results, conflicts open a ticket, clock window +10 min/-7 days, keep commands 30 d and changes 14 d (ARCH-009)
+- Sync: a reused command id from another user gets command_id_reused; add a SYNC_CONFLICT ticket category later (ARCH-009)
+- Station page edit tank dialog: add Edit button for tank editors or remove the dead dialog (UX-008b)
+- Dip correction dialog on sales report: decide on or remove, owner of dips-write only (UX-008b)
+- Client portal made-up trend figures replaced with real 7-day figures and week-on-week pill (UX-008b, UX-008c)
+- Dates shown in Lagos time ('23 Dec 2026') and day bounds in tenant time zone; status badges use design-system look (UX-008a, UX-007)
+- Fleet overview tiles: split loaders later for faster load (UX-009)
+- Perf tests: CI smoke non-blocking for 2 weeks, full load runs nightly on staging, seed safety guards kept (PERF-002)
+- Coupons: owner self-entry later behind per-coupon flag; no discount on prorated upgrades; archive doesn't remove existing (CON-004)
+- Voiding a renewal invoice reissues it; use Extend/Gift to waive; add 'Uncollectible' if finance asks (CON-004)
+- Row-level security pilot on notifications, invoicing and AI via per-workspace flags; runtime DB role before turning on (ARCH-012)
+- Database-only cross-workspace keys; validate after fixing integrity findings (ARCH-012)
+- Backup checks daily 09:00 Lagos with 26 h limit, separate read-only key, overdue drills console-only (OPS-008)
+- Alert rate limit 20 per 10 min with P1/P2/P3 dedupe; restore drill 5% row tolerance (OPS-008)
+- Staff URLs: /admin redirects stay temporary; lens rewrites; scope remembered by cookie; unmerged pages labelled by module (UX-003)
+- Settings permission renamed module-neutral and granted to station roles (UX-003)
+- Inbox tab stays notifications; Today is landing page; /admin to Today after confirmation (UX-003, UX-004)
+- Users/Roles merge later; merged pages follow nav gates; unauthorized goes to Today; tab switch drops filters (UX-003)
+- Console read-only reuses billing read-only error; cancel deletion returns to Archived (CON-003)
+- Four-eyes approver needs tenants:write, requests expire after 72 h; deletion approvers stay as built (CON-003)
+- No fraud LOCKED state yet; Suspend covers it; add with four-eyes unlock only if support needs it (CON-003)
+- Health score weights are a first guess; tune when metrics exist (CON-003)
+- Staff notes: tenants:read can add, author/owner edit; owner notices omit internal reason (CON-003)
+- One open credit or coupon request per workspace; approved items recorded by requester with approver on audit (CON-004)
+- Parties: no auto-merge on TIN match; dedicated parties permissions later; station nav entry later; terms move at split (DM-004)
+- Party undo exact only for new merges; old merges restore without roles (DM-004)
+- Quiet hours 21:00-07:00 hold WhatsApp/push; phone announcements in quiet hours skipped; e-mail still sent (CON-006, NOT-004)
+- Broadcasts reach suspended workspaces; local numbers converted to 234; zero-recipient campaigns settle as sent (CON-006)
+- Payment terms per client (default 14 days, 0-180) and hold days (default 7, 1-90); fuel VAT stays 0% (FIN-001/002/003, D-63, D-64)
+- Wallet credit applied to invoices automatically and shown on receipt and invoice (FIN-001/002/003)
+- VAT added on top of line price; WHT stored as separate row; tax dates in Lagos (FIN-011)
+- Error code and route clean-up changes (400 for bad input, in_use 400, lint allowlists) accepted (ARCH-001, ARCH-002, ARCH-003, ARCH-007)
+- Server forms have no extra token; add one only if a money form uses them (ARCH-001/002/003)
+- Uploads need S3 in production with a private bucket; no Cloudinary fallback (OPS-009, BIL-011, INV-001)
+- Private receipts open to any staff of the uploading workspace; portal users can't open them yet (OPS-009)
+- Permission grants and prices are not cached to avoid stale approvals or prices (ARCH-010)
+- Mobile app gets the API client by fetched file until the monorepo decision; monorepo in steps recommended (ARCH-008, D-12, ARCH-011)
+- Tank loss/gain posting moves cost between P&L lines; cash shortages to 6000, add 6010 later (EXC-001, D-61)
+- Exception journals dated on verify day; incident severities and document expiry rules kept for launch (EXC-001)
+- Move to settings later: trip too long 3 days, outliers 1.5x/0.5%, offer reminder 2 h, close-due day 10 (UX-004, FLT-009, FLT-012)
+- Command Center and Exceptions nav no longer need station 'operations' switch (UX-004)
+- Inventory forecast: lead 2 d, safety 1 d, 28-day window from book stock; lead/safety to station policy later (INV-004)
+- Station readiness check keeps fixed 28-day window; on-time day means submitted by noon next day (STN-010, PLAT-001)
+- Owner workspace delete exports kept in DB only without storage; follow-up reminders and win-back +7/+30 per spec (BIL-011, BIL-013)
+- No pause/save offer in cancel survey until pricing for paused workspaces is decided (BIL-011)
+- Check plan modules cover existing subscribers before self-serve billing; API access flag only for API keys (TEN-001)
+- Compliance documents extended with owner type rather than a second table, incl. station licences (DM-007, STN-011)
+- Ageing basis kept until ledger wired; nightly refresh (DM-008)
+- Fee variance sign-off is a hard gate for pilot opening balances; later fixes by journal (DM-009)
+- Expenses: approval pays for petty cash; voids dated today even if month closed; owner drawings journal-only (FIN-004)
+- Arrival photo required only when private storage is set (INV-001)
+- Transfers at landed cost for the books; add reporting-only transfer price later; lane P&L follows D-58 (FIN-006, FLT-009, D-10)
+- Transfer shortages raise an exception, no posting until landed-cost pricing; over-deliveries also flagged (INV-003)
+- Receiving a transfer limited to receiving-station staff once station-scoped access exists (INV-003)
+- Fill void reversal type and EXPIRED status labels to add next enum change (COM-002)
+- Per-client receipt switch and low-balance alerts to finance members later (COM-002, COM-004)
+- E-mails built with in-house safe template builder, not react-email (SEC-017)
+- Brand-like workspace addresses refused at self-signup, allowed with warning in console; owner to review term list (SEC-016)
+- Live addresses can't be blocked; console owner creation uses activation link by default (SEC-016, PLAT-002)
+- Old upload signature endpoint kept until mobile uses direct upload (SEC-015)
+- Kiosk server idle 15 min, skips two-step; sessions show masked IP; one sign-out revokes the device (ID-003, ID-004, ID-005)
+- Security headers: run report-only about 2 weeks, then enforce (D-29, SEC-014)
+- Tank sheet from readings, book formula, Lagos backfill, station modes in policy, litre fix clears cm detail (FLT-013, STN-002, STN-010)
+- Bank payment by client code records at once with confirm step; owner-only account mapping (FIN-007, FIN-009)
+- FIN-009 built as per-client transfer code with no payment provider; drop split settlement from backlog (FIN-009, D-06)
+- POS settlements per station, account and date; per-terminal later (FIN-007, FIN-008)
+- Notification step-up for tenant users is re-entering password at the 100,000 naira threshold (NOT-005)
+- Approval links don't sign anyone in, last 48 h, station expenses only for now (NOT-005)
+- SMS via Termii behind an adapter; check formats with a live account; WhatsApp switch off skips notifications (NOT-004)
+- Generator power cost uses power log; permissions as built; own-tank refuels modelled later (STN-013)
+- Cash expected at handover uses whole till figure; only named receiver can accept (STN-009)
+- Cash over never offsets shortages on scorecards (STN-012)
+- Receipt PDF: add narrow thermal layout once pilot printers are known; offline caching limited to field screens (UX-010, UX-012)
+- Driver links: 7 days, one per trip, auto-revoke 24 h after completion; phone times kept (capped 3 days) (FLT-011)
+- Driver proof-of-delivery litres and problem-report losses confirmed by staff, not applied automatically (FLT-011)
+- Negative driver balances paid via linked fleet expense and posted to ledger later (FLT-010)
+- Transporter portal: own login type; accepting offer creates trip; drafts visible; uploads wait for staff check (FLT-012)
+- Transporter portal on whenever Fleet is on; add per-plan switch only if needed (FLT-012)
+- Transporter ageing nets oldest first; payments not matched to trips (FLT-005)
+- Client portal roles: Admin = Owner, Finance and Viewer read; one e-mail one login; role change signs out (COM-003)
+- Driver code checked on server at sync, never on device; daily sale priced at midday price (COM-005, PRC-003)
+- Client suspend signs everyone out; remove raw status field from client edit (COM-001)
+- Yusr settlement format and fee checks to be verified against real test-mode data before go-live (BIL-015, CON-011)
+- Support SLAs in wall-clock hours for now; switch to Lagos business hours later; owners see all workspace requests (CON-009)
+- Inbound support messages auto-linked only when one workspace matches; add a support alert inbox (CON-009)
+- AI pause from AI ops uses the same kill switch (CON-013)
+- Deletion job needs owner DB role for journals; staff notes deleted, approvals kept (TEN-004)
+- Lodgements and supplier payments now post to ledger; include disputed lodgements and unsettled POS in cut-over (D-53, FIN-007, FIN-011)
+- Webhooks: owner-only, paused endpoints skip new events, 8 retries over about 2 days, console gets platform events only (ARCH-014)
+- Owner to confirm the 9 workspace webhook events before telling partners (ARCH-014)
+- Setup page owner-only in nav; store links via env vars; no default policy row so review step stays real (PLAT-002, PLAT-003, PLAT-004)
+- Legal pages redirect to hosted version; legal acceptance per workspace by owner (PLAT-004, CON-014)
+- Plan limit prompt at 80% or one left; add form stays visible at limit; tenant accent only on identity areas (SS-005, UX-001)
+- Add Ladle component previews plus accessibility checks in a separate change (UX-002)
+- Pump fault verify returns pump to active; legacy reject returns to service (EXC-002)
+- Users with untracked roles show 'no role recorded'; admins pick once (ID-007)
+- Large-table partitioning waits until about 20M rows (DM-010)
+- Storage usage not measured; record file sizes on upload (PLAT-001)
+- Owner notices for support sessions via standard e-mail, move to outbox later (CON-012, ID-008)
+- Audit retention 2 years hot, 6 cold; nothing purged until archive to storage exists (CON-012)

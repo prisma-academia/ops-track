@@ -343,3 +343,16 @@ export function platformNoticeEmail(input: {
   `;
   return shell({ title: input.title, preview: input.paragraphs[0]?.slice(0, 120) ?? input.title, brand, body });
 }
+
+/** Q4 follow-up (CON-012): the copy of a person's data is ready (signed link, valid until `expiresAt`). */
+export function dsrExportReadyEmail(input: { name?: string | null; reference: string; downloadUrl: string; expiresAt: Date; brand?: Partial<EmailBrand> | null }): EmailDocument {
+  const brand = brandFor(input.brand);
+  const until = input.expiresAt.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" });
+  const body = html`
+    ${heading("Your data", "Your copy of your data is ready", brand.primaryColor)}
+    ${greeting(input.name)}
+    <p style="${P}">You asked us for a copy of the personal data we hold about you (request ${input.reference}). The archive has your records as data.json and as CSV files you can open in a spreadsheet.</p>
+    ${ctaBlock(input.downloadUrl, "Download your data", brand.primaryColor, `The link works until ${until}. Anyone with the link can open it, so don't forward this e-mail.`)}
+  `;
+  return shell({ title: "Your copy of your data", preview: `Your data export (${input.reference}) is ready to download.`, brand, body });
+}

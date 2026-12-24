@@ -399,6 +399,8 @@ import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route"
 import * as tenantWorkspaceModules from "@/app/api/tenant/workspace/modules/route";
 import * as fleetSettlementDisputeDecide from "@/app/api/tenant/fleet/settlement-disputes/[disputeId]/route";
 import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlements/[settlementId]/disputes/route";
+import * as conDsrExport from "@/app/api/platform/dsr/[id]/export/route";
+import * as conDsrExportDownload from "@/app/api/platform/dsr/[id]/export/download/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -916,4 +918,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
   { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
+  { method: "POST", path: "/platform/dsr/[id]/export", tag: "Console", summary: "Copy of a person's data for an export request: build it, e-mail the signed 7-day link, or show the link (Q4, step-up to send, audited)", spec: conDsrExport.POST.spec },
+  { method: "GET", path: "/platform/dsr/[id]/export/download", tag: "Console", summary: "Download the copy of a person's data: signed link (no sign-in, 7 days) or console staff (Q4, audited)", spec: conDsrExportDownload.GET.spec },
 ];

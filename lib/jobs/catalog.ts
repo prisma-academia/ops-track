@@ -23,6 +23,7 @@ import { backupCheckConfigured, dokployBackupCheckConfigured, runBackupFreshness
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
+import { runQueuedDsrExports } from "@/lib/platform/dsr-export";
 import { deleteDueTenants, hardDeleteEnabled } from "@/lib/tenant/deletion";
 import { runSupportAlerts } from "@/lib/platform/support-alerts";
 import { runPartitionMaintenance } from "@/lib/maintenance/partitions";
@@ -119,4 +120,6 @@ export const JOBS: Job[] = [
   { name: "dokploy-backup-freshness", schedule: { kind: "daily", at: "09:10" }, enabled: dokployBackupCheckConfigured, run: (now) => runDokployBackupCheck(now) },
   // PERF-002: outbox lag (oldest due event) as the job result; P2 alert past 10 min.
   { name: "outbox-lag", schedule: { kind: "every", minutes: 5 }, run: (now) => checkOutboxLag(now) },
+  // Q4 follow-up (CON-012): build queued data subject export archives; delete those whose 7-day link expired.
+  { name: "dsr-exports", schedule: { kind: "every", minutes: 5 }, run: (now) => runQueuedDsrExports(now) },
 ];

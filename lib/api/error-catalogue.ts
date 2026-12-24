@@ -478,6 +478,10 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  /** Q4 follow-up: only an export request in progress can build or send a copy of the data. */
+  dsr_not_exportable: 409,
+  /** Q4 follow-up: the request has no e-mail address to send the download link to. */
+  dsr_export_no_email: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

@@ -4626,6 +4626,8 @@ model DataSubjectRequest {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
   actions            DataSubjectRequestAction[]
+  /// Q4 follow-up: the copies of the person's data built for an EXPORT request.
+  exports            DsrExport[]
 
   @@index([status, dueAt])
   @@index([tenantId, receivedAt])
@@ -4646,6 +4648,41 @@ model DataSubjectRequestAction {
 
   @@index([requestId, createdAt])
   @@map("data_subject_request_actions")
+}
+
+/// Q4 follow-up (CON-012): the archive answering a "copy of my data" request:
+/// a ZIP with data.json and one CSV per record type, built by the worker once
+/// the request is in progress and the person's identity is checked. Opened by
+/// a signed link valid 7 days; the archive is removed when the link expires.
+model DsrExport {
+  id               String             @id @default(cuid())
+  requestId        String
+  request          DataSubjectRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  /// QUEUED | RUNNING | READY | FAILED
+  status           String             @default("QUEUED")
+  attempts         Int                @default(0)
+  objectKey        String?
+  /// Fallback storage when object storage is not configured.
+  content          Bytes?
+  sizeBytes        Int?
+  /// { generatedAt, entities: [{ name, rows }], files: n } (counts only, no personal data)
+  manifest         Json?
+  error            String?
+  /// PlatformUser who asked, or "system" when queued automatically.
+  requestedById    String
+  requestedAt      DateTime           @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  /// The download link stops working after this.
+  expiresAt        DateTime?
+  /// When the link was last e-mailed to the person.
+  sentAt           DateTime?
+  downloadCount    Int                @default(0)
+  lastDownloadedAt DateTime?
+
+  @@index([requestId, requestedAt])
+  @@index([status, requestedAt])
+  @@map("dsr_exports")
 }
 
 /// CON-001: console staff roles (todov1/22 §2.1). Assigning one copies its permission set.

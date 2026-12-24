@@ -67,7 +67,7 @@ export function RetentionPolicyCard({ canWrite }: { canWrite: boolean }) {
           <span className="text-muted-foreground">Switch it on (TENANT_HARD_DELETE) in production only once counsel has confirmed the retention rules (6 years for invoices) and a backup restore drill has passed.</span>
         </p>
         <p className="text-muted-foreground">
-          Always kept: invoices, payments, ledger journals and the audit log. Audit rows keep the id of the workspace they came from after it is deleted, and the log shows its name marked &quot;(deleted)&quot;. Erasing a person blanks their names, e-mails and phones only.
+          Always kept: invoices, payments, ledger journals and the audit log. Audit rows keep the id of the workspace they came from after it is deleted, and the log shows its name marked &quot;(deleted)&quot;. Erasing a person blanks their names, e-mails and phones (record ids and financial links stay) and deletes their stored KYC documents and photos.
         </p>
         <p>
           Buyer on invoices kept after deletion:{" "}

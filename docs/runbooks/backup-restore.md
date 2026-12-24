@@ -124,5 +124,37 @@ before the next drill.
 
 Same steps as the drill, restoring into a new database, then point
 `DATABASE_URL` of the web and worker apps at it and redeploy. Keep the broken
-database until the incident review is done. A single-tenant restore (copying
-one tenant's rows back from a restored copy) is not automated yet.
+database until the incident review is done. For one workspace only, use the
+tenant-level restore below instead.
+
+## 5. Tenant-level restore (one workspace, e.g. a station deleted by mistake)
+
+1. Restore the newest backup from before the mistake into a scratch database,
+   as in drill steps 1 to 4 (same migrations as live).
+2. Set `RESTORE_DRILL_DATABASE_URL` to the scratch database on the **web** app
+   (read only is enough for the preview; the copy reads only from it).
+3. **Preview** (console staff with `platform.settings:write`):
+   `POST /api/platform/operations/tenant-restore/preview` with
+   `{ "tenantId": "<id>", "tables": ["stations", "tanks"] }` (leave `tables`
+   out to scan every table with a `tenantId` column). For each table it shows
+   the workspace's rows in the backup and in live, and up to 50 ids that are
+   only in the backup. Tables over 20,000 rows are marked `truncated`: name
+   them alone, or work in smaller id batches.
+4. **Copy back**, parents first (for a station: `stations`, then `tanks`,
+   `pumps`, `nozzles`, then the day and stock tables):
+   `POST /api/platform/operations/tenant-restore/copy` with
+   `{ "tenantId": "<id>", "table": "stations", "ids": ["…"], "reason": "…" }`,
+   at most 500 ids per call. Only rows whose `tenantId` is that workspace's
+   are read; rows live still has are left alone, so a repeat changes
+   nothing. A foreign key error means a parent row is still missing: copy it
+   first.
+5. Child tables without a `tenantId` column (see `UNSCOPED_CHILDREN` in
+   `lib/db/scoped-models.ts`) are not covered; copy them with SQL against the
+   two databases, filtered by the parent ids you restored.
+6. Check the workspace's screens, then unset `RESTORE_DRILL_DATABASE_URL` and
+   drop the scratch database. Both calls are in the platform audit log
+   (`ops.tenant_restore.preview` / `ops.tenant_restore.copy`, with the ids).
+
+Ledger rows (`journals`, `journal_lines`) can be copied back like any other,
+but prefer re-running the source sync (station day, payment) when one
+exists: it posts with today's rules and keeps the trail.

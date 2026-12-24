@@ -439,6 +439,9 @@ export const ERROR_CATALOGUE = {
   // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
   webhook_signature_invalid: 400,
   webhook_not_configured: 503,
+  // OPS-008: tenant-level restore from a restored backup copy
+  restore_source_unconfigured: 409,
+  restore_table_unknown: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

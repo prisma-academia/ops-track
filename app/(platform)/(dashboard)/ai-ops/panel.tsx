@@ -70,6 +70,7 @@ export function AiOpsPanel({ canPause }: { canPause: boolean }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<AiOpsOverview | null>(null);
   const [confirm, confirmDialog] = useConfirm();
+  const [budgetEdit, setBudgetEdit] = useState<{ tenantId: string; usd: string; reason: string; saving: boolean } | null>(null);
 
   const load = useCallback(async (d: number) => {
     const r = await apiGet<AiOpsOverview>(`/api/platform/ai-ops?days=${d}`);
@@ -101,6 +102,22 @@ export function AiOpsPanel({ canPause }: { canPause: boolean }) {
     const r = pausing ? await apiPut("/api/platform/operations/flags/ai", { tenant: t.tenant.id, enabled: false }) : await apiDelete("/api/platform/operations/flags/ai", { tenantId: t.tenant.id });
     if (r.error) return void toast.error(r.error.message);
     toast.success(pausing ? "AI paused for the workspace." : "AI resumed for the workspace.");
+    await load(days);
+  }
+
+  async function saveBudget() {
+    if (!budgetEdit) return;
+    const usdValue = Number(budgetEdit.usd);
+    if (!Number.isFinite(usdValue) || usdValue < 0) return void toast.error("Enter a budget in US dollars (0 or more).");
+    if (budgetEdit.reason.trim().length < 5) return void toast.error("Give a reason (at least 5 characters).");
+    setBudgetEdit({ ...budgetEdit, saving: true });
+    const r = await apiPut("/api/platform/ai-ops/budget", { tenantId: budgetEdit.tenantId, monthlyBudgetUsd: usdValue, reason: budgetEdit.reason.trim() });
+    if (r.error) {
+      setBudgetEdit({ ...budgetEdit, saving: false });
+      return void toast.error(r.error.message);
+    }
+    toast.success("Monthly AI budget saved.");
+    setBudgetEdit(null);
     await load(days);
   }
 
@@ -202,9 +219,60 @@ export function AiOpsPanel({ canPause }: { canPause: boolean }) {
                       <td className="py-2 pr-3 whitespace-nowrap">{r.lastCallAt ? new Date(r.lastCallAt).toLocaleString() : "—"}</td>
                       <td className="py-2 text-right">
                         {canPause && (
-                          <Button size="sm" variant="outline" onClick={() => togglePause(r)}>
-                            {r.paused ? "Resume AI" : "Pause AI"}
-                          </Button>
+                          <div className="flex flex-col items-end gap-2">
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setBudgetEdit(
+                                    budgetEdit?.tenantId === r.tenant.id
+                                      ? null
+                                      : { tenantId: r.tenant.id, usd: r.settings.monthlyBudgetMicros ? String(Number(r.settings.monthlyBudgetMicros) / 1_000_000) : "20", reason: "", saving: false },
+                                  )
+                                }
+                              >
+                                Budget
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => togglePause(r)}>
+                                {r.paused ? "Resume AI" : "Pause AI"}
+                              </Button>
+                            </div>
+                            {budgetEdit?.tenantId === r.tenant.id ? (
+                              <div className="flex w-72 flex-col gap-2 rounded-md border p-2 text-left">
+                                <label className="text-xs text-muted-foreground">
+                                  Monthly budget (US$, up to 100)
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="1"
+                                    className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm text-foreground"
+                                    value={budgetEdit.usd}
+                                    onChange={(e) => setBudgetEdit({ ...budgetEdit, usd: e.target.value })}
+                                  />
+                                </label>
+                                <label className="text-xs text-muted-foreground">
+                                  Reason (audited)
+                                  <input
+                                    className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm text-foreground"
+                                    value={budgetEdit.reason}
+                                    maxLength={500}
+                                    onChange={(e) => setBudgetEdit({ ...budgetEdit, reason: e.target.value })}
+                                  />
+                                </label>
+                                <p className="text-xs text-muted-foreground">The owner sees and can change the same budget on their AI settings page. AI stays off until the owner turns it on.</p>
+                                <div className="flex justify-end gap-2">
+                                  <Button size="sm" variant="ghost" onClick={() => setBudgetEdit(null)}>
+                                    Cancel
+                                  </Button>
+                                  <Button size="sm" disabled={budgetEdit.saving} onClick={saveBudget}>
+                                    {budgetEdit.saving ? "Saving…" : "Save budget"}
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : null}
+                          </div>
                         )}
                       </td>
                     </tr>

@@ -439,6 +439,9 @@ export const ERROR_CATALOGUE = {
   // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
   webhook_signature_invalid: 400,
   webhook_not_configured: 503,
+  // CON-004 (follow-up): owner enters a coupon code on Billing (unknown or archived; needs support to apply).
+  coupon_not_found: 404,
+  coupon_needs_support: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

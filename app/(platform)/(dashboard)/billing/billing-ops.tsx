@@ -349,6 +349,11 @@ function InvoiceDetailPanel({ id, canWrite, onChanged }: { id: string; canWrite:
           </tr>
         </tbody>
       </table>
+      {d.number && d.status !== "DRAFT" && (
+        <a className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/platform/billing/invoices/${id}/pdf`} download>
+          Download PDF
+        </a>
+      )}
       <div>
         <p className="mb-1 font-medium">Yusr payments</p>
         {d.attempts.length === 0 ? (

@@ -93,6 +93,7 @@ export default async function TenantDrilldownPage({
   // CON-003: tenant 360 (lifecycle, approvals, billing, usage, health, history).
   const overview = await loadTenant360(id);
   const canWrite = hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key);
+  const canBilling = hasPermission(actor, PERMISSIONS.PLATFORM_BILLING_WRITE.key);
 
   const users = await prisma.tenantUser.findMany({
     where: { tenantId: id },
@@ -245,7 +246,7 @@ export default async function TenantDrilldownPage({
 
 
         <TabsContent value="overview" className="mt-4">
-          <Tenant360Overview data={overview} viewerId={actor.userId} canWrite={canWrite} />
+          <Tenant360Overview data={overview} viewerId={actor.userId} canWrite={canWrite} canBilling={canBilling} />
         </TabsContent>
 
         <TabsContent value="users" className="mt-4">

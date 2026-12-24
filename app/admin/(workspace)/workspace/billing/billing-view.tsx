@@ -37,6 +37,7 @@ type Overview = {
   } | null;
   access: { access: string; banner: { tone: string; title: string; body: string } | null } | null;
   creditKobo: string;
+  coupon: { code: string; name: string; description: string; periods: number | null; used: number; planCodes: string[] } | null;
   entitlements: Record<string, number | null | string[] | Record<string, boolean>> | null;
   usage: Record<string, number> | null;
   invoices: Invoice[];
@@ -74,6 +75,54 @@ function useCountdown(iso: string | null | undefined) {
   const h = Math.floor(ms / 3_600_000);
   const m = Math.floor((ms % 3_600_000) / 60_000);
   return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+/** CON-004 (follow-up): the coupon running on the workspace, or a box to enter a code. */
+function CouponCard({ coupon, onDone }: { coupon: Overview["coupon"]; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function redeem() {
+    if (code.trim().length < 3) return void toast.error("Enter the code you were given.");
+    setBusy(true);
+    const r = await apiPost<{ coupon: NonNullable<Overview["coupon"]> }>("/api/tenant/billing/coupon", { code: code.trim() });
+    setBusy(false);
+    if (r.error) return void toast.error(r.error.message);
+    toast.success(`Coupon ${r.data?.coupon.code ?? ""} applied. It discounts your next plan invoice.`);
+    setCode("");
+    onDone();
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Coupon</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {coupon ? (
+          <>
+            <p className="font-medium">
+              {coupon.code} · {coupon.name}
+            </p>
+            <p className="text-muted-foreground">
+              {coupon.description}.{" "}
+              {coupon.periods === null ? "Applies to every plan invoice." : `Used on ${coupon.used} of ${coupon.periods} plan invoice${coupon.periods === 1 ? "" : "s"}.`}
+              {coupon.planCodes.length ? ` Only for these plans: ${coupon.planCodes.join(", ")}.` : ""}
+            </p>
+          </>
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="coupon-code">Have a coupon code?</Label>
+            <div className="flex gap-2">
+              <Input id="coupon-code" autoComplete="off" maxLength={32} placeholder="CODE" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+              <Button variant="outline" onClick={redeem} disabled={busy}>
+                {busy ? "Checking…" : "Apply"}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">Apply it before choosing a plan. The discount shows on your next plan invoice.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function PaymentPanel({ invoice, creditKobo, onDone }: { invoice: Invoice; creditKobo: string; onDone: () => void }) {
@@ -322,6 +371,8 @@ export function BillingView({ signupPlan = null }: { signupPlan?: string | null 
         </Card>
       </div>
 
+      <CouponCard coupon={data.coupon} onDone={load} />
+
       {payInvoice && (
         <Card>
           <CardHeader>
@@ -439,7 +490,12 @@ export function BillingView({ signupPlan = null }: { signupPlan?: string | null 
                       </td>
                       <td className="py-2 pr-4">{naira(i.totalKobo)}</td>
                       <td className="py-2 pr-4">{i.status === "PAID" ? `Paid ${day(i.paidAt)}` : i.status.replace("_", " ").toLowerCase()}</td>
-                      <td className="py-2 text-right">
+                      <td className="space-x-2 py-2 text-right whitespace-nowrap">
+                        {i.number && (
+                          <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/api/tenant/billing/invoices/${i.id}/pdf`} download>
+                            PDF
+                          </a>
+                        )}
                         {(i.status === "OPEN" || i.status === "PARTIALLY_PAID") && (
                           <Button size="sm" variant="outline" onClick={() => setPayInvoiceId(i.id)}>
                             Pay

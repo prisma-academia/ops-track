@@ -28,6 +28,9 @@ import { isFeatureEnabled } from "@/lib/ops/flags";
  * SLA targets come from the priority (wall-clock hours, see SLA_HOURS) and are
  * set when the ticket opens; changing the priority recomputes them from the
  * opening time. First response = the first staff reply that is not a note.
+ * CON-009 (follow-up): the resolution clock pauses while the ticket waits on
+ * the requester (PENDING); the paused time is added to resolutionDueAt when it
+ * leaves PENDING (slaPausedMs keeps the total so a priority change keeps it).
  *
  * Tenant callers run in tenant context (the extension scopes tickets to the
  * workspace); console and inbound callers in platform context.
@@ -50,17 +53,43 @@ export function slaTargets(priority: SupportTicketPriority, openedAt: Date) {
   return { firstResponseDueAt: new Date(openedAt.getTime() + h.firstResponse * HOUR), resolutionDueAt: new Date(openedAt.getTime() + h.resolution * HOUR) };
 }
 
-export type SlaState = "met" | "due" | "breached";
+export type SlaState = "met" | "due" | "breached" | "paused";
 
-/** Where a ticket stands against its two targets (pure). Paused while waiting on the requester or on hold: no. Wall-clock. */
+/** Where a ticket stands against its two targets (pure). Wall-clock; the resolution clock is frozen at slaPausedAt while waiting on the requester. */
 export function slaState(
-  t: { status: SupportTicketStatus; firstResponseDueAt: Date; resolutionDueAt: Date; firstRespondedAt: Date | null; resolvedAt: Date | null },
+  t: { status: SupportTicketStatus; firstResponseDueAt: Date; resolutionDueAt: Date; firstRespondedAt: Date | null; resolvedAt: Date | null; slaPausedAt?: Date | null },
   now = new Date(),
 ): { firstResponse: SlaState; resolution: SlaState; breached: boolean } {
   const firstResponse: SlaState = t.firstRespondedAt ? (t.firstRespondedAt <= t.firstResponseDueAt ? "met" : "breached") : now > t.firstResponseDueAt ? "breached" : "due";
   const done = t.status === "RESOLVED" || t.status === "CLOSED";
-  const resolution: SlaState = done && t.resolvedAt ? (t.resolvedAt <= t.resolutionDueAt ? "met" : "breached") : now > t.resolutionDueAt ? "breached" : "due";
+  const resolution: SlaState = done && t.resolvedAt
+    ? t.resolvedAt <= t.resolutionDueAt ? "met" : "breached"
+    : t.slaPausedAt
+      ? t.slaPausedAt > t.resolutionDueAt ? "breached" : "paused"
+      : now > t.resolutionDueAt ? "breached" : "due";
   return { firstResponse, resolution, breached: firstResponse === "breached" || resolution === "breached" };
+}
+
+/**
+ * CON-009 (follow-up), pure: the SLA pause fields for a status change.
+ * Entering PENDING starts a pause; leaving it adds the paused time to the
+ * resolution target. Anything else leaves them alone.
+ */
+export function slaPauseChange(
+  t: { status: SupportTicketStatus; slaPausedAt: Date | null; slaPausedMs: number; resolutionDueAt: Date },
+  to: SupportTicketStatus,
+  now: Date,
+): { slaPausedAt?: Date | null; slaPausedMs?: number; resolutionDueAt?: Date } {
+  if (to === t.status) return {};
+  if (to === "PENDING") return t.slaPausedAt ? {} : { slaPausedAt: now };
+  if (!t.slaPausedAt) return {};
+  const paused = Math.max(0, now.getTime() - t.slaPausedAt.getTime());
+  return { slaPausedAt: null, slaPausedMs: t.slaPausedMs + paused, resolutionDueAt: new Date(t.resolutionDueAt.getTime() + paused) };
+}
+
+/** Tickets past a target. The resolution target doesn't count while paused. */
+function breachedWhere(now: Date): Prisma.SupportTicketWhereInput {
+  return { status: { in: ["OPEN", "PENDING", "ON_HOLD"] }, OR: [{ firstRespondedAt: null, firstResponseDueAt: { lt: now } }, { resolutionDueAt: { lt: now }, slaPausedAt: null }] };
 }
 
 /** Status changes staff may make. CLOSED is final; RESOLVED reopens on a new requester message. */
@@ -77,11 +106,12 @@ export function assertStatusChange(from: SupportTicketStatus, to: SupportTicketS
   if (!ALLOWED[from].includes(to)) throw new DomainError(409, "ticket_invalid_transition", from === "CLOSED" ? "This ticket is closed. Open a new one." : `A ${from.toLowerCase()} ticket can't move to ${to.toLowerCase()}.`);
 }
 
-function stamps(to: SupportTicketStatus, now: Date): { status: SupportTicketStatus; resolvedAt?: Date | null; closedAt?: Date } {
-  if (to === "RESOLVED") return { status: to, resolvedAt: now };
-  if (to === "CLOSED") return { status: to, closedAt: now };
-  if (to === "OPEN") return { status: to, resolvedAt: null };
-  return { status: to };
+function stamps(to: SupportTicketStatus, now: Date, t?: Parameters<typeof slaPauseChange>[0]): { status: SupportTicketStatus; resolvedAt?: Date | null; closedAt?: Date; slaPausedAt?: Date | null; slaPausedMs?: number; resolutionDueAt?: Date } {
+  const pause = t ? slaPauseChange(t, to, now) : {};
+  if (to === "RESOLVED") return { status: to, resolvedAt: now, ...pause };
+  if (to === "CLOSED") return { status: to, closedAt: now, ...pause };
+  if (to === "OPEN") return { status: to, resolvedAt: null, ...pause };
+  return { status: to, ...pause };
 }
 
 const Body = z.string().trim().min(1).max(10_000);
@@ -170,7 +200,7 @@ export async function tenantReply(actor: TenantCaller, id: string, body: string,
   await prisma.$transaction([
     prisma.supportTicketMessage.create({ data: { ticketId: t.id, tenantId: actor.tenantId, authorType: "REQUESTER", authorId: actor.userId, authorName: name, body, channel: "IN_APP" } }),
     // A requester's answer puts the ticket back in the staff queue.
-    prisma.supportTicket.update({ where: { id: t.id }, data: { lastMessageAt: now, ...(t.status === "OPEN" ? {} : { status: "OPEN", resolvedAt: null }) } }),
+    prisma.supportTicket.update({ where: { id: t.id }, data: { lastMessageAt: now, ...(t.status === "OPEN" ? {} : stamps("OPEN", now, t)) } }),
   ]);
   return { id: t.id, status: "OPEN" as const };
 }
@@ -210,7 +240,7 @@ export async function listConsoleTickets(input: z.output<typeof ConsoleTicketQue
     ...(input.assignee === "me" ? { assignedToId: viewerId } : input.assignee === "none" ? { assignedToId: null } : input.assignee ? { assignedToId: input.assignee } : {}),
     ...(input.tenantId ? { tenantId: input.tenantId } : {}),
     ...(input.breached
-      ? { status: { in: ["OPEN", "PENDING", "ON_HOLD"] }, OR: [{ firstRespondedAt: null, firstResponseDueAt: { lt: now } }, { resolutionDueAt: { lt: now } }] }
+      ? breachedWhere(now)
       : {}),
     ...(q
       ? {
@@ -239,9 +269,7 @@ export async function listConsoleTickets(input: z.output<typeof ConsoleTicketQue
   const page = more ? rows.slice(0, take) : rows;
   const staff = await staffNames(page.map((r) => r.assignedToId));
   const counts = await prisma.supportTicket.groupBy({ by: ["status"], _count: { _all: true } });
-  const breachedOpen = await prisma.supportTicket.count({
-    where: { status: { in: ["OPEN", "PENDING", "ON_HOLD"] }, OR: [{ firstRespondedAt: null, firstResponseDueAt: { lt: now } }, { resolutionDueAt: { lt: now } }] },
-  });
+  const breachedOpen = await prisma.supportTicket.count({ where: breachedWhere(now) });
   return {
     tickets: page.map((t) => ({
       id: t.id,
@@ -359,9 +387,14 @@ export async function updateConsoleTicket(id: string, input: z.output<typeof Tic
   const data: Prisma.SupportTicketUncheckedUpdateInput = {};
   if (input.status && input.status !== t.status) {
     assertStatusChange(t.status, input.status);
-    Object.assign(data, stamps(input.status, now));
+    Object.assign(data, stamps(input.status, now, t));
   }
-  if (input.priority && input.priority !== t.priority) Object.assign(data, { priority: input.priority, ...slaTargets(input.priority, t.createdAt) });
+  if (input.priority && input.priority !== t.priority) {
+    // Recompute from the opening time, keeping the time already paused (and the pause running now, which is added when it ends).
+    const targets = slaTargets(input.priority, t.createdAt);
+    const pausedMs = typeof data.slaPausedMs === "number" ? data.slaPausedMs : t.slaPausedMs;
+    Object.assign(data, { priority: input.priority, firstResponseDueAt: targets.firstResponseDueAt, resolutionDueAt: new Date(targets.resolutionDueAt.getTime() + pausedMs) });
+  }
   if (input.assignedToId !== undefined) {
     if (input.assignedToId) {
       const staff = await prisma.platformUser.findUnique({ where: { id: input.assignedToId }, select: { id: true } });
@@ -422,7 +455,7 @@ export async function staffReply(id: string, actor: { userId: string }, input: z
         lastMessageAt: now,
         ...(!input.internal && !t.firstRespondedAt ? { firstRespondedAt: now } : {}),
         ...(!t.assignedToId ? { assignedToId: actor.userId } : {}),
-        ...(setStatus && setStatus !== t.status ? stamps(setStatus, now) : {}),
+        ...(setStatus && setStatus !== t.status ? stamps(setStatus, now, t) : {}),
       },
     });
     return m;
@@ -579,7 +612,7 @@ export async function ingestInbound(msg: InboundMessage, now = new Date()) {
   if (existing) {
     await prisma.$transaction([
       prisma.supportTicketMessage.create({ data: { ticketId: existing.id, tenantId: existing.tenantId, authorType: "REQUESTER", authorName: msg.name ?? existing.requesterName, body, channel: msg.channel, externalId: msg.externalId } }),
-      prisma.supportTicket.update({ where: { id: existing.id }, data: { lastMessageAt: now, ...(existing.status === "OPEN" ? {} : { status: "OPEN", resolvedAt: null }) } }),
+      prisma.supportTicket.update({ where: { id: existing.id }, data: { lastMessageAt: now, ...(existing.status === "OPEN" ? {} : stamps("OPEN", now, existing)) } }),
     ]);
     return { outcome: "appended" as const, ticketId: existing.id };
   }

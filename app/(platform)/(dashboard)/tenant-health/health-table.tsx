@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TenantHealthRow } from "@/lib/platform/tenant-health";
 
-type SortKey = "name" | "score" | "lastActivity" | "onTime" | "errors" | "ai" | "users" | "stations";
+type SortKey = "name" | "score" | "lastActivity" | "onTime" | "errors" | "ai" | "users" | "stations" | "planUse";
 type Grade = TenantHealthRow["health"]["grade"];
 
 const GRADE: Record<Grade, { label: string; variant: "default" | "secondary" | "destructive" }> = {
@@ -26,6 +26,7 @@ const VALUE: Record<SortKey, (r: TenantHealthRow) => number | string> = {
   ai: (r) => Number(r.ai30d.costMicros),
   users: (r) => r.usage.users,
   stations: (r) => r.usage.stations,
+  planUse: (r) => r.planUsage.peakRatio ?? -1,
 };
 
 function ago(iso: string | null) {
@@ -106,12 +107,13 @@ export function TenantHealthTable({ rows }: { rows: TenantHealthRow[] }) {
               {head("ai", "AI (30 d)", "right")}
               {head("users", "Users", "right")}
               {head("stations", "Stations", "right")}
+              {head("planUse", "Plan use", "right")}
             </tr>
           </thead>
           <tbody>
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">{rows.length ? "No workspace matches." : "No workspaces yet."}</td>
+                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">{rows.length ? "No workspace matches." : "No workspaces yet."}</td>
               </tr>
             ) : (
               shown.map((r) => (
@@ -155,6 +157,10 @@ export function TenantHealthTable({ rows }: { rows: TenantHealthRow[] }) {
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.usage.users}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.usage.stations}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {r.planUsage.peakRatio === null ? <span className="text-muted-foreground">No limits</span> : `${Math.round(r.planUsage.peakRatio * 100)}%`}
+                    {r.planUsage.atLimit.length > 0 && <div className="text-xs text-muted-foreground">At limit: {r.planUsage.atLimit.join(", ")}</div>}
+                  </td>
                 </tr>
               ))
             )}

@@ -371,6 +371,10 @@ import * as tenantMfaDisable from "@/app/api/tenant/mfa/disable/route";
 import * as tenantUserMfaReset from "@/app/api/tenant/users/[id]/mfa/route";
 import * as consoleWebhookSupport from "@/app/api/platform/webhooks/workspaces/route";
 import * as archTenantWalls from "@/app/api/platform/operations/tenant-walls/route";
+import * as aiOpsBudget from "@/app/api/platform/ai-ops/budget/route";
+import * as tenantBillingInvoicePdf from "@/app/api/tenant/billing/invoices/[id]/pdf/route";
+import * as consoleBillingInvoicePdf from "@/app/api/platform/billing/invoices/[id]/pdf/route";
+import * as tenantBillingCoupon from "@/app/api/tenant/billing/coupon/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -853,4 +857,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/users/[id]/mfa", tag: "Workspace", summary: "Owner resets a staff member's authenticator (signs them out) (ID-005)", spec: tenantUserMfaReset.DELETE.spec },
   { method: "GET", path: "/platform/webhooks/workspaces", tag: "Console", summary: "Support view of workspace webhook endpoints: health and last failure, never secrets (?tenantId=&status=attention)", spec: consoleWebhookSupport.GET.spec },
   { method: "GET", path: "/platform/operations/tenant-walls", tag: "Console", summary: "Database tenant walls: row level security per pilot table, composite tenant FKs and the runtime role", spec: archTenantWalls.GET.spec },
+  { method: "PUT", path: "/platform/ai-ops/budget", tag: "Console", summary: "Set one workspace's monthly AI budget (reason audited)", spec: aiOpsBudget.PUT.spec },
+  { method: "GET", path: "/tenant/billing/invoices/[id]/pdf", tag: "Workspace", summary: "Download one of the workspace's OpsTrack invoices as a PDF (owner)", spec: tenantBillingInvoicePdf.GET.spec },
+  { method: "GET", path: "/platform/billing/invoices/[id]/pdf", tag: "Console", summary: "Download a workspace's platform invoice as a PDF (audited)", spec: consoleBillingInvoicePdf.GET.spec },
+  { method: "POST", path: "/tenant/billing/coupon", tag: "Workspace", summary: "Owner applies a coupon code to the next plan invoice", spec: tenantBillingCoupon.POST.spec },
 ];

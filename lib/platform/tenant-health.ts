@@ -1,6 +1,7 @@
 import type { TenantStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { failedActivityWhere } from "@/lib/activity/status";
+import { computeEntitlements, type Entitlements } from "@/lib/billing/entitlements";
 import { tenantHealth, type Health } from "./tenant-360";
 
 /**
@@ -13,6 +14,8 @@ import { tenantHealth, type Health } from "./tenant-360";
  * "On time" for a station day: submitted by noon (Lagos) the next day. The
  * window is the last 30 days whose deadline has passed; a station counts from
  * the day it was created. Storage is not measured yet (no per-file sizes).
+ * Plan-limit usage (follow-up) is worked out from the subscriptions loaded in
+ * the same grouped read (plan version + add-ons + overrides, BIL-005).
  */
 
 const DAY = 86_400_000;
@@ -36,7 +39,19 @@ export type TenantHealthRow = {
   ai30d: { calls: number; costMicros: string };
   usage: { users: number; stations: number; trucks: number; clients: number };
   overdueInvoices: number;
+  /** PLAT-001 (follow-up): highest usage / plan limit (null = nothing limited or no subscription) and the limits reached. */
+  planUsage: { peakRatio: number | null; atLimit: string[] };
 };
+
+const LIMITED = ["stations", "trucks", "users", "clients"] as const;
+
+/** Pure: usage against the plan's limits for one workspace. */
+export function planUsageFor(e: Entitlements | null, usage: Record<(typeof LIMITED)[number], number>): TenantHealthRow["planUsage"] {
+  if (!e) return { peakRatio: null, atLimit: [] };
+  const limited = LIMITED.filter((k) => e[k] !== null && (e[k] as number) > 0);
+  const ratios = limited.map((k) => usage[k] / (e[k] as number));
+  return { peakRatio: ratios.length ? Math.max(...ratios) : null, atLimit: limited.filter((k) => usage[k] >= (e[k] as number)) };
+}
 
 /** Pure: on-time counts for one workspace's stations and submitted days. */
 export function onTimeStats(
@@ -82,7 +97,10 @@ export async function loadTenantHealthTable(now = new Date()): Promise<TenantHea
   const inTenants = { tenantId: { in: ids } };
 
   const [subs, logins, activity, failed, dead, failedDeliveries, findings, ai, users, stations, trucks, clients, days, invoices] = await Promise.all([
-    prisma.billingSubscription.findMany({ where: inTenants, select: { tenantId: true, status: true, planVersion: { select: { plan: { select: { name: true } } } } } }),
+    prisma.billingSubscription.findMany({
+      where: inTenants,
+      select: { tenantId: true, status: true, overrides: true, planVersion: { select: { entitlements: true, plan: { select: { name: true } } } }, items: { select: { quantity: true, addon: { select: { entitlementKey: true } } } } },
+    }),
     prisma.tenantUser.groupBy({ by: ["tenantId"], where: inTenants, _max: { lastLoginAt: true } }),
     prisma.activityLog.groupBy({ by: ["tenantId"], where: { ...inTenants, createdAt: { gte: monthAgo } }, _max: { createdAt: true } }),
     prisma.activityLog.groupBy({ by: ["tenantId"], where: { ...inTenants, createdAt: { gte: weekAgo }, ...failedActivityWhere() }, _count: { _all: true } }),
@@ -93,7 +111,8 @@ export async function loadTenantHealthTable(now = new Date()): Promise<TenantHea
     prisma.tenantUser.groupBy({ by: ["tenantId"], where: { ...inTenants, status: "ACTIVE" }, _count: { _all: true } }),
     prisma.station.findMany({ where: inTenants, select: { tenantId: true, createdAt: true } }),
     prisma.truck.groupBy({ by: ["tenantId"], where: { ...inTenants, isActive: true }, _count: { _all: true } }),
-    prisma.client.groupBy({ by: ["tenantId"], where: inTenants, _count: { _all: true } }),
+    // Active clients, as counted against the plan limit (lib/billing/limits.ts usageFor).
+    prisma.client.groupBy({ by: ["tenantId"], where: { ...inTenants, status: "ACTIVE" }, _count: { _all: true } }),
     prisma.stationDay.findMany({ where: { ...inTenants, businessDate: { gte: windowStart } }, select: { tenantId: true, businessDate: true, submittedAt: true } }),
     prisma.billingInvoice.groupBy({ by: ["tenantId"], where: { ...inTenants, status: { in: ["OPEN", "PARTIALLY_PAID"] }, dueAt: { lt: now } }, _count: { _all: true } }),
   ]);
@@ -126,6 +145,11 @@ export async function loadTenantHealthTable(now = new Date()): Promise<TenantHea
     const overdue = overdueBy.get(t.id) ?? 0;
     const tenantStations = stationsBy.get(t.id) ?? [];
     const aiUse = aiBy.get(t.id);
+    const usage = { users: usersBy.get(t.id) ?? 0, stations: tenantStations.length, trucks: trucksBy.get(t.id) ?? 0, clients: clientsBy.get(t.id) ?? 0 };
+    const planUsage = planUsageFor(
+      s ? computeEntitlements({ plan: s.planVersion.entitlements, addons: s.items.map((i) => ({ entitlementKey: i.addon.entitlementKey, quantity: i.quantity })), overrides: s.overrides }) : null,
+      usage,
+    );
     return {
       id: t.id,
       slug: t.slug,
@@ -143,8 +167,7 @@ export async function loadTenantHealthTable(now = new Date()): Promise<TenantHea
           failedActions7d: failedActions,
           overdueInvoices: overdue,
           openCriticalFindings: findingsBy.get(t.id) ?? 0,
-          // Plan-limit usage is on the tenant's 360 page; it costs a query per tenant.
-          peakUsageRatio: null,
+          peakUsageRatio: planUsage.peakRatio,
         },
         now,
       ),
@@ -152,8 +175,9 @@ export async function loadTenantHealthTable(now = new Date()): Promise<TenantHea
       onTime: onTimeStats(tenantStations, daysBy.get(t.id) ?? [], now),
       errors7d: { failedActions, deadEvents, failedDeliveries: failedDel, total: failedActions + deadEvents + failedDel },
       ai30d: { calls: aiUse?.calls ?? 0, costMicros: (aiUse?.cost ?? BigInt(0)).toString() },
-      usage: { users: usersBy.get(t.id) ?? 0, stations: tenantStations.length, trucks: trucksBy.get(t.id) ?? 0, clients: clientsBy.get(t.id) ?? 0 },
+      usage,
       overdueInvoices: overdue,
+      planUsage,
     };
   });
 }
@@ -186,6 +210,8 @@ export const TENANT_HEALTH_CSV_HEADER = [
   "Trucks",
   "Clients",
   "Overdue invoices",
+  "Peak plan usage",
+  "At plan limit",
 ] as const;
 
 export function tenantHealthCsvRow(r: TenantHealthRow): unknown[] {
@@ -210,5 +236,7 @@ export function tenantHealthCsvRow(r: TenantHealthRow): unknown[] {
     r.usage.trucks,
     r.usage.clients,
     r.overdueInvoices,
+    r.planUsage.peakRatio !== null ? `${Math.round(r.planUsage.peakRatio * 100)}%` : "",
+    r.planUsage.atLimit.join("; "),
   ];
 }

@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/ds";
+import { TenantBillingActions } from "./billing-actions";
 
 /**
  * CON-003: tenant 360° overview: health, lifecycle with the actions allowed
@@ -36,7 +37,7 @@ const HEALTH_TONE = { good: "success", watch: "warning", at_risk: "danger" } as 
 const HEALTH_LABEL = { good: "Healthy", watch: "Watch", at_risk: "At risk" } as const;
 const USAGE_LABEL: Record<string, string> = { stations: "Stations", trucks: "Active trucks", users: "Active users", clients: "Active clients", aiCredits: "AI credits this month" };
 
-export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant360; viewerId: string; canWrite: boolean }) {
+export function Tenant360Overview({ data, viewerId, canWrite, canBilling = false }: { data: Tenant360; viewerId: string; canWrite: boolean; canBilling?: boolean }) {
   const { lifecycle, health, billing, usage, history, approvals } = data;
   const pending = approvals.filter((a) => a.status === "PENDING");
   const [dialog, setDialog] = useState<Action | null>(null);
@@ -141,6 +142,7 @@ export function Tenant360Overview({ data, viewerId, canWrite }: { data: Tenant36
                 </TableBody>
               </Table>
             )}
+            {canBilling ? <TenantBillingActions tenantId={data.tenant.id} hasSubscription={!!billing.subscription} /> : null}
           </CardContent>
         </Card>
 

@@ -7,7 +7,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { fleetModuleFilter } from "@/lib/auth/org-scope";
-import { assertTenantCapacity } from "@/lib/tenant/capacity";
+import { assertTenantCapacity, assertSingleInternalOrganization } from "@/lib/tenant/capacity";
 
 const CreateOrgSchema = z.object({
   name: z.string().min(2).max(100),
@@ -105,6 +105,8 @@ export async function POST(request: Request) {
 
     // Q22: only partner (EXTERNAL) organisations count against the limit.
     if (body.type === "EXTERNAL") await assertTenantCapacity(actor.tenantId, "organizations");
+    // Q22 follow-up: the free internal organisation is capped at one.
+    else await assertSingleInternalOrganization(actor.tenantId);
 
     const org = await prisma.organization.create({
       data: {

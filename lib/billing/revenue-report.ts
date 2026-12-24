@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { koboJson, ZERO } from "./money";
+import { recurringPerPeriod } from "./addon-price";
 
 /**
  * CON-004: revenue reports for the console (todov1/22 §2.1 "revenue reports").
@@ -93,17 +94,20 @@ export function mrrMovement(values: Map<MonthKey, Map<string, bigint>>, months: 
   return out;
 }
 
-export async function mrrByPlan() {
+export async function mrrByPlan(now = new Date()) {
   const live = await prisma.billingSubscription.findMany({
     where: { status: { in: ["ACTIVE", "PAST_DUE"] } },
     select: {
+      tenantId: true,
       planVersion: { select: { priceKobo: true, interval: true, plan: { select: { code: true, name: true } } } },
-      items: { select: { quantity: true, addon: { select: { unitPriceKobo: true } } } },
+      items: { select: { addonId: true, quantity: true, addon: { select: { unitPriceKobo: true } } } },
     },
   });
+  // Q6: add-ons at the price each workspace pays now (locked old price during a notice).
+  const perPeriod = await recurringPerPeriod(prisma, live, now);
   const by = new Map<string, { code: string; name: string; subscriptions: number; mrr: bigint }>();
-  for (const s of live) {
-    const per = s.items.reduce((a, i) => a + i.addon.unitPriceKobo * BigInt(i.quantity), s.planVersion.priceKobo);
+  for (const [idx, s] of live.entries()) {
+    const per = perPeriod[idx]!;
     const mrr = s.planVersion.interval === "YEAR" ? per / TWELVE : per;
     const p = s.planVersion.plan;
     const row = by.get(p.code) ?? { code: p.code, name: p.name, subscriptions: 0, mrr: ZERO };

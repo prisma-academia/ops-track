@@ -111,5 +111,6 @@ flowchart LR
 - [ ] MinIO: create the buckets `opstrack-evidence` (private) and `opstrack-public` (public-read), plus an access key limited to those buckets.
 - [ ] GlitchTip project + DSN; Uptime Kuma monitors; ntfy topic; mail-gateway credentials + DKIM for the sending domain.
 - [ ] Yusr: OpsTrack merchant account, settlement account (`sba_…`), live/test keys, webhook endpoint `https://api.<domain>/api/webhooks/yusr` (`23`).
+- [ ] Platform invoice seller details (R2-5, CON-004): finance gives the legal name, address, TIN and billing e-mail; set `BILLING_SELLER_NAME`, `BILLING_SELLER_ADDRESS`, `BILLING_SELLER_TIN`, `BILLING_SELLER_EMAIL` in the deployment env (never the repo) before the first platform invoice, then check one invoice PDF.
 - [ ] Backups: add the `opstrack` database to the shared Postgres backup schedule (R2 + local MinIO) and run one restore drill.
 - [ ] Demo tenant project (nightly reset) — optional.

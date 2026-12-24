@@ -6,7 +6,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { assertOrgAccess } from "@/lib/auth/org-scope";
-import { assertTenantCapacity } from "@/lib/tenant/capacity";
+import { assertTenantCapacity, assertSingleInternalOrganization } from "@/lib/tenant/capacity";
 
 const UpdateOrgSchema = z.object({
   name: z.string().min(2).max(100).optional(),
@@ -76,6 +76,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // Q22: turning the internal organisation into a partner makes it count against the limit.
     if (body.type === "EXTERNAL" && existing.type !== "EXTERNAL") {
       await assertTenantCapacity(actor.tenantId, "organizations");
+    } else if (body.type === "INTERNAL" && existing.type !== "INTERNAL") {
+      // Q22 follow-up: only one internal organisation per workspace.
+      await assertSingleInternalOrganization(actor.tenantId, existing.id);
     }
 
     const org = await prisma.organization.update({

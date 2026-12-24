@@ -75,7 +75,8 @@ const schema = z.object({
   BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(60).default(7),
   BILLING_VAT_BPS: z.coerce.number().int().min(0).max(10000).default(750),
   /** CON-004: the seller block on platform invoice PDFs (legal name, one-line address, TIN, billing e-mail). */
-  BILLING_SELLER_NAME: z.string().min(1).default("OpsTrack"),
+  // R2-5: .env.example leaves it blank; blank means the default, not a startup error.
+  BILLING_SELLER_NAME: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().min(1).default("OpsTrack")),
   BILLING_SELLER_ADDRESS: z.string().optional(),
   BILLING_SELLER_TIN: z.string().optional(),
   BILLING_SELLER_EMAIL: z.string().optional(),

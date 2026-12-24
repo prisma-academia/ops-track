@@ -21,6 +21,25 @@ export function countCountedOrganizations(tenantId: string): Promise<number> {
   return prisma.organization.count({ where: { tenantId, ...COUNTED_ORGANIZATION_WHERE } });
 }
 
+/**
+ * Q22 follow-up: the internal organisation is free, so it is capped at one per
+ * workspace (otherwise "free" could be repeated). `exceptId` skips the
+ * organisation being edited. Throws 409 `internal_organization_exists`.
+ */
+export async function assertSingleInternalOrganization(tenantId: string, exceptId?: string) {
+  const other = await prisma.organization.findFirst({
+    where: { tenantId, type: "INTERNAL", ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { name: true },
+  });
+  if (other) {
+    throw new DomainError(
+      409,
+      "internal_organization_exists",
+      `This workspace already has its own organisation (${other.name}). Add the new one as a partner organisation.`,
+    );
+  }
+}
+
 /** Enforce platform-set limits from tenant settings. Throws when the cap is reached. */
 export async function assertTenantCapacity(tenantId: string, resource: CapacityResource) {
   const tenant = await prisma.tenant.findUnique({

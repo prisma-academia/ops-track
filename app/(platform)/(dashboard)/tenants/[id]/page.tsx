@@ -96,6 +96,7 @@ export default async function TenantDrilldownPage({
   const overview = await loadTenant360(id);
   const canWrite = hasPermission(actor, PERMISSIONS.PLATFORM_TENANTS_WRITE.key);
   const canBilling = hasPermission(actor, PERMISSIONS.PLATFORM_BILLING_WRITE.key);
+  const canRestore = hasPermission(actor, PERMISSIONS.PLATFORM_SETTINGS_WRITE.key);
 
   const users = await prisma.tenantUser.findMany({
     where: { tenantId: id },
@@ -170,7 +171,18 @@ export default async function TenantDrilldownPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title={tenant.name} backHref="/tenants" />
+      <PageHeader
+        title={tenant.name}
+        backHref="/tenants"
+        action={
+          canRestore ? (
+            // OPS-008: tenant-level restore from a backup copy (dry run first).
+            <Link href={`/operations/tenant-restore?tenant=${encodeURIComponent(tenant.slug)}`} className="text-sm underline underline-offset-4">
+              Restore from backup
+            </Link>
+          ) : undefined
+        }
+      />
 
       <Card>
         <CardHeader className="border-b border-border/40 pb-4">

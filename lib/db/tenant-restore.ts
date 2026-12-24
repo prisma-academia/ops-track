@@ -140,8 +140,23 @@ export async function tenantRestorePreview(tenantId: string, opts: { tables?: st
   });
 }
 
-/** Step 2: copy the chosen rows of one table back into live. Existing rows are left alone. */
-export async function copyTenantRows(tenantId: string, table: string, ids: string[]): Promise<{ table: string; requested: number; foundInBackup: number; inserted: number; insertedIds: string[] }> {
+export type TenantRestoreTarget = { id: string; name: string; slug: string; status: string };
+
+/** OPS-008 console screen: the workspace by id or slug (the operator types the slug to confirm a copy). */
+export async function findRestoreTarget(idOrSlug: string): Promise<TenantRestoreTarget | null> {
+  const key = idOrSlug.trim();
+  if (!key) return null;
+  return basePrisma.tenant.findFirst({ where: { OR: [{ id: key }, { slug: key.toLowerCase() }] }, select: { id: true, name: true, slug: true, status: true } });
+}
+
+export type CopyTenantRowsResult = { table: string; requested: number; foundInBackup: number; inserted: number; insertedIds: string[]; dryRun: boolean };
+
+/**
+ * Step 2: copy the chosen rows of one table back into live. Existing rows are left alone.
+ * With `dryRun` nothing is written: `inserted`/`insertedIds` are the backup rows live
+ * does not have by id (another unique key in live can still skip a row on the real copy).
+ */
+export async function copyTenantRows(tenantId: string, table: string, ids: string[], opts: { dryRun?: boolean } = {}): Promise<CopyTenantRowsResult> {
   const unique = [...new Set(ids)];
   if (unique.length === 0 || unique.length > COPY_MAX_IDS) throw new DomainError(400, "validation_error", `Pick between 1 and ${COPY_MAX_IDS} rows.`);
   return withSource(async (src) => {
@@ -152,7 +167,14 @@ export async function copyTenantRows(tenantId: string, table: string, ids: strin
       `SELECT row_to_json(t) AS row FROM ${q} t WHERE "tenantId" = $1 AND id::text = ANY($2::text[])`,
       [tenantId, unique],
     );
-    if (rows.rows.length === 0) return { table, requested: unique.length, foundInBackup: 0, inserted: 0, insertedIds: [] };
+    const dryRun = opts.dryRun === true;
+    if (rows.rows.length === 0) return { table, requested: unique.length, foundInBackup: 0, inserted: 0, insertedIds: [], dryRun };
+    if (dryRun) {
+      const found = rows.rows.map((r) => String(r.row.id));
+      const present = await liveIds(table, found);
+      const wouldInsert = found.filter((id) => !present.has(id));
+      return { table, requested: unique.length, foundInBackup: found.length, inserted: wouldInsert.length, insertedIds: wouldInsert, dryRun };
+    }
     const payload = JSON.stringify(rows.rows.map((r) => r.row));
     // json_populate_recordset matches columns by name, so a different column order in the backup is fine.
     const inserted = await basePrisma.$transaction(async (tx) => {
@@ -163,6 +185,6 @@ export async function copyTenantRows(tenantId: string, table: string, ids: strin
         payload,
       );
     });
-    return { table, requested: unique.length, foundInBackup: rows.rows.length, inserted: inserted.length, insertedIds: inserted.map((r) => r.id) };
+    return { table, requested: unique.length, foundInBackup: rows.rows.length, inserted: inserted.length, insertedIds: inserted.map((r) => r.id), dryRun };
   });
 }

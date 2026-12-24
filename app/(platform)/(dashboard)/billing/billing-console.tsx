@@ -13,6 +13,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/ds/confirm-dialog";
+import { ReasonDialog } from "@/components/ds/reason-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Version = { id: string; version: number; interval: string; priceKobo: string; trialDays: number; entitlements: Record<string, unknown>; status: string };
 type Plan = { code: string; name: string; status: string; versions: Version[] };
@@ -51,6 +53,61 @@ const toKobo = (nairaText: string) => {
   const n = Number(nairaText.replace(/,/g, ""));
   return Number.isFinite(n) ? String(Math.round(n * 100)) : null;
 };
+
+/** Q6: the add-on price form (was window.prompt). `onSave` returns true when the price was saved. */
+function AddonPriceDialog({ addon, onOpenChange, onSave }: { addon: Addon | null; onOpenChange: (open: boolean) => void; onSave: (a: Addon, kobo: string) => Promise<boolean> }) {
+  const [price, setPrice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const kobo = price.trim() ? toKobo(price) : null;
+  const valid = kobo !== null && BigInt(kobo) >= BigInt(0);
+  const rise = addon && valid ? BigInt(kobo!) > BigInt(addon.unitPriceKobo) : false;
+  async function save() {
+    if (!addon || !valid) return;
+    setBusy(true);
+    const done = await onSave(addon, kobo!);
+    setBusy(false);
+    if (done) {
+      setPrice("");
+      onOpenChange(false);
+    }
+  }
+  return (
+    <Dialog open={addon !== null} onOpenChange={(o) => (!busy ? onOpenChange(o) : undefined)}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Set the price of {addon?.name}</DialogTitle>
+          <DialogDescription>Now {naira(addon?.unitPriceKobo)} per unit per billing period, VAT excluded.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <Label htmlFor="addon-price">New price (naira)</Label>
+          <Input id="addon-price" inputMode="decimal" autoFocus value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 5000" />
+          {price.trim() && !valid ? <p className="text-xs text-destructive">Enter an amount in naira, for example 5000 or 4999.50.</p> : null}
+          {rise ? (
+            <p className="text-xs text-muted-foreground">
+              This is a rise. New subscribers pay it now. Every workspace that has this add-on (also in a scheduled change or an unpaid invoice) is told today and keeps the current price for 30 days.
+            </p>
+          ) : valid ? (
+            <p className="text-xs text-muted-foreground">A lower or equal price applies to everyone at once. Nobody is notified.</p>
+          ) : null}
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid || busy}>
+              {busy ? "Saving…" : rise ? "Continue" : "Save price"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -349,6 +406,8 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
     };
   }, [apply]);
   const [confirm, confirmDialog] = useConfirm();
+  const [pricing, setPricing] = useState<Addon | null>(null);
+  const [reviewing, setReviewing] = useState<Exception | null>(null);
 
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const m = data.metrics;
@@ -361,20 +420,21 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
   }
 
   /** Q6: a rise is announced to current holders and reaches them after 30 days. */
-  async function setAddonPrice(a: Addon) {
-    const v = window.prompt(`New price for ${a.name} in naira`);
-    const kobo = v ? toKobo(v) : null;
-    if (!kobo) return;
+  async function setAddonPrice(a: Addon, kobo: string): Promise<boolean> {
     if (BigInt(kobo) > BigInt(a.unitPriceKobo)) {
       const ok = await confirm({
         title: `Raise ${a.name} to ${naira(kobo)}?`,
-        description: "New subscribers pay the new price now. Every workspace that already has this add-on is e-mailed today and keeps the current price for 30 days.",
+        description:
+          "New subscribers pay the new price now. Every workspace that already has this add-on (including in a scheduled downgrade or an unpaid invoice) is e-mailed today and keeps the current price for 30 days.",
         confirmLabel: "Raise price and notify",
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
     const r = await apiPatch<{ priceChange: PriceChangeResult }>(`/api/platform/billing/addons/${a.code}`, { unitPriceKobo: kobo });
-    if (r.error) return void toast.error(r.error.message);
+    if (r.error) {
+      toast.error(r.error.message);
+      return false;
+    }
     const pc = r.data?.priceChange;
     toast.success(
       pc?.raised
@@ -382,11 +442,31 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
         : "Price updated.",
     );
     await load();
+    return true;
   }
 
   return (
     <div className="space-y-6">
       {confirmDialog}
+      <AddonPriceDialog addon={pricing} onOpenChange={(o) => !o && setPricing(null)} onSave={setAddonPrice} />
+      <ReasonDialog
+        open={reviewing !== null}
+        onOpenChange={(o) => !o && setReviewing(null)}
+        title="Mark this payment exception reviewed"
+        description={`Say what you did about ${reviewing?.transaction?.reference ?? reviewing?.type ?? "it"} (refund, manual credit, contacted the workspace). Recorded in the audit log.`}
+        confirmLabel="Mark reviewed"
+        onConfirm={async (note) => {
+          if (!reviewing) return false;
+          const r = await apiPost(`/api/platform/billing/webhooks/${reviewing.id}/ack`, { note });
+          if (r.error) {
+            toast.error(r.error.message);
+            return false;
+          }
+          toast.success("Marked reviewed.");
+          await load();
+          return true;
+        }}
+      />
       <div className="flex flex-wrap gap-2 text-sm">
         <Badge variant={data.selfServeEnabled ? "secondary" : "outline"}>Self-serve billing {data.selfServeEnabled ? "on" : "off"}</Badge>
         <Badge variant={data.yusrConfigured ? "secondary" : "destructive"}>Yusr {data.yusrConfigured ? `configured (${data.yusrMode})` : "not configured"}</Badge>
@@ -442,10 +522,7 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              const note = window.prompt("What did you do about it? (audited)");
-                              if (note && note.trim().length >= 3) void act(`/api/platform/billing/webhooks/${e.id}/ack`, { note }, "Marked reviewed.");
-                            }}
+                            onClick={() => setReviewing(e)}
                           >
                             Mark reviewed
                           </Button>
@@ -539,7 +616,7 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void setAddonPrice(a)}
+                        onClick={() => setPricing(a)}
                       >
                         Set price
                       </Button>

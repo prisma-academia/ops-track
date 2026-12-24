@@ -5,7 +5,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { invalidateTenantAccess } from "./access";
 import { EntitlementsSchema } from "./entitlements";
 import { koboJson, ZERO } from "./money";
-import { changeAddonPrice, recentAddonPriceChanges, type AddonPriceChangeResult } from "./addon-price";
+import { changeAddonPrice, recentAddonPriceChanges, recurringPerPeriod, type AddonPriceChangeResult } from "./addon-price";
 import { processYusrEvent } from "./process-yusr-event";
 import { yusrModeFromEnv } from "@/lib/payments/yusr/webhook";
 
@@ -21,7 +21,7 @@ export async function billingMetrics(now = new Date()) {
     prisma.billingSubscription.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.billingSubscription.findMany({
       where: { status: { in: ["ACTIVE", "PAST_DUE"] } },
-      select: { planVersion: { select: { priceKobo: true, interval: true } }, items: { select: { quantity: true, addon: { select: { unitPriceKobo: true } } } } },
+      select: { tenantId: true, planVersion: { select: { priceKobo: true, interval: true } }, items: { select: { addonId: true, quantity: true, addon: { select: { unitPriceKobo: true } } } } },
     }),
     prisma.billingInvoice.aggregate({ where: { status: { in: ["OPEN", "PARTIALLY_PAID"] } }, _count: { _all: true }, _sum: { totalKobo: true, amountPaidKobo: true } }),
     prisma.billingInvoice.aggregate({ where: { status: "PAID", paidAt: { gte: new Date(now.getTime() - 30 * DAY) } }, _sum: { amountPaidKobo: true } }),
@@ -29,11 +29,13 @@ export async function billingMetrics(now = new Date()) {
     prisma.webhookEvent.count({ where: { OR: [{ processedAt: null, attempts: { gt: 0 } }, { lastError: "needs_review" }] } }),
   ]);
   // MRR: monthly-equivalent recurring price (VAT excluded) of paying subscriptions.
+  // Q6: add-ons count at the price each workspace pays now (locked old price during a notice).
+  const perPeriod = await recurringPerPeriod(prisma, live, now);
   let mrr = ZERO;
-  for (const s of live) {
-    const per = s.items.reduce((a, i) => a + i.addon.unitPriceKobo * BigInt(i.quantity), s.planVersion.priceKobo);
+  live.forEach((s, i) => {
+    const per = perPeriod[i]!;
     mrr += s.planVersion.interval === "YEAR" ? per / TWELVE : per;
-  }
+  });
   return {
     subscriptionsByStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
     mrrKobo: koboJson(mrr),

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
-import type { Tx } from "./activation";
+import { parseItems, type Tx } from "./activation";
 import { enqueueBillingNotice } from "./comms";
 import { koboJson } from "./money";
 
@@ -49,11 +49,85 @@ export async function addonUnitPrices(
   return out;
 }
 
-export type AddonPriceChangeResult = { raised: boolean; subscribersNotified: number; effectiveAt: string | null };
+/** Pure: does a stored add-on set ([{addonId, quantity}]) hold `addonId`? Exported for tests. */
+export function itemSetHolds(raw: unknown, addonId: string): boolean {
+  return (parseItems(raw) ?? []).some((i) => i.addonId === addonId && i.quantity > 0);
+}
+
+/**
+ * Q6 follow-up: every workspace that will pay for this add-on. Besides the
+ * current subscription items (subscription not CANCELLED), that is a scheduled
+ * downgrade that keeps it (`scheduledChange.items`) and an unpaid open invoice
+ * whose add-on set includes it (`itemsJson`, which replaces the items when
+ * paid). Each such workspace gets the notice and the 30-day lock.
+ */
+export async function addonHolderTenantIds(db: Db, addonId: string): Promise<string[]> {
+  const [items, scheduled, openInvoices] = await Promise.all([
+    db.billingSubscriptionItem.findMany({
+      where: { addonId, quantity: { gt: 0 }, subscription: { status: { not: "CANCELLED" } } },
+      select: { tenantId: true },
+      distinct: ["tenantId"],
+    }),
+    db.billingSubscription.findMany({
+      where: { status: { not: "CANCELLED" } },
+      select: { tenantId: true, scheduledChange: true },
+    }),
+    db.billingInvoice.findMany({
+      where: { status: { in: ["OPEN", "PARTIALLY_PAID"] } },
+      select: { tenantId: true, itemsJson: true },
+    }),
+  ]);
+  const ids = new Set(items.map((i) => i.tenantId));
+  for (const s of scheduled) {
+    const change = s.scheduledChange as { items?: unknown } | null;
+    if (change && itemSetHolds(change.items, addonId)) ids.add(s.tenantId);
+  }
+  for (const inv of openInvoices) if (itemSetHolds(inv.itemsJson, addonId)) ids.add(inv.tenantId);
+  return [...ids];
+}
+
+type PricedSubscription = {
+  tenantId: string;
+  planVersion: { priceKobo: bigint };
+  items: ReadonlyArray<{ addonId: string; quantity: number; addon: { unitPriceKobo: bigint } }>;
+};
+
+/**
+ * Q6 follow-up: console MRR and the revenue report value add-ons at the price
+ * each workspace actually pays now (the locked old price while a notice runs).
+ * Returns the recurring price per billing period (plan + add-ons, VAT
+ * excluded) of each subscription, in the same order. One query for all locks.
+ */
+export async function recurringPerPeriod(db: Db, subs: ReadonlyArray<PricedSubscription>, at = new Date()): Promise<bigint[]> {
+  const tenantIds = [...new Set(subs.filter((s) => s.items.length).map((s) => s.tenantId))];
+  const locks = tenantIds.length
+    ? await db.billingAddonPriceLock.findMany({
+        where: { tenantId: { in: tenantIds }, lockedUntil: { gt: at } },
+        select: { tenantId: true, addonId: true, unitPriceKobo: true, lockedUntil: true },
+      })
+    : [];
+  const byKey = new Map<string, Array<{ unitPriceKobo: bigint; lockedUntil: Date }>>();
+  for (const l of locks) {
+    const k = `${l.tenantId}:${l.addonId}`;
+    const list = byKey.get(k) ?? [];
+    list.push(l);
+    byKey.set(k, list);
+  }
+  return subs.map((s) =>
+    s.items.reduce((sum, i) => {
+      const held = byKey.get(`${s.tenantId}:${i.addonId}`);
+      const unit = held ? lockedUnitPrice(i.addon.unitPriceKobo, held, at) : i.addon.unitPriceKobo;
+      return sum + unit * BigInt(i.quantity);
+    }, s.planVersion.priceKobo),
+  );
+}
+
+export type AddonPriceChangeResult ={ raised: boolean; subscribersNotified: number; effectiveAt: string | null };
 
 /**
  * Console: set an add-on's price. A rise records a price change, gives every
- * current holder a 30-day lock at the old price and queues one notice per
+ * current holder (items, a scheduled downgrade or an unpaid open invoice that
+ * includes it) a 30-day lock at the old price and queues one notice per
  * workspace (outbox, same transaction). Statuses other than CANCELLED count
  * as holders, so a past-due or suspended workspace is told too.
  */
@@ -69,11 +143,7 @@ export async function changeAddonPrice(addonId: string, newPriceKobo: bigint, ac
       return { raised: false, subscribersNotified: 0, effectiveAt: null };
     }
     const effectiveAt = new Date(now.getTime() + ADDON_PRICE_NOTICE_DAYS * DAY);
-    const holders = await tx.billingSubscriptionItem.findMany({
-      where: { addonId: addon.id, quantity: { gt: 0 }, subscription: { status: { not: "CANCELLED" } } },
-      select: { tenantId: true },
-      distinct: ["tenantId"],
-    });
+    const holders = (await addonHolderTenantIds(tx, addon.id)).map((tenantId) => ({ tenantId }));
     const change = await tx.billingAddonPriceChange.create({
       data: { addonId: addon.id, oldPriceKobo, newPriceKobo, effectiveAt, subscribersNotified: holders.length, createdById: actorId },
     });

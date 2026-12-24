@@ -478,6 +478,10 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  // Q22 follow-up: a workspace has at most one INTERNAL (own-business) organisation
+  internal_organization_exists: 409,
+  // OPS-008: the console tenant-restore copy needs the workspace slug typed to confirm
+  restore_confirmation_mismatch: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

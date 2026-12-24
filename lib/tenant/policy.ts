@@ -60,12 +60,14 @@ export const PolicySchema = z.object({
     ownerMaySelfApprove: z.boolean(),
   }),
   /**
-   * Q2 (FIN-002/FIN-011): when an invoice is written off or credited, also
-   * take its VAT share off VAT output (bad-debt VAT relief). Off until the
+   * Q2 / R2-1 (FIN-002/FIN-011): when an invoice is written off, also take
+   * its VAT share off VAT output (bad-debt VAT relief). Off until the
    * accountant confirms the treatment; when off, the VAT share is absorbed in
-   * bad debts 6100 and stays owed to NRS.
+   * bad debts 6100 and stays owed to NRS. Credit notes always reverse VAT
+   * output (R2-1), whatever this says. Policies stored before R2-1 carry the
+   * old key `reverseVatOnCredit`; `resolvePolicy` reads it as this one.
    */
-  invoicing: z.object({ reverseVatOnCredit: z.boolean() }).default({ reverseVatOnCredit: false }),
+  invoicing: z.object({ reverseVatOnWriteOff: z.boolean() }).default({ reverseVatOnWriteOff: false }),
   /** Q8 (COM-002): client fuel-fill voids. */
   fills: z.object({
     /** A non-owner's void above this amount (₦) needs a second person (0 = never). */
@@ -102,7 +104,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   pricing: { autoApprovePct: 10, backdateHours: 2 },
   cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
-  invoicing: { reverseVatOnCredit: false },
+  invoicing: { reverseVatOnWriteOff: false },
   fills: { voidSecondPersonAmount: 200_000 },
   litreTests: { tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 },
 };
@@ -120,9 +122,21 @@ function merge(base: Plain, over: unknown): Plain {
   return out;
 }
 
+/**
+ * R2-1: keys renamed after policies were stored. `invoicing.reverseVatOnCredit`
+ * (write-offs and credit notes) became `invoicing.reverseVatOnWriteOff`
+ * (write-offs only); a stored policy with only the old key keeps its value.
+ */
+function legacyKeys(stored: unknown): unknown {
+  if (!isObj(stored) || !isObj(stored.invoicing)) return stored;
+  const inv = stored.invoicing;
+  if ("reverseVatOnWriteOff" in inv || !("reverseVatOnCredit" in inv)) return stored;
+  return { ...stored, invoicing: { ...inv, reverseVatOnWriteOff: inv.reverseVatOnCredit } };
+}
+
 /** Stored JSON → a complete, valid policy; anything invalid falls back to the default value for that field. */
 export function resolvePolicy(stored: unknown): TenantPolicyDoc {
-  const merged = merge(DEFAULT_POLICY as unknown as Plain, stored);
+  const merged = merge(DEFAULT_POLICY as unknown as Plain, legacyKeys(stored));
   const parsed = PolicySchema.safeParse(merged);
   if (parsed.success) return parsed.data;
   // Drop the offending top-level fields one at a time.

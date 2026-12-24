@@ -8,7 +8,9 @@
  * and an approved trip settlement with one. FIN-011: every live tax entry
  * with its journal, and cancelled ones with theirs reversed. FIN-007: every
  * lodgement (made / cleared / voided) and every POS settlement match; fleet
- * supplier and transporter payments (cash part).
+ * supplier and transporter payments (cash part). DM-003: client fills
+ * (dispensed and voided) and trips (product lifted, own-station receipts,
+ * transit losses).
  */
 import "dotenv/config";
 import { prisma } from "../lib/db/client";
@@ -25,6 +27,8 @@ import { syncIncidentRecovery, syncSettlementDispute, syncTripCash } from "../li
 import { syncExplainedBankLine } from "../lib/ledger/bank-lines";
 import { syncRemittance } from "../lib/tax/remittances";
 import { syncInvoiceAdjustment } from "../lib/ledger/client-invoice-adjustments";
+import { syncClientFill } from "../lib/ledger/client-fills";
+import { syncTripInventory } from "../lib/ledger/trip-inventory";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -238,6 +242,26 @@ async function main() {
     }
     console.log(`Checked driver cash on ${cashTrips.length} trip(s), ${recoveries.length} incident claim(s) and ${disputes.length} settlement adjustment(s), ${fleetFailed} failed.`);
     failed += fleetFailed;
+
+    // DM-003: client fills on account and prepaid (voided ones are reversed), and trip inventory.
+    const fills = await prisma.clientFuelOrder.findMany({ where: { status: { in: ["DISPENSED", "VOIDED"] }, ...(tenantId ? { tenantId } : {}), ...range }, select: { id: true } });
+    const trips = await prisma.transport.findMany({ where: { ...(tenantId ? { tenantId } : {}), ...range }, select: { id: true } });
+    let invFailed = 0;
+    for (const [what, ids, run] of [
+      ["Client fill", fills.map((x) => x.id), syncClientFill],
+      ["Trip", trips.map((x) => x.id), syncTripInventory],
+    ] as const) {
+      for (const id of ids) {
+        try {
+          await (run as (id: string) => Promise<unknown>)(id);
+        } catch (err) {
+          invFailed++;
+          console.error(`${what} ${id}: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+    }
+    console.log(`Checked ${fills.length} client fill(s) and ${trips.length} trip(s), ${invFailed} failed.`);
+    failed += invFailed;
     if (failed) process.exitCode = 1;
   });
 }

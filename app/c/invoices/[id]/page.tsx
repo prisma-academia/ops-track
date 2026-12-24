@@ -66,13 +66,34 @@ export default async function ClientInvoicePage({ params }: { params: Promise<{ 
           <dt className="text-muted-foreground">Subtotal</dt><dd className="text-right tabular-nums">{formatMoney(inv.subtotal)}</dd>
           <dt className="text-muted-foreground">VAT</dt><dd className="text-right tabular-nums">{formatMoney(inv.vatAmount)}</dd>
           <dt className="font-semibold">Total</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(inv.totalAmount)}</dd>
-          <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid)}</dd>
+          <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.paid)}</dd>
+          {inv.credited > 0 ? <><dt className="text-muted-foreground">Credited</dt><dd className="text-right tabular-nums">{formatMoney(inv.credited)}</dd></> : null}
           <dt className="font-semibold">Still owed</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(inv.owed)}</dd>
         </dl>
         {irn ? (
           <section className="mt-6 flex flex-wrap items-start justify-between gap-4 text-sm">
             <p>NRS IRN <span className="font-mono">{irn}</span></p>
             {qrSvg ? <div className="size-28 shrink-0" aria-label="E-invoice QR code" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : null}
+          </section>
+        ) : null}
+        {inv.creditNotes.length ? (
+          <section className="mt-6">
+            {/* R2-1 (FIN-002): credit notes on this invoice, each with its PDF. */}
+            <h3 className="text-sm font-semibold">Credit notes on this invoice</h3>
+            <ul className="mt-2 divide-y divide-border text-sm">
+              {inv.creditNotes.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    {formatDate(c.at, timeZone)} · {c.number} · <span className="text-muted-foreground">{c.reason}</span>
+                    {c.vatAmount > 0 ? <span className="text-xs text-muted-foreground"> (VAT {formatMoney(c.vatAmount)})</span> : null}
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <a className="text-xs underline-offset-2 hover:underline print:hidden" href={`/api/client/documents/credit_note/${c.id}`}>PDF</a>
+                    <span className="tabular-nums">{formatMoney(c.amount)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
         {inv.payments.length ? (

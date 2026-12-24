@@ -21,9 +21,10 @@ import { moneyString, roundMoney, toDecimal, ZERO_MONEY, type DecimalInput, type
  *
  * Both lower the client's debt (never below zero), so credit headroom
  * recovers, and leave a MANUAL_ADJUSTMENT row on the client's ledger. The
- * VAT share (pro rata to the invoice's VAT) is taken off VAT output only when
- * the tenant policy `invoicing.reverseVatOnCredit` is on (off by default
- * until the accountant confirms); otherwise it is absorbed in 6100.
+ * VAT share (pro rata to the invoice's VAT) of a credit note is always taken
+ * off VAT output (R2-1). For a write-off it is taken off only when the tenant
+ * policy `invoicing.reverseVatOnWriteOff` is on (off by default until the
+ * accountant confirms); otherwise it is absorbed in 6100.
  * Mistakes are not credit notes: cancelling an unpaid issued invoice frees
  * its fills for the next cycle (Q1). Worker-safe: no next/* imports.
  */
@@ -108,7 +109,7 @@ export async function recordInvoiceAdjustment(tx: Tx, i: AdjustInput) {
   return adj.id;
 }
 
-/** Q1: the owner forgives part or all of what is still owed on an issued invoice. */
+/** Q1: the owner forgives part or all of what is still owed on an issued invoice. R2-1: its VAT share always comes off VAT output. */
 export async function issueCreditNote(input: { tenantId: string; invoiceId: string; amount: DecimalInput; reason: string; actorId: string; now?: Date }) {
   const now = input.now ?? new Date();
   const reason = input.reason.trim();
@@ -135,7 +136,7 @@ export async function issueCreditNote(input: { tenantId: string; invoiceId: stri
       update: { lastCreditNote: { increment: 1 } },
     });
     const number = `CN-${String(counter.lastCreditNote).padStart(6, "0")}`;
-    const adjustmentId = await recordInvoiceAdjustment(tx, { tenantId: input.tenantId, invoice: inv, kind: "CREDIT_NOTE", number, amount, reason, actorId: input.actorId, reverseVat: policy.invoicing.reverseVatOnCredit, now, timezone: policy.timezone });
+    const adjustmentId = await recordInvoiceAdjustment(tx, { tenantId: input.tenantId, invoice: inv, kind: "CREDIT_NOTE", number, amount, reason, actorId: input.actorId, reverseVat: true, now, timezone: policy.timezone });
     const settles = amount.equals(owed);
     const to: ClientInvoiceStatus = settles ? "PAID" : inv.status === "OVERDUE" ? "OVERDUE" : "PART_PAID";
     await tx.clientInvoice.update({

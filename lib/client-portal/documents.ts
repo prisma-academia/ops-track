@@ -10,11 +10,12 @@ import type { DocumentKind } from "@/lib/documents/tokens";
  *
  *  - invoice: an issued invoice of the account (drafts and cancelled ones stay hidden, as on the Invoices page),
  *  - receipt: a fill of the account that was dispensed (or voided after),
- *  - statement: the account itself (`id` is "me"), for the roles that may download the statement CSV.
+ *  - statement: the account itself (`id` is "me"), for the roles that may download the statement CSV,
+ *  - credit_note (R2-1): a credit note on one of the account's visible invoices.
  *
  * Anything else reads as not found, so the route says nothing about other accounts.
  */
-export const CLIENT_DOCUMENT_KINDS = ["invoice", "receipt", "statement"] as const satisfies readonly DocumentKind[];
+export const CLIENT_DOCUMENT_KINDS = ["invoice", "receipt", "statement", "credit_note"] as const satisfies readonly DocumentKind[];
 export type ClientDocumentKind = (typeof CLIENT_DOCUMENT_KINDS)[number];
 
 const VISIBLE_INVOICE = ["ISSUED", "UNPAID", "PART_PAID", "OVERDUE", "PAID", "WRITTEN_OFF"] as const;
@@ -30,6 +31,11 @@ async function assertOwn(actor: ClientActor, kind: ClientDocumentKind, id: strin
     const inv = await prisma.clientInvoice.findFirst({ where: { id, ...own, status: { in: [...VISIBLE_INVOICE] } }, select: { id: true } });
     if (!inv) throw new DomainError(404, "not_found", "Invoice not found.");
     return inv.id;
+  }
+  if (kind === "credit_note") {
+    const note = await prisma.clientInvoiceAdjustment.findFirst({ where: { id, ...own, kind: "CREDIT_NOTE", invoice: { status: { in: [...VISIBLE_INVOICE] } } }, select: { id: true } });
+    if (!note) throw new DomainError(404, "not_found", "Credit note not found.");
+    return note.id;
   }
   const fill = await prisma.clientFuelOrder.findFirst({ where: { id, ...own, status: { in: ["DISPENSED", "VOIDED"] } }, select: { id: true } });
   if (!fill) throw new DomainError(404, "not_found", "Receipt not found.");

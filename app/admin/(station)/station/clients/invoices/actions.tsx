@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { formatMoney } from "@/lib/format";
 
 export function DraftNowButton() {
@@ -43,7 +44,7 @@ const DIALOG: Record<ReasonAction, { title: string; body: string; confirm: strin
   },
   credit_note: {
     title: "Raise a credit note",
-    body: "Forgive part or all of what is still owed. The client's debt drops by this amount and the invoice shows the credit note. This can't be undone.",
+    body: "Forgive part or all of what is still owed. The client's debt drops by this amount, its VAT share comes off your VAT output, and the invoice shows the credit note. This can't be undone.",
     confirm: "Raise credit note", working: "Raising…", reasonLabel: "Reason (shown on the client's ledger)",
   },
 };
@@ -55,10 +56,13 @@ export function InvoiceActions({ id, status, isOwner, balance = 0 }: { id: strin
   const [open, setOpen] = useState<ReasonAction | null>(null);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState("");
+  // R2-1: e-mail the credit note PDF to the client (on by default).
+  const [emailClient, setEmailClient] = useState(true);
 
   function start(action: ReasonAction) {
     setReason("");
     setAmount(action === "credit_note" ? balance.toFixed(2) : "");
+    setEmailClient(true);
     setOpen(action);
   }
 
@@ -79,8 +83,8 @@ export function InvoiceActions({ id, status, isOwner, balance = 0 }: { id: strin
     if (open === "credit_note") {
       const value = Number(amount);
       if (!Number.isFinite(value) || value <= 0) { setPending(null); toast.error("Enter an amount above zero."); return; }
-      res = await apiPost<{ creditNote: { number: string } }>(`/api/tenant/clients/invoices/${id}/credit-notes`, { amount: Math.round(value * 100) / 100, reason: why });
-      if (!res.error) toast.success(`Credit note ${res.data?.creditNote.number ?? ""} raised`);
+      res = await apiPost<{ creditNote: { number: string; sentTo: string | null } }>(`/api/tenant/clients/invoices/${id}/credit-notes`, { amount: Math.round(value * 100) / 100, reason: why, emailClient });
+      if (!res.error) toast.success(`Credit note ${res.data?.creditNote.number ?? ""} raised${res.data?.creditNote.sentTo ? `, sent to ${res.data.creditNote.sentTo}` : emailClient ? " (not e-mailed: the client has no e-mail address)" : ""}`);
     } else {
       res = await apiPost(`/api/tenant/clients/invoices/${id}`, { action: open, reason: why });
       if (!res.error) toast.success(open === "cancel" ? "Invoice cancelled; its fills go on the next invoice" : "Invoice written off");
@@ -111,6 +115,10 @@ export function InvoiceActions({ id, status, isOwner, balance = 0 }: { id: strin
                 <Label htmlFor="cn-amount">Amount (₦)</Label>
                 <Input id="cn-amount" type="number" inputMode="decimal" min={0.01} step="0.01" max={balance} value={amount} onChange={(e) => setAmount(e.target.value)} />
                 <p className="text-xs text-muted-foreground">At most {formatMoney(balance)}, the amount still owed.</p>
+                <label className="mt-2 flex items-center gap-2 text-sm">
+                  <Checkbox checked={emailClient} onCheckedChange={(v) => setEmailClient(v === true)} />
+                  E-mail the credit note PDF to the client
+                </label>
               </div>
             ) : open === "write_off" ? (
               <p className="text-sm">Amount to write off: <span className="font-medium tabular-nums">{formatMoney(balance)}</span></p>

@@ -37,12 +37,19 @@ async function issuer(tenantId: string) {
 async function invoice(ref: DocumentRef): Promise<LoadedDocument> {
   const inv = await prisma.clientInvoice.findFirst({
     where: { id: ref.id, tenantId: ref.tenantId },
-    include: { client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, phone: true, tin: true } }, lines: { orderBy: { dispensedAt: "asc" } } },
+    include: {
+      client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, phone: true, tin: true } },
+      lines: { orderBy: { dispensedAt: "asc" } },
+      adjustments: { where: { kind: "CREDIT_NOTE" }, orderBy: { createdAt: "asc" }, select: { number: true, amount: true, createdAt: true } },
+    },
   });
   if (!inv) throw new DomainError(404, "not_found", "Invoice not found.");
   if (inv.status === "DRAFT") throw new DomainError(409, "document_not_issued", "Issue the invoice before printing or sharing it.");
   const party = clientName(inv.client);
-  const balance = Number(inv.totalAmount) - Number(inv.amountPaid);
+  const balance = inv.status === "WRITTEN_OFF" ? 0 : Math.max(0, Number(inv.totalAmount) - Number(inv.amountPaid));
+  // R2-1: amountPaid counts payments and credit notes; print them apart.
+  const credited = Number(inv.creditedAmount);
+  const paidOnly = Number(inv.amountPaid) - credited;
   // FIN-011: the business TIN and the NRS IRN when there is one.
   const [taxProfile, eInvoice] = await Promise.all([getTaxProfile(ref.tenantId), eInvoiceFor(ref.tenantId, inv.id)]);
   const irn = eInvoice?.status === "SUBMITTED" ? eInvoice.irn : null;
@@ -76,10 +83,15 @@ async function invoice(ref: DocumentRef): Promise<LoadedDocument> {
         { label: "Subtotal", value: money(inv.subtotal) },
         { label: "VAT", value: money(inv.vatAmount) },
         { label: "Total", value: money(inv.totalAmount), strong: true },
-        { label: "Paid", value: money(inv.amountPaid) },
+        { label: "Paid", value: money(paidOnly) },
+        ...(credited > 0 ? [{ label: "Credit notes", value: money(credited) }] : []),
+        ...(Number(inv.writtenOffAmount) > 0 ? [{ label: "Written off", value: money(inv.writtenOffAmount) }] : []),
         { label: "Balance due", value: money(balance), strong: true },
       ],
-      notes: ["Pay by bank transfer quoting the invoice number. Fuel is zero-rated for VAT unless shown otherwise."],
+      notes: [
+        "Pay by bank transfer quoting the invoice number. Fuel is zero-rated for VAT unless shown otherwise.",
+        ...(inv.adjustments.length ? [`Credit notes on this invoice: ${inv.adjustments.map((a) => `${a.number} (${money(a.amount)}, ${day(a.createdAt)})`).join("; ")}.`] : []),
+      ],
     },
   };
 }
@@ -187,13 +199,18 @@ async function statement(ref: DocumentRef): Promise<LoadedDocument> {
   const start = new Date(`${ref.from}T00:00:00Z`);
   const end = new Date(`${ref.to}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + 1);
-  const [before, lines, invoices] = await Promise.all([
+  const [before, lines, invoices, credits] = await Promise.all([
     prisma.clientWalletLedger.findFirst({ where: { tenantId: ref.tenantId, clientId: c.id, createdAt: { lt: start } }, orderBy: { createdAt: "desc" }, select: { balanceAfter: true } }),
     prisma.clientWalletLedger.findMany({ where: { tenantId: ref.tenantId, clientId: c.id, createdAt: { gte: start, lt: end } }, orderBy: { createdAt: "asc" }, take: 2000 }),
     prisma.clientInvoice.findMany({
       where: { tenantId: ref.tenantId, clientId: c.id, status: { not: "DRAFT" }, issuedAt: { gte: start, lt: end } },
       orderBy: { issuedAt: "asc" },
-      select: { invoiceNumber: true, issuedAt: true, totalAmount: true, amountPaid: true, status: true },
+      select: { invoiceNumber: true, issuedAt: true, totalAmount: true, vatAmount: true, amountPaid: true, creditedAmount: true, status: true },
+    }),
+    // R2-1 / FIN-011: credit notes raised in the period, with the VAT they took off.
+    prisma.clientInvoiceAdjustment.findMany({
+      where: { tenantId: ref.tenantId, clientId: c.id, kind: "CREDIT_NOTE", createdAt: { gte: start, lt: end } },
+      select: { amount: true, vatAmount: true, vatReversed: true },
     }),
   ]);
   const opening = before ? Number(before.balanceAfter) : lines.length ? Number(lines[0].balanceBefore) : Number(c.depositBalance);
@@ -201,11 +218,14 @@ async function statement(ref: DocumentRef): Promise<LoadedDocument> {
   type Row = { at: Date; cells: string[] };
   const rows: Row[] = [
     ...lines.map((l) => ({ at: l.createdAt, cells: [day(l.createdAt), words(l.type), l.reference ?? "", l.description ?? "", money(l.amount), money(l.balanceAfter)] })),
-    ...invoices.map((i) => ({ at: i.issuedAt!, cells: [day(i.issuedAt), "Invoice issued", i.invoiceNumber, `${words(i.status)}, paid ${money(i.amountPaid)}`, money(i.totalAmount), "-"] })),
+    ...invoices.map((i) => ({ at: i.issuedAt!, cells: [day(i.issuedAt), "Invoice issued", i.invoiceNumber, `${words(i.status)}, paid ${money(Number(i.amountPaid) - Number(i.creditedAmount))}${Number(i.creditedAmount) > 0 ? `, credited ${money(i.creditedAmount)}` : ""}`, money(i.totalAmount), "-"] })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
   const number = `STMT-${ref.from.replace(/-/g, "")}-${ref.to.replace(/-/g, "")}`;
   const party = clientName(c);
   const invoiced = invoices.reduce((a, i) => a + Number(i.totalAmount), 0);
+  const vatInvoiced = invoices.reduce((a, i) => a + Number(i.vatAmount), 0);
+  const creditedTotal = credits.reduce((a, x) => a + Number(x.amount), 0);
+  const vatCredited = credits.reduce((a, x) => a + (x.vatReversed ? Number(x.vatAmount) : 0), 0);
   return {
     filename: safeFile(`statement-${party}-${ref.from}-${ref.to}.pdf`),
     fingerprint: fp("statement", c.id, ref.from, ref.to, opening, closing, lines.length, invoiced),
@@ -233,6 +253,8 @@ async function statement(ref: DocumentRef): Promise<LoadedDocument> {
       totals: [
         { label: "Opening wallet", value: money(opening) },
         { label: "Invoiced in period", value: money(invoiced) },
+        { label: "VAT on those invoices", value: money(vatInvoiced) },
+        ...(creditedTotal > 0 ? [{ label: "Credit notes in period", value: money(creditedTotal) }, { label: "VAT taken off by credit notes", value: money(vatCredited) }] : []),
         { label: "Closing wallet", value: money(closing), strong: true },
       ],
       notes: ["Wallet is the prepaid balance held for the account; invoices are listed when issued. Questions: reply to the workspace contact above."],
@@ -340,7 +362,69 @@ async function delivery(ref: DocumentRef): Promise<LoadedDocument> {
   };
 }
 
-const SOURCES: Record<DocumentKind, (ref: DocumentRef) => Promise<LoadedDocument>> = { invoice, receipt, waybill, statement, delivery };
+/**
+ * R2-1 (FIN-002): a credit note raised on a client invoice. It shows the
+ * invoice it credits, the amount split into net and VAT (credit notes always
+ * take their VAT off VAT output) and the reason. Write-offs have no document.
+ */
+async function creditNote(ref: DocumentRef): Promise<LoadedDocument> {
+  const a = await prisma.clientInvoiceAdjustment.findFirst({
+    where: { id: ref.id, tenantId: ref.tenantId, kind: "CREDIT_NOTE" },
+    select: {
+      id: true, number: true, amount: true, vatAmount: true, reason: true, createdAt: true,
+      invoice: {
+        select: {
+          invoiceNumber: true, issuedAt: true, periodStart: true, periodEnd: true, totalAmount: true, vatAmount: true, amountPaid: true, status: true,
+          client: { select: { companyName: true, firstName: true, lastName: true, email: true, address: true, phone: true, tin: true } },
+        },
+      },
+    },
+  });
+  if (!a) throw new DomainError(404, "not_found", "Credit note not found.");
+  const inv = a.invoice;
+  const party = clientName(inv.client);
+  const number = a.number ?? `CN-${a.id.slice(-8).toUpperCase()}`;
+  const net = Number(a.amount) - Number(a.vatAmount);
+  const stillOwed = inv.status === "WRITTEN_OFF" ? 0 : Math.max(0, Number(inv.totalAmount) - Number(inv.amountPaid));
+  const taxProfile = await getTaxProfile(ref.tenantId);
+  return {
+    filename: safeFile(`credit-note-${number}.pdf`),
+    fingerprint: fp("credit_note", number, a.amount, a.vatAmount, inv.invoiceNumber, a.createdAt),
+    facts: { title: "Credit note", number, date: day(a.createdAt), amount: money(a.amount), status: `On invoice ${inv.invoiceNumber}`, party },
+    model: {
+      title: "Credit note",
+      number,
+      issuer: await issuer(ref.tenantId),
+      party: { label: "Credit to", name: party, lines: [inv.client.address, inv.client.phone, inv.client.email, inv.client.tin ? `TIN ${inv.client.tin}` : null].filter(Boolean) as string[] },
+      details: [
+        ["Date", day(a.createdAt)],
+        ["Invoice", inv.invoiceNumber],
+        ["Invoice issued", day(inv.issuedAt)],
+        ["Invoice period", `${day(inv.periodStart)} to ${day(new Date(inv.periodEnd.getTime() - 1))}`],
+        ...(taxProfile.tin ? [["Our TIN", taxProfile.tin] as [string, string]] : []),
+      ],
+      columns: [
+        { label: "Description", width: 285 },
+        { label: "Net", width: 75, align: "right" },
+        { label: "VAT", width: 75, align: "right" },
+        { label: "Amount", width: 80, align: "right" },
+      ],
+      rows: [[`Credit on invoice ${inv.invoiceNumber}: ${a.reason}`.slice(0, 160), money(net), money(a.vatAmount), money(a.amount)]],
+      totals: [
+        { label: "Net", value: money(net) },
+        { label: "VAT", value: money(a.vatAmount) },
+        { label: "Credit total", value: money(a.amount), strong: true },
+        { label: `Still owed on ${inv.invoiceNumber}`, value: money(stillOwed) },
+      ],
+      notes: [
+        `This credit note lowers what you owe on invoice ${inv.invoiceNumber} by ${money(a.amount)}. Nothing needs to be paid for it.`,
+        ...(Number(a.vatAmount) > 0 ? [`The VAT of ${money(a.vatAmount)} is credited too: adjust your input VAT for ${inv.invoiceNumber} by this amount.`] : []),
+      ],
+    },
+  };
+}
+
+const SOURCES: Record<DocumentKind, (ref: DocumentRef) => Promise<LoadedDocument>> = { invoice, receipt, waybill, statement, delivery, credit_note: creditNote };
 
 export function loadDocument(ref: DocumentRef): Promise<LoadedDocument> {
   return SOURCES[ref.kind](ref);

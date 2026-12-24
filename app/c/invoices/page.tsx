@@ -8,7 +8,7 @@ import { INVOICE_LABEL } from "../_components/invoice-labels";
 
 export const metadata = { title: "Invoices" };
 
-/** COM-004 (US-12.1): a postpaid client's issued invoices; each opens its own page. */
+/** COM-004 (US-12.1): a postpaid client's issued invoices; each opens its own page. R2-1: payments and credit notes in their own columns. */
 export default async function ClientInvoicesPage() {
   const { actor, tenant, timeZone, postpaid } = await loadPortalPage();
   const invoices = await clientInvoiceList(actor.tenantId, actor.clientId);
@@ -26,11 +26,11 @@ export default async function ClientInvoicesPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
-              <tr><th className="px-4 py-2">Invoice</th><th className="px-4 py-2">Period</th><th className="px-4 py-2">Due</th><th className="px-4 py-2 text-right">Total</th><th className="px-4 py-2 text-right">Still owed</th><th className="px-4 py-2">Status</th></tr>
+              <tr><th className="px-4 py-2">Invoice</th><th className="px-4 py-2">Period</th><th className="px-4 py-2">Due</th><th className="px-4 py-2 text-right">Total</th><th className="px-4 py-2 text-right">Paid</th><th className="px-4 py-2 text-right">Credited</th><th className="px-4 py-2 text-right">Still owed</th><th className="px-4 py-2">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {invoices.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No invoices yet. They appear here once {tenant.name} issues one.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">No invoices yet. They appear here once {tenant.name} issues one.</td></tr>
               ) : (
                 invoices.map((i) => (
                   <tr key={i.id}>
@@ -38,6 +38,9 @@ export default async function ClientInvoicesPage() {
                     <td className="whitespace-nowrap px-4 py-2">{formatDate(i.periodStart, timeZone)} – {formatDate(new Date(i.periodEnd.getTime() - 1), timeZone)}</td>
                     <td className="whitespace-nowrap px-4 py-2">{i.dueAt ? formatDate(i.dueAt, timeZone) : "—"}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.totalAmount)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.paid)}</td>
+                    {/* R2-1: credit notes, shown apart from payments. */}
+                    <td className="px-4 py-2 text-right tabular-nums">{i.creditedAmount > 0 ? formatMoney(i.creditedAmount) : "—"}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{i.status === "WRITTEN_OFF" ? "—" : formatMoney(i.owed)}</td>
                     <td className="px-4 py-2"><Badge variant="outline" className={i.status === "OVERDUE" ? "border-destructive/40 text-destructive" : ""}>{INVOICE_LABEL[i.status] ?? i.status}</Badge></td>
                   </tr>

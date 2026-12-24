@@ -94,9 +94,15 @@ const VISIBLE_INVOICE = ["ISSUED", "UNPAID", "PART_PAID", "OVERDUE", "PAID", "WR
 export async function clientInvoiceDetail(tenantId: string, clientId: string, invoiceId: string) {
   const inv = await prisma.clientInvoice.findFirst({
     where: { id: invoiceId, tenantId, clientId, status: { in: [...VISIBLE_INVOICE] } },
-    include: { lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } } },
+    include: {
+      lines: { orderBy: { dispensedAt: "asc" } },
+      allocations: { orderBy: { createdAt: "asc" } },
+      // R2-1: credit notes on the invoice (write-offs are the station's business).
+      adjustments: { where: { kind: "CREDIT_NOTE" }, orderBy: { createdAt: "asc" }, select: { id: true, number: true, amount: true, vatAmount: true, reason: true, createdAt: true } },
+    },
   });
   if (!inv) return null;
+  const credited = Number(inv.creditedAmount);
   return {
     id: inv.id,
     invoiceNumber: inv.invoiceNumber,
@@ -109,7 +115,11 @@ export async function clientInvoiceDetail(tenantId: string, clientId: string, in
     vatAmount: Number(inv.vatAmount),
     totalAmount: Number(inv.totalAmount),
     amountPaid: Number(inv.amountPaid),
+    /** R2-1: amountPaid counts payments and credit notes; these show them apart. */
+    paid: Math.round((Number(inv.amountPaid) - credited) * 100) / 100,
+    credited,
     owed: inv.status === "WRITTEN_OFF" ? 0 : Math.max(0, Number(inv.totalAmount) - Number(inv.amountPaid)),
+    creditNotes: inv.adjustments.map((a) => ({ id: a.id, number: a.number ?? "Credit note", amount: Number(a.amount), vatAmount: Number(a.vatAmount), reason: a.reason, at: a.createdAt.toISOString() })),
     lines: inv.lines.map((l) => ({ id: l.id, dispensedAt: l.dispensedAt.toISOString(), description: l.description, productType: l.productType, liters: Number(l.liters), pricePerLiter: Number(l.pricePerLiter), amount: Number(l.amount), vatAmount: Number(l.vatAmount) })),
     payments: inv.allocations.map((a) => ({ id: a.id, reference: a.reference, amount: Number(a.amount), at: a.createdAt.toISOString() })),
   };
@@ -118,11 +128,66 @@ export async function clientInvoiceDetail(tenantId: string, clientId: string, in
 export async function clientInvoiceList(tenantId: string, clientId: string) {
   const rows = await prisma.clientInvoice.findMany({
     where: { tenantId, clientId, status: { in: [...VISIBLE_INVOICE] } },
-    select: { id: true, invoiceNumber: true, issuedAt: true, dueAt: true, periodStart: true, periodEnd: true, totalAmount: true, amountPaid: true, status: true },
+    select: { id: true, invoiceNumber: true, issuedAt: true, dueAt: true, periodStart: true, periodEnd: true, totalAmount: true, amountPaid: true, creditedAmount: true, status: true },
     orderBy: { issuedAt: "desc" },
     take: 200,
   });
-  return rows.map((i) => ({ ...i, totalAmount: Number(i.totalAmount), amountPaid: Number(i.amountPaid), owed: i.status === "WRITTEN_OFF" ? 0 : Math.max(0, Number(i.totalAmount) - Number(i.amountPaid)) }));
+  // R2-1: `credited` (credit notes) is shown apart from `paid` (payments); amountPaid is both.
+  return rows.map((i) => ({ ...i, totalAmount: Number(i.totalAmount), amountPaid: Number(i.amountPaid), creditedAmount: Number(i.creditedAmount), paid: Math.round((Number(i.amountPaid) - Number(i.creditedAmount)) * 100) / 100, owed: i.status === "WRITTEN_OFF" ? 0 : Math.max(0, Number(i.totalAmount) - Number(i.amountPaid)) }));
+}
+
+/**
+ * R2-1 (FIN-002): the credit notes raised on the client's visible invoices in
+ * the statement range (newest first), each with its PDF.
+ */
+export async function clientCreditNotes(input: { tenantId: string; clientId: string; range: StatementRange; timeZone: string }) {
+  const rows = await prisma.clientInvoiceAdjustment.findMany({
+    where: { tenantId: input.tenantId, clientId: input.clientId, kind: "CREDIT_NOTE", invoice: { status: { in: [...VISIBLE_INVOICE] } }, ...rangeWhere(input.range, input.timeZone) },
+    select: { id: true, number: true, amount: true, vatAmount: true, reason: true, createdAt: true, invoice: { select: { id: true, invoiceNumber: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  return rows.map((a) => ({ id: a.id, number: a.number ?? "Credit note", amount: Number(a.amount), vatAmount: Number(a.vatAmount), reason: a.reason, at: a.createdAt.toISOString(), invoiceId: a.invoice.id, invoiceNumber: a.invoice.invoiceNumber }));
+}
+
+export type TaxLine = { id: string; date: string; kind: "VAT" | "WHT"; label: string; reference: string | null; base: number; tax: number };
+
+const TAX_LABEL: Record<string, string> = {
+  "VAT:ClientInvoice": "VAT on invoice",
+  "VAT:ClientInvoiceAdjustment": "VAT credited",
+  "WHT:ClientPayment": "WHT you withheld",
+};
+
+/**
+ * FIN-011 (R2-1 follow-up): the tax lines of the account in the statement
+ * range by tax date: VAT charged on issued invoices, VAT taken off by credit
+ * notes (negative) and WHT the client withheld from payments. Cancelled
+ * sources are left out, as on the tax report.
+ */
+export async function clientTaxLines(input: { tenantId: string; clientId: string; range: StatementRange }) {
+  const from = input.range.from ? parseBusinessDate(input.range.from) : null;
+  const to = input.range.to ? parseBusinessDate(input.range.to) : null;
+  if ((input.range.from && !from) || (input.range.to && !to)) throw new DomainError(400, "validation_error", "Use YYYY-MM-DD dates.");
+  const rows = await prisma.taxEntry.findMany({
+    where: {
+      tenantId: input.tenantId, partyType: "Client", partyId: input.clientId, voidedAt: null,
+      ...(from || to ? { businessDate: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lte: new Date(`${to}T00:00:00Z`) } : {}) } } : {}),
+    },
+    select: { id: true, kind: true, sourceType: true, sourceLabel: true, baseAmount: true, taxAmount: true, businessDate: true },
+    orderBy: [{ businessDate: "desc" }, { createdAt: "desc" }],
+    take: 200,
+  });
+  const lines: TaxLine[] = rows.map((r) => ({
+    id: r.id,
+    date: r.businessDate.toISOString().slice(0, 10),
+    kind: r.kind as TaxLine["kind"],
+    label: TAX_LABEL[`${r.kind}:${r.sourceType}`] ?? r.kind,
+    reference: r.sourceLabel,
+    base: Number(r.baseAmount),
+    tax: Number(r.taxAmount),
+  }));
+  const sum = (k: TaxLine["kind"]) => Math.round(lines.filter((l) => l.kind === k).reduce((a, l) => a + l.tax, 0) * 100) / 100;
+  return { lines, totals: { vat: sum("VAT"), wht: sum("WHT") } };
 }
 
 const PAYMENT_TYPES = ["DEPOSIT", "INVOICE_PAYMENT", "DEBT_SETTLEMENT", "CREDIT_APPLIED"] as const;

@@ -15,6 +15,7 @@ import { eInvoiceFor } from "@/lib/tax/einvoice/service";
 import { businessDateOf } from "@/lib/shared/time";
 import { EInvoiceRetry } from "./e-invoice-retry";
 import { paymentInstructions } from "@/lib/finance/pay-instructions";
+import { CreditNoteActions } from "./credit-note-actions";
 
 export const metadata = { title: "Invoice" };
 
@@ -154,7 +155,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     {formatDate(a.createdAt)} · {a.kind === "CREDIT_NOTE" ? `Credit note ${a.number}` : "Written off"} · <span className="text-muted-foreground">{a.reason}</span>
                     {Number(a.vatAmount) > 0 ? <span className="text-xs text-muted-foreground"> (VAT {formatMoney(a.vatAmount.toString())}{a.vatReversed ? " taken off VAT output" : " still owed to NRS"})</span> : null}
                   </span>
-                  <span className="tabular-nums">{formatMoney(a.amount.toString())}</span>
+                  <span className="flex items-center gap-2">
+                    {/* R2-1: the credit note PDF and e-mailing it to the client. */}
+                    {a.kind === "CREDIT_NOTE" ? <CreditNoteActions invoiceId={inv.id} noteId={a.id} number={a.number ?? "credit note"} email={inv.client.email || null} canWrite={canWrite} /> : null}
+                    <span className="tabular-nums">{formatMoney(a.amount.toString())}</span>
+                  </span>
                 </li>
               ))}
             </ul>

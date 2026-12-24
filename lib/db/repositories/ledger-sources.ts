@@ -82,6 +82,27 @@ export function ledgerSourcesRepo(db: Db = prisma) {
       });
     },
 
+    /** DM-003: a client fill, with the client's billing model, for its posting. */
+    clientFuelOrderForLedger(id: string) {
+      return db.clientFuelOrder.findUnique({
+        where: { id },
+        select: { id: true, tenantId: true, stationId: true, clientId: true, productType: true, liters: true, totalAmount: true, status: true, dispensedAt: true, createdAt: true, managerId: true, client: { select: { billingModel: true } } },
+      });
+    },
+
+    /** DM-003: a fleet trip with its order cost and drops, for the product-lifted, station-receipt and transit-loss postings. */
+    transportForLedger(id: string) {
+      return db.transport.findUnique({
+        where: { id },
+        select: {
+          id: true, tenantId: true, status: true, productType: true, litersCarried: true, litersLost: true, transporterId: true,
+          loadedAt: true, departedAt: true, arrivedAt: true, completedAt: true, createdAt: true,
+          order: { select: { id: true, supplierId: true, productType: true, pricePerLitre: true, loadingCostPerLitre: true, paymentPaid: true } },
+          deliveries: { select: { id: true, isTransfer: true, stationId: true, litersReceived: true, updatedAt: true, waybillAllocations: { select: { stationId: true, litersReceived: true, deliveredAt: true } } } },
+        },
+      });
+    },
+
     /** DM-009: who signed a cut-over report, for the sign-off card. */
     signer(id: string) {
       return db.tenantUser.findUnique({ where: { id }, select: { firstName: true, lastName: true, email: true } });

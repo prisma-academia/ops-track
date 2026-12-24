@@ -172,7 +172,7 @@ export const supplierPrepayment = (i: { amount: DecimalInput; supplierId: string
   ]);
 
 /** Product lifted at depot (trip loaded): Dr in transit 1310 / Cr prepayment 1400 (or payable 2000 when bought on credit). */
-export function productLifted(i: { landedCost: DecimalInput; litres: DecimalInput; supplierId: string; tripId: string; orderId?: string; productCode: string; prepaid: boolean }): RuleOutput {
+export function productLifted(i: { landedCost: DecimalInput; litres: DecimalInput; supplierId: string | null; tripId: string; orderId?: string; productCode: string; prepaid: boolean }): RuleOutput {
   const v = amt(i.landedCost, "Landed cost");
   const dims = { tripId: i.tripId, orderId: i.orderId ?? null, productCode: i.productCode, litres: i.litres };
   return out("Trip", "Product lifted", [dr("1310", v, dims), cr(i.prepaid ? "1400" : "2000", v, { ...dims, partyType: "Supplier", partyId: i.supplierId })]);
@@ -220,6 +220,21 @@ export const transporterPaid = (i: { amount: DecimalInput; transporterId: string
 
 // ── Clients ─────────────────────────────────────────────────────────────────
 
+/**
+ * DM-003: a client fill at a station (COM-002). The station day already
+ * books the sale: its client-account tender is Dr 1200 at the station with no
+ * party, against retail sales 4000. This moves that receivable onto the
+ * client: Dr receivables 1200 for the client (postpaid, on account) or
+ * Dr customer deposits 2100 for the client (prepaid wallet) / Cr 1200 at the
+ * station. So no revenue is booked twice, and what is left on 1200 without a
+ * party at a station is client-account tender no fill explains.
+ */
+export const clientFill = (i: { amount: DecimalInput; clientId: string; stationId: string; productCode: string; litres: DecimalInput; prepaid: boolean; memo?: string | null }): RuleOutput =>
+  out("ClientFill", i.prepaid ? "Prepaid client fill" : "Client fill on account", [
+    dr(i.prepaid ? "2100" : "1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId, stationId: i.stationId, productCode: i.productCode, litres: i.litres, memo: i.memo ?? null }),
+    cr("1200", amt(i.amount, "Amount"), { stationId: i.stationId, productCode: i.productCode, litres: i.litres, memo: i.memo ?? null }),
+  ]);
+
 /** Prepaid client top-up: Dr bank 1100 / Cr customer deposits 2100. */
 export const prepaidTopUp = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
   out("ClientTopUp", "Client wallet top-up", [dr("1100", amt(i.amount, "Amount")), cr("2100", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
@@ -236,7 +251,8 @@ export const clientCreditApplied = (i: { amount: DecimalInput; clientId: string 
  * Q1/Q2 (FIN-001/FIN-002): part or all of a client invoice is no longer
  * owed. Cr receivables 1200 by the gross. The net share is Dr retail sales
  * 4000 (a credit note gives back revenue) or Dr bad debts 6100 (a write-off).
- * The VAT share is Dr VAT output 2200 when the tenant reverses VAT, else Dr
+ * The VAT share is Dr VAT output 2200 when VAT is reversed (always for a
+ * credit note, R2-1; for a write-off when the tenant policy says so), else Dr
  * 6100 (the VAT stays owed to NRS and the business absorbs it).
  */
 export function invoiceAdjusted(i: { kind: "CREDIT_NOTE" | "WRITE_OFF"; amount: DecimalInput; vatAmount: DecimalInput; vatReversed: boolean; clientId: string; memo?: string | null }): RuleOutput {

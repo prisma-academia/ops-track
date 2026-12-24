@@ -189,7 +189,7 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
       if (inv.status !== "DRAFT" && freed.count) transitionReason = `${reason} · ${freed.count} fill(s) freed for the next invoice`;
     }
     if (input.action === "write_off") {
-      const w = await writeOffInTx(tx, { tenantId: input.tenantId, invoiceId: inv.id, clientId: inv.clientId, reason: reason!, actorId: input.actorId, now, reverseVat: policy?.invoicing.reverseVatOnCredit ?? false, timezone: policy?.timezone });
+      const w = await writeOffInTx(tx, { tenantId: input.tenantId, invoiceId: inv.id, clientId: inv.clientId, reason: reason!, actorId: input.actorId, now, reverseVat: policy?.invoicing.reverseVatOnWriteOff ?? false, timezone: policy?.timezone });
       adjustmentId = w.adjustmentId;
       data = { ...data, writtenOffAmount: w.amount.toFixed(2), writtenOffAt: now };
       transitionReason = `${reason} · ${w.amount.toFixed(2)} written off`;

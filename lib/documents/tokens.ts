@@ -14,7 +14,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * derived from SESSION_SECRET, so rotating it invalidates every link.
  */
 // "delivery" (UX-010 sweep): the fleet delivery invoice or, for a transfer, delivery note.
-export const DOCUMENT_KINDS = ["invoice", "receipt", "waybill", "statement", "delivery"] as const;
+// "credit_note" (R2-1, FIN-002): a credit note raised on a client invoice.
+export const DOCUMENT_KINDS = ["invoice", "receipt", "waybill", "statement", "delivery", "credit_note"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export type DocumentRef = {

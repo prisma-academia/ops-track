@@ -41,6 +41,8 @@ export default async function ClientInvoicesPage() {
   // FIN-011: the e-invoice column shows once e-invoicing is on, or any invoice was ever sent.
   const showEInvoice = Boolean(taxProfile?.eInvoiceEnabled) || invoices.some((i) => i.eInvoice);
   const showVat = invoices.some((i) => Number(i.vatAmount) !== 0);
+  // R2-1: credit notes in their own column once any invoice has one.
+  const showCredited = invoices.some((i) => Number(i.creditedAmount) > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -60,7 +62,9 @@ export default async function ClientInvoicesPage() {
               <tr>
                 <th className="p-3">Invoice</th><th className="p-3">Client</th><th className="p-3">Period</th>
                 {showVat ? <th className="p-3 text-right">VAT</th> : null}
-                <th className="p-3 text-right">Total</th><th className="p-3">Due</th><th className="p-3">Status</th>
+                <th className="p-3 text-right">Total</th>
+                {showCredited ? <th className="p-3 text-right">Credited</th> : null}
+                <th className="p-3">Due</th><th className="p-3">Status</th>
                 {showEInvoice ? <th className="p-3">E-invoice</th> : null}
               </tr>
             </thead>
@@ -72,6 +76,7 @@ export default async function ClientInvoicesPage() {
                   <td className="p-3 whitespace-nowrap">{formatDate(i.periodStart)} – {formatDate(new Date(i.periodEnd.getTime() - 1))}</td>
                   {showVat ? <td className="p-3 text-right tabular-nums">{Number(i.vatAmount) ? formatMoney(i.vatAmount.toString()) : "—"}</td> : null}
                   <td className="p-3 text-right tabular-nums">{formatMoney(i.totalAmount.toString())}</td>
+                  {showCredited ? <td className="p-3 text-right tabular-nums">{Number(i.creditedAmount) > 0 ? formatMoney(i.creditedAmount.toString()) : "—"}</td> : null}
                   <td className="p-3 whitespace-nowrap">{i.dueAt ? formatDate(i.dueAt) : "—"}</td>
                   <td className="p-3"><Badge variant="outline" className={i.status === "OVERDUE" ? "border-destructive/40 text-destructive" : ""}>{INVOICE_STATUS_LABEL[i.status] ?? i.status}</Badge></td>
                   {showEInvoice ? <td className="p-3">{eInvoiceCell(i.eInvoice)}</td> : null}

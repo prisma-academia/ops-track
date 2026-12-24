@@ -22,8 +22,8 @@ type Policy = {
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
-  /** Q2: VAT reversal on write-offs and credit notes (off by default). */
-  invoicing?: { reverseVatOnCredit: boolean };
+  /** Q2 / R2-1: VAT reversal on write-offs (off by default); credit notes always reverse VAT. */
+  invoicing?: { reverseVatOnWriteOff: boolean };
   fills: { voidSecondPersonAmount: number };
   litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };
 };
@@ -189,11 +189,11 @@ export function PolicySettings() {
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <Switch id="vat-credit" checked={policy.invoicing?.reverseVatOnCredit ?? false}
-              onCheckedChange={(v) => setPolicy({ ...policy, invoicing: { reverseVatOnCredit: v } })} />
+            <Switch id="vat-credit" checked={policy.invoicing?.reverseVatOnWriteOff ?? false}
+              onCheckedChange={(v) => setPolicy({ ...policy, invoicing: { reverseVatOnWriteOff: v } })} />
             <div>
-              <Label htmlFor="vat-credit">Take VAT off VAT output when a client invoice is written off or credited</Label>
-              <p className="text-xs text-muted-foreground">Leave off until your accountant confirms bad-debt VAT relief applies. When off, the VAT share stays owed to NRS and is booked to bad debts.</p>
+              <Label htmlFor="vat-credit">Take VAT off VAT output when a client invoice is written off</Label>
+              <p className="text-xs text-muted-foreground">Leave off until your accountant confirms bad-debt VAT relief applies. When off, the VAT share of a write-off stays owed to NRS and is booked to bad debts. Credit notes always take their VAT off VAT output.</p>
             </div>
           </div>
         </CardContent>

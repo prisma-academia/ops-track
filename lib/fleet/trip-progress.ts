@@ -2,6 +2,7 @@ import type { TripLegStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { milestoneUpdate, type Milestone } from "@/lib/fleet/trip";
+import { postTripInventoryQuietly } from "@/lib/ledger/trip-inventory";
 
 /**
  * FLT-002: trip milestones and trip-leg status, moved out of the route files
@@ -21,6 +22,8 @@ export async function recordMilestone(tenantId: string, id: string, milestone: M
     data,
     select: { id: true, loadedAt: true, departedAt: true, arrivedAt: true },
   });
+  // DM-003 / FLT-008-x: product lifted posts from the LOADED milestone (FIN owns the posting, key trip-lifted:<tripId>).
+  if (milestone === "LOADED" || milestone === "DEPARTED") await postTripInventoryQuietly(trip.id);
   return { trip, data, updated };
 }
 

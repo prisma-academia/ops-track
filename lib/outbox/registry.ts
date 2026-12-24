@@ -8,6 +8,7 @@ import { deliverBriefEmail } from "@/lib/ai/brief/deliver";
 import { notifyStationDay, STATION_DAY_EVENTS } from "@/lib/station/day-events";
 import { projectStationDayEvent } from "@/lib/read-models/kpi";
 import { ledgerStationDayEvent } from "@/lib/ledger/station-day";
+import { ledgerClientFillEvent } from "@/lib/ledger/client-fills";
 import { FILL_DISPENSED_EVENT, FILL_VOIDED_EVENT, deliverFillReceipt, deliverFillVoided } from "@/lib/commercial/fill-receipt";
 import { deliverLowBalanceCheck } from "@/lib/commercial/low-balance";
 import { OUTBOX_TO_PUBLIC } from "@/lib/webhooks/catalogue";
@@ -48,10 +49,14 @@ export function outboxRegistry(): Registry {
       { name: "client-fill-receipt", handle: deliverFillReceipt },
       // COM-004: one low-balance alert when a prepaid balance drops below the client's amount.
       { name: "client-low-balance", handle: deliverLowBalanceCheck },
+      // DM-003: the fill moves the station's client-account tender onto the client in the ledger.
+      { name: "ledger-client-fill", handle: ledgerClientFillEvent },
     ],
     [FILL_VOIDED_EVENT]: [
       { name: "client-fill-voided", handle: deliverFillVoided },
       { name: "client-low-balance", handle: deliverLowBalanceCheck },
+      // DM-003: a voided fill has its ledger posting reversed.
+      { name: "ledger-client-fill", handle: ledgerClientFillEvent },
     ],
   };
   // ARCH-014: every event with a public type also fans out to webhook endpoints.

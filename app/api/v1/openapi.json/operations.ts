@@ -399,6 +399,7 @@ import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route"
 import * as tenantWorkspaceModules from "@/app/api/tenant/workspace/modules/route";
 import * as fleetSettlementDisputeDecide from "@/app/api/tenant/fleet/settlement-disputes/[disputeId]/route";
 import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlements/[settlementId]/disputes/route";
+import * as creditNoteEmailR21 from "@/app/api/tenant/clients/invoices/[id]/credit-notes/[noteId]/email/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -916,4 +917,5 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
   { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
+  { method: "POST", path: "/tenant/clients/invoices/[id]/credit-notes/[noteId]/email", tag: "Commercial", summary: "E-mail a credit note PDF to the client (R2-1, FIN-002)", spec: creditNoteEmailR21.POST.spec },
 ];

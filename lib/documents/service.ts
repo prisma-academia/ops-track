@@ -35,6 +35,7 @@ const PERMISSION: Record<DocumentKind, { permission: PermissionKey; module: "STA
   statement: { permission: PERMISSIONS.TENANT_CLIENTS_READ.key, module: "STATION" },
   waybill: { permission: PERMISSIONS.TENANT_WAYBILLS_READ.key, module: "STATION" },
   delivery: { permission: PERMISSIONS.TENANT_FLEET_SALES_READ.key, module: "FLEET" },
+  credit_note: { permission: PERMISSIONS.TENANT_CLIENTS_READ.key, module: "STATION" },
 };
 
 export function assertMayOpenDocument(actor: TenantActor, kind: DocumentKind) {

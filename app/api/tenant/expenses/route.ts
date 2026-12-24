@@ -88,9 +88,6 @@ export async function GET(request: Request) {
           lastName: true,
         },
       },
-      ticket: {
-        select: { id: true, title: true, status: true, category: true },
-      },
     };
 
     const where: any = {

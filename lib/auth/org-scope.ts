@@ -34,6 +34,15 @@ export function fleetModuleFilter(actor: TenantActor) {
 }
 
 /**
+ * fleetModuleFilter for queries on Organization itself, where the scope is
+ * the row's own id (Organization has no organizationId column).
+ */
+export function fleetOrganizationRowFilter(actor: TenantActor): { id?: string } {
+  const scoped = fleetModuleFilter(actor) as { organizationId?: string };
+  return scoped.organizationId ? { id: scoped.organizationId } : {};
+}
+
+/**
  * Generic org filter for org-scoped users.
  * Org-scoped users see only their org. Fleet-wide users see all.
  */

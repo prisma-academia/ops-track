@@ -3,7 +3,7 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { OrganizationsTable } from "./table";
-import { fleetModuleFilter } from "@/lib/auth/org-scope";
+import { fleetOrganizationRowFilter } from "@/lib/auth/org-scope";
 
 export default async function OrganizationsPage() {
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_ORGANIZATIONS_READ.key);
@@ -13,7 +13,7 @@ export default async function OrganizationsPage() {
 
   const whereClause = {
     tenantId: actor.tenantId,
-    ...fleetModuleFilter(actor),
+    ...fleetOrganizationRowFilter(actor),
   };
 
   const [totalCount, orgs] = await Promise.all([

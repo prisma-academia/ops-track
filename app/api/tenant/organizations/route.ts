@@ -6,7 +6,7 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
-import { fleetModuleFilter } from "@/lib/auth/org-scope";
+import { fleetOrganizationRowFilter } from "@/lib/auth/org-scope";
 import { assertTenantCapacity, assertSingleInternalOrganization } from "@/lib/tenant/capacity";
 
 const CreateOrgSchema = z.object({
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     // Fleet module filter logic applies: org-scoped see theirs, fleet-wide see all
     const whereClause = {
       tenantId: actor.tenantId,
-      ...fleetModuleFilter(actor),
+      ...fleetOrganizationRowFilter(actor),
     };
 
     if (useOffset) {

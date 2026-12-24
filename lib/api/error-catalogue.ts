@@ -478,6 +478,14 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  // SS-002: phone number check by Termii one-time code
+  phone_otp_unavailable: 503,
+  phone_invalid: 400,
+  sms_provider_error: 503,
+  phone_otp_used: 409,
+  phone_otp_expired: 410,
+  phone_changed: 409,
+  phone_otp_invalid: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

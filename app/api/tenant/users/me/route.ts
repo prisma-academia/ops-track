@@ -101,6 +101,7 @@ export async function GET() {
         lastName: user.lastName,
         otherName: user.otherName,
         phone: user.phone,
+        phoneVerifiedAt: user.phoneVerifiedAt,
         role: user.isOwner ? "Owner" : "Admin",
         isOwner: user.isOwner,
         status: user.status,
@@ -176,7 +177,8 @@ export async function PATCH(request: Request) {
       if (normalizedPhone !== user.phone) {
         await prisma.tenantUser.update({
           where: { id: user.id },
-          data: { phone: normalizedPhone },
+          // SS-002: a new number has to be confirmed again.
+          data: { phone: normalizedPhone, phoneVerifiedAt: null },
         });
 
         await audit({

@@ -288,6 +288,8 @@ model Tenant {
   billingAttempts          BillingPaymentAttempt[]
   creditEntries            TenantCreditEntry[]
   couponRedemptions        BillingCouponRedemption[]
+  /// SS-002: phone number checks by Termii one-time code
+  phoneVerifications       PhoneVerification[]
   dipCorrections           DipCorrection[]
   bankAccounts             BankAccount[]
   stationBankAccounts      StationBankAccount[]
@@ -468,6 +470,8 @@ model TenantUser {
   lastName              String?
   otherName             String?
   phone                 String?
+  /// SS-002: when `phone` was last confirmed with a one-time code (cleared when the number changes).
+  phoneVerifiedAt       DateTime?
   isOwner               Boolean        @default(false)
   organizationId        String?
   organization          Organization?  @relation("OrgUsers", fields: [organizationId], references: [id], onDelete: SetNull)
@@ -3161,6 +3165,8 @@ model NotificationDelivery {
   providerMessageId String?
   /// NOT-004: when the provider reported the message delivered.
   deliveredAt       DateTime?
+  /// NOT-004: the provider's own last status text (e.g. "DND Active on Phone Number"), from delivery reports.
+  providerStatus    String?
 
   @@index([tenantId, userId, createdAt])
   @@index([messageId, status])
@@ -6098,4 +6104,24 @@ model AccountingExportSchedule {
 
   @@index([enabled])
   @@map("accounting_export_schedules")
+}
+
+/// SS-002: a phone number check by one-time code. Termii makes, texts and
+/// checks the code (send token / verify token); only its pin id is kept here.
+model PhoneVerification {
+  id         String    @id @default(cuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId     String
+  /// The number the code went to, as Termii takes it (234XXXXXXXXXX).
+  phone      String
+  pinId      String
+  channel    String    @default("dnd")
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, userId, createdAt])
+  @@map("phone_verifications")
 }

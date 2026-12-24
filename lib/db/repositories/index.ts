@@ -22,3 +22,4 @@ export { stationAssetsRepo, type StationAssetsRepo } from "./station-assets";
 export { staffReceivablesRepo, type StaffReceivablesRepo } from "./staff-receivables";
 export { billingInvoicesRepo, platformBillingInvoiceForDocument, type BillingInvoiceForDocument } from "./billing-invoices";
 export { records, type Records } from "./records";
+export { phoneVerificationsRepo, type PhoneVerificationsRepo } from "./phone-verifications";

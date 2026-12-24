@@ -4,6 +4,7 @@ import { isFeatureEnabled } from "@/lib/ops/flags";
 import { WhatsAppSendError, toWhatsAppNumber, whatsappAdapter, type WhatsAppAdapter } from "@/lib/comms/whatsapp";
 import { SmsSendError, smsAdapter, smsText, type SmsAdapter } from "@/lib/comms/sms";
 import type { NotificationChannel } from "@/lib/generated/prisma/client";
+import { categoryOf } from "./preferences";
 
 /**
  * NOT-004: the phone channels of the notification pipeline (NOT-001).
@@ -71,7 +72,7 @@ export async function deliverNotificationPhones(event: { payload: unknown }): Pr
 async function sendOne(
   d: { id: string; channel: NotificationChannel; attempts: number },
   user: { phone: string | null; status: string } | undefined,
-  message: { id: string; title: string; body: string },
+  message: { id: string; title: string; body: string; createdById: string | null },
   senders: Senders,
 ) {
   const skip = (error: string) => prisma.notificationDelivery.updateMany({ where: { id: d.id, status: "PENDING" }, data: { status: "SKIPPED", error } });
@@ -83,7 +84,8 @@ async function sendOne(
   if (d.channel === "MESSAGE" && !senders.whatsappOn) return skip(WHATSAPP_OFF);
   try {
     const text = d.channel === "SMS" ? smsText(message.title, message.body) : whatsappText(message.title, message.body);
-    const { providerMessageId } = await adapter.sendText(to, text);
+    // Termii routes: system alerts on "dnd" (reaches DND numbers), announcements on "generic".
+    const { providerMessageId } = d.channel === "SMS" ? await (adapter as SmsAdapter).sendText(to, text, { channel: categoryOf(message) === "alerts" ? "dnd" : "generic" }) : await adapter.sendText(to, text);
     await prisma.notificationDelivery.updateMany({
       where: { id: d.id, status: "PENDING" },
       data: { status: "SENT", sentAt: new Date(), error: null, attempts: { increment: 1 }, providerMessageId },
@@ -141,4 +143,18 @@ async function resettleMessage(messageId: string) {
 /** For the console health page: which phone providers this server has. */
 export function phoneProviders(): { sms: string | null; whatsapp: string | null } {
   return { sms: smsAdapter()?.name ?? null, whatsapp: whatsappAdapter()?.name ?? null };
+}
+
+/**
+ * NOT-004: keep the provider's own status text ("DND Active on Phone Number",
+ * "Message Sent", "Delivered") on the SMS deliveries it is about, so staff
+ * can see why a message did not arrive. Final outcomes still go through
+ * `applyNotificationReceipts`. Platform context. Returns rows changed.
+ */
+export async function recordSmsProviderStatus(reports: Array<{ messageId: string; status: string }>): Promise<number> {
+  let changed = 0;
+  for (const r of reports) {
+    changed += (await prisma.notificationDelivery.updateMany({ where: { providerMessageId: r.messageId, channel: "SMS" }, data: { providerStatus: r.status.slice(0, 60) } })).count;
+  }
+  return changed;
 }

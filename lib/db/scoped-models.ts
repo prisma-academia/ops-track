@@ -161,6 +161,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "BillingAddonPriceLock",
   // Q20: disputes on approved transporter settlements (adjustments on the next statement)
   "SettlementDispute",
+  // SS-002: phone number checks by Termii one-time code
+  "PhoneVerification",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

@@ -399,6 +399,10 @@ import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route"
 import * as tenantWorkspaceModules from "@/app/api/tenant/workspace/modules/route";
 import * as fleetSettlementDisputeDecide from "@/app/api/tenant/fleet/settlement-disputes/[disputeId]/route";
 import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlements/[settlementId]/disputes/route";
+import * as termiiDeliveryWebhook from "@/app/api/webhooks/termii/route";
+import * as phoneVerificationStart from "@/app/api/tenant/users/me/phone-verification/route";
+import * as phoneVerificationConfirm from "@/app/api/tenant/users/me/phone-verification/confirm/route";
+import * as conSmsProvider from "@/app/api/platform/sms-provider/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -916,4 +920,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
   { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
   { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
+  { method: "POST", path: "/webhooks/termii", tag: "Workspace", summary: "Termii SMS delivery reports, signed with X-Termii-Signature (HMAC-SHA512 of the raw body) (NOT-004)", spec: termiiDeliveryWebhook.POST.spec },
+  { method: "POST", path: "/tenant/users/me/phone-verification", tag: "Auth", summary: "Text a one-time code to the mobile number on your profile (Termii, SS-002)", spec: phoneVerificationStart.POST.spec },
+  { method: "POST", path: "/tenant/users/me/phone-verification/confirm", tag: "Auth", summary: "Confirm your mobile number with the texted code (SS-002)", spec: phoneVerificationConfirm.POST.spec },
+  { method: "GET", path: "/platform/sms-provider", tag: "Console", summary: "The SMS provider (Termii): set up or not, balance, sender ids, code route; never the key (NOT-004)", spec: conSmsProvider.GET.spec },
 ];

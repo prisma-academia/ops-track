@@ -6,6 +6,7 @@ import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { canWriteFleetUsers, canWriteStationUsers, requireAnyPermission } from "@/lib/auth/membership";
 import { cutAccess } from "@/lib/auth/offboard";
+import { assertHandOverTarget, handOverOpenWork } from "@/lib/auth/hand-over";
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -31,6 +32,9 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     } else {
       requireAnyPermission(actor, canWriteFleetUsers(actor));
     }
+    // ID-006: ?handOverTo=<userId> moves their open work to a colleague; omitted = unassigned.
+    const handOverTo = new URL(request.url).searchParams.get("handOverTo") || null;
+    if (handOverTo) await assertHandOverTarget(actor.tenantId, id, handOverTo);
     await prisma.tenantUser.update({
       where: { id },
       // NOT-002: a suspended user gets no pushes; their sessions end now.
@@ -38,6 +42,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     });
     // ID-006: sessions, reset links and hand-off codes all stop working.
     await cutAccess("TENANT", id);
+    const handedOver = await handOverOpenWork({ tenantId: actor.tenantId, fromUserId: id, toUserId: handOverTo, actorId: actor.userId });
     await audit({
       actorType: "TENANT_USER",
       actorId: actor.userId,
@@ -45,10 +50,11 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
       tenantId: actor.tenantId,
       targetType: "TenantUser",
       targetId: id,
+      after: { handedOver } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    return ok({ suspended: true });
+    return ok({ suspended: true, handedOver });
   } catch (e) {
     return handleError(e);
   }

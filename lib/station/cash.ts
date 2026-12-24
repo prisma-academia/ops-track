@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { PERMISSIONS, hasPermission, type TenantActor } from "@/lib/auth/permissions";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { postLodgementQuietly } from "@/lib/ledger/cash-custody";
+import { assertNotOwnRecord } from "@/lib/auth/approvals";
 
 /**
  * STN-008 (US-4.1, W2): cash custody at a station.
@@ -103,7 +104,7 @@ export async function decideCash(actor: TenantActor, id: string, action: "confir
     if (m.type !== "LODGEMENT") throw new DomainError(409, "invalid_transition", "Only lodgements are confirmed against the bank.");
     if (m.status !== "RECORDED" && !(m.status === "DISPUTED" && action === "confirm")) throw new DomainError(409, "invalid_transition", "This lodgement has already been decided.");
     if (!hasPermission(actor, PERMISSIONS.TENANT_BANK_ACCOUNTS_WRITE.key)) throw new DomainError(403, "forbidden", "You need bank account rights to confirm lodgements.");
-    if (m.recordedById === actor.userId && !actor.isOwner) throw new DomainError(403, "sod_self_review", "Someone else must confirm a lodgement you recorded.");
+    await assertNotOwnRecord(actor, "cash.confirm", m.recordedById); // ID-002: approvals table
     if (action === "dispute" && !note?.trim()) throw new DomainError(400, "reason_required", "Say what doesn't match the bank.");
   }
   const status = action === "confirm" ? "CONFIRMED" : action === "dispute" ? "DISPUTED" : "VOIDED";

@@ -52,7 +52,8 @@ export async function assignStaffRole(actor: PlatformActor, targetId: string, ro
   const before = { staffRole: target.staffRole, isSuperAdmin: target.isSuperAdmin, permissions: target.permissions };
   const updated = await db.platformUser.update({
     where: { id: target.id },
-    data: { staffRole: role, isSuperAdmin: toOwner, permissions: after },
+    // ID-007: a named role replaces any applied template as what drift compares against.
+    data: { staffRole: role, isSuperAdmin: toOwner, permissions: after, roleTemplateId: null },
     select: { id: true, staffRole: true, isSuperAdmin: true, permissions: true },
   });
   return { before, after: updated };

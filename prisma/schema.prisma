@@ -444,6 +444,9 @@ model PlatformUser {
   mfaRecoveryHashes   String[]          @default([])
   /// CON-001: named console role. OWNER mirrors isSuperAdmin; CUSTOM = hand-picked permissions.
   staffRole           PlatformStaffRole @default(CUSTOM)
+  /// ID-007: the console role template last applied (plain RoleTemplate id), so
+  /// role drift can compare against it. Copy-at-assignment is unchanged.
+  roleTemplateId      String?
   announcements       Announcement[]    @relation("AnnouncementCreatedBy")
   commsCampaigns      CommsCampaign[]   @relation("CommsCampaignCreatedBy")
 }
@@ -3700,17 +3703,20 @@ model StationDay {
 
 /// ARCH-004: every state change of a machine-driven aggregate, in order.
 model StateTransition {
-  id            String   @id @default(uuid())
-  tenantId      String
-  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  aggregateType String
-  aggregateId   String
-  action        String
-  fromState     String?
-  toState       String
-  actorId       String?
-  reason        String?
-  createdAt     DateTime @default(now())
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aggregateType   String
+  aggregateId     String
+  action          String
+  fromState       String?
+  toState         String
+  actorId         String?
+  reason          String?
+  /// ID-008: the support session (ImpersonationLog id) the change was made in;
+  /// actorId is then the user viewed as, not the OpsTrack staff member.
+  impersonationId String?
+  createdAt       DateTime @default(now())
 
   @@index([tenantId, aggregateType, aggregateId, createdAt])
   @@map("state_transitions")
@@ -3920,27 +3926,29 @@ model LedgerAccount {
 /// DM-002: one balanced posting. Immutable once written (database triggers);
 /// corrections are reversals. A closed accounting period accepts no journals.
 model Journal {
-  id             String        @id @default(uuid())
-  tenantId       String
-  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// Sequential per tenant, from 1.
-  number         Int
+  number          Int
   /// Business date in the tenant time zone.
-  businessDate   DateTime      @db.Date
+  businessDate    DateTime      @db.Date
   /// "YYYY-MM" of businessDate (checked by the database).
-  period         String
-  sourceType     String
-  sourceId       String?
-  description    String
-  status         JournalStatus @default(POSTED)
-  reversalOfId   String?       @unique
-  reversalOf     Journal?      @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy     Journal?      @relation("JournalReversal")
+  period          String
+  sourceType      String
+  sourceId        String?
+  description     String
+  status          JournalStatus @default(POSTED)
+  reversalOfId    String?       @unique
+  reversalOf      Journal?      @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy      Journal?      @relation("JournalReversal")
   /// One journal per business event: posting twice with the same key returns the first.
-  idempotencyKey String
-  createdById    String?
-  lines          JournalLine[]
-  createdAt      DateTime      @default(now())
+  idempotencyKey  String
+  createdById     String?
+  /// ID-008: the support session (ImpersonationLog id) this was posted in, if any.
+  impersonationId String?
+  lines           JournalLine[]
+  createdAt       DateTime      @default(now())
 
   @@unique([tenantId, number])
   @@unique([tenantId, idempotencyKey])

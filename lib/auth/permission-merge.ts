@@ -66,3 +66,14 @@ export function permissionsForClients(keys: readonly string[]): string[] {
   const canon = canonicalPermissions(keys);
   return [...canon, ...legacyMobileKeys(canon)];
 }
+
+/**
+ * ID-001: permission modules the Station app also reads (the targets of the old
+ * mobile keys). Role editors tag these, since a grant now applies on the web
+ * and in the app alike. Pure; safe in client components.
+ */
+export const STATION_APP_MODULES: ReadonlySet<string> = new Set(
+  Object.values(MOBILE_TO_CANONICAL)
+    .flat()
+    .map((k) => k.slice(0, k.indexOf(":"))),
+);

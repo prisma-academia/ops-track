@@ -4,6 +4,7 @@ import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import type { PriceChangeSource, ProductType } from "@/lib/generated/prisma/client";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { findPriceAt } from "./current-price";
+import { assertNotOwnRecord } from "@/lib/auth/approvals";
 
 /**
  * PRC-001 (L16): the single write path for selling prices.
@@ -87,9 +88,8 @@ export async function decidePriceChange(actor: TenantActor, id: string, action: 
     return db.priceChange.update({ where: { id }, data: { status: "CANCELLED", decidedById: actor.userId, decidedAt: now, decisionNote: note?.trim() || null } });
   }
   if (!isPriceAdmin(actor)) throw new DomainError(403, "forbidden", "You need price rights to decide price changes.");
-  if (change.proposedById === actor.userId && !actor.isOwner) {
-    throw new DomainError(403, "sod_self_review", "Someone else must approve a price change you proposed.");
-  }
+  // ID-002: maker ≠ checker from the approvals table (owner self-approval follows the tenant policy).
+  await assertNotOwnRecord(actor, "price.approve", change.proposedById);
   if (action === "reject") {
     if (!note?.trim()) throw new DomainError(400, "reason_required", "Say why the price change is rejected.");
     return db.priceChange.update({ where: { id }, data: { status: "REJECTED", decidedById: actor.userId, decidedAt: now, decisionNote: note.trim() } });

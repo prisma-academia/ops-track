@@ -387,6 +387,8 @@ import * as aiOpsBudget from "@/app/api/platform/ai-ops/budget/route";
 import * as tenantBillingInvoicePdf from "@/app/api/tenant/billing/invoices/[id]/pdf/route";
 import * as consoleBillingInvoicePdf from "@/app/api/platform/billing/invoices/[id]/pdf/route";
 import * as tenantBillingCoupon from "@/app/api/tenant/billing/coupon/route";
+import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route";
+import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -888,4 +890,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/billing/invoices/[id]/pdf", tag: "Workspace", summary: "Download one of the workspace's OpsTrack invoices as a PDF (owner)", spec: tenantBillingInvoicePdf.GET.spec },
   { method: "GET", path: "/platform/billing/invoices/[id]/pdf", tag: "Console", summary: "Download a workspace's platform invoice as a PDF (audited)", spec: consoleBillingInvoicePdf.GET.spec },
   { method: "POST", path: "/tenant/billing/coupon", tag: "Workspace", summary: "Owner applies a coupon code to the next plan invoice", spec: tenantBillingCoupon.POST.spec },
+  { method: "GET", path: "/tenant/users/[id]/open-work", tag: "Workspace", summary: "Open exceptions, reviews and approval links a staff member holds, and who can take them over (ID-006)", spec: tenantUserOpenWork.GET.spec },
+  { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
 ];

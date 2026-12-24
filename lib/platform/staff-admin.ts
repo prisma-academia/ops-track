@@ -56,11 +56,14 @@ export async function requirePlatformUser(id: string) {
   return user;
 }
 
-/** CON-001: the role label follows the permissions (a hand-edited set is CUSTOM). */
-export async function setPlatformUserPermissions(id: string, permissions: string[], isSuperAdmin: boolean) {
+/**
+ * CON-001: the role label follows the permissions (a hand-edited set is CUSTOM).
+ * ID-007: `roleTemplateId` records the template applied (role drift); omitted = unchanged.
+ */
+export async function setPlatformUserPermissions(id: string, permissions: string[], isSuperAdmin: boolean, roleTemplateId?: string) {
   await prisma.platformUser.update({
     where: { id },
-    data: { permissions, staffRole: roleForPermissions(permissions, isSuperAdmin) },
+    data: { permissions, staffRole: roleForPermissions(permissions, isSuperAdmin), ...(roleTemplateId ? { roleTemplateId } : {}) },
   });
 }
 

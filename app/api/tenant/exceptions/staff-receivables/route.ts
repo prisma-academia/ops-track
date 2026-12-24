@@ -1,4 +1,4 @@
-import { PERMISSIONS } from "@/lib/auth/guards";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { resolveActiveOrgIdFromCookie } from "@/lib/auth/org-scope";
@@ -11,9 +11,17 @@ import { staffReceivables, staffReceivablesCsv, StaffReceivablesQuery } from "@/
  * awaiting verification, with each exception behind the total. By resolution
  * date (default the last 90 days); one station, or the scope chip.
  * `format=csv` downloads it (audited).
+ *
+ * R2-2 (owner decision 2026-12-24): what each person owes is for people who
+ * approve station days, and owners, the same as attendant scorecards (Q26).
  */
 export const GET = defineRoute({
-  auth: { kind: "tenant", permission: PERMISSIONS.TENANT_TICKETS_READ.key, module: "STATION" },
+  auth: {
+    kind: "tenant",
+    permission: PERMISSIONS.TENANT_STATION_DAY_APPROVE.key,
+    module: "STATION",
+    forbiddenMessage: "Staff receivables are for supervisors who approve station days, and owners.",
+  },
   query: StaffReceivablesQuery,
   handler: async ({ actor, query, meta }) => {
     const orgId = await resolveActiveOrgIdFromCookie(actor);

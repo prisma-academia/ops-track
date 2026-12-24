@@ -64,6 +64,9 @@ const BaseSchema = z.object({
   litersReceived: z.union([z.coerce.number().positive(), z.literal(""), z.undefined()]).transform(v => (v === "" || v === undefined ? null : Number(v))).optional().nullable(),
   amountPerLiter: z.coerce.number().positive("Amount per liter must be > 0"),
   transportCostPerLiter: z.coerce.number().min(0, "Transport cost must be >= 0").optional().default(0),
+  // Q24: optional loading-ticket figures, copied onto the station's waybill (15 °C correction).
+  loadingTemperatureC: z.string().optional().refine((v) => !v || (Number(v) >= -10 && Number(v) <= 60), "Temperature must be between -10 and 60 °C"),
+  density15: z.string().optional().refine((v) => !v || (Number(v) >= 653 && Number(v) <= 1075), "Density at 15 °C must be between 653 and 1075 kg/m³"),
 });
 
 type Values = z.infer<typeof BaseSchema>;
@@ -565,8 +568,12 @@ export function CreateSaleForm({
       ? (values.litersDespatched > 0 && flatTransportFee > 0 ? flatTransportFee / values.litersDespatched : 0)
       : (values.transportCostPerLiter || 0);
     
+    const { loadingTemperatureC, density15, ...rest } = values;
+    const toStation = values.recipientType === "STATION";
     const payload = {
-      ...values,
+      ...rest,
+      loadingTemperatureC: toStation && loadingTemperatureC ? Number(loadingTemperatureC) : null,
+      density15: toStation && density15 ? Number(density15) : null,
       litersReceived: null,
       transportCostPerLiter: calculatedRatePerLiter,
       // Clear out the unused relation
@@ -774,6 +781,19 @@ export function CreateSaleForm({
                     </PopoverContent>
                   </Popover>
                   {formState.errors.stationId && <p className="text-xs text-destructive">{formState.errors.stationId.message}</p>}
+                  <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="loadingTemperatureC">Loading temperature, °C (optional)</Label>
+                      <Input id="loadingTemperatureC" type="number" inputMode="decimal" step="0.1" placeholder="From the loading ticket" {...register("loadingTemperatureC")} />
+                      {formState.errors.loadingTemperatureC && <p className="text-xs text-destructive">{formState.errors.loadingTemperatureC.message}</p>}
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="density15">Density at 15 °C, kg/m³ (optional)</Label>
+                      <Input id="density15" type="number" inputMode="decimal" step="0.1" placeholder="e.g. 740" {...register("density15")} />
+                      {formState.errors.density15 && <p className="text-xs text-destructive">{formState.errors.density15.message}</p>}
+                    </div>
+                    <p className="text-xs text-muted-foreground sm:col-span-2">Copied onto the station&apos;s waybill so the delivery is judged at 15 °C.</p>
+                  </div>
                 </div>
               )}
 

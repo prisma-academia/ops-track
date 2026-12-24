@@ -26,7 +26,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { apiPost, apiPatch, apiGet } from "@/lib/client/api";
+import { apiPost, apiPatch, apiGet, newIdempotencyKey } from "@/lib/client/api";
+import { postOrQueue } from "@/lib/client/outbox";
 import { FilePreviewThumbnail } from "@/components/file-viewer-modal";
 
 type TankOption = {
@@ -100,6 +101,8 @@ type RecordedDip = {
   beforeLiters: number;
   afterLiters: number;
   net: number;
+  /** UX-012: waiting on this device for the network. */
+  queued?: boolean;
 };
 
 type CheckAnswer = boolean | null;
@@ -269,6 +272,12 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
   // Q24: optional product temperature (°C) and density at 15 °C (kg/m³) at the discharge dip.
   const [temperatureC, setTemperatureC] = useState("");
   const [density15, setDensity15] = useState("");
+  // STN-002: the dips in cm (product and water), worked out to litres through the tank's strapping chart.
+  const [cm, setCm] = useState({ beforeDip: "", beforeWater: "", afterDip: "", afterWater: "" });
+  const [cmEntry, setCmEntry] = useState<{ beforeDipCm: number | null; beforeWaterCm: number | null; afterDipCm: number | null; afterWaterCm: number | null } | null>(null);
+  const [computingCm, setComputingCm] = useState(false);
+  // UX-012: one Idempotency-Key per discharge, kept while the person retries the same one.
+  const dipSubmission = React.useRef<{ key: string; fingerprint: string } | null>(null);
   const [recordedDips, setRecordedDips] = useState<RecordedDip[]>([]);
   const [receivedSoFar, setReceivedSoFar] = useState(Number(allocation.litersReceived ?? 0));
   const savedThisSession = React.useRef(false);
@@ -341,6 +350,45 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
     setObservations("");
     setTemperatureC("");
     setDensity15("");
+    setCm({ beforeDip: "", beforeWater: "", afterDip: "", afterWater: "" });
+    setCmEntry(null);
+  };
+
+  const cmNum = (v: string) => (v.trim() === "" ? null : Number(v.replace(/,/g, "")));
+  const setCmField = (k: keyof typeof cm, v: string) => {
+    setCm((prev) => ({ ...prev, [k]: v }));
+    setCmEntry(null);
+  };
+
+  /** STN-002: before and after dips in cm → litres (water removed) with the tank's latest strapping chart. */
+  const workOutCmLitres = async () => {
+    if (!selectedTank) return;
+    const entry = { beforeDipCm: cmNum(cm.beforeDip), beforeWaterCm: cmNum(cm.beforeWater), afterDipCm: cmNum(cm.afterDip), afterWaterCm: cmNum(cm.afterWater) };
+    if (Object.values(entry).some((v) => v != null && (!Number.isFinite(v) || v < 0))) {
+      toast.error("Enter the dips in cm as numbers.");
+      return;
+    }
+    if (entry.beforeDipCm == null && entry.afterDipCm == null) {
+      toast.error("Enter the before or after dip in cm.");
+      return;
+    }
+    const compute = async (dipCm: number, waterCm: number | null) => {
+      const qs = new URLSearchParams({ dipCm: String(dipCm) });
+      if (waterCm != null) qs.set("waterCm", String(waterCm));
+      const res = await apiGet<{ netLiters: number }>(`/api/tenant/stations/${allocation.stationId}/tanks/${selectedTank.id}/strapping/compute?${qs}`);
+      if (res.error || !res.data) throw new Error(res.error?.message ?? "Could not work out the litres.");
+      return res.data.netLiters;
+    };
+    setComputingCm(true);
+    try {
+      if (entry.beforeDipCm != null) setBeforeLiters(String(await compute(entry.beforeDipCm, entry.beforeWaterCm)));
+      if (entry.afterDipCm != null) setAfterLiters(String(await compute(entry.afterDipCm, entry.afterWaterCm)));
+      setCmEntry(entry);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not work out the litres.");
+    } finally {
+      setComputingCm(false);
+    }
   };
 
   const validateCurrentDip = () => {
@@ -381,7 +429,7 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
 
     setLoading(true);
     try {
-      const dipRes = await apiPost<{ completed?: boolean }>(`/api/tenant/waybills/${allocation.id}/dippings`, {
+      const dipBody = {
         dippings: [{
           tankId,
           beforeLiters: currentBeforeLiters,
@@ -389,12 +437,24 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           observations: observations || null,
           temperatureC: temperatureC.trim() === "" ? null : Number(temperatureC),
           density15: density15.trim() === "" ? null : Number(density15),
+          // STN-002: sent as measured; the server works the litres out through the chart again.
+          ...(cmEntry ?? {}),
         }],
         completeWithShortage: false,
+      };
+      const fingerprint = JSON.stringify(dipBody);
+      if (dipSubmission.current?.fingerprint !== fingerprint) dipSubmission.current = { key: newIdempotencyKey(), fingerprint };
+      // UX-012: with no network the discharge waits on this device and is sent (once) when the connection is back.
+      const sent = await postOrQueue<{ completed?: boolean }>({
+        url: `/api/tenant/waybills/${allocation.id}/dippings`,
+        body: dipBody,
+        key: dipSubmission.current.key,
+        label: `Discharge ${dippingReceivedLiters.toLocaleString()} L into ${selectedTank.name}${allocation.waybill?.number ? ` (${allocation.waybill.number})` : ""}`,
       });
+      if (sent.queued || !sent.res.error || (sent.res.error.status ?? 500) < 500) dipSubmission.current = null;
 
-      if (dipRes.error) {
-        toast.error(dipRes.error.message || "Failed to record dipping.");
+      if (!sent.queued && sent.res.error) {
+        toast.error(sent.res.error.message || "Failed to record dipping.");
         return;
       }
 
@@ -415,13 +475,16 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           beforeLiters: currentBeforeLiters,
           afterLiters: Number(afterLiters),
           net,
+          queued: sent.queued,
         },
       ]);
       setReceivedSoFar(nextReceived);
       savedThisSession.current = true;
       resetCurrentTankForm();
 
-      if (nextRemaining > 0) {
+      if (sent.queued) {
+        toast.success("No connection: this discharge is queued on this device and will be sent when the network is back. Complete the receipt once it has gone.");
+      } else if (nextRemaining > 0) {
         toast.success(`Dipping saved. ${nextRemaining.toLocaleString()} L remaining — select another tank or confirm complete.`);
       } else {
         toast.success("Dipping saved. Review the variance and confirm complete when you are ready.");
@@ -440,6 +503,10 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
     }
     if (receivedSoFar <= 0 && recordedDips.length === 0) {
       toast.error("Record at least one tank dipping before completing.");
+      return;
+    }
+    if (recordedDips.some((d) => d.queued)) {
+      toast.error("A discharge is still queued on this device. Complete the receipt once it has been sent (see the bar at the bottom of the screen).");
       return;
     }
     const lockedRecorded = recordedDips.filter((dip) => tanks.find((t) => t.id === dip.tankId)?.salesLocked);
@@ -539,6 +606,7 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                       <span className="tabular-nums text-muted-foreground">
                         {dip.beforeLiters.toLocaleString()} → {dip.afterLiters.toLocaleString()}
                         <span className="ml-2 font-semibold text-foreground">+{dip.net.toLocaleString()} L</span>
+                        {dip.queued ? <span className="ml-2 text-xs text-amber-600">queued offline</span> : null}
                       </span>
                     </li>
                   ))}
@@ -651,7 +719,7 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                           min="0"
                           step="0.01"
                           value={beforeLiters}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setBeforeLiters(e.target.value)}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setBeforeLiters(e.target.value); setCmEntry(null); }}
                         />
                       </div>
                       <div className="space-y-2">
@@ -661,10 +729,39 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                           min={currentBeforeLiters.toString()}
                           step="0.01"
                           value={afterLiters}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAfterLiters(e.target.value)}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setAfterLiters(e.target.value); setCmEntry(null); }}
                         />
                       </div>
                     </div>
+                    <fieldset className="space-y-2 rounded-md border p-3">
+                      <legend className="px-1 text-xs text-muted-foreground">Or enter the dips in cm (strapping chart)</legend>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-before-cm">Before, cm</Label>
+                          <Input id="dip-before-cm" inputMode="decimal" value={cm.beforeDip} onChange={(e) => setCmField("beforeDip", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-before-water">Water before, cm</Label>
+                          <Input id="dip-before-water" inputMode="decimal" value={cm.beforeWater} onChange={(e) => setCmField("beforeWater", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-after-cm">After, cm</Label>
+                          <Input id="dip-after-cm" inputMode="decimal" value={cm.afterDip} onChange={(e) => setCmField("afterDip", e.target.value)} />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="dip-after-water">Water after, cm</Label>
+                          <Input id="dip-after-water" inputMode="decimal" value={cm.afterWater} onChange={(e) => setCmField("afterWater", e.target.value)} />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {cmEntry ? "Litres above worked out from the cm dips (water removed)." : "Water is taken off the litres. The temperature below still corrects the receipt to 15 °C."}
+                        </span>
+                        <Button type="button" size="sm" variant="outline" disabled={computingCm || (!cm.beforeDip.trim() && !cm.afterDip.trim())} onClick={workOutCmLitres}>
+                          {computingCm ? "Working out…" : "Work out litres"}
+                        </Button>
+                      </div>
+                    </fieldset>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="dip-temp">Product temperature, °C (optional)</Label>

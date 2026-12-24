@@ -274,6 +274,7 @@ model Tenant {
   tripCashLines            TripCashLine[]
   tripCashSettlements      TripCashSettlement[]
   settlementDisputes       SettlementDispute[]
+  staffRepayments          StaffReceivableRepayment[]
   driverTripLinks          DriverTripLink[]
   driverCheckIns           DriverCheckIn[]
   tripProofsOfDelivery     TripProofOfDelivery[]
@@ -520,6 +521,9 @@ model TenantUser {
   priceChangesDecided     PriceChange[]         @relation("PriceChangeDecidedBy")
   cashMovementsRecorded   CashMovement[]        @relation("CashMovementRecordedBy")
   cashMovementsDecided    CashMovement[]        @relation("CashMovementDecidedBy")
+
+  /// R2-2: repayments of cash shortages charged to this person.
+  staffRepayments StaffReceivableRepayment[] @relation("StaffRepaymentPayer")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -1274,6 +1278,9 @@ model Station {
   generators      Generator[]
   generatorLogs   GeneratorLog[]
 
+  /// R2-2: staff repayments taken in this station's cash.
+  staffRepayments StaffReceivableRepayment[]
+
   @@unique([tenantId, code])
   @@index([tenantId])
   @@index([organizationId])
@@ -1599,6 +1606,38 @@ model Ticket {
   @@map("tickets")
 }
 
+enum StaffRepaymentMethod {
+  CASH
+  PAYROLL_DEDUCTION
+}
+
+/// R2-2 (EXC-001): money a staff member paid back against cash shortages charged to them.
+/// Lowers what the person owes in the staff receivables register. CASH posts Dr 1000 cash on
+/// hand / Cr 1210 staff receivables at the station that took the cash; PAYROLL_DEDUCTION posts
+/// nothing here (the pay run books the deduction).
+model StaffReceivableRepayment {
+  id           String               @id @default(cuid())
+  tenantId     String
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String
+  user         TenantUser           @relation("StaffRepaymentPayer", fields: [userId], references: [id], onDelete: Restrict)
+  /// The station whose cash took the money (required for CASH).
+  stationId    String?
+  station      Station?             @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  amount       Decimal              @db.Decimal(14, 2)
+  paidOn       DateTime             @db.Date
+  method       StaffRepaymentMethod
+  note         String?              @db.Text
+  journalId    String?
+  recordedById String
+  createdAt    DateTime             @default(now())
+
+  @@index([tenantId, userId])
+  @@index([userId])
+  @@index([stationId])
+  @@map("staff_receivable_repayments")
+}
+
 enum VarianceType {
   TANK_DIPPING
   WAYBILL_DELIVERY
@@ -1906,6 +1945,14 @@ model WaybillDipping {
   /// corrected to 15 °C (ASTM 54B) before the receipt is judged.
   temperatureC        Decimal?          @db.Decimal(5, 2)
   density15           Decimal?          @db.Decimal(6, 1)
+
+  /// STN-002: the dips as measured in cm (product and water) when entered through the tank's
+  /// strapping chart; beforeLiters/afterLiters then hold the chart's net litres (water removed).
+  beforeDipCm   Decimal? @db.Decimal(8, 2)
+  beforeWaterCm Decimal? @db.Decimal(8, 2)
+  afterDipCm    Decimal? @db.Decimal(8, 2)
+  afterWaterCm  Decimal? @db.Decimal(8, 2)
+  chartVersion  Int?
 
   @@index([tenantId])
   @@index([waybillId])

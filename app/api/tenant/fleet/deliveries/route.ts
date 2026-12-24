@@ -21,6 +21,10 @@ const CreateSaleSchema = z.object({
   litersReceived: z.number().min(0).optional().nullable(),
   amountPerLiter: z.number().positive(),
   transportCostPerLiter: z.number().min(0).optional().default(0),
+  // Q24 follow-up: the loading ticket's temperature and density at 15 °C, copied onto the
+  // waybill a station delivery creates, so the receipt check can correct to 15 °C (ASTM 54B).
+  loadingTemperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
 }).superRefine((data, ctx) => {
   if (data.recipientType === "CUSTOMER" && !data.customerId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select a customer", path: ["customerId"] });
@@ -187,6 +191,8 @@ async function postHandler(request: Request) {
               driverPhone: t.driver?.phone ?? null,
               supplier: t.order?.supplier || "Fleet Management",
               transportCompany,
+              loadingTemperatureC: body.loadingTemperatureC ?? null,
+              density15: body.density15 ?? null,
               recordedById: actor.userId,
               allocations: {
                 create: [{

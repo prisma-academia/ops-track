@@ -161,6 +161,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "BillingAddonPriceLock",
   // Q20: disputes on approved transporter settlements (adjustments on the next statement)
   "SettlementDispute",
+  // R2-2 (EXC-001): staff paying back cash shortages charged to them
+  "StaffReceivableRepayment",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

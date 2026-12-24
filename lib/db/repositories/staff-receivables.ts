@@ -1,3 +1,4 @@
+import type { StaffRepaymentMethod } from "@/lib/generated/prisma/client";
 import type { TenantScope } from "./scope";
 
 /**
@@ -65,6 +66,59 @@ export function staffReceivablesRepo(scope: TenantScope) {
           chargedTo: { select: { id: true, firstName: true, lastName: true, email: true, status: true } },
         },
       });
+    },
+
+    /** R2-2: everything ever charged to these people (resolved or verified), per person. */
+    chargedTotals(userIds: string[]) {
+      return db.ticket.groupBy({
+        by: ["chargedToId"],
+        where: { tenantId, resolutionType: "STAFF_RECEIVABLE", status: { in: ["RESOLVED", "CLOSED"] }, chargedToId: { in: userIds } },
+        _sum: { chargedAmount: true },
+      });
+    },
+
+    /** R2-2: everything ever repaid by these people, per person. */
+    repaidTotals(userIds: string[]) {
+      return db.staffReceivableRepayment.groupBy({ by: ["userId"], where: { tenantId, userId: { in: userIds } }, _sum: { amount: true } });
+    },
+
+    /** R2-2: repayments recorded in a period (by the day paid), newest first. */
+    repayments(filter: { from: Date; to: Date; userIds?: string[] | null }) {
+      return db.staffReceivableRepayment.findMany({
+        where: { tenantId, paidOn: { gte: filter.from, lte: filter.to }, ...(filter.userIds ? { userId: { in: filter.userIds } } : {}) },
+        orderBy: [{ paidOn: "desc" }, { createdAt: "desc" }],
+        take: 2000,
+        select: {
+          id: true,
+          userId: true,
+          amount: true,
+          paidOn: true,
+          method: true,
+          note: true,
+          journalId: true,
+          createdAt: true,
+          station: { select: { id: true, name: true } },
+          user: { select: { id: true, firstName: true, lastName: true, email: true, status: true } },
+        },
+      });
+    },
+
+    /** A member of the workspace (any status: people who left can still pay back), or null. */
+    member(userId: string) {
+      return db.tenantUser.findFirst({ where: { id: userId, tenantId }, select: { id: true, firstName: true, lastName: true, email: true, status: true } });
+    },
+
+    /** One station of the workspace, or null. */
+    station(stationId: string) {
+      return db.station.findFirst({ where: { id: stationId, tenantId }, select: { id: true, name: true } });
+    },
+
+    createRepayment(data: { userId: string; stationId: string | null; amount: string; paidOn: Date; method: StaffRepaymentMethod; note: string | null; recordedById: string }) {
+      return db.staffReceivableRepayment.create({ data: { tenantId, ...data } });
+    },
+
+    setRepaymentJournal(id: string, journalId: string) {
+      return db.staffReceivableRepayment.update({ where: { id, tenantId }, data: { journalId } });
     },
   };
 }

@@ -118,6 +118,8 @@ export type DippingAlert = {
   sessionId: string;
   tankName: string;
   closingLiters: number;
+  /** STN-002: for working out a cm dip through the tank's strapping chart. */
+  tankId?: string;
 };
 
 export type SaleMetrics = {

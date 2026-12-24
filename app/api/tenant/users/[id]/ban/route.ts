@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor } from "@/lib/auth/guards";
+import { requireTenantStepUp } from "@/lib/auth/step-up";
 import { cutAccess } from "@/lib/auth/offboard";
 import { assertHandOverTarget, handOverOpenWork } from "@/lib/auth/hand-over";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -38,6 +39,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       throw new DomainError(409, "already_banned", "This user is already banned.");
     }
     if (handOverToId) await assertHandOverTarget(actor.tenantId, id, handOverToId);
+    await requireTenantStepUp(actor.userId); // Q31 follow-up: banning someone needs a fresh code
 
     await prisma.tenantUser.update({
       where: { id },

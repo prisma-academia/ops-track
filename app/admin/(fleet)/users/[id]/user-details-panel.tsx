@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { UserDetailActions } from "@/app/(platform)/(dashboard)/users/[id]/actions";
 import { UserSecurityCard } from "./security-actions";
 import { ApprovalLimitCard } from "./approval-limit-card";
+import { OwnershipTransferCard } from "./ownership-transfer-card";
 
 export function UserDetailsPanel({
   profile,
@@ -48,6 +49,8 @@ export function UserDetailsPanel({
         />
       </div>
       {approvalLimit?.canEdit && !isOwner ? <ApprovalLimitCard userId={userId} initial={approvalLimit.value} /> : null}
+      {/* Q31 follow-up: only the owner sees this (canEdit is the viewer being the owner), for an active member. */}
+      {approvalLimit?.canEdit && !isOwner && status === "ACTIVE" ? <OwnershipTransferCard userId={userId} email={email} /> : null}
       <UserDetailActions
         userId={userId}
         scope="tenant"

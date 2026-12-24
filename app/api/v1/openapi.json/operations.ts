@@ -402,6 +402,11 @@ import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlement
 import * as creditNoteEmailR21 from "@/app/api/tenant/clients/invoices/[id]/credit-notes/[noteId]/email/route";
 import * as excStaffRepayments from "@/app/api/tenant/exceptions/staff-receivables/repayments/route";
 import * as myAttendantScorecard from "@/app/api/tenant/stations/scorecards/me/route";
+import * as tenantOwnershipTransfer from "@/app/api/tenant/users/[id]/transfer-ownership/route";
+import * as tenantUserScopedLimits from "@/app/api/tenant/users/[id]/approval-limits/route";
+import * as tenantUserScopedLimitRemove from "@/app/api/tenant/users/[id]/approval-limits/[limitId]/route";
+import * as consoleStaffRoleReapply from "@/app/api/platform/users/role-drift/reapply/route";
+import * as consoleStaffOpenWork from "@/app/api/platform/users/[id]/open-work/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -922,4 +927,10 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/clients/invoices/[id]/credit-notes/[noteId]/email", tag: "Commercial", summary: "E-mail a credit note PDF to the client (R2-1, FIN-002)", spec: creditNoteEmailR21.POST.spec },
   { method: "POST", path: "/tenant/exceptions/staff-receivables/repayments", tag: "Station", summary: "Record a staff repayment of charged cash shortages: cash (posts Dr 1000 / Cr 1210) or payroll deduction (audited) (R2-2)", spec: excStaffRepayments.POST.spec },
   { method: "GET", path: "/tenant/stations/scorecards/me", tag: "Station", summary: "The signed-in attendant's own scorecard for a period (Q26 my card)", spec: myAttendantScorecard.GET.spec },
+  { method: "POST", path: "/tenant/users/[id]/transfer-ownership", tag: "Workspace", summary: "Owner hands workspace ownership to an active colleague; fresh code and typed e-mail (Q31)", spec: tenantOwnershipTransfer.POST.spec },
+  { method: "GET", path: "/tenant/users/[id]/approval-limits", tag: "Workspace", summary: "A user's approval limits per expense category or station, with the choices (owner, ID-002)", spec: tenantUserScopedLimits.GET.spec },
+  { method: "PUT", path: "/tenant/users/[id]/approval-limits", tag: "Workspace", summary: "Add or change a category or station approval limit; the lowest matching limit applies (owner, fresh code, ID-002)", spec: tenantUserScopedLimits.PUT.spec },
+  { method: "DELETE", path: "/tenant/users/[id]/approval-limits/[limitId]", tag: "Workspace", summary: "Remove a category or station approval limit (owner, fresh code, ID-002)", spec: tenantUserScopedLimitRemove.DELETE.spec },
+  { method: "POST", path: "/platform/users/role-drift/reapply", tag: "Console", summary: "Re-apply the recorded template or named role preset to several console staff; each item checked against the shown difference (ID-007)", spec: consoleStaffRoleReapply.POST.spec },
+  { method: "GET", path: "/platform/users/[id]/open-work", tag: "Console", summary: "Open support tickets and data requests a console staff member holds, and who can take them over (ID-006)", spec: consoleStaffOpenWork.GET.spec },
 ];

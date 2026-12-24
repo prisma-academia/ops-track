@@ -33,7 +33,7 @@ const ACTION_FOR: Record<ExpenseStatus, ExpenseAction> = { APPROVED: "approve", 
  */
 export async function assertExpenseDecision(
   actor: TenantActor,
-  expense: { status: ExpenseStatus; amount: unknown; recordedById: string; tenantId: string },
+  expense: { status: ExpenseStatus; amount: unknown; recordedById: string; tenantId: string; category?: string | null; stationId?: string | null },
   target: ExpenseStatus,
   permission: PermissionKey,
 ): Promise<boolean> {
@@ -42,7 +42,7 @@ export async function assertExpenseDecision(
   expenseMachine.next(expense.status, ACTION_FOR[target]);
   if (target === "PENDING") return true; // resubmission by whoever can write expenses
   // ID-002: permission, maker ≠ checker, owner threshold and the approver's own limit.
-  await assertApproval(actor, target === "APPROVED" ? "expense.approve" : "expense.reject", { permission, recordedById: expense.recordedById, amount: Number(expense.amount) });
+  await assertApproval(actor, target === "APPROVED" ? "expense.approve" : "expense.reject", { permission, recordedById: expense.recordedById, amount: Number(expense.amount), scope: { category: expense.category, stationId: expense.stationId } });
   return true;
 }
 
@@ -126,7 +126,7 @@ export async function voidExpense(
   }
   if (expense.status === "VOIDED") return { expense, changed: false };
   expenseMachine.next(expense.status, "void");
-  await assertApproval(actor, "expense.void", { permission: input.permission, recordedById: expense.recordedById, amount: Number(expense.amount) });
+  await assertApproval(actor, "expense.void", { permission: input.permission, recordedById: expense.recordedById, amount: Number(expense.amount), scope: { category: expense.category, stationId: expense.stationId } });
 
   const now = new Date();
   const updated = await prisma.$transaction(async (tx) => {

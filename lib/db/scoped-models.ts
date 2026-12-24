@@ -163,6 +163,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "SettlementDispute",
   // R2-2 (EXC-001): staff paying back cash shortages charged to them
   "StaffReceivableRepayment",
+  // ID-002 follow-up: approval limits per expense category or station
+  "UserApprovalLimit",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

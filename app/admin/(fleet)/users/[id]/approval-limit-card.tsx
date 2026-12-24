@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScopedApprovalLimits } from "./scoped-approval-limits";
 
 /** ID-002: how much this user may approve on their own. */
 export function ApprovalLimitCard({ userId, initial }: { userId: string; initial: number | null }) {
@@ -43,6 +44,7 @@ export function ApprovalLimitCard({ userId, initial }: { userId: string; initial
           <Button type="submit" variant="outline" disabled={busy || (value.trim() === "" ? saved === null : Number(value) === saved)}>Save</Button>
           {message ? <p role="status" className={message.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>{message.text}</p> : null}
         </form>
+        <ScopedApprovalLimits userId={userId} />
       </CardContent>
     </Card>
   );

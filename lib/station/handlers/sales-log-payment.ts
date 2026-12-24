@@ -67,6 +67,7 @@ export async function patchSalesPayment({ actor, params, body, meta }: StationRo
     permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key,
     recordedById: payment.salesLog.recordedById,
     amount: Number(payment.amount),
+    scope: { stationId: payment.salesLog.stationId },
   });
 
   if (reviewStatus === "REJECTED" && !body.reason?.trim()) {

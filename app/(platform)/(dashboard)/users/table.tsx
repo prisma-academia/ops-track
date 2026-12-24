@@ -17,6 +17,8 @@ export type PlatformUserRow = {
   /** CON-001: console role label. */
   roleLabel: string;
   lastLoginAt: string | null;
+  /** ID-007 follow-up: does their permission set still match their role or template? */
+  roleCheck?: { state: "matches" } | { state: "n/a" } | { state: "template_removed" } | { state: "drift"; added: number; missing: number };
 };
 
 const columns: ColumnDef<PlatformUserRow>[] = [
@@ -70,6 +72,21 @@ const columns: ColumnDef<PlatformUserRow>[] = [
           )}
         >
           {row.original.roleLabel}
+        </Badge>
+      );
+    },
+  },
+  {
+    id: "roleCheck",
+    header: "Role check",
+    accessorFn: (r) => r.roleCheck?.state ?? "n/a",
+    cell: ({ row }) => {
+      const c = row.original.roleCheck;
+      if (!c || c.state === "n/a") return <span className="text-xs text-muted-foreground">—</span>;
+      if (c.state === "matches") return <span className="text-xs text-muted-foreground">Matches</span>;
+      return (
+        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-xs font-medium text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300">
+          {c.state === "template_removed" ? "Template removed" : `Differs (${[c.added ? `+${c.added}` : "", c.missing ? `-${c.missing}` : ""].filter(Boolean).join(" ")})`}
         </Badge>
       );
     },

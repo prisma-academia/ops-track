@@ -2,6 +2,11 @@ import { prisma } from "@/lib/db/client";
 import { ALL_PLATFORM_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { STAFF_ROLE_INFO, staffRoleLabel } from "@/lib/auth/staff-roles";
 import { permissionDrift, permissionLabel } from "@/lib/auth/role-drift";
+import { DomainError } from "@/lib/api/domain-error";
+import { audit } from "@/lib/auth/audit";
+import { assertCanChangeGrants } from "@/lib/auth/grant-policy";
+import type { PlatformActor } from "@/lib/auth/permissions";
+import { setPlatformUserPermissions } from "@/lib/platform/staff-admin";
 
 /**
  * ID-007 (US-2.6) for console staff: who no longer matches the role they were
@@ -80,4 +85,83 @@ export async function consoleRoleDrift() {
     });
   }
   return { rows, counts: { drifted: rows.length, inLine, custom } };
+}
+
+/** ID-007 follow-up: the most console staff re-applied in one request. */
+export const CONSOLE_BULK_REAPPLY_MAX = 100;
+
+type DriftExpect = { added: string[]; missing: string[] };
+const sameKeys = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().every((k, i) => k === [...b].sort()[i]);
+
+/**
+ * ID-007 follow-up: re-apply the recorded template, or the named role's preset,
+ * to several console staff at once ("Re-apply all" on the users list). Each
+ * item carries the difference the admin was shown; an item whose difference
+ * changed meanwhile is refused (role_drift_changed) and the rest still apply.
+ * Each change goes through the grant policy and is audited
+ * platform_user.reapply_role. The named role is not changed (re-applying its
+ * own preset keeps it), so no second approver is needed; the caller asks for a
+ * fresh code. Copy-at-assignment is unchanged. Platform context.
+ */
+export async function reapplyConsoleRoles(input: {
+  actor: PlatformActor;
+  items: Array<{ userId: string; expect: DriftExpect }>;
+  meta: { ip: string | null; userAgent: string | null };
+}) {
+  if (input.items.length > CONSOLE_BULK_REAPPLY_MAX) throw new DomainError(400, "validation_error", `Re-apply at most ${CONSOLE_BULK_REAPPLY_MAX} people at a time.`);
+  const platformKeys = new Set<string>(ALL_PLATFORM_PERMISSION_KEYS);
+  const results: Array<{ userId: string; ok: true } | { userId: string; ok: false; code: string; message: string }> = [];
+  for (const item of input.items) {
+    try {
+      const u = await prisma.platformUser.findFirst({
+        where: { id: item.userId },
+        select: { id: true, status: true, isSuperAdmin: true, permissions: true, staffRole: true, roleTemplateId: true },
+      });
+      if (!u || u.status !== "ACTIVE") throw new DomainError(404, "not_found", "Staff member not found or not active.");
+      if (u.isSuperAdmin) throw new DomainError(409, "role_drift_changed", "Owners hold every permission; nothing to re-apply.");
+      let expected: string[] | null;
+      let roleName: string;
+      if (u.roleTemplateId) {
+        const t = await prisma.roleTemplate.findFirst({ where: { id: u.roleTemplateId, scope: "PLATFORM" }, select: { name: true, permissions: true } });
+        if (!t) throw new DomainError(409, "role_not_recorded", "The role template was removed. Choose a role on their page instead.");
+        expected = t.permissions.filter((p) => platformKeys.has(p));
+        roleName = t.name;
+      } else {
+        const preset = STAFF_ROLE_INFO[u.staffRole].permissions;
+        expected = preset ? [...preset] : null;
+        roleName = staffRoleLabel(u.staffRole);
+      }
+      if (!expected) throw new DomainError(409, "role_not_recorded", "A custom role has no set to re-apply. Choose a role on their page instead.");
+      const now = permissionDrift(expected, u.permissions);
+      if (!sameKeys(now.added, item.expect.added) || !sameKeys(now.missing, item.expect.missing)) {
+        throw new DomainError(409, "role_drift_changed", "This person's permissions or their role changed since you looked. Refresh and check the difference again.");
+      }
+      assertCanChangeGrants({
+        actor: { userId: input.actor.userId, privileged: input.actor.isSuperAdmin, held: input.actor.permissions },
+        targetId: u.id,
+        targetPrivileged: u.isSuperAdmin,
+        before: u.permissions,
+        after: expected,
+      });
+      await setPlatformUserPermissions(u.id, expected, u.isSuperAdmin, u.roleTemplateId ?? undefined);
+      await audit({
+        actorType: "PLATFORM_USER",
+        actorId: input.actor.userId,
+        action: "platform_user.reapply_role",
+        tenantId: null,
+        targetType: "PlatformUser",
+        targetId: u.id,
+        before: { permissions: u.permissions } as object,
+        after: { permissions: expected, role: roleName, source: u.roleTemplateId ? "template" : "staff_role", removed: now.added, restored: now.missing } as object,
+        ip: input.meta.ip,
+        userAgent: input.meta.userAgent,
+      });
+      results.push({ userId: u.id, ok: true });
+    } catch (err) {
+      if (!(err instanceof Error) || !("status" in err)) throw err;
+      const e = err as Error & { code?: string };
+      results.push({ userId: item.userId, ok: false, code: e.code ?? "forbidden", message: e.message });
+    }
+  }
+  return { applied: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
 }

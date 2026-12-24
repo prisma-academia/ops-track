@@ -68,7 +68,7 @@ export async function bulkReviewDayPayments(actor: TenantActor, stationId: strin
       continue;
     }
     try {
-      await assertApproval(actor, "payment.review", { permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key, recordedById: p.salesLog.recordedById, amount: Number(p.amount) });
+      await assertApproval(actor, "payment.review", { permission: PERMISSIONS.TENANT_SHIFTS_WRITE.key, recordedById: p.salesLog.recordedById, amount: Number(p.amount), scope: { stationId } });
       // Re-read the sale inside the loop: an earlier payment of the same sale may have changed its status.
       const sale = await prisma.salesLog.findUniqueOrThrow({ where: { id: p.salesLogId } });
       await reviewSalesPayment(actor, stationId, { ...p, salesLog: sale }, input.status, input.reason ?? null);

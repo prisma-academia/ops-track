@@ -210,6 +210,8 @@ model Tenant {
   deletionDueAt     DateTime?
   /// Q5 (ID-005): who must use two-step sign-in in this workspace: "owners" (default), "all" or "optional".
   staffMfaPolicy    String       @default("owners")
+  /// Q5 follow-up: days a person the policy newly covers has to enrol before changes are refused (0 = at once).
+  staffMfaGraceDays Int          @default(14)
 
   // Trial lifecycle — managed by platform admin
   trialDays       Int       @default(14)
@@ -275,6 +277,7 @@ model Tenant {
   tripCashSettlements      TripCashSettlement[]
   settlementDisputes       SettlementDispute[]
   staffRepayments          StaffReceivableRepayment[]
+  userApprovalLimits       UserApprovalLimit[]
   driverTripLinks          DriverTripLink[]
   driverCheckIns           DriverCheckIn[]
   tripProofsOfDelivery     TripProofOfDelivery[]
@@ -457,34 +460,34 @@ model PlatformUser {
 }
 
 model TenantUser {
-  id                    String         @id @default(cuid())
+  id                    String              @id @default(cuid())
   tenantId              String
-  tenant                Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   email                 String
   passwordHash          String
-  mustChangePassword    Boolean        @default(true)
-  status                UserStatus     @default(ACTIVE)
+  mustChangePassword    Boolean             @default(true)
+  status                UserStatus          @default(ACTIVE)
   bannedReason          String?
   firstName             String?
   lastName              String?
   otherName             String?
   phone                 String?
-  isOwner               Boolean        @default(false)
+  isOwner               Boolean             @default(false)
   organizationId        String?
-  organization          Organization?  @relation("OrgUsers", fields: [organizationId], references: [id], onDelete: SetNull)
-  activeModules         AppModule[]    @default([STATION, FLEET])
-  stationPermissions    String[]       @default([])
-  fleetPermissions      String[]       @default([])
+  organization          Organization?       @relation("OrgUsers", fields: [organizationId], references: [id], onDelete: SetNull)
+  activeModules         AppModule[]         @default([STATION, FLEET])
+  stationPermissions    String[]            @default([])
+  fleetPermissions      String[]            @default([])
   /// ID-007: the role template last applied per module (copy-at-assignment; drift is reported, never propagated). No FK: a deleted template shows as "template removed".
   stationRoleTemplateId String?
   fleetRoleTemplateId   String?
   /// NOT-003: { announcements: {email, push}, alerts: {email, push}, quietHours: {start, end} | null }. Null = defaults.
   notificationPrefs     Json?
   /// ID-002: the largest amount (₦) this user may approve; null = up to the owner threshold. Owners are unlimited.
-  approvalLimit         Decimal?       @db.Decimal(18, 2)
-  createdAt             DateTime       @default(now())
+  approvalLimit         Decimal?            @db.Decimal(18, 2)
+  createdAt             DateTime            @default(now())
   lastLoginAt           DateTime?
-  failedLoginAttempts   Int            @default(0)
+  failedLoginAttempts   Int                 @default(0)
   lockedUntil           DateTime?
   /// ID-005: optional two-step sign-in for workspace staff, as for console staff. AES-GCM sealed seed; live once mfaEnabledAt is set.
   mfaSecretEnc          String?
@@ -492,9 +495,13 @@ model TenantUser {
   /// Last accepted 30 s step, so a code cannot be replayed.
   mfaLastStep           Int?
   /// sha256 of each unused recovery code.
-  mfaRecoveryHashes     String[]       @default([])
-  expoPushTokens        String[]       @default([])
-  ownedOrganizations    Organization[] @relation("OrgOwner")
+  mfaRecoveryHashes     String[]            @default([])
+  expoPushTokens        String[]            @default([])
+  /// Q5 follow-up: when the two-step enrolment grace period started for this person (set the first time the policy covers them; cleared when the policy or ownership changes).
+  mfaGraceStartedAt     DateTime?
+  ownedOrganizations    Organization[]      @relation("OrgOwner")
+  /// ID-002 follow-up: extra approval limits for one expense category or one station.
+  scopedApprovalLimits  UserApprovalLimit[]
 
   stations                Station[]             @relation("StationStaff")
   assignedBankAccounts    StationBankAccount[]  @relation("BankAccountAssignedBy")
@@ -1263,22 +1270,23 @@ model Station {
   clientAccesses         ClientStationAccess[]
   clientFuelOrders       ClientFuelOrder[]
 
-  deliveries      Delivery[]       @relation("StationSales")
-  transactions    Transaction[]
-  dippingSessions DippingSession[]
-  priceChanges    PriceChange[]
-  cashMovements   CashMovement[]
-  kpiStationDays  KpiStationDay[]
-  locations       Location[]
-  tankReadings    TankReading[]
-  posTerminals    PosTerminal[]
-  transfersOut    StockTransfer[]  @relation("StockTransferFromStation")
-  transfersIn     StockTransfer[]  @relation("StockTransferToStation")
-  shiftHandovers  ShiftHandover[]
-  litreTests      LitreTest[]
-  tankForecasts   TankForecast[]
-  generators      Generator[]
-  generatorLogs   GeneratorLog[]
+  deliveries         Delivery[]          @relation("StationSales")
+  transactions       Transaction[]
+  dippingSessions    DippingSession[]
+  priceChanges       PriceChange[]
+  cashMovements      CashMovement[]
+  kpiStationDays     KpiStationDay[]
+  locations          Location[]
+  tankReadings       TankReading[]
+  posTerminals       PosTerminal[]
+  transfersOut       StockTransfer[]     @relation("StockTransferFromStation")
+  transfersIn        StockTransfer[]     @relation("StockTransferToStation")
+  shiftHandovers     ShiftHandover[]
+  litreTests         LitreTest[]
+  tankForecasts      TankForecast[]
+  generators         Generator[]
+  generatorLogs      GeneratorLog[]
+  userApprovalLimits UserApprovalLimit[]
 
   /// R2-2: staff repayments taken in this station's cash.
   staffRepayments StaffReceivableRepayment[]
@@ -2307,6 +2315,30 @@ model SettlementDispute {
   @@index([settlementId])
   @@index([tenantId, transporterId, status])
   @@map("fleet_settlement_disputes")
+}
+
+/// ID-002 follow-up: an extra approval limit for one user, for one expense category or one station
+/// (exactly one of category / stationId is set). Additive: every limit that matches an item applies
+/// with the user's own approvalLimit, and the lowest wins. Owners are never limited.
+model UserApprovalLimit {
+  id          String           @id @default(cuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  user        TenantUser       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    ExpenseCategory?
+  stationId   String?
+  station     Station?         @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  amount      Decimal          @db.Decimal(18, 2)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([tenantId, userId, category])
+  @@unique([tenantId, userId, stationId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("user_approval_limits")
 }
 
 enum LossLogSource {

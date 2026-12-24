@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { DomainError } from "@/lib/api/domain-error";
 import { fleetLedgerWhere } from "@/lib/finance/fleet-ledger";
 import { SETTLEMENT_TRIP_INCLUDE, settleTrip } from "@/lib/fleet/settlement";
@@ -144,7 +145,7 @@ export async function feeVarianceReport(tenantId: string, asOf: BusinessDate): P
 /** The newest sign-off, and whether it still matches the report at `asOf`. */
 export async function feeVarianceStatus(tenantId: string, report: VarianceReport) {
   const latest = await prisma.cutoverSignOff.findFirst({ where: { tenantId, kind: "TRANSPORTER_FEE_VARIANCE" }, orderBy: { signedAt: "desc" } });
-  const signer = latest ? await prisma.tenantUser.findUnique({ where: { id: latest.signedById }, select: { firstName: true, lastName: true, email: true } }) : null;
+  const signer = latest ? await ledgerSourcesRepo().signer(latest.signedById) : null;
   return {
     required: report.rows.length > 0,
     current: !report.rows.length || latest?.fingerprint === report.fingerprint,

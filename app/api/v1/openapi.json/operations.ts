@@ -374,6 +374,13 @@ import * as archTenantWalls from "@/app/api/platform/operations/tenant-walls/rou
 import * as excStaffReceivables from "@/app/api/tenant/exceptions/staff-receivables/route";
 import * as driverTripPhotos from "@/app/api/tenant/driver-trip/[token]/photos/route";
 import * as driverTripExpenses from "@/app/api/tenant/driver-trip/[token]/expenses/route";
+import * as finReceiptEmail from "@/app/api/tenant/finance/receipts/[reference]/email/route";
+import * as finCollectionNotes from "@/app/api/tenant/finance/collections/notes/route";
+import * as finCollectionPromise from "@/app/api/tenant/finance/collections/notes/[id]/promise/route";
+import * as finExportSchedule from "@/app/api/tenant/finance/exports/schedule/route";
+import * as finExportScheduleSend from "@/app/api/tenant/finance/exports/schedule/send/route";
+import * as finTaxRemittances from "@/app/api/tenant/finance/tax/remittances/route";
+import * as finTaxRemittanceVoid from "@/app/api/tenant/finance/tax/remittances/[id]/void/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -859,4 +866,13 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/exceptions/staff-receivables", tag: "Station", summary: "Staff receivables per attendant: cash shortages charged to staff, verified and awaiting verification (format=csv, audited)", spec: excStaffReceivables.GET.spec },
   { method: "POST", path: "/tenant/driver-trip/[token]/photos", tag: "Driver", summary: "Driver uploads a photo from the trip link (loading ticket, seals, delivery note, receipt); returns the file reference", spec: driverTripPhotos.POST.spec },
   { method: "POST", path: "/tenant/driver-trip/[token]/expenses", tag: "Driver", summary: "Driver records a trip expense with its receipt photo from the trip link; safe to resend", spec: driverTripExpenses.POST.spec },
+  { method: "POST", path: "/tenant/finance/receipts/[reference]/email", tag: "Finance", summary: "E-mail the receipt for a recorded client payment (FIN-002)", spec: finReceiptEmail.POST.spec },
+  { method: "GET", path: "/tenant/finance/collections/notes", tag: "Finance", summary: "A client's collections log: calls, visits, notes and promises to pay (FIN-003)", spec: finCollectionNotes.GET.spec },
+  { method: "POST", path: "/tenant/finance/collections/notes", tag: "Finance", summary: "Add a call, visit, note or promise to pay to a client's collections log (FIN-003)", spec: finCollectionNotes.POST.spec },
+  { method: "POST", path: "/tenant/finance/collections/notes/[id]/promise", tag: "Finance", summary: "Close an open promise to pay as kept, broken or withdrawn (FIN-003)", spec: finCollectionPromise.POST.spec },
+  { method: "GET", path: "/tenant/finance/exports/schedule", tag: "Finance", summary: "The monthly e-mail of the books to the accountant (FIN-010)", spec: finExportSchedule.GET.spec },
+  { method: "PUT", path: "/tenant/finance/exports/schedule", tag: "Finance", summary: "Set up the monthly e-mail of the books: addresses, format, day (owner only, FIN-010)", spec: finExportSchedule.PUT.spec },
+  { method: "POST", path: "/tenant/finance/exports/schedule/send", tag: "Finance", summary: "E-mail one month's books to the accountant now (owner only, FIN-010)", spec: finExportScheduleSend.POST.spec },
+  { method: "POST", path: "/tenant/finance/tax/remittances", tag: "Finance", summary: "Record VAT or WHT paid to NRS for a month; posts to the books (owner only, FIN-011)", spec: finTaxRemittances.POST.spec },
+  { method: "POST", path: "/tenant/finance/tax/remittances/[id]/void", tag: "Finance", summary: "Void a wrongly recorded tax payment; reverses its journal (owner only, FIN-011)", spec: finTaxRemittanceVoid.POST.spec },
 ];

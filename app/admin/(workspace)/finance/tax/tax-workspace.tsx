@@ -11,10 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useConfirm } from "@/components/ds/confirm-dialog";
+import { RemittancesSection, type Remittance } from "./remittances";
 
 type Rule = { id: string; kind: "VAT" | "WHT"; appliesTo: "SALES" | "PURCHASES"; itemCode: string | null; name: string; ratePercent: string; effectiveFrom: string; effectiveTo: string | null; active: boolean; inForce: boolean };
 type Entry = { id: string; date: string; kind: string; direction: "OUTPUT" | "WHT_CREDIT" | "WHT_PAYABLE"; sourceType: string; sourceId: string; sourceLabel: string | null; partyName: string | null; itemCode: string | null; baseAmount: string; ratePercent: string | null; taxAmount: string; posted: boolean };
-type Report = { period: string; totals: { vatOutput: string; vatTaxable: string; whtCredit: string; whtCreditBase: string; whtPayable: string; whtPayableBase: string; vatDue: string }; unposted: number; entries: Entry[] };
+type Report = { period: string; totals: { vatOutput: string; vatTaxable: string; whtCredit: string; whtCreditBase: string; whtPayable: string; whtPayableBase: string; vatDue: string; vatRemitted: string; vatOutstanding: string; whtRemitted: string; whtOutstanding: string }; unposted: number; entries: Entry[]; remittances: Remittance[] };
 type Profile = { tin: string | null; vatNumber: string | null; eInvoiceEnabled: boolean; eInvoiceProvider: string };
 type QueueItem = { invoiceId: string; invoiceNumber: string; status: string; attempts: number; lastError: string | null; nextAttemptAt: string | null };
 
@@ -56,6 +57,14 @@ export function TaxWorkspace({ period, maxPeriod, report, rules, profile, queue,
     <div className="flex flex-col gap-8">
       {confirmDialog}
       <ReportSection period={period} maxPeriod={maxPeriod} report={report} href={href} onPeriod={(p) => router.push(`/admin/finance/tax?period=${encodeURIComponent(p)}`)} />
+      <RemittancesSection
+        period={period}
+        today={today}
+        remittances={report.remittances}
+        owed={{ vat: report.totals.vatOutstanding, wht: report.totals.whtOutstanding, vatRemitted: report.totals.vatRemitted, whtRemitted: report.totals.whtRemitted }}
+        isOwner={isOwner}
+        onChanged={() => router.refresh()}
+      />
       <RulesSection rules={rules} today={today} isOwner={isOwner} confirm={confirm} onChanged={() => router.refresh()} />
       <SettingsSection profile={profile} isOwner={isOwner} confirm={confirm} onChanged={() => router.refresh()} />
       {profile.eInvoiceEnabled || queue.length ? <QueueSection queue={queue} canRetry={canRetry} onChanged={() => router.refresh()} /> : null}

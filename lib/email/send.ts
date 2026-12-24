@@ -8,6 +8,8 @@ export type SendInput = {
   /** SEC-017: built by a template in lib/email/templates.ts (or `emailDocument(html\`...\`)`), never by hand. */
   html: EmailDocument;
   text?: string;
+  /** FIN-010: files sent with the message (exports); keep them small. */
+  attachments?: { filename: string; content: Buffer | string; contentType?: string }[];
 };
 
 export async function sendEmail(input: SendInput): Promise<void> {
@@ -20,6 +22,7 @@ export async function sendEmail(input: SendInput): Promise<void> {
       subject,
       html: input.html,
       text: input.text ?? htmlToText(input.html),
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     });
   } catch (err) {
     logger.error({ err, to: input.to, subject }, "email_send_failed");

@@ -8,6 +8,8 @@ import { businessDateOf, fromDbDate, toDbDate, addDays, type BusinessDate } from
 import { decideCash } from "@/lib/station/cash";
 import { recordClientPayment, PAYABLE_INVOICE_STATUSES } from "@/lib/commercial/client-payments";
 import { postPosSettlementQuietly } from "@/lib/ledger/pos-settlement";
+import { bankLineCategoryOf, postExplainedBankLineQuietly } from "@/lib/ledger/bank-lines";
+import type { BankLineCategory } from "@/lib/ledger/posting-rules";
 import { parseBankStatementCsv } from "./bank-statement-csv";
 import { assertPeriodOpen } from "./periods";
 import { DEFAULT_POS_FEE, confidentMatches, scoreCandidate, squash, suggestMatches, type MatchCandidate, type MatchSuggestion } from "./bank-match";
@@ -23,6 +25,8 @@ import { DEFAULT_POS_FEE, confidentMatches, scoreCandidate, squash, suggestMatch
  *           a transfer sale payment, or a client payment found by the client's
  *           transfer code or invoice number (FIN-009: records the payment)
  *   explain bank charges, interest, owner transfers: matched as "other" with a note
+ *           and a category; charges, interest and owner money post a journal
+ *           (lib/ledger/bank-lines.ts), "other" posts nothing
  *   ignore  lines that need nothing (with a note)
  *
  * One target, one line (database unique). Matching is reversible except for a
@@ -127,13 +131,13 @@ export async function gatherCandidates(tenantId: string, bankAccountId: string, 
   const start = toDbDate(addDays(from, -10));
   const end = toDbDate(addDays(to, 1));
   const matched = await prisma.bankStatementLine.findMany({
-    where: { tenantId, status: "MATCHED", matchTargetType: { in: ["CashMovement", "PosSettlement", "SalesPayment"] } },
+    where: { tenantId, status: "MATCHED", matchTargetType: { in: ["CashMovement", "PosSettlement", "SalesPayment", "Transaction", "Journal"] } },
     select: { matchTargetType: true, matchTargetId: true },
   });
   const taken = new Set(matched.map((m) => `${m.matchTargetType}:${m.matchTargetId}`));
   const out: MatchCandidate[] = [];
 
-  const [lodgements, terminals, transfers, clients, invoices] = await Promise.all([
+  const [lodgements, terminals, transfers, clients, invoices, paidOut, drawings] = await Promise.all([
     prisma.cashMovement.findMany({
       where: { tenantId, bankAccountId, type: "LODGEMENT", status: { in: ["RECORDED", "CONFIRMED", "DISPUTED"] }, occurredAt: { gte: start, lt: end } },
       select: { id: true, amount: true, occurredAt: true, reference: true, status: true, station: { select: { name: true } } },
@@ -149,7 +153,38 @@ export async function gatherCandidates(tenantId: string, bankAccountId: string, 
       select: { id: true, clientId: true, invoiceNumber: true, totalAmount: true, amountPaid: true, client: { select: { companyName: true, email: true } } },
       take: 5000,
     }),
+    // FIN-007: money out of this account the books already hold (supplier, transporter and expense payments).
+    prisma.transaction.findMany({
+      where: { tenantId, bankAccountId, type: "OUTFLOW", amount: { gt: 0 }, createdAt: { gte: start, lt: end } },
+      select: { id: true, amount: true, category: true, reference: true, description: true, createdAt: true },
+      take: 5000,
+    }),
+    // FIN-004: owner drawings name the bank account they came from (journal sourceId).
+    prisma.journal.findMany({
+      where: { tenantId, sourceType: "OwnerDrawing", sourceId: bankAccountId, status: "POSTED", reversalOfId: null, reversedBy: { is: null }, businessDate: { gte: start, lt: end } },
+      select: { id: true, number: true, businessDate: true, description: true, lines: { select: { debit: true, account: { select: { code: true } } } } },
+      take: 2000,
+    }),
   ]);
+
+  for (const t of paidOut) {
+    if (taken.has(`Transaction:${t.id}`)) continue;
+    out.push({
+      kind: "PAYMENT_OUT", targetType: "Transaction", targetId: t.id, amount: n(t.amount), date: businessDateOf(t.createdAt, tz), window: [0, 4],
+      tokens: t.reference ? [t.reference] : [],
+      label: `${OUT_LABEL[t.category] ?? "Payment"}${t.reference ? ` ${t.reference}` : ""}${t.description ? ` · ${t.description.slice(0, 60)}` : ""}`,
+      detail: { category: t.category },
+    });
+  }
+  for (const j of drawings) {
+    if (taken.has(`Journal:${j.id}`)) continue;
+    const drawn = j.lines.filter((l) => l.account.code === "3100").reduce((s, l) => s + n(l.debit), 0);
+    if (!(drawn > 0)) continue;
+    out.push({
+      kind: "PAYMENT_OUT", targetType: "Journal", targetId: j.id, amount: Math.round(drawn * 100) / 100, date: fromDbDate(j.businessDate), window: [0, 4], tokens: [],
+      label: `Owner drawing (journal ${j.number})${j.description ? ` · ${j.description.slice(0, 60)}` : ""}`,
+    });
+  }
 
   for (const m of lodgements) {
     if (taken.has(`CashMovement:${m.id}`)) continue;
@@ -211,6 +246,11 @@ export async function gatherCandidates(tenantId: string, bankAccountId: string, 
   return out;
 }
 
+const OUT_LABEL: Partial<Record<string, string>> = {
+  SUPPLIER_PAYMENT: "Supplier payment", TRANSPORT_PAYMENT: "Transporter payment", STATION_EXPENSE: "Station expense", FLEET_EXPENSE: "Fleet expense",
+  EXPENSE: "Expense", SALARY_PAYMENT: "Salary", ASSET_PURCHASE: "Asset purchase", PRODUCT_SUPPLY: "Product supply", OTHER_OUTFLOW: "Payment",
+};
+
 export const posSettlementKey = (stationId: string, bankAccountId: string, date: string) => `${stationId}:${bankAccountId}:${date}`;
 
 /** POS takings per station and sale date into one settlement account (rejected payments left out). */
@@ -236,6 +276,8 @@ export async function posTakings(tenantId: string, bankAccountId: string, statio
 export type LineView = {
   id: string; valueDate: string; description: string; reference: string | null; amount: number; balance: number | null;
   status: "UNMATCHED" | "MATCHED" | "IGNORED"; matchKind: string | null; matchLabel: string | null; matchConfidence: number | null; note: string | null;
+  /** FIN-007: what an explained line was booked as (null for other matches). */
+  category: BankLineCategory | null;
   matchedAt: string | null; suggestions: Pick<MatchSuggestion, "kind" | "targetType" | "targetId" | "label" | "confidence" | "reasons" | "difference">[];
 };
 
@@ -249,7 +291,7 @@ export async function reconciliationView(actor: TenantActor, bankAccountId: stri
     prisma.bankStatement.findMany({ where: { tenantId, bankAccountId: account.id }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, fileName: true, periodFrom: true, periodTo: true, lineCount: true, duplicateCount: true, createdAt: true } }),
   ]);
 
-  const open = lines.filter((l) => l.status === "UNMATCHED" && n(l.amount) > 0);
+  const open = lines.filter((l) => l.status === "UNMATCHED" && n(l.amount) !== 0);
   let candidates: MatchCandidate[] = [];
   if (open.length) {
     const dates = open.map((l) => fromDbDate(l.valueDate)).sort();
@@ -260,13 +302,14 @@ export async function reconciliationView(actor: TenantActor, bankAccountId: stri
 
   const view: LineView[] = lines.map((l) => {
     const detail = (l.matchDetail ?? {}) as { label?: string };
-    const suggestions = l.status === "UNMATCHED" && n(l.amount) > 0
+    const suggestions = l.status === "UNMATCHED" && n(l.amount) !== 0
       ? suggestMatches({ amount: n(l.amount), valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference }, candidates)
           .map(({ kind, targetType, targetId, label, confidence, reasons, difference }) => ({ kind, targetType, targetId, label, confidence, reasons, difference }))
       : [];
     return {
       id: l.id, valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference, amount: n(l.amount), balance: l.balance === null ? null : n(l.balance),
       status: l.status, matchKind: l.matchKind, matchLabel: detail.label ?? null, matchConfidence: l.matchConfidence, note: l.note, matchedAt: l.matchedAt?.toISOString() ?? null, suggestions,
+      category: l.matchKind === "OTHER" ? bankLineCategoryOf(l.matchDetail) ?? "OTHER" : null,
     };
   });
 
@@ -293,7 +336,7 @@ async function loadOpenLine(actor: TenantActor, lineId: string): Promise<LineRow
 
 const CLEARED = { status: "UNMATCHED" as const, matchKind: null, matchTargetType: null, matchTargetId: null, matchDetail: Prisma.DbNull, matchConfidence: null, matchedById: null, matchedAt: null, note: null };
 
-async function claim(line: LineRow, data: { status: "MATCHED" | "IGNORED"; matchKind?: "LODGEMENT" | "POS_SETTLEMENT" | "TRANSFER" | "CLIENT_PAYMENT" | "OTHER"; matchTargetType?: string; matchTargetId?: string; matchDetail?: object; matchConfidence?: number; matchedById: string; note?: string | null }) {
+async function claim(line: LineRow, data: { status: "MATCHED" | "IGNORED"; matchKind?: "LODGEMENT" | "POS_SETTLEMENT" | "TRANSFER" | "CLIENT_PAYMENT" | "PAYMENT_OUT" | "OTHER"; matchTargetType?: string; matchTargetId?: string; matchDetail?: object; matchConfidence?: number; matchedById: string; note?: string | null }) {
   // FIN-007: lines dated in a closed month are locked (FIN-005); reopen the month to change them.
   await assertPeriodOpen(line.tenantId, fromDbDate(line.valueDate));
   try {
@@ -363,13 +406,19 @@ export async function matchLine(actor: TenantActor, lineId: string, input: { tar
   return { lineId: line.id, kind: s.kind, targetType: s.targetType, targetId: s.targetId };
 }
 
-export async function setLineAside(actor: TenantActor, lineId: string, action: "explain" | "ignore", note: string) {
+/**
+ * FIN-007: `explain` books the line as a category. BANK_CHARGE, INTEREST and
+ * OWNER post a journal against the bank (see lib/ledger/bank-lines.ts);
+ * OTHER (the default) is for things already in the books another way.
+ */
+export async function setLineAside(actor: TenantActor, lineId: string, action: "explain" | "ignore", note: string, category: BankLineCategory = "OTHER") {
   if (!note.trim()) throw new DomainError(400, "reason_required", action === "explain" ? "Say what this line is (bank charge, interest, owner transfer…)." : "Say why this line needs nothing.");
   const line = await loadOpenLine(actor, lineId);
   await claim(line, action === "explain"
-    ? { status: "MATCHED", matchKind: "OTHER", matchedById: actor.userId, note: note.trim(), matchDetail: { label: note.trim() } }
+    ? { status: "MATCHED", matchKind: "OTHER", matchedById: actor.userId, note: note.trim(), matchDetail: { label: note.trim(), category } }
     : { status: "IGNORED", matchedById: actor.userId, note: note.trim() });
-  return { lineId: line.id };
+  if (action === "explain" && category !== "OTHER") await postExplainedBankLineQuietly(line.id);
+  return { lineId: line.id, category: action === "explain" ? category : null };
 }
 
 export async function unmatchLine(actor: TenantActor, lineId: string) {
@@ -382,13 +431,14 @@ export async function unmatchLine(actor: TenantActor, lineId: string) {
   const res = await prisma.bankStatementLine.updateMany({ where: { id: line.id, status: line.status }, data: { ...CLEARED } });
   if (res.count === 0) throw new DomainError(409, "line_already_matched", "This line changed while you were looking. Refresh.");
   if (line.matchKind === "POS_SETTLEMENT") await postPosSettlementQuietly(line.id);
+  if (line.matchKind === "OTHER") await postExplainedBankLineQuietly(line.id);
   return { lineId: line.id, previous: { status: line.status, kind: line.matchKind, targetType: line.matchTargetType, targetId: line.matchTargetId } };
 }
 
 /** Apply every confident, unambiguous suggestion on an account. Each line on its own; one failure doesn't stop the rest. */
 export async function autoMatch(actor: TenantActor, bankAccountId: string) {
   const account = await bankAccountFor(actor, bankAccountId, true);
-  const open = await prisma.bankStatementLine.findMany({ where: { tenantId: actor.tenantId, bankAccountId: account.id, status: "UNMATCHED", amount: { gt: 0 } }, orderBy: { valueDate: "asc" }, take: 1000 });
+  const open = await prisma.bankStatementLine.findMany({ where: { tenantId: actor.tenantId, bankAccountId: account.id, status: "UNMATCHED", amount: { not: 0 } }, orderBy: { valueDate: "asc" }, take: 1000 });
   if (!open.length) return { matched: 0, failed: [] as { lineId: string; reason: string }[] };
   const dates = open.map((l) => fromDbDate(l.valueDate)).sort();
   const candidates = await gatherCandidates(actor.tenantId, account.id, dates[0], dates[dates.length - 1]);

@@ -263,6 +263,40 @@ export const supplierWhtWithheld = (i: { amount: DecimalInput; supplierId: strin
     cr("2210", amt(i.amount, "WHT"), { partyType: "Supplier", partyId: i.supplierId, orderId: i.orderId ?? null, memo: i.memo ?? null }),
   ]);
 
+/**
+ * FIN-011: VAT or WHT paid over to NRS: Dr VAT output 2200 (WHT payable
+ * 2210) / Cr bank 1100 (cash on hand 1000 when paid in cash).
+ */
+export const taxRemitted = (i: { kind: "VAT" | "WHT"; amount: DecimalInput; paidFrom: "cash" | "bank"; memo?: string | null }): RuleOutput =>
+  out("TaxRemittance", i.kind === "VAT" ? "VAT paid to NRS" : "WHT paid to NRS", [
+    dr(i.kind === "VAT" ? "2200" : "2210", amt(i.amount, "Amount"), { memo: i.memo ?? null }),
+    cr(i.paidFrom === "cash" ? "1000" : "1100", amt(i.amount, "Amount"), { memo: i.memo ?? null }),
+  ]);
+
+// ── Bank statement lines (FIN-007) ──────────────────────────────────────────
+
+/** What an "explained" bank line was, when it needs a journal. OTHER posts nothing. */
+export const BANK_LINE_CATEGORIES = ["BANK_CHARGE", "INTEREST", "OWNER", "OTHER"] as const;
+export type BankLineCategory = (typeof BANK_LINE_CATEGORIES)[number];
+
+/**
+ * FIN-007: a statement line explained as something the books don't hold
+ * yet. `amount` is signed as on the statement (money in positive):
+ *
+ *   BANK_CHARGE  out: Dr bank and card charges 6010 / Cr bank 1100   (in: a refund, the other way)
+ *   INTEREST     in:  Dr bank 1100 / Cr interest income 4920         (out: Dr interest and finance costs 6020 / Cr 1100)
+ *   OWNER        in:  Dr bank 1100 / Cr owner's equity 3000          (out: Dr owner drawings 3100 / Cr 1100)
+ */
+export function bankLineExplained(i: { category: Exclude<BankLineCategory, "OTHER">; amount: DecimalInput; memo?: string | null }): RuleOutput {
+  const signed = roundMoney(i.amount);
+  const v = signed.abs();
+  const moneyIn = signed.isPositive();
+  const d = { memo: i.memo ?? null };
+  const other = i.category === "BANK_CHARGE" ? "6010" : i.category === "INTEREST" ? (moneyIn ? "4920" : "6020") : (moneyIn ? "3000" : "3100");
+  const what = i.category === "BANK_CHARGE" ? (moneyIn ? "Bank charges refunded" : "Bank charges") : i.category === "INTEREST" ? (moneyIn ? "Interest received" : "Interest paid") : (moneyIn ? "Money in from the owner" : "Money out to the owner");
+  return out("BankStatementLine", what, moneyIn ? [dr("1100", v, d), cr(other, v, d)] : [dr(other, v, d), cr("1100", v, d)]);
+}
+
 // ── Cut-over (DM-009) ───────────────────────────────────────────────────────
 
 export type OpeningLine = LineDimensions & { code: string; side: "debit" | "credit"; amount: DecimalInput };

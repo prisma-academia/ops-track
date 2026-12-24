@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
@@ -14,7 +14,7 @@ import { tripSettled } from "./posting-rules";
  * owed to the transporter, or by them when deductions exceed the fee.
  */
 export async function syncSettlement(settlementId: string) {
-  const s = await prisma.tripSettlement.findUnique({ where: { id: settlementId }, select: { id: true, tenantId: true, transportId: true, transporterId: true, status: true, feeGross: true, lines: true, approvedAt: true, approvedById: true } });
+  const s = await ledgerSourcesRepo().tripSettlement(settlementId);
   if (!s || s.status !== "APPROVED" || !s.approvedAt) return null;
   const lines = (s.lines ?? {}) as { deductions?: SettlementLine[] };
   const policy = await getTenantPolicy(s.tenantId);

@@ -90,8 +90,17 @@ export async function buildAccountingExport(tenantId: string, kind: ExportKind, 
   return chartSheet(tenantId);
 }
 
+/** A file-name-safe version of an export's name. */
+export const exportFileBase = (baseName: string) => baseName.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "") || "export";
+
+/** A sheet as CSV text (with BOM). Numbers stay numbers (a negative balance must not be quoted as text); text is neutralised against formulas. */
+export function sheetCsv(sheet: Sheet): string {
+  const line = (cells: readonly Cell[]) => cells.map((c) => (typeof c === "number" ? String(c) : csvCell(c instanceof Date ? c.toISOString().slice(0, 10) : c))).join(",") + "\r\n";
+  return "\uFEFF" + line(sheet.header) + sheet.rows.map(line).join("");
+}
+
 export function exportResponse(sheet: Sheet, format: ExportFormat, baseName: string): Response {
-  const safe = baseName.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "") || "export";
+  const safe = exportFileBase(baseName);
   if (format === "xlsx") {
     const body = buildXlsx([sheet]);
     return new Response(new Uint8Array(body), {
@@ -102,9 +111,7 @@ export function exportResponse(sheet: Sheet, format: ExportFormat, baseName: str
       },
     });
   }
-  // Numbers stay numbers (a negative balance must not be quoted as text); text is neutralised against formulas.
-  const line = (cells: readonly Cell[]) => cells.map((c) => (typeof c === "number" ? String(c) : csvCell(c instanceof Date ? c.toISOString().slice(0, 10) : c))).join(",") + "\r\n";
-  const text = "\uFEFF" + line(sheet.header) + sheet.rows.map(line).join("");
+  const text = sheetCsv(sheet);
   return new Response(text, {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="opstrack-${safe}.csv"`, "cache-control": "no-store" },
   });

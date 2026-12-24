@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
@@ -14,7 +15,7 @@ import { expensePaid } from "./posting-rules";
  * Idempotent either way: the ledger matches the expense as it is now.
  */
 export async function syncExpense(expenseId: string, voidInfo?: { reason?: string; actorId?: string | null }) {
-  const e = await prisma.expense.findUnique({ where: { id: expenseId }, select: { id: true, tenantId: true, status: true, amount: true, paymentMethod: true, stationId: true, description: true, createdAt: true, approvedById: true, voidReason: true, voidedById: true, voidedAt: true } });
+  const e = await ledgerSourcesRepo().expenseForLedger(expenseId);
   if (!e) return null;
   if (e.status === "VOIDED") {
     const live = await prisma.journal.findFirst({ where: { tenantId: e.tenantId, idempotencyKey: `expense:${e.id}`, status: "POSTED" }, select: { id: true } });

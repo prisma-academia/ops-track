@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db/client";
 import { requireTenantPage } from "@/lib/auth/page-guards";
-import { PERMISSIONS } from "@/lib/auth/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/auth/permissions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { PrintButton } from "./print-button";
+import { EmailReceiptButton } from "./email-button";
 import { clientName } from "../../labels";
 
 export const metadata = { title: "Payment receipt" };
@@ -52,7 +53,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ refere
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <div className="flex flex-wrap justify-between gap-2 print:hidden">
         <Link href={`/admin/station/clients/${client.id}`} className="text-sm text-muted-foreground hover:underline">← {clientName(client)}</Link>
-        <PrintButton />
+        <div className="flex gap-2">
+          {!creditOnly && client.email && hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key) ? <EmailReceiptButton reference={reference} email={client.email} /> : null}
+          <PrintButton />
+        </div>
       </div>
       <article className="rounded-xl border border-border bg-card p-6 print:border-0 print:p-0">
         <header className="flex flex-wrap justify-between gap-4 border-b border-border pb-4">

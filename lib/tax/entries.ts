@@ -1,5 +1,6 @@
 import type { TaxDirection, TaxKind } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { postEvent } from "@/lib/ledger/events";
 import { reverseJournal, type Tx } from "@/lib/ledger/post";
@@ -74,7 +75,7 @@ function ruleFor(e: { sourceType: string; kind: TaxKind; direction: TaxDirection
 
 /** Post the entry's journal (idempotent) and remember it on the entry. */
 export async function syncTaxEntry(entryId: string) {
-  const e = await prisma.taxEntry.findUnique({ where: { id: entryId } });
+  const e = await ledgerSourcesRepo().taxEntry(entryId);
   if (!e || e.voidedAt) return null;
   const rule = ruleFor({ ...e, taxAmount: e.taxAmount.toString() });
   if (!rule) return null;

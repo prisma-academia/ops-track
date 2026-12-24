@@ -36,12 +36,16 @@ export const DEFAULT_CHART: readonly ChartEntry[] = [
   { code: "4100", name: "Haulage income", type: "REVENUE" },
   { code: "4900", name: "Stock gains", type: "REVENUE" },
   { code: "4910", name: "Cash over", type: "REVENUE" },
+  // FIN-007: interest the bank pays, from explained statement lines.
+  { code: "4920", name: "Interest income", type: "REVENUE" },
   { code: "5000", name: "Cost of fuel sold", type: "EXPENSE", subtype: "cogs" },
   { code: "5100", name: "Transport cost", type: "EXPENSE" },
   { code: "5200", name: "Product losses", type: "EXPENSE" },
   { code: "6000", name: "Operating expenses", type: "EXPENSE", subtype: "opex" },
   // FIN-007/FIN-008: what the acquirer keeps from POS settlements.
   { code: "6010", name: "Bank and card charges", type: "EXPENSE", subtype: "opex" },
+  // FIN-007: interest the bank charges (overdrafts, loans), from explained statement lines.
+  { code: "6020", name: "Interest and finance costs", type: "EXPENSE" },
 ];
 
 export type AccountCode = (typeof DEFAULT_CHART)[number]["code"];

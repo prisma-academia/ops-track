@@ -443,6 +443,14 @@ export const ERROR_CATALOGUE = {
   staff_charge_required: 400,
   // FLT-001 follow-up: a supplier payment above what the order owes needs the prepayment flag.
   order_overpaid: 409,
+  // FIN-003: promises to pay (date out of range; already closed)
+  promise_date_invalid: 400,
+  promise_closed: 409,
+  // FIN-011: VAT/WHT remittances (a month after the payment date; voided twice)
+  tax_remittance_invalid: 400,
+  tax_remittance_voided: 409,
+  // FIN-010: "Send now" with no accountant address set
+  export_no_recipients: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

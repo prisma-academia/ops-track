@@ -257,96 +257,99 @@ model Tenant {
   shiftLogs                  ShiftLog[]
   expenses                   Expense[]
 
-  activeModules          String[]                     @default(["FLEET", "STATION"])
-  modules                TenantModule[]
-  subscriptions          TenantSubscription[]
-  transporters           Transporter[]
-  trucks                 Truck[]
-  drivers                Driver[]
-  orders                 Order[]
-  transports             Transport[]
-  deliveries             Delivery[]
-  transactions           Transaction[]
-  transportLossLogs      TransportLossLog[]
-  tripIncidents          TripIncident[]
-  tripSettlements        TripSettlement[]
-  tripCashLines          TripCashLine[]
-  tripCashSettlements    TripCashSettlement[]
-  driverTripLinks        DriverTripLink[]
-  driverCheckIns         DriverCheckIn[]
-  tripProofsOfDelivery   TripProofOfDelivery[]
-  dippingSessions        DippingSession[]
-  dippingClosings        DippingClosing[]
-  truckMaintenance       TruckMaintenanceHistory[]
-  billingSubscription    BillingSubscription?
-  billingSubItems        BillingSubscriptionItem[]
-  billingInvoices        BillingInvoice[]
-  billingInvoiceLines    BillingInvoiceLine[]
-  billingAttempts        BillingPaymentAttempt[]
-  creditEntries          TenantCreditEntry[]
-  couponRedemptions      BillingCouponRedemption[]
-  dipCorrections         DipCorrection[]
-  bankAccounts           BankAccount[]
-  stationBankAccounts    StationBankAccount[]
-  varianceLogs           VarianceLog[]
-  transportTripLegs      TransportTripLeg[]
-  driverAssignments      DriverAssignment[]
-  transportInvitations   TransportInvitation[]
-  depots                 Depot[]
-  suppliers              Supplier[]
-  stockMovements         StockMovement[]
-  notificationSettings   NotificationChannelSetting[]
-  notificationMessages   NotificationMessage[]
-  notificationDeliveries NotificationDelivery[]
-  aiSettings             TenantAiSettings?
-  aiInteractions         AiInteraction[]
-  aiInsights             AiInsight[]
-  priceChanges           PriceChange[]
-  cashMovements          CashMovement[]
-  announcementDismissals AnnouncementDismissal[]
-  accountingPeriods      AccountingPeriod[]
-  ledgerAccounts         LedgerAccount[]
-  journals               Journal[]
-  journalLines           JournalLine[]
-  journalCounter         JournalCounter?
-  kpiStationDays         KpiStationDay[]
-  kpiTenantDays          KpiTenantDay[]
-  clientInvoiceLines     ClientInvoiceLine[]
-  clientInvoiceCounter   ClientInvoiceCounter?
-  clientInvoicePayments  ClientInvoicePayment[]
-  clientKycDocuments     ClientKycDocument[]
-  clientMembers          ClientMember[]
-  tankStrappingCharts    TankStrappingChart[]
-  tankReadings           TankReading[]
-  posTerminals           PosTerminal[]
-  bankStatements         BankStatement[]
-  bankStatementLines     BankStatementLine[]
-  stockTransfers         StockTransfer[]
-  shiftHandovers         ShiftHandover[]
-  litreTests             LitreTest[]
-  tankForecasts          TankForecast[]
-  locations              Location[]
-  lanes                  Lane[]
-  rateCards              RateCard[]
-  parties                Party[]
-  partyRoles             PartyRole[]
-  partyDismissals        PartyDuplicateDismissal[]
-  orderPnlSnapshots      OrderPnlSnapshot[]
-  partyAgeing            PartyAgeing[]
-  aiFactsDaily           AiFactsDaily[]
-  cutoverSignOffs        CutoverSignOff[]
-  legalAcceptances       LegalAcceptance[]
-  supportTickets         SupportTicket[]
-  supportTicketMessages  SupportTicketMessage[]
-  actionLinks            ActionLink[]
-  webhookEndpoints       WebhookEndpoint[]
-  taxProfile             TenantTaxProfile?
-  taxRules               TaxRule[]
-  taxEntries             TaxEntry[]
-  eInvoiceSubmissions    EInvoiceSubmission[]
-  transporterMembers     TransporterMember[]
-  generators             Generator[]
-  generatorLogs          GeneratorLog[]
+  activeModules            String[]                     @default(["FLEET", "STATION"])
+  modules                  TenantModule[]
+  subscriptions            TenantSubscription[]
+  transporters             Transporter[]
+  trucks                   Truck[]
+  drivers                  Driver[]
+  orders                   Order[]
+  transports               Transport[]
+  deliveries               Delivery[]
+  transactions             Transaction[]
+  transportLossLogs        TransportLossLog[]
+  tripIncidents            TripIncident[]
+  tripSettlements          TripSettlement[]
+  tripCashLines            TripCashLine[]
+  tripCashSettlements      TripCashSettlement[]
+  driverTripLinks          DriverTripLink[]
+  driverCheckIns           DriverCheckIn[]
+  tripProofsOfDelivery     TripProofOfDelivery[]
+  dippingSessions          DippingSession[]
+  dippingClosings          DippingClosing[]
+  truckMaintenance         TruckMaintenanceHistory[]
+  billingSubscription      BillingSubscription?
+  billingSubItems          BillingSubscriptionItem[]
+  billingInvoices          BillingInvoice[]
+  billingInvoiceLines      BillingInvoiceLine[]
+  billingAttempts          BillingPaymentAttempt[]
+  creditEntries            TenantCreditEntry[]
+  couponRedemptions        BillingCouponRedemption[]
+  dipCorrections           DipCorrection[]
+  bankAccounts             BankAccount[]
+  stationBankAccounts      StationBankAccount[]
+  varianceLogs             VarianceLog[]
+  transportTripLegs        TransportTripLeg[]
+  driverAssignments        DriverAssignment[]
+  transportInvitations     TransportInvitation[]
+  depots                   Depot[]
+  suppliers                Supplier[]
+  stockMovements           StockMovement[]
+  notificationSettings     NotificationChannelSetting[]
+  notificationMessages     NotificationMessage[]
+  notificationDeliveries   NotificationDelivery[]
+  aiSettings               TenantAiSettings?
+  aiInteractions           AiInteraction[]
+  aiInsights               AiInsight[]
+  priceChanges             PriceChange[]
+  cashMovements            CashMovement[]
+  announcementDismissals   AnnouncementDismissal[]
+  accountingPeriods        AccountingPeriod[]
+  ledgerAccounts           LedgerAccount[]
+  journals                 Journal[]
+  journalLines             JournalLine[]
+  journalCounter           JournalCounter?
+  kpiStationDays           KpiStationDay[]
+  kpiTenantDays            KpiTenantDay[]
+  clientInvoiceLines       ClientInvoiceLine[]
+  clientInvoiceCounter     ClientInvoiceCounter?
+  clientInvoicePayments    ClientInvoicePayment[]
+  clientKycDocuments       ClientKycDocument[]
+  clientMembers            ClientMember[]
+  tankStrappingCharts      TankStrappingChart[]
+  tankReadings             TankReading[]
+  posTerminals             PosTerminal[]
+  bankStatements           BankStatement[]
+  bankStatementLines       BankStatementLine[]
+  stockTransfers           StockTransfer[]
+  shiftHandovers           ShiftHandover[]
+  litreTests               LitreTest[]
+  tankForecasts            TankForecast[]
+  locations                Location[]
+  lanes                    Lane[]
+  rateCards                RateCard[]
+  parties                  Party[]
+  partyRoles               PartyRole[]
+  partyDismissals          PartyDuplicateDismissal[]
+  orderPnlSnapshots        OrderPnlSnapshot[]
+  partyAgeing              PartyAgeing[]
+  aiFactsDaily             AiFactsDaily[]
+  cutoverSignOffs          CutoverSignOff[]
+  legalAcceptances         LegalAcceptance[]
+  supportTickets           SupportTicket[]
+  supportTicketMessages    SupportTicketMessage[]
+  actionLinks              ActionLink[]
+  webhookEndpoints         WebhookEndpoint[]
+  taxProfile               TenantTaxProfile?
+  taxRules                 TaxRule[]
+  taxEntries               TaxEntry[]
+  eInvoiceSubmissions      EInvoiceSubmission[]
+  transporterMembers       TransporterMember[]
+  generators               Generator[]
+  generatorLogs            GeneratorLog[]
+  collectionNotes          CollectionNote[]
+  taxRemittances           TaxRemittance[]
+  accountingExportSchedule AccountingExportSchedule?
 
   @@index([status])
   @@index([trialEndsAt])
@@ -583,6 +586,7 @@ model Client {
   invoices        ClientInvoice[]
   kycDocuments    ClientKycDocument[]
   members         ClientMember[]
+  collectionNotes CollectionNote[]
 
   @@unique([tenantId, email])
   /// ARCH-012: target of composite (tenantId, id) foreign keys.
@@ -762,36 +766,37 @@ model ClientWalletLedger {
 }
 
 model ClientInvoice {
-  id             String                 @id @default(cuid())
-  tenantId       String
-  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  clientId       String
-  client         Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id              String                 @id @default(cuid())
+  tenantId        String
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
   /// FIN-001: per-tenant sequence (INV-000001), assigned when issued; drafts carry DRAFT-<id>.
-  invoiceNumber  String
-  periodStart    DateTime
-  periodEnd      DateTime
+  invoiceNumber   String
+  periodStart     DateTime
+  periodEnd       DateTime
   /// FIN-001: subtotal + VAT = total.
-  subtotal       Decimal                @default(0) @db.Decimal(18, 2)
-  vatAmount      Decimal                @default(0) @db.Decimal(18, 2)
-  totalAmount    Decimal                @db.Decimal(18, 2)
-  amountPaid     Decimal                @default(0) @db.Decimal(18, 2)
-  status         ClientInvoiceStatus    @default(UNPAID)
-  issuedAt       DateTime?
-  issuedById     String?
-  dueAt          DateTime?
+  subtotal        Decimal                @default(0) @db.Decimal(18, 2)
+  vatAmount       Decimal                @default(0) @db.Decimal(18, 2)
+  totalAmount     Decimal                @db.Decimal(18, 2)
+  amountPaid      Decimal                @default(0) @db.Decimal(18, 2)
+  status          ClientInvoiceStatus    @default(UNPAID)
+  issuedAt        DateTime?
+  issuedById      String?
+  dueAt           DateTime?
   /// Reference of the payment that settled it.
-  paymentRef     String?
-  paidAt         DateTime?
-  lines          ClientInvoiceLine[]
-  allocations    ClientInvoicePayment[]
+  paymentRef      String?
+  paidAt          DateTime?
+  lines           ClientInvoiceLine[]
+  allocations     ClientInvoicePayment[]
   /// FIN-011: the NRS e-invoice submission (IRN and QR) when the tenant has e-invoicing on.
-  eInvoice       EInvoiceSubmission?
+  eInvoice        EInvoiceSubmission?
   /// FIN-003: reminders sent so far (at 1, 7 and 14 days past due).
-  remindersSent  Int                    @default(0)
-  lastReminderAt DateTime?
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  remindersSent   Int                    @default(0)
+  lastReminderAt  DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  collectionNotes CollectionNote[]
 
   @@unique([tenantId, invoiceNumber])
   /// ARCH-012: target of composite (tenantId, id) foreign keys.
@@ -5188,6 +5193,8 @@ enum BankMatchKind {
   TRANSFER
   CLIENT_PAYMENT
   OTHER
+  /// FIN-007: money out matched to a payment or owner drawing already in the books.
+  PAYMENT_OUT
 }
 
 /// FIN-007 (US-4.3, B1): one imported bank statement file.
@@ -5819,4 +5826,105 @@ model GeneratorLog {
   @@index([tenantId, stationId, startedAt])
   @@index([generatorId, startedAt])
   @@map("generator_logs")
+}
+
+// FIN-003: the collections log. Staff note calls and visits about a client's
+// debt, and record promises to pay (amount and date). The daily collections
+// job marks an open promise KEPT when the client paid that much after it was
+// made, or BROKEN once its date passes without that.
+enum CollectionNoteKind {
+  NOTE
+  CALL
+  VISIT
+  PROMISE
+}
+
+enum CollectionPromiseStatus {
+  OPEN
+  KEPT
+  BROKEN
+  CANCELLED
+}
+
+model CollectionNote {
+  id                String                   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId          String
+  client            Client                   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// The invoice the note is about, when there is one.
+  invoiceId         String?
+  invoice           ClientInvoice?           @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  kind              CollectionNoteKind       @default(NOTE)
+  body              String                   @db.Text
+  /// PROMISE only: how much the client said they would pay, and by when.
+  promisedAmount    Decimal?                 @db.Decimal(18, 2)
+  promisedFor       DateTime?                @db.Date
+  promiseStatus     CollectionPromiseStatus?
+  /// What the client paid between the promise and its date (set when it closes).
+  paidSincePromise  Decimal?                 @db.Decimal(18, 2)
+  promiseClosedAt   DateTime?
+  /// Null when the job closed it.
+  promiseClosedById String?
+  createdById       String?
+  createdAt         DateTime                 @default(now())
+
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, promiseStatus, promisedFor])
+  @@index([invoiceId])
+  @@map("collection_notes")
+}
+
+// FIN-011: VAT and WHT paid over to NRS. Each remittance posts Dr VAT output
+// 2200 (or WHT payable 2210) / Cr bank 1100 (cash 1000), so the tax report
+// can show what is still owed for a month. Voiding reverses the journal.
+model TaxRemittance {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind        TaxKind
+  /// YYYY-MM: the month the payment covers.
+  period      String
+  amount      Decimal   @db.Decimal(18, 2)
+  paidOn      DateTime  @db.Date
+  /// "bank" | "cash"
+  paidFrom    String    @default("bank")
+  /// NRS payment or receipt reference.
+  reference   String?
+  note        String?   @db.Text
+  journalId   String?
+  voidedAt    DateTime?
+  voidReason  String?
+  voidedById  String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, period])
+  @@index([tenantId, kind, paidOn])
+  @@map("tax_remittances")
+}
+
+// FIN-010: the books e-mailed to the accountant every month (journal, trial
+// balance and chart of accounts for the month just ended).
+model AccountingExportSchedule {
+  id             String    @id @default(uuid())
+  tenantId       String    @unique
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled        Boolean   @default(false)
+  /// Up to five addresses.
+  recipients     String[]
+  /// "xlsx" (one workbook) | "csv" (one file per sheet)
+  format         String    @default("xlsx")
+  /// Day of the month the previous month goes out (1 to 28).
+  sendOnDay      Int       @default(5)
+  /// YYYY-MM of the last month sent, so a month goes out once.
+  lastSentPeriod String?
+  lastSentAt     DateTime?
+  lastError      String?
+  updatedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([enabled])
+  @@map("accounting_export_schedules")
 }

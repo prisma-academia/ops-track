@@ -22,6 +22,8 @@ import { syncLodgement } from "../lib/ledger/cash-custody";
 import { syncPosSettlement } from "../lib/ledger/pos-settlement";
 import { syncFleetPayment } from "../lib/ledger/fleet-payments";
 import { syncIncidentRecovery, syncTripCash } from "../lib/fleet/fleet-ledger";
+import { syncExplainedBankLine } from "../lib/ledger/bank-lines";
+import { syncRemittance } from "../lib/tax/remittances";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -138,6 +140,20 @@ async function main() {
     console.log(`Checked ${unposted.length} unposted tax entr${unposted.length === 1 ? "y" : "ies"} and ${stillPosted.size} cancelled one(s) to reverse, ${taxFailed} failed.`);
     failed += taxFailed;
 
+    // FIN-011: VAT/WHT remittances not yet in the books.
+    const remittances = await prisma.taxRemittance.findMany({ where: { journalId: null, voidedAt: null, ...(tenantId ? { tenantId } : {}), ...("businessDate" in taxRange ? { paidOn: taxRange.businessDate } : {}) }, select: { id: true, tenantId: true } });
+    let remFailed = 0;
+    for (const r of remittances) {
+      try {
+        await syncRemittance(r.tenantId, r.id);
+      } catch (err) {
+        remFailed++;
+        console.error(`Tax remittance ${r.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${remittances.length} unposted tax remittance(s), ${remFailed} failed.`);
+    failed += remFailed;
+
     // FIN-007: lodgements, POS settlements; FIN-011: the cash part of fleet payments.
     const atRange = from || to ? { gte: from ? new Date(`${from}T00:00:00Z`) : undefined, lt: to ? new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) : undefined } : undefined;
     const lodgements = await prisma.cashMovement.findMany({ where: { type: "LODGEMENT", ...(tenantId ? { tenantId } : {}), ...(atRange ? { occurredAt: atRange } : {}) }, select: { id: true } });
@@ -148,6 +164,10 @@ async function main() {
     // Plus lines whose POS journal is still live although the match was undone.
     const posLive = await prisma.journal.findMany({ where: { sourceType: "PosSettlement", status: "POSTED", reversalOfId: null, ...(tenantId ? { tenantId } : {}) }, select: { sourceId: true } });
     const posTodo = [...new Set([...posMatched.map((l) => l.id), ...posLive.flatMap((j) => (j.sourceId ? [j.sourceId] : []))])].map((id) => ({ id }));
+    // FIN-007: explained statement lines (bank charges, interest, owner money), and any whose journal outlived the explanation.
+    const explained = await prisma.bankStatementLine.findMany({ where: { matchKind: "OTHER", ...(tenantId ? { tenantId } : {}), ...(atRange ? { valueDate: atRange } : {}) }, select: { id: true } });
+    const explainedLive = await prisma.journal.findMany({ where: { sourceType: "BankStatementLine", status: "POSTED", reversalOfId: null, ...(tenantId ? { tenantId } : {}) }, select: { sourceId: true } });
+    const explainedTodo = [...new Set([...explained.map((l) => l.id), ...explainedLive.flatMap((j) => (j.sourceId ? [j.sourceId] : []))])];
     const payments2 = await prisma.transaction.findMany({
       where: { type: "OUTFLOW", category: { in: ["SUPPLIER_PAYMENT", "TRANSPORT_PAYMENT"] }, ...(tenantId ? { tenantId } : {}), ...range },
       select: { id: true },
@@ -157,6 +177,7 @@ async function main() {
       ["Lodgement", lodgements.map((x) => x.id), syncLodgement],
       ["POS line", posTodo.map((x) => x.id), syncPosSettlement],
       ["Fleet payment", payments2.map((x) => x.id), syncFleetPayment],
+      ["Explained bank line", explainedTodo, syncExplainedBankLine],
     ] as const) {
       for (const id of ids) {
         try {
@@ -167,7 +188,7 @@ async function main() {
         }
       }
     }
-    console.log(`Checked ${lodgements.length} lodgement(s), ${posTodo.length} POS settlement line(s) and ${payments2.length} fleet payment(s), ${cashFailed} failed.`);
+    console.log(`Checked ${lodgements.length} lodgement(s), ${posTodo.length} POS settlement line(s), ${payments2.length} fleet payment(s) and ${explainedTodo.length} explained bank line(s), ${cashFailed} failed.`);
     failed += cashFailed;
 
     // FLT-010 / FLT-006 follow-ups: driver cash on trips, and insurance recovered on incidents.

@@ -233,6 +233,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["RetainedBillingInvoice", "TEN-004: anonymised platform invoices kept for the retention period after their workspace was deleted"],
   ["BillingCoupon", "CON-004: console-managed discount codes shared by all tenants"],
   ["BillingAddonPriceChange", "Q6 (BIL-013): console add-on price rises (catalogue history shared by all tenants)"],
+  ["DsrExport", "Q4 follow-up (CON-012): archives answering a console-managed data subject request (the request names the workspace)"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

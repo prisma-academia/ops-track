@@ -490,6 +490,10 @@ export const ERROR_CATALOGUE = {
   restore_confirmation_mismatch: 400,
   // FLT-001: a settled order whose last activity is in a closed accounting month is locked
   order_closed: 409,
+  /** Q4 follow-up: only an export request in progress can build or send a copy of the data. */
+  dsr_not_exportable: 409,
+  /** Q4 follow-up: the request has no e-mail address to send the download link to. */
+  dsr_export_no_email: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

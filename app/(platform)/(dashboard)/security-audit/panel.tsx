@@ -23,7 +23,10 @@ type SignIns = {
   locked: { kind: "PLATFORM" | "TENANT" | "CLIENT"; id: string; who: string; tenantName: string | null; lockedUntil: string | null; failedAttempts: number }[];
   sessions: { ref: string; staff: string; scope: string; issuedAt: string; expiresAt: string; lastSeenAt: string | null; mfaAt: string | null; ip: string | null; userAgent: string | null; current: boolean }[];
 };
-type DsrDetail = Dsr & { erasedAt: string | null; outcome: string | null; actions: { id: string; kind: string; note: string | null; createdAt: string }[]; records: Record<string, unknown[]> };
+type DsrExportCopy = { id: string; status: "QUEUED" | "RUNNING" | "READY" | "FAILED" | "EXPIRED"; sizeBytes: number | null; requestedAt: string; completedAt: string | null; expiresAt: string | null; error: string | null; sentAt: string | null; downloadCount: number; lastDownloadedAt: string | null; linkAvailable: boolean };
+type DsrDetail = Dsr & { subjectEmail: string | null; erasedAt: string | null; outcome: string | null; actions: { id: string; kind: string; note: string | null; createdAt: string }[]; records: Record<string, unknown[]>; export: DsrExportCopy | null };
+const EXPORT_STATUS: Record<DsrExportCopy["status"], string> = { QUEUED: "Queued", RUNNING: "Being built", READY: "Ready", FAILED: "Failed", EXPIRED: "Link expired" };
+const kb = (n: number | null) => (n == null ? "" : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const ANY = "__any";
@@ -536,6 +539,7 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [eraseRef, setEraseRef] = useState("");
+  const [exportLink, setExportLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(
@@ -553,7 +557,10 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
   async function show(id: string) {
     const res = await apiGet<DsrDetail>(`/api/platform/dsr/${id}`);
     if (res.error) setError(res.error.message);
-    else setOpen(res.data);
+    else {
+      setOpen(res.data);
+      setExportLink(null);
+    }
   }
 
   async function create() {
@@ -587,7 +594,7 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
       title: `Erase ${open.subjectName}'s personal data?`,
       description: (
         <>
-          Names, e-mail addresses and phone numbers on the records found are blanked, and those logins are switched off and signed out. Invoices, payments, ledger journals, fuel records and the audit log are kept. This can&apos;t be undone.
+          Names, e-mail addresses and phone numbers on the records found are blanked (staff, customers, customer team members and drivers, fleet drivers, transporter portal members, party contacts), and those logins are switched off and signed out. Their stored KYC documents and photos are deleted. Invoices, payments, ledger journals, fuel records and the audit log are kept. This can&apos;t be undone.
         </>
       ),
       confirmLabel: "Erase personal data",
@@ -602,6 +609,30 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
     if (res.error) return void (res.error.code !== "step_up_required" && setError(res.error.message));
     setEraseRef("");
     setNote("");
+    await Promise.all([load(), show(open.id)]);
+  }
+
+  // Q4 follow-up: the copy of the data is built automatically; staff rebuild it, e-mail the signed link or copy it.
+  async function exportAction(action: "build" | "send" | "link") {
+    if (!open) return;
+    if (action === "send") {
+      const ok = await confirm({
+        title: `E-mail the download link to ${open.subjectEmail ?? "the person"}?`,
+        description: <>Anyone with the link can download {open.subjectName}&apos;s data until it expires. Send it only to the address you checked with their identity.</>,
+        confirmLabel: "Send link",
+      });
+      if (!ok) return;
+    }
+    setPending(true);
+    setError(null);
+    const res = await apiPost<{ url?: string; expiresAt?: string }>(`/api/platform/dsr/${open.id}/export`, { action });
+    setPending(false);
+    // step_up_required opens the authenticator prompt; try again after.
+    if (res.error) return void (res.error.code !== "step_up_required" && setError(res.error.message));
+    if (action === "link" && res.data?.url && res.data.expiresAt) {
+      setExportLink({ url: res.data.url, expiresAt: res.data.expiresAt });
+      return;
+    }
     await Promise.all([load(), show(open.id)]);
   }
 
@@ -658,10 +689,54 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
             </p>
             <p className="text-muted-foreground">Records found: {found.length ? found.join(", ") : "none matching the e-mail or phone given"}.</p>
             {open.erasedAt ? <p>Personal data erased {when(open.erasedAt)}. Financial, ledger and audit records were kept.</p> : null}
+            {open.type === "EXPORT" && (
+              <div className="space-y-2 rounded-md border p-3">
+                <p className="font-medium">Copy of the data</p>
+                {!open.export ? (
+                  <p className="text-muted-foreground">Built automatically once work has started and their identity is checked: a ZIP with data.json and CSV files, opened by a signed link that works for 7 days.</p>
+                ) : (
+                  <p>
+                    <Badge variant={open.export.status === "FAILED" ? "destructive" : open.export.status === "READY" ? "default" : "secondary"}>{EXPORT_STATUS[open.export.status]}</Badge>{" "}
+                    {open.export.completedAt ? `built ${when(open.export.completedAt)} (${kb(open.export.sizeBytes)})` : `asked ${when(open.export.requestedAt)}`}
+                    {open.export.expiresAt ? ` · link works until ${when(open.export.expiresAt)}` : ""}
+                    {open.export.sentAt ? ` · e-mailed ${when(open.export.sentAt)}` : ""}
+                    {open.export.downloadCount ? ` · downloaded ${open.export.downloadCount} time(s), last ${when(open.export.lastDownloadedAt)}` : ""}
+                    {open.export.error ? <span className="block text-destructive">{open.export.error}</span> : null}
+                  </p>
+                )}
+                {canWrite && open.status === "IN_PROGRESS" && open.identityVerifiedAt && (
+                  <div className="flex flex-wrap gap-2">
+                    {open.export?.linkAvailable && (
+                      <>
+                        <Button size="sm" onClick={() => void exportAction("send")} disabled={pending || !open.subjectEmail} title={open.subjectEmail ? undefined : "No e-mail on this request: copy the link instead"}>
+                          E-mail link to the person
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => void exportAction("link")} disabled={pending}>Show link</Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <a href={`/api/platform/dsr/${open.id}/export/download?e=${encodeURIComponent(open.export.id)}`}>Download</a>
+                        </Button>
+                      </>
+                    )}
+                    {open.export?.status !== "QUEUED" && open.export?.status !== "RUNNING" && (
+                      <Button size="sm" variant="ghost" onClick={() => void exportAction("build")} disabled={pending}>{open.export ? "Build again" : "Build now"}</Button>
+                    )}
+                    {(open.export?.status === "QUEUED" || open.export?.status === "RUNNING") && (
+                      <Button size="sm" variant="ghost" onClick={() => void show(open.id)} disabled={pending}>Refresh</Button>
+                    )}
+                  </div>
+                )}
+                {exportLink && (
+                  <div className="space-y-1">
+                    <Label htmlFor="d-export-link">Signed link (works until {when(exportLink.expiresAt)})</Label>
+                    <Input id="d-export-link" readOnly className="font-mono text-xs" value={exportLink.url} onFocus={(e) => e.currentTarget.select()} />
+                  </div>
+                )}
+              </div>
+            )}
             {canWrite && open.type === "DELETE" && open.status === "IN_PROGRESS" && open.identityVerifiedAt && (
               <div className="space-y-2 rounded-md border border-destructive/40 p-3">
                 <p className="font-medium">Erase personal data</p>
-                <p className="text-muted-foreground">Blanks names, e-mails and phones on the records found and switches those logins off. Invoices, payments, ledger, fuel records and the audit log are kept. Workspace owners must hand over ownership first.</p>
+                <p className="text-muted-foreground">Blanks names, e-mails and phones on the records found (including customer team members and drivers, transporter portal members and party contacts), deletes their stored KYC documents and photos, and switches those logins off. Record ids, invoices, payments, ledger, fuel records and the audit log are kept. Workspace owners must hand over ownership first.</p>
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="space-y-1">
                     <Label htmlFor="d-erase-ref">Type {open.reference} to confirm</Label>

@@ -407,6 +407,8 @@ import * as tenantUserScopedLimits from "@/app/api/tenant/users/[id]/approval-li
 import * as tenantUserScopedLimitRemove from "@/app/api/tenant/users/[id]/approval-limits/[limitId]/route";
 import * as consoleStaffRoleReapply from "@/app/api/platform/users/role-drift/reapply/route";
 import * as consoleStaffOpenWork from "@/app/api/platform/users/[id]/open-work/route";
+import * as conDsrExport from "@/app/api/platform/dsr/[id]/export/route";
+import * as conDsrExportDownload from "@/app/api/platform/dsr/[id]/export/download/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -933,4 +935,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/users/[id]/approval-limits/[limitId]", tag: "Workspace", summary: "Remove a category or station approval limit (owner, fresh code, ID-002)", spec: tenantUserScopedLimitRemove.DELETE.spec },
   { method: "POST", path: "/platform/users/role-drift/reapply", tag: "Console", summary: "Re-apply the recorded template or named role preset to several console staff; each item checked against the shown difference (ID-007)", spec: consoleStaffRoleReapply.POST.spec },
   { method: "GET", path: "/platform/users/[id]/open-work", tag: "Console", summary: "Open support tickets and data requests a console staff member holds, and who can take them over (ID-006)", spec: consoleStaffOpenWork.GET.spec },
+  { method: "POST", path: "/platform/dsr/[id]/export", tag: "Console", summary: "Copy of a person's data for an export request: build it, e-mail the signed 7-day link, or show the link (Q4, step-up to send, audited)", spec: conDsrExport.POST.spec },
+  { method: "GET", path: "/platform/dsr/[id]/export/download", tag: "Console", summary: "Download the copy of a person's data: signed link (no sign-in, 7 days) or console staff (Q4, audited)", spec: conDsrExportDownload.GET.spec },
 ];

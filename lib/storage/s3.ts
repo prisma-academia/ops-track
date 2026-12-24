@@ -193,6 +193,13 @@ export async function uploadPrivateExport(input: { tenantId: string; body: Buffe
   return { key };
 }
 
+/** Q4 follow-up (CON-012): a data subject export archive, private bucket only (console-owned, not under a workspace). */
+export async function uploadPrivateDsrExport(input: { body: Buffer }): Promise<{ key: string }> {
+  const key = `platform/dsr-export/${randomBytes(12).toString("hex")}.zip`;
+  await getClient().send(new PutObjectCommand({ Bucket: privateBucket(), Key: key, ContentType: "application/zip", Body: input.body }));
+  return { key };
+}
+
 /** A link that opens a private object for a few minutes. */
 export async function presignPrivateGet(key: string, expiresIn = 300): Promise<string> {
   return getSignedUrl(getPresignClient(), new GetObjectCommand({ Bucket: privateBucket(), Key: key }), { expiresIn });

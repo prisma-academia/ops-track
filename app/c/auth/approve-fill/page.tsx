@@ -11,7 +11,8 @@ export const metadata = { title: "Approve a fill" };
 const CLOSED: Record<Exclude<FillLinkView["state"], "open">, string> = {
   used: "This link has already been used.",
   expired: "This request has expired. Ask the station to send it again.",
-  decided: "This fill has already been decided.",
+  decided: "This fill has already been decided, by someone on your account, in the portal or by the station.",
+  revoked: "This link no longer works: you can no longer approve fills on this account. Ask your account admin.",
 };
 
 /**
@@ -45,6 +46,7 @@ export default async function ApproveFillPage({ searchParams }: { searchParams: 
               <dt className="text-muted-foreground">Amount</dt><dd className="font-semibold tabular-nums">{formatMoney(link.fill.totalAmount)}</dd>
               <dt className="text-muted-foreground">Asked</dt><dd>{formatDateTime(link.fill.requestedAt, timeZone)}</dd>
               <dt className="text-muted-foreground">Link works until</dt><dd>{formatDateTime(link.expiresAt, timeZone)}</dd>
+              {link.sentTo ? <><dt className="text-muted-foreground">Sent to</dt><dd>{link.sentTo}</dd></> : null}
             </dl>
           ) : null}
           {link && link.state === "open" && token ? <ApproveFillForm token={token} /> : null}

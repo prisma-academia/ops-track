@@ -25,6 +25,10 @@ type Policy = {
   /** Q2 / R2-1: VAT reversal on write-offs (off by default); credit notes always reverse VAT. */
   invoicing?: { reverseVatOnWriteOff: boolean };
   fills: { voidSecondPersonAmount: number };
+  /** Q2: VAT reversal on write-offs and credit notes (off by default). */
+  invoicing?: { reverseVatOnCredit: boolean };
+  /** COM-005: offlineAllowanceHours (older saved policies come back with the default 6). */
+  fills: { voidSecondPersonAmount: number; offlineAllowanceHours?: number };
   litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
@@ -169,8 +173,13 @@ export function PolicySettings() {
             onChange={(v) => setPolicy({ ...policy, cash: { lodgementConfirmDays: v } })} />
           <div className="flex flex-col gap-1">
             <Num id="fill-void" label="Client fill voids above this amount need a second person (owners excepted; 0 = never)" step="10000" suffix="₦" value={policy.fills.voidSecondPersonAmount}
-              onChange={(v) => setPolicy({ ...policy, fills: { voidSecondPersonAmount: v } })} />
+              onChange={(v) => setPolicy({ ...policy, fills: { ...policy.fills, voidSecondPersonAmount: v } })} />
             <p className="text-xs text-muted-foreground">Only the owner can void a fill once its station day has been submitted.</p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Num id="offline-hours" label="Offline allowances for prepaid clients last this many hours on a station device" step="1" suffix="hours" value={policy.fills.offlineAllowanceHours ?? 6}
+              onChange={(v) => setPolicy({ ...policy, fills: { ...policy.fills, offlineAllowanceHours: v } })} />
+            <p className="text-xs text-muted-foreground">1 to 24 hours. A fill captured after its allowance expired is still recorded and charged, and raises an offline client fill exception.</p>
           </div>
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}

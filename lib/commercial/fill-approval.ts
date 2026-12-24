@@ -12,7 +12,7 @@ import { emailBrandFromTenant } from "@/lib/email/branding";
 import { isFeatureEnabled } from "@/lib/ops/flags";
 import { toWhatsAppNumber, whatsappAdapter } from "@/lib/comms/whatsapp";
 import { whatsappText } from "@/lib/notifications/phone-channels";
-import { fillApproveLinkUrl, issueFillApproveLink } from "./fill-approve-link";
+import { closeFillApproveLinks, fillApproveLinkUrl, fillApprovers, issueFillApproveLink } from "./fill-approve-link";
 
 /**
  * COM-002 (L14 FuelAuthorisation): a fill that needs the client admin's OK.
@@ -48,38 +48,46 @@ const orderSelect = {
 export async function askClientToApprove(orderId: string) {
   const o = await prisma.clientFuelOrder.findFirst({ where: { id: orderId }, select: { ...orderSelect, client: { select: { email: true, phone: true, companyName: true, firstName: true, billingModel: true } }, tenant: { select: { name: true, slug: true, settingsJson: true } } } });
   if (!o || o.status !== "PENDING_APPROVAL") return;
-  let url: string | null = null;
-  try {
-    const link = await issueFillApproveLink({ id: o.id, tenantId: o.tenantId, clientId: o.clientId, createdAt: o.createdAt });
-    url = fillApproveLinkUrl(o.tenant.slug, link.raw);
-  } catch (err) {
-    logger.warn({ err, orderId }, "fill_approve_link_failed");
-  }
+  // R2-3: one link each for the account login and every active member who may approve.
+  let approvers = await fillApprovers(o.tenantId, o.clientId).catch((err) => {
+    logger.warn({ err, orderId }, "fill_approvers_failed");
+    return [];
+  });
+  if (!approvers.length) approvers = [{ loginId: o.clientId, memberId: null, role: "OWNER", email: o.client.email, name: o.client.companyName || o.client.firstName || "there", phone: o.client.phone ?? null }];
   const title = `${o.driver.fullName} is waiting at ${o.station.name}`;
-  const body = `${Number(o.liters)} L of ${o.productType} for ${o.vehicle.plateNumber}, ${formatMoney(Number(o.totalAmount))} at ₦${Number(o.pricePerLiter)}/L.\n${url ? "Approve or decline it from the link (it works once)" : "Approve or decline it in your client portal under Fuel orders"}. It expires after ${APPROVAL_TTL_MINUTES} minutes.`;
-  try {
-    await sendEmail({
-      to: o.client.email,
-      subject: `Approve a fill: ${o.vehicle.plateNumber}, ${Number(o.liters)} L ${o.productType}`,
-      html: notificationEmail({
-        name: o.client.companyName || o.client.firstName || "there",
-        title,
-        body,
-        moduleLabel: o.tenant.name,
-        brand: emailBrandFromTenant(o.tenant),
-        action: url ? { label: "Approve or decline", url } : null,
-      }),
-    });
-  } catch (err) {
-    // The order is already recorded; the client can still find it in the portal.
-    logger.warn({ err, orderId }, "fill_approval_email_failed");
+  const subject = `Approve a fill: ${o.vehicle.plateNumber}, ${Number(o.liters)} L ${o.productType}`;
+  const others = approvers.length > 1 ? " Others on your account got the same request; the first answer counts." : "";
+  const bodyFor = (url: string | null) =>
+    `${Number(o.liters)} L of ${o.productType} for ${o.vehicle.plateNumber}, ${formatMoney(Number(o.totalAmount))} at ₦${Number(o.pricePerLiter)}/L.\n${url ? "Approve or decline it from the link (it works once)" : "Approve or decline it in your client portal under Fuel orders"}. It expires after ${APPROVAL_TTL_MINUTES} minutes.${others}`;
+  const brand = emailBrandFromTenant(o.tenant);
+  let whatsapp: { phone: string; body: string; url: string | null } | null = null;
+  for (const a of approvers) {
+    let url: string | null = null;
+    try {
+      const link = await issueFillApproveLink({ id: o.id, tenantId: o.tenantId, clientId: o.clientId, createdAt: o.createdAt }, a.loginId);
+      url = fillApproveLinkUrl(o.tenant.slug, link.raw);
+    } catch (err) {
+      logger.warn({ err, orderId, loginId: a.loginId }, "fill_approve_link_failed");
+    }
+    const body = bodyFor(url);
+    if (a.phone && !whatsapp) whatsapp = { phone: a.phone, body, url };
+    try {
+      await sendEmail({
+        to: a.email,
+        subject,
+        html: notificationEmail({ name: a.name, title, body, moduleLabel: o.tenant.name, brand, action: url ? { label: "Approve or decline", url } : null }),
+      });
+    } catch (err) {
+      // The order is already recorded; the client can still find it in the portal.
+      logger.warn({ err, orderId, loginId: a.loginId }, "fill_approval_email_failed");
+    }
   }
-  const to = toWhatsAppNumber(o.client.phone);
+  const to = whatsapp ? toWhatsAppNumber(whatsapp.phone) : null;
   const adapter = whatsappAdapter();
-  if (!to || !adapter) return;
+  if (!whatsapp || !to || !adapter) return;
   try {
     if (!(await isFeatureEnabled(o.tenantId, "whatsapp"))) return;
-    await adapter.sendText(to, whatsappText(`Approve a fill: ${o.vehicle.plateNumber}`, `${title}.\n${body}${url ? `\n${url}` : ""}`));
+    await adapter.sendText(to, whatsappText(`Approve a fill: ${o.vehicle.plateNumber}`, `${title}.\n${whatsapp.body}${whatsapp.url ? `\n${whatsapp.url}` : ""}`));
   } catch (err) {
     logger.warn({ err, orderId }, "fill_approval_whatsapp_failed");
   }
@@ -95,7 +103,8 @@ const expired = (o: { createdAt: Date; decidedAt: Date | null }, now: Date) =>
   now.getTime() - (o.decidedAt ?? o.createdAt).getTime() > APPROVAL_TTL_MINUTES * 60_000;
 
 /** The client admin approves or declines (from the client portal). */
-export async function decideFill(input: { tenantId: string; clientId: string; orderId: string; approve: boolean; note?: string; now?: Date }) {
+/** `actorId`: the login that decided (account id or member id, COM-003); defaults to the account. */
+export async function decideFill(input: { tenantId: string; clientId: string; orderId: string; approve: boolean; note?: string; now?: Date; actorId?: string }) {
   const now = input.now ?? new Date();
   const o = await load(input.tenantId, input.orderId);
   if (o.clientId !== input.clientId) throw new DomainError(404, "not_found", "Fuel order not found.");
@@ -105,7 +114,9 @@ export async function decideFill(input: { tenantId: string; clientId: string; or
   return prisma.$transaction(async (tx) => {
     const n = await tx.clientFuelOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, decidedAt: now, decisionNote: input.note?.trim() || null } });
     if (!n.count) throw new DomainError(409, "invalid_transition", "Someone else has just acted on this fill.");
-    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action, fromState: o.status, toState: to, actorId: input.clientId, reason: input.note?.trim() || null });
+    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action, fromState: o.status, toState: to, actorId: input.actorId ?? input.clientId, reason: input.note?.trim() || null });
+    // R2-3: the first decision wins; the other approvers' links stop working.
+    await closeFillApproveLinks(tx, input.tenantId, o.id, now);
     return { id: o.id, status: to };
   });
 }
@@ -138,6 +149,7 @@ export async function cancelFill(input: { tenantId: string; orderId: string; act
     const n = await tx.clientFuelOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, decisionNote: input.reason!.trim() } });
     if (!n.count) throw new DomainError(409, "invalid_transition", "Someone else has just acted on this fill.");
     await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "cancel", fromState: o.status, toState: to, actorId: input.actorId, reason: input.reason!.trim() });
+    await closeFillApproveLinks(tx, input.tenantId, o.id);
     return { id: o.id, status: to };
   });
 }
@@ -165,6 +177,7 @@ export async function expireStaleApprovals(now = new Date()) {
       const n = await tx.clientFuelOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: "CANCELLED", decisionNote: FILL_EXPIRED_NOTE } });
       if (!n.count) return false;
       await recordTransition(tx, { tenantId: o.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "expire", fromState: o.status, toState: "CANCELLED", actorId: "system:fill-expiry", reason: FILL_EXPIRED_NOTE });
+      await closeFillApproveLinks(tx, o.tenantId, o.id, now);
       return true;
     });
     if (done) expired++;

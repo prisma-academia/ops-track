@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db/client";
 import { getActivityStatus } from "@/lib/activity/status";
 import { formatLitres, formatMoney } from "@/lib/format";
 
+const CLIENT_ROLE_LABEL: Record<string, string> = { ADMIN: "client admin", FINANCE: "client finance", VIEWER: "client viewer" };
+
 export async function resolveActivityLogRows(rows: any[]) {
   if (!rows || rows.length === 0) return [];
 
@@ -32,6 +34,12 @@ export async function resolveActivityLogRows(rows: any[]) {
   const ticketIds = Array.from(new Set(rows.filter((r) => r.targetType === "Ticket" && r.targetId).map((r) => r.targetId as string)));
   const waybillIds = Array.from(new Set(rows.filter((r) => r.targetType === "Waybill" && r.targetId).map((r) => r.targetId as string)));
 
+  // COM-003: a CLIENT actor is the account's own login (a client id) or a team member (a ClientMember id).
+  const clientActorIds = Array.from(new Set([
+    ...rows.filter((r) => r.actorType === "CLIENT" && r.actorId).map((r) => r.actorId as string),
+    ...rows.filter((r) => (r.targetType === "Client" || r.targetType === "ClientMember") && r.targetId).map((r) => r.targetId as string),
+  ]));
+
   const allUserIds = Array.from(new Set([...tenantUserIds, ...targetUserIds]));
 
   const [
@@ -56,6 +64,8 @@ export async function resolveActivityLogRows(rows: any[]) {
     waybills,
     roleTemplates,
     targetTenants,
+    clientAccounts,
+    clientMembers,
   ] = await Promise.all([
     allUserIds.length > 0
       ? prisma.tenantUser.findMany({ where: { id: { in: allUserIds } }, select: { id: true, firstName: true, lastName: true, email: true } })
@@ -143,6 +153,12 @@ export async function resolveActivityLogRows(rows: any[]) {
           select: { id: true, name: true, slug: true },
         })
       : [],
+    clientActorIds.length > 0
+      ? prisma.client.findMany({ where: { id: { in: clientActorIds } }, select: { id: true, companyName: true, firstName: true, lastName: true, email: true } })
+      : [],
+    clientActorIds.length > 0
+      ? prisma.clientMember.findMany({ where: { id: { in: clientActorIds } }, select: { id: true, fullName: true, email: true, role: true, client: { select: { companyName: true, email: true } } } })
+      : [],
   ]);
 
   const userMap = new Map(users.map((u) => [u.id, u]));
@@ -167,6 +183,8 @@ export async function resolveActivityLogRows(rows: any[]) {
   const waybillMap = new Map(waybills.map((w) => [w.id, w]));
   const roleTemplateMap = new Map(roleTemplates.map((rt) => [rt.id, rt]));
   const targetTenantMap = new Map(targetTenants.map((tt) => [tt.id, tt]));
+  const clientActorMap = new Map(clientAccounts.map((c) => [c.id, c]));
+  const clientMemberMap = new Map(clientMembers.map((m) => [m.id, m]));
 
   return rows.map((r) => {
     let actorDisplay = null;
@@ -179,6 +197,16 @@ export async function resolveActivityLogRows(rows: any[]) {
       const pu = platformUserMap.get(r.actorId);
       if (pu) {
         actorDisplay = `${pu.firstName || ""} ${pu.lastName || ""}`.trim() || pu.email;
+      }
+    } else if (r.actorType === "CLIENT" && r.actorId) {
+      // COM-003: members show by name with their account and role; the account's own login by company.
+      const m = clientMemberMap.get(r.actorId);
+      const c = m ? null : clientActorMap.get(r.actorId);
+      if (m) {
+        actorDisplay = `${m.fullName || m.email} (${m.client.companyName || m.client.email}, ${CLIENT_ROLE_LABEL[m.role] ?? m.role})`;
+      } else if (c) {
+        const person = `${c.firstName || ""} ${c.lastName || ""}`.trim();
+        actorDisplay = `${c.companyName || person || c.email} (client account owner)`;
       }
     } else if (r.actorType === "SYSTEM") {
       actorDisplay = "System Workflow";
@@ -253,6 +281,12 @@ export async function resolveActivityLogRows(rows: any[]) {
       } else if (r.targetType === "Tenant") {
         const tt = targetTenantMap.get(r.targetId);
         if (tt) targetDisplay = `Tenant: ${tt.name} (${tt.slug})`;
+      } else if (r.targetType === "Client") {
+        const c = clientActorMap.get(r.targetId);
+        if (c) targetDisplay = `Client: ${c.companyName || `${c.firstName || ""} ${c.lastName || ""}`.trim() || c.email}`;
+      } else if (r.targetType === "ClientMember") {
+        const m = clientMemberMap.get(r.targetId);
+        if (m) targetDisplay = `Client user: ${m.fullName || m.email} (${m.client.companyName || m.client.email})`;
       }
     }
 

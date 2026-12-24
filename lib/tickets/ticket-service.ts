@@ -26,6 +26,7 @@ export const CATEGORY_TITLES: Record<string, string> = {
   INCIDENT_REPORT: "Incident report",
   OTHER: "Station ticket",
   INVENTORY_VARIANCE: "Inventory variance",
+  OFFLINE_CLIENT_FILL: "Offline client fill",
 };
 
 function originStory(ticket: {

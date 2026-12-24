@@ -1178,6 +1178,8 @@ enum TicketCategory {
   CASH_DISCREPANCY
   INCIDENT_REPORT
   OTHER
+  /// COM-005: a client fill recorded offline that broke its allowance or a check (overdraw, expiry, driver check).
+  OFFLINE_CLIENT_FILL
 }
 
 enum StationRole {
@@ -5654,7 +5656,9 @@ model ActionLink {
   id        String    @id @default(uuid())
   tenantId  String
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// TenantUser the link was issued to (plain id, like NotificationDelivery).
+  /// The login the link was issued to (plain id, like NotificationDelivery): a
+  /// TenantUser id, or for kind "client-fill.review" the client account id
+  /// (account owner) or a ClientMember id (R2-3).
   userId    String
   /// What the link acts on, e.g. "expense.review".
   kind      String

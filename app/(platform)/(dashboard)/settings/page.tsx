@@ -10,6 +10,7 @@ import { ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_INFO, staffRoleLabel } from "@/lib/a
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { allowlistActive, getConsoleSecurity, getLegalDocuments, integrationStatus, LEGAL_DOC_LABELS, LEGAL_DOCS, mfaRequiredFor } from "@/lib/platform/console-settings";
 import { legalAcceptanceCounts, versionInForce } from "@/lib/legal/acceptance";
+import { acceptanceRequiredFrom, LEGAL_ACCEPTANCE_GRACE_DAYS } from "@/lib/legal/acceptance-shared";
 import { currentPlatformSessionId, listStaffSessions } from "@/lib/platform/staff-sessions";
 import { SecurityForm, LegalVersionForm, StaffSessionsTable } from "./forms";
 
@@ -110,6 +111,7 @@ export default async function PlatformSettingsPage() {
                 {current ? (
                   <>
                     <p className="mt-1">Version <span className="font-medium">{current.version}</span>, in effect from {current.effectiveFrom}</p>
+                    <p className="text-xs text-muted-foreground">Owners must accept it from {acceptanceRequiredFrom(current.effectiveFrom)} to open billing and settings</p>
                     {inForce && inForce.version !== current.version ? <p className="text-xs text-muted-foreground">Not in effect yet. In force now: {inForce.version}</p> : null}
                     <p className="mt-1 text-xs">
                       Accepted by <span className="font-medium">{accepted(d, current.version)}</span> of {acceptances.activeWorkspaces} active workspaces
@@ -130,7 +132,7 @@ export default async function PlatformSettingsPage() {
           })}
         </div>
         <LegalVersionForm />
-        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Once a version is in force, each workspace owner is asked to accept it in the app; who accepted, when and from which address is kept.</p>
+        <p className="text-xs text-muted-foreground">Versions are only added, never edited. Once a version is in force, each workspace owner is asked to accept it in the app, and after {LEGAL_ACCEPTANCE_GRACE_DAYS} days billing and settings open only once it is accepted; who accepted, when and from which address is kept.</p>
       </Card>
 
       <Card className="p-6 space-y-4">

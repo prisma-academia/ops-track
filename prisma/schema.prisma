@@ -237,7 +237,6 @@ model Tenant {
   pendingClientRegistrations PendingClientRegistration[]
   roleTemplates              RoleTemplate[]
   templates                  Template[]
-  activityLogs               ActivityLog[]
   organizations              Organization[]
   stations                   Station[]
   tanks                      Tank[]
@@ -869,8 +868,8 @@ model Permission {
 
 model ActivityLog {
   id              String    @id @default(cuid())
+  /// Q13 (CON-012/TEN-004): plain column, no foreign key, so audit rows keep the workspace id after the workspace is deleted.
   tenantId        String?
-  tenant          Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   actorType       ActorType
   actorId         String?
   module          AppModule @default(STATION)
@@ -5139,6 +5138,8 @@ model RetainedBillingInvoice {
   number            String?   @unique
   formerTenantId    String
   buyerLabel        String
+  /// Q4: the buyer TIN, kept only when the retention policy keeps buyer identity (tax rules need it); null otherwise.
+  buyerTin          String?
   kind              String
   status            String
   currency          String    @default("NGN")

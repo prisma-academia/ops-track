@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { invalidateTenantAccess } from "@/lib/billing/access";
 import { deleteObject, s3Configured } from "@/lib/storage/s3";
 import { invalidateTenant } from "./gate-cache";
+import { getRetentionPolicy } from "@/lib/platform/dsr-retention-policy";
 
 /**
  * TEN-004: carrying out a scheduled workspace deletion (L1: PENDING_DELETION
@@ -80,6 +81,8 @@ export async function deleteDueTenants(now = new Date()) {
     take: BATCH,
   });
   const report = { due: due.length, deleted: 0, failed: 0, skipped: 0, closedNoticesSent: 0, retainedInvoicesPurged: 0 };
+  // Q4: buyer name and TIN stay on kept invoices only if the console policy says tax rules need them.
+  const buyer = due.length ? { keepBuyerIdentity: (await getRetentionPolicy()).keepBuyerIdentityOnRetainedInvoices } : { keepBuyerIdentity: false };
   for (const t of due) {
     const c = await claim(t, now);
     if (!c) {
@@ -89,7 +92,7 @@ export async function deleteDueTenants(now = new Date()) {
     try {
       // Read before the purge: once it commits, the owners' rows are gone.
       const owners = await prisma.tenantUser.findMany({ where: { tenantId: t.id, isOwner: true, status: "ACTIVE" }, select: { email: true, firstName: true } });
-      const r = await purgeTenant(t.id, now);
+      const r = await purgeTenant(t.id, now, buyer);
       if (!r.deleted) {
         // Cancelled or restored meanwhile: nothing was removed.
         await prisma.tenantDeletion.delete({ where: { id: c.id } });
@@ -113,9 +116,9 @@ export async function deleteDueTenants(now = new Date()) {
       });
       await invalidateTenant(t.id);
       await invalidateTenantAccess(t.id);
-      await audit({ actorType: "SYSTEM", actorId: SYSTEM_ACTOR, tenantId: null, action: "tenant.deleted", targetType: "Tenant", targetId: t.id, after: { slug: t.slug, retainedInvoices: r.retainedInvoices } });
+      await audit({ actorType: "SYSTEM", actorId: SYSTEM_ACTOR, tenantId: t.id, action: "tenant.deleted", targetType: "Tenant", targetId: t.id, after: { slug: t.slug, retainedInvoices: r.retainedInvoices, buyerIdentityKept: buyer.keepBuyerIdentity } });
       report.deleted++;
-      report.closedNoticesSent += await sendWorkspaceClosedNotices(t.name, owners);
+      report.closedNoticesSent += await sendWorkspaceClosedNotices(t.name, owners, buyer.keepBuyerIdentity);
     } catch (err) {
       const message = err instanceof Error ? err.message.slice(0, 1000) : String(err);
       logger.error({ err, tenantId: t.id, attempt: c.attempts }, "tenant_deletion_failed");
@@ -132,7 +135,7 @@ export async function deleteDueTenants(now = new Date()) {
 }
 
 /** TEN-004: "your workspace is closed" to each former owner. A failed send is logged, never retried (the data is gone). */
-export function workspaceClosedEmail(workspaceName: string, name: string | null) {
+export function workspaceClosedEmail(workspaceName: string, name: string | null, keepBuyerIdentity = false) {
   return {
     subject: `${workspaceName} has been deleted`,
     html: platformNoticeEmail({
@@ -140,18 +143,20 @@ export function workspaceClosedEmail(workspaceName: string, name: string | null)
       name,
       paragraphs: [
         `The workspace ${workspaceName} was deleted today, at the end of its 30-day cooling-off period. Its data has been removed and cannot be restored.`,
-        "Issued invoices are kept, without your name, for as long as the tax rules require. Nothing else is kept.",
+        keepBuyerIdentity
+          ? "Issued invoices are kept, with the business name and tax ID the tax rules require, for as long as those rules require. Nothing else is kept."
+          : "Issued invoices are kept, without your name, for as long as the tax rules require. Nothing else is kept.",
         "If you did not expect this, contact OpsTrack support.",
       ],
     }),
   };
 }
 
-async function sendWorkspaceClosedNotices(workspaceName: string, owners: ReadonlyArray<{ email: string; firstName: string | null }>): Promise<number> {
+async function sendWorkspaceClosedNotices(workspaceName: string, owners: ReadonlyArray<{ email: string; firstName: string | null }>, keepBuyerIdentity: boolean): Promise<number> {
   let sent = 0;
   for (const o of owners) {
     try {
-      const m = workspaceClosedEmail(workspaceName, o.firstName);
+      const m = workspaceClosedEmail(workspaceName, o.firstName, keepBuyerIdentity);
       await sendEmail({ to: o.email, subject: m.subject, html: m.html });
       sent++;
     } catch (err) {

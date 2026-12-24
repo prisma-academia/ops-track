@@ -14,13 +14,17 @@ import type { Prisma } from "@/lib/generated/prisma/client";
  *   1. lock the tenant row and re-check it is PENDING_DELETION and due (a
  *      cancel that won the lock leaves nothing to do),
  *   2. copy every issued platform invoice (with its lines and payments) into
- *      RetainedBillingInvoice, buyer anonymised, kept for 6 years after the
- *      period (FIRS/NRS retention),
+ *      RetainedBillingInvoice, kept for 6 years after the period (FIRS/NRS
+ *      retention). The buyer is anonymised unless the console's retention
+ *      policy keeps the buyer's name and TIN (Q4: only if tax rules need it,
+ *      off by default; lib/platform/dsr-retention-policy.ts),
  *   3. delete rows of tenant tables that other tenant tables reference with
  *      ON DELETE RESTRICT, referencing side first (Postgres checks RESTRICT
  *      before the cascade from the tenant reaches the referencing row),
- *   4. delete the tenant; everything else cascades. ActivityLog rows stay,
- *      detached (tenantId set null by its foreign key).
+ *   4. delete the tenant; everything else cascades. ActivityLog rows stay
+ *      with their tenantId (Q13: a plain column since migration
+ *      20261231004000, no foreign key), so the audit trail still shows which
+ *      workspace each row came from.
  *   5. platform rows that hold the tenant id as a plain column (no foreign
  *      key) are removed too: outbox events (their payloads can carry names
  *      and numbers) and the console's staff notes about the workspace.
@@ -92,7 +96,10 @@ export async function purgeExpiredRetainedInvoices(now: Date, batch = 500): Prom
   return count;
 }
 
-export async function purgeTenant(tenantId: string, now: Date): Promise<PurgeResult> {
+/** Q4: what the retained invoices say about the buyer. */
+export type RetainedBuyerPolicy = { keepBuyerIdentity: boolean };
+
+export async function purgeTenant(tenantId: string, now: Date, buyer: RetainedBuyerPolicy = { keepBuyerIdentity: false }): Promise<PurgeResult> {
   return basePrisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('opstrack.ledger_purge', 'on', true), set_config('opstrack.audit_purge', 'on', true)`;
@@ -107,13 +114,21 @@ export async function purgeTenant(tenantId: string, now: Date): Promise<PurgeRes
         include: { lines: true, attempts: true },
       });
       if (invoices.length) {
+        // Q4: the buyer's name and TIN stay on kept invoices only when the policy says tax rules need them.
+        const identity = buyer.keepBuyerIdentity
+          ? {
+              name: (await tx.tenant.findFirst({ where: { id: tenantId }, select: { name: true } }))?.name ?? DELETED_BUYER_LABEL,
+              tin: (await tx.tenantTaxProfile.findFirst({ where: { tenantId }, select: { tin: true } }))?.tin ?? null,
+            }
+          : { name: DELETED_BUYER_LABEL, tin: null };
         await tx.retainedBillingInvoice.createMany({
           skipDuplicates: true,
           data: invoices.map((inv) => ({
             id: inv.id,
             number: inv.number,
             formerTenantId: tenantId,
-            buyerLabel: DELETED_BUYER_LABEL,
+            buyerLabel: identity.name,
+            buyerTin: identity.tin,
             kind: inv.kind,
             status: inv.status,
             currency: inv.currency,

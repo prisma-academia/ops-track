@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RetentionPolicyCard } from "./retention-policy-card";
 
 /** TEN-004: workspaces waiting for deletion and what the deletion job did. */
 
@@ -61,9 +62,10 @@ export function DeletionsTab({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        After the 30-day cooling-off the daily job deletes the workspace for good. Issued invoices are kept for 6 years with the buyer anonymised; the audit log keeps its rows. Until the job starts, support can still cancel the deletion from the workspace&apos;s page.
+        After the 30-day cooling-off the daily job deletes the workspace for good. Issued invoices are kept for 6 years (buyer anonymised unless the policy below keeps name and TIN); the audit log keeps its rows with the workspace id. Until the job starts, support can still cancel the deletion from the workspace&apos;s page.
         {data.enabled ? "" : " The job is switched off on this server (TENANT_HARD_DELETE), so nothing is deleted yet."}
       </p>
+      <RetentionPolicyCard canWrite={canWrite} />
       <Card>
         <CardHeader>
           <CardTitle>Waiting for deletion</CardTitle>

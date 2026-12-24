@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { ActivityTable } from "./table";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 export default async function PlatformActivityPage() {
   await requirePlatformPage(PERMISSIONS.PLATFORM_ACTIVITY_READ.key);
@@ -25,8 +26,7 @@ export default async function PlatformActivityPage() {
     prisma.activityLog.findMany({
       orderBy: { createdAt: "desc" },
       take: 25,
-      include: { tenant: { select: { name: true } } },
-    }),
+    }).then(withTenantNames),
     prisma.activityLog.count({ where: failedActivityWhere() }),
     prisma.activityLog.count({ where: { createdAt: { gte: startOfToday } } }),
     prisma.tenant.findMany({

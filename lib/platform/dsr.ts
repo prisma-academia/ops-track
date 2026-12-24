@@ -171,5 +171,7 @@ export async function findSubjectRecords(r: { tenantId: string | null; subjectEm
 export async function getDsr(id: string, now = new Date()) {
   const r = await prisma.dataSubjectRequest.findUnique({ where: { id }, include: { actions: { orderBy: { createdAt: "asc" } } } });
   if (!r) throw new DomainError(404, "not_found", "Request not found.");
-  return { ...r, overdue: isOverdue(r, now), records: await findSubjectRecords(r) };
+  // Q4: when personal data was last anonymised for this request (lib/platform/dsr-erase.ts).
+  const erased = r.actions.filter((a) => a.kind === "erased").at(-1);
+  return { ...r, overdue: isOverdue(r, now), records: await findSubjectRecords(r), erasedAt: erased?.createdAt ?? null };
 }

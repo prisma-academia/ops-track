@@ -391,6 +391,8 @@ import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route
 import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
 import * as opsTenantRestorePreview from "@/app/api/platform/operations/tenant-restore/preview/route";
 import * as opsTenantRestoreCopy from "@/app/api/platform/operations/tenant-restore/copy/route";
+import * as conDsrErase from "@/app/api/platform/dsr/[id]/erase/route";
+import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -896,4 +898,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/preview", tag: "Console", summary: "Tenant-level restore, step 1: a workspace's rows in the restored backup copy that live no longer has, per table (OPS-008)", spec: opsTenantRestorePreview.POST.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/copy", tag: "Console", summary: "Tenant-level restore, step 2: copy chosen rows of one table from the backup copy back into live (OPS-008)", spec: opsTenantRestoreCopy.POST.spec },
+  { method: "POST", path: "/platform/dsr/[id]/erase", tag: "Console", summary: "Erase a person's personal data for an open deletion request: names, e-mails and phones blanked, logins off; financial, ledger and audit rows kept (Q4, step-up, audited)", spec: conDsrErase.POST.spec },
+  { method: "GET", path: "/platform/dsr/retention-policy", tag: "Console", summary: "What is kept after erasure and workspace deletion, and whether hard delete is on (Q4/Q13)", spec: conDsrRetention.GET.spec },
+  { method: "PUT", path: "/platform/dsr/retention-policy", tag: "Console", summary: "Keep the buyer name and TIN on invoices kept after workspace deletion (owners, step-up, reason required, Q4)", spec: conDsrRetention.PUT.spec },
 ];

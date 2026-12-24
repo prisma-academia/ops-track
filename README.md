@@ -65,6 +65,39 @@ dev origin so hot reload works on every subdomain.
 To test from a phone on your network, use a wildcard DNS name for your LAN IP
 (for example `APP_DOMAIN=192-168-1-20.sslip.io:3000`) and restart the dev server.
 
+### Demo data
+
+`npm run seed:demo` writes two synthetic Nigerian demo workspaces into a
+migrated database (run `npm run db:seed` first). Everything in them is made
+up; e-mails end in `opstrack.test`.
+
+- `demo-arewa-petroleum` (http://demo-arewa-petroleum.localhost:3000): four
+  stations in Kano, Kaduna and Abuja with PMS, AGO and DPK tanks (strapping
+  charts), pumps and nozzles, supervisors, cashiers and attendants, and 120
+  days of dips, meter shifts, sales, tenders, POS and transfers, expenses,
+  lodgements, waybill receipts from Dangote and NNPC depots with small transit
+  losses, credit clients (haulage firms, schools, a hospital) with fills,
+  monthly invoices and payments (some overdue), and variance, cash-shortage
+  and equipment exceptions. Prices move over the window (PMS about ₦905 to
+  ₦1,050 a litre), with weekly patterns and Nigerian public holidays.
+- `demo-sahel-haulage` (http://demo-sahel-haulage.localhost:3000): a haulier
+  on Lagos and Port Harcourt to Kano, Kaduna and Abuja lanes with own and
+  subcontracted trucks, orders, trips with depot queues and demurrage, driver
+  advances and road expenses, incidents (one insured accident), truck
+  servicing and settlements.
+
+Journals are posted through the normal posting services, so the trial balance
+balances; day summaries, KPIs, order P&L and ageing are built by their own
+jobs. Both workspaces are on a 30-day trial. Sign in with `owner@arewa.opstrack.test`
+or `owner@sahel.opstrack.test` (the run prints every login) and the password in
+`DEMO_PASSWORD`; outside production it defaults to `OpsTrack-Demo-2026!`.
+
+Re-running deletes and recreates only those two workspaces. The script refuses
+a database that holds other workspaces unless you pass `--allow-mixed`, and
+in production it needs `--confirm <database-name>` and `DEMO_PASSWORD`.
+`--purge` deletes the demo workspaces; `--days N` changes the history length.
+Never run it against a shared database.
+
 ## Checks
 
 ```bash

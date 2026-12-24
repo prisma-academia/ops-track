@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 import { apiGet, apiPost } from "@/lib/client/api";
 import { Building2, Loader2, ChevronsUpDown } from "lucide-react";
+import { toast } from "sonner";
 
 const CURRENCIES = ["NGN", "USD", "GBP", "EUR", "KES", "GHS"];
 const DURATIONS = [
@@ -83,7 +84,7 @@ export default function RecordPaymentPage() {
       endDate: new Date(endDate).toISOString(),
     });
     setSubmitting(false);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
     router.push(`/tenants/${selectedTenant.id}?tab=controls`);
   }
 

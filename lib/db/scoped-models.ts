@@ -157,6 +157,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "AccountingExportSchedule",
   // Q1/Q2 (FIN-001/FIN-002): credit notes and write-offs on client invoices
   "ClientInvoiceAdjustment",
+  // Q6 (BIL-013): an existing subscriber's old add-on price during the 30-day notice
+  "BillingAddonPriceLock",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([
@@ -224,6 +226,7 @@ export const PLATFORM_GLOBAL: ReadonlyMap<string, string> = new Map([
   ["SupportMacro", "CON-009: console canned replies shared by all support staff"],
   ["RetainedBillingInvoice", "TEN-004: anonymised platform invoices kept for the retention period after their workspace was deleted"],
   ["BillingCoupon", "CON-004: console-managed discount codes shared by all tenants"],
+  ["BillingAddonPriceChange", "Q6 (BIL-013): console add-on price rises (catalogue history shared by all tenants)"],
 ]);
 
 export function isScopedModel(model: string | undefined): boolean {

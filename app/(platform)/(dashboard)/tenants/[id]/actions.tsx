@@ -309,7 +309,7 @@ export function CapacityControls({
   }[] = [
     { key: "maxUsers", label: "Users", used: usage.users, icon: UserGroupIcon, presets: [5, 10, 25, 50, 100, 250, 500] },
     { key: "maxStations", label: "Stations", used: usage.stations, icon: FuelStationIcon, presets: [1, 3, 5, 10, 25, 50, 100] },
-    { key: "maxOrganizations", label: "Organizations", used: usage.organizations, icon: Building02Icon, presets: [1, 3, 5, 10, 25, 50] },
+    { key: "maxOrganizations", label: "Partner organisations", used: usage.organizations, icon: Building02Icon, presets: [1, 3, 5, 10, 25, 50] },
   ];
 
   return (

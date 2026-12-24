@@ -7,6 +7,7 @@ import { addInterval, prorate, type LineInput } from "./invoice-builder";
 import { issueInvoiceTx, voidOpenUnpaidInvoices } from "./invoices";
 import { transition, type SubStatus } from "./lifecycle";
 import { enqueueBillingNotice } from "./comms";
+import { addonUnitPrices } from "./addon-price";
 
 /**
  * BIL-007/BIL-010: choosing or changing a plan. Plans change only when the
@@ -59,13 +60,16 @@ export async function subscribe(tenantId: string, planCode: string, addonChoices
     // Lock the subscription row for the rest of the transaction.
     await tx.billingSubscription.update({ where: { id: sub.id }, data: { updatedAt: now } });
 
-    const newAmount = amountOf(version.priceKobo, chosen.map((c) => ({ unit: c.addon.unitPriceKobo, quantity: c.quantity })));
+    // Q6: add-ons under a price-rise notice keep their old price for this workspace.
+    const unit = await addonUnitPrices(tx, tenantId, [...chosen.map((c) => c.addon), ...sub.items.map((i) => i.addon)], now);
+    const unitOf = (a: { id: string; unitPriceKobo: bigint }) => unit.get(a.id) ?? a.unitPriceKobo;
+    const newAmount = amountOf(version.priceKobo, chosen.map((c) => ({ unit: unitOf(c.addon), quantity: c.quantity })));
     const inPaidPeriod = sub.status === "ACTIVE" && !!sub.currentPeriodEnd && sub.currentPeriodEnd > now;
 
     if (inPaidPeriod) {
       const start = sub.currentPeriodStart ?? now;
       const end = sub.currentPeriodEnd!;
-      const currentAmount = amountOf(sub.planVersion.priceKobo, sub.items.map((i) => ({ unit: i.addon.unitPriceKobo, quantity: i.quantity })));
+      const currentAmount = amountOf(sub.planVersion.priceKobo, sub.items.map((i) => ({ unit: unitOf(i.addon), quantity: i.quantity })));
       if (newAmount <= currentAmount || version.interval !== sub.planVersion.interval) {
         await tx.billingSubscription.update({
           where: { id: sub.id },
@@ -98,7 +102,7 @@ export async function subscribe(tenantId: string, planCode: string, addonChoices
     const periodEnd = addInterval(periodStart, version.interval);
     const lines: LineInput[] = [
       { kind: "PLAN", description: `${plan.name} (${version.interval === "YEAR" ? "yearly" : "monthly"})`, quantity: 1, unitKobo: version.priceKobo },
-      ...chosen.map((c) => ({ kind: "ADDON" as const, description: c.addon.name, quantity: c.quantity, unitKobo: c.addon.unitPriceKobo })),
+      ...chosen.map((c) => ({ kind: "ADDON" as const, description: c.addon.name, quantity: c.quantity, unitKobo: unitOf(c.addon) })),
     ];
     await voidOpenUnpaidInvoices(tx, sub.id, ["SUBSCRIPTION", "RENEWAL", "PRORATION"]);
     const inv = await issueInvoiceTx(

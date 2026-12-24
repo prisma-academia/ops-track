@@ -12,10 +12,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useConfirm } from "@/components/ds/confirm-dialog";
 
 type Version = { id: string; version: number; interval: string; priceKobo: string; trialDays: number; entitlements: Record<string, unknown>; status: string };
 type Plan = { code: string; name: string; status: string; versions: Version[] };
 type Addon = { code: string; name: string; unitPriceKobo: string; entitlementKey: string; status: string };
+type AddonPriceChange = { id: string; addonCode: string; addonName: string; oldPriceKobo: string; newPriceKobo: string; effectiveAt: string; subscribersNotified: number; createdAt: string };
+type PriceChangeResult = { raised: boolean; subscribersNotified: number; effectiveAt: string | null } | null;
 type Exception = {
   id: string;
   type: string;
@@ -39,7 +42,7 @@ type Overview = {
     openExceptions: number;
   };
   exceptions: Exception[];
-  catalogue: { plans: Plan[]; addons: Addon[] };
+  catalogue: { plans: Plan[]; addons: Addon[]; addonPriceChanges?: AddonPriceChange[] };
   deadEvents: Array<{ id: string; type: string; tenantId: string | null; attempts: number; lastError: string | null; occurredAt: string }>;
 };
 
@@ -345,6 +348,7 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
       alive = false;
     };
   }, [apply]);
+  const [confirm, confirmDialog] = useConfirm();
 
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const m = data.metrics;
@@ -356,8 +360,33 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
     await load();
   }
 
+  /** Q6: a rise is announced to current holders and reaches them after 30 days. */
+  async function setAddonPrice(a: Addon) {
+    const v = window.prompt(`New price for ${a.name} in naira`);
+    const kobo = v ? toKobo(v) : null;
+    if (!kobo) return;
+    if (BigInt(kobo) > BigInt(a.unitPriceKobo)) {
+      const ok = await confirm({
+        title: `Raise ${a.name} to ${naira(kobo)}?`,
+        description: "New subscribers pay the new price now. Every workspace that already has this add-on is e-mailed today and keeps the current price for 30 days.",
+        confirmLabel: "Raise price and notify",
+      });
+      if (!ok) return;
+    }
+    const r = await apiPatch<{ priceChange: PriceChangeResult }>(`/api/platform/billing/addons/${a.code}`, { unitPriceKobo: kobo });
+    if (r.error) return void toast.error(r.error.message);
+    const pc = r.data?.priceChange;
+    toast.success(
+      pc?.raised
+        ? `Price raised. ${pc.subscribersNotified} workspace${pc.subscribersNotified === 1 ? "" : "s"} notified; they pay it from ${pc.effectiveAt ? new Date(pc.effectiveAt).toDateString() : "30 days on"}.`
+        : "Price updated.",
+    );
+    await load();
+  }
+
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-wrap gap-2 text-sm">
         <Badge variant={data.selfServeEnabled ? "secondary" : "outline"}>Self-serve billing {data.selfServeEnabled ? "on" : "off"}</Badge>
         <Badge variant={data.yusrConfigured ? "secondary" : "destructive"}>Yusr {data.yusrConfigured ? `configured (${data.yusrMode})` : "not configured"}</Badge>
@@ -510,11 +539,7 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          const v = window.prompt(`New price for ${a.name} in naira`);
-                          const kobo = v ? toKobo(v) : null;
-                          if (kobo) void act(`/api/platform/billing/addons/${a.code}`, { unitPriceKobo: kobo }, "Price updated.", "patch");
-                        }}
+                        onClick={() => void setAddonPrice(a)}
                       >
                         Set price
                       </Button>
@@ -526,6 +551,24 @@ export function BillingConsole({ canWrite }: { canWrite: boolean }) {
                 </li>
               ))}
             </ul>
+            {data.catalogue.addonPriceChanges?.length ? (
+              <div className="mt-4 border-t pt-3">
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Price rises (existing subscribers pay them from the date shown)</p>
+                <ul className="space-y-1 text-xs">
+                  {data.catalogue.addonPriceChanges.map((c) => (
+                    <li key={c.id} className="flex flex-wrap gap-2">
+                      <span>{c.addonName}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {naira(c.oldPriceKobo)} → {naira(c.newPriceKobo)}
+                      </span>
+                      <span className="text-muted-foreground">
+                        from {new Date(c.effectiveAt).toDateString()} · {c.subscribersNotified} notified
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </div>
         </CardContent>
       </Card>

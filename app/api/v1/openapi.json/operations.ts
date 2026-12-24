@@ -396,6 +396,7 @@ import * as tenantMfaPolicy from "@/app/api/tenant/mfa/policy/route";
 import * as conSupportSessionUsers from "@/app/api/platform/impersonations/users/route";
 import * as conDsrErase from "@/app/api/platform/dsr/[id]/erase/route";
 import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route";
+import * as tenantWorkspaceModules from "@/app/api/tenant/workspace/modules/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -908,4 +909,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/platform/dsr/[id]/erase", tag: "Console", summary: "Erase a person's personal data for an open deletion request: names, e-mails and phones blanked, logins off; financial, ledger and audit rows kept (Q4, step-up, audited)", spec: conDsrErase.POST.spec },
   { method: "GET", path: "/platform/dsr/retention-policy", tag: "Console", summary: "What is kept after erasure and workspace deletion, and whether hard delete is on (Q4/Q13)", spec: conDsrRetention.GET.spec },
   { method: "PUT", path: "/platform/dsr/retention-policy", tag: "Console", summary: "Keep the buyer name and TIN on invoices kept after workspace deletion (owners, step-up, reason required, Q4)", spec: conDsrRetention.PUT.spec },
+  { method: "GET", path: "/tenant/workspace/modules", tag: "Workspace", summary: "The workspace's modules: on, included in the plan but off, or locked by the plan (Q21)", spec: tenantWorkspaceModules.GET.spec },
+  { method: "POST", path: "/tenant/workspace/modules", tag: "Workspace", summary: "Owner switches on a module the plan includes (audited; 402 when the plan lacks it) (Q21)", spec: tenantWorkspaceModules.POST.spec },
 ];

@@ -281,6 +281,7 @@ model Tenant {
   truckMaintenance         TruckMaintenanceHistory[]
   billingSubscription      BillingSubscription?
   billingSubItems          BillingSubscriptionItem[]
+  billingAddonPriceLocks   BillingAddonPriceLock[]
   billingInvoices          BillingInvoice[]
   billingInvoiceLines      BillingInvoiceLine[]
   billingAttempts          BillingPaymentAttempt[]
@@ -3214,10 +3215,50 @@ model BillingAddon {
   entitlementKey String
   status         BillingCatalogStatus      @default(DRAFT)
   items          BillingSubscriptionItem[]
+  priceChanges   BillingAddonPriceChange[]
+  priceLocks     BillingAddonPriceLock[]
   createdAt      DateTime                  @default(now())
   updatedAt      DateTime                  @updatedAt
 
   @@map("billing_addons")
+}
+
+/// Q6 (BIL-013): an add-on price rise. Existing subscribers are e-mailed and keep
+/// the old price until effectiveAt (30 days on); new subscribers pay the new price.
+model BillingAddonPriceChange {
+  id                  String                  @id @default(cuid())
+  addonId             String
+  addon               BillingAddon            @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  oldPriceKobo        BigInt
+  newPriceKobo        BigInt
+  effectiveAt         DateTime
+  /// Workspaces that held the add-on when the rise was announced (each got a lock and a notice).
+  subscribersNotified Int                     @default(0)
+  createdById         String?
+  createdAt           DateTime                @default(now())
+  locks               BillingAddonPriceLock[]
+
+  @@index([addonId, effectiveAt])
+  @@map("billing_addon_price_changes")
+}
+
+/// Q6: one existing subscriber's old add-on price, kept until lockedUntil.
+/// With several rises pending, the lock that ends first sets the price.
+model BillingAddonPriceLock {
+  id            String                  @id @default(cuid())
+  tenantId      String
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  addonId       String
+  addon         BillingAddon            @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  priceChangeId String
+  priceChange   BillingAddonPriceChange @relation(fields: [priceChangeId], references: [id], onDelete: Cascade)
+  unitPriceKobo BigInt
+  lockedUntil   DateTime
+  createdAt     DateTime                @default(now())
+
+  @@unique([tenantId, priceChangeId])
+  @@index([tenantId, addonId, lockedUntil])
+  @@map("billing_addon_price_locks")
 }
 
 model BillingSubscription {

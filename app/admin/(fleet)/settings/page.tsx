@@ -18,6 +18,7 @@ import { Suspense } from "react";
 import { SettingsPageTabs } from "./settings-page-tabs";
 import { FleetSettingsSection } from "./fleet-settings-section";
 import { PolicySettings } from "@/components/settings/policy-settings";
+import { WorkspaceModules } from "@/components/billing/workspace-modules";
 
 function textOrFallback(value: string | null | undefined) {
   const trimmed = value?.trim();
@@ -174,6 +175,9 @@ export default async function TenantSettingsProfilePage({
               </div>
             </CardContent>
           </Card>
+
+          {/* Q21: owners switch on included modules here or in Billing. */}
+          {actor.isOwner ? <WorkspaceModules showPlansLink /> : null}
 
           <Card>
             <CardHeader>

@@ -103,7 +103,8 @@ export async function POST(request: Request) {
       throw new DomainError(409, "slug_taken", "Organization slug is already in use for this tenant.");
     }
 
-    await assertTenantCapacity(actor.tenantId, "organizations");
+    // Q22: only partner (EXTERNAL) organisations count against the limit.
+    if (body.type === "EXTERNAL") await assertTenantCapacity(actor.tenantId, "organizations");
 
     const org = await prisma.organization.create({
       data: {

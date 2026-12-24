@@ -471,6 +471,8 @@ export const ERROR_CATALOGUE = {
   dsr_not_erasable: 409,
   /** Q4: a workspace owner or console owner is not erased until ownership is handed over. */
   dsr_erase_owner: 409,
+  // Q21: owner switches on a module (unknown module name)
+  invalid_module: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

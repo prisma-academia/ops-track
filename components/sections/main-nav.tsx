@@ -53,7 +53,7 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
-import { Activity as Activity01Icon, ChartNoAxesCombined as Activity02Icon, ChartColumn as Analytics01Icon, TrendingUp as AnalyticsUpIcon, Landmark as BankIcon, Building as Building01Icon, Building2 as Building02Icon, Calculator as Calculator01Icon, Contact as Contact01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Network as DistributionIcon, Factory as Factory01Icon, FileSpreadsheet as FileSpreadsheetIcon, FileText as FileTextIcon, Fuel as FuelStationIcon, Inbox as InboxIcon, ReceiptText as Invoice01Icon, Receipt as Invoice02Icon, MapPin as MapPinIcon, Bell as Notification01Icon, Receipt as ReceiptDollarIcon, Route as Route01Icon, Settings as Settings01Icon, Shield as Shield01Icon, ShieldCheck as ShieldCheckIcon, ShoppingCart as ShoppingCart01Icon, Gauge as SteeringIcon, Store as Store01Icon, Table as TableIcon, Container as TankerTruckIcon, Ticket as Ticket01Icon, Truck as TruckDeliveryIcon, Truck as TruckIcon, CircleUser as UserAccountIcon, Users as UserGroup02Icon, Users as UserGroupIcon, Wallet as Wallet01Icon, WalletCards as Wallet02Icon } from "lucide-react";
+import { Activity as Activity01Icon, ChartNoAxesCombined as Activity02Icon, ChartColumn as Analytics01Icon, TrendingUp as AnalyticsUpIcon, Landmark as BankIcon, Building as Building01Icon, Building2 as Building02Icon, Calculator as Calculator01Icon, Contact as Contact01Icon, CreditCard as CreditCardIcon, LayoutDashboard as DashboardSquare01Icon, Network as DistributionIcon, Factory as Factory01Icon, FileSpreadsheet as FileSpreadsheetIcon, FileText as FileTextIcon, Fuel as FuelStationIcon, Inbox as InboxIcon, ReceiptText as Invoice01Icon, Lock as LockIcon, Receipt as Invoice02Icon, MapPin as MapPinIcon, Bell as Notification01Icon, Receipt as ReceiptDollarIcon, Route as Route01Icon, Settings as Settings01Icon, Shield as Shield01Icon, ShieldCheck as ShieldCheckIcon, ShoppingCart as ShoppingCart01Icon, Gauge as SteeringIcon, Store as Store01Icon, Table as TableIcon, Container as TankerTruckIcon, Ticket as Ticket01Icon, Truck as TruckDeliveryIcon, Truck as TruckIcon, CircleUser as UserAccountIcon, Users as UserGroup02Icon, Users as UserGroupIcon, Wallet as Wallet01Icon, WalletCards as Wallet02Icon } from "lucide-react";
 import type { AppIconType } from "@/components/ui/app-icon";
 import { canonicalHref } from "@/lib/workspace/routes";
 
@@ -168,6 +168,8 @@ export const iconMap: Record<string, React.ComponentType<{ size?: number; classN
   Invoice01Icon: createHugeIcon(Invoice01Icon),
   Invoice02Icon: createHugeIcon(Invoice02Icon),
   MapPinIcon: createHugeIcon(MapPinIcon),
+  // Q21: locked module items in the Workspace lens.
+  LockIcon: createHugeIcon(LockIcon),
 
   // Tabler Aliases mapped to Hugeicons free equivalents for complete compatibility
   IconLayoutDashboard: createHugeIcon(DashboardSquare01Icon),

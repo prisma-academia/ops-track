@@ -5,6 +5,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { invalidateTenantAccess } from "./access";
 import { EntitlementsSchema } from "./entitlements";
 import { koboJson, ZERO } from "./money";
+import { changeAddonPrice, recentAddonPriceChanges, type AddonPriceChangeResult } from "./addon-price";
 import { processYusrEvent } from "./process-yusr-event";
 import { yusrModeFromEnv } from "@/lib/payments/yusr/webhook";
 
@@ -117,9 +118,10 @@ export async function extendSubscription(tenantId: string, days: number, now = n
 }
 
 export async function catalogueForConsole() {
-  const [plans, addons] = await Promise.all([
+  const [plans, addons, addonPriceChanges] = await Promise.all([
     prisma.billingPlan.findMany({ orderBy: { sortOrder: "asc" }, include: { versions: { orderBy: { version: "desc" } } } }),
     prisma.billingAddon.findMany({ orderBy: { name: "asc" } }),
+    recentAddonPriceChanges(),
   ]);
   return {
     plans: plans.map((p) => ({
@@ -140,6 +142,8 @@ export async function catalogueForConsole() {
       })),
     })),
     addons: addons.map((a) => ({ code: a.code, name: a.name, unitPriceKobo: koboJson(a.unitPriceKobo), entitlementKey: a.entitlementKey, status: a.status })),
+    // Q6: add-on price rises and when they reach existing subscribers.
+    addonPriceChanges,
   };
 }
 
@@ -187,10 +191,25 @@ export async function activateVersion(id: string) {
   });
 }
 
-/** Add-ons are not versioned: a new price applies from each subscriber's next renewal invoice. */
-export async function updateAddon(code: string, input: { name?: string; unitPriceKobo?: bigint; status?: "DRAFT" | "ACTIVE" | "ARCHIVED" }) {
+/**
+ * Add-ons are not versioned. Q6: a price rise is announced to current holders
+ * and reaches them only after 30 days (lib/billing/addon-price.ts); new
+ * subscribers and price cuts take the new price at once.
+ */
+export async function updateAddon(
+  code: string,
+  input: { name?: string; unitPriceKobo?: bigint; status?: "DRAFT" | "ACTIVE" | "ARCHIVED" },
+  actorId: string | null = null,
+): Promise<{ id: string; code: string; status: string; priceChange: AddonPriceChangeResult | null }> {
   if (input.unitPriceKobo !== undefined && input.unitPriceKobo < ZERO) throw new DomainError(400, "invalid_price", "Price cannot be negative.");
-  return prisma.billingAddon.update({ where: { code }, data: input });
+  const { unitPriceKobo, ...rest } = input;
+  const existing = await prisma.billingAddon.findUnique({ where: { code }, select: { id: true } });
+  if (!existing) throw new DomainError(404, "not_found", "Add-on not found.");
+  const priceChange = unitPriceKobo === undefined ? null : await changeAddonPrice(existing.id, unitPriceKobo, actorId);
+  const a = Object.keys(rest).length
+    ? await prisma.billingAddon.update({ where: { code }, data: rest })
+    : await prisma.billingAddon.findUniqueOrThrow({ where: { code } });
+  return { id: a.id, code: a.code, status: a.status, priceChange };
 }
 
 export async function tenantBillingDetail(tenantId: string) {

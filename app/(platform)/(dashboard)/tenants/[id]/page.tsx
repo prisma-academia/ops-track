@@ -85,7 +85,8 @@ export default async function TenantDrilldownPage({
   const tenant = await prisma.tenant.findUnique({
     where: { id },
     include: {
-      _count: { select: { users: true, clients: true, stations: true, organizations: true } },
+      // Q22: the organisations limit counts partner (EXTERNAL) organisations only.
+      _count: { select: { users: true, clients: true, stations: true, organizations: { where: { type: "EXTERNAL" } } } },
       modules: { select: { module: true, status: true } },
       subscriptions: { orderBy: { recordedAt: "desc" } },
     },
@@ -158,7 +159,7 @@ export default async function TenantDrilldownPage({
     { title: "Users", value: tenant._count.users, icon: Users, tone: "text-sky-600" },
     { title: "Clients", value: tenant._count.clients, icon: UserRound, tone: "text-indigo-600" },
     { title: "Stations", value: tenant._count.stations, icon: Fuel, tone: "text-teal-600" },
-    { title: "Organizations", value: tenant._count.organizations, icon: Landmark, tone: "text-primary" },
+    { title: "Partner organisations", value: tenant._count.organizations, icon: Landmark, tone: "text-primary" },
   ];
 
   const websiteHref = tenant.website
@@ -368,7 +369,7 @@ export default async function TenantDrilldownPage({
               <Card>
                 <CardHeader className="border-b border-border/40 pb-3">
                   <CardTitle className="text-sm font-semibold">Capacity</CardTitle>
-                  <CardDescription className="text-xs">Limits for users, stations, and organizations.</CardDescription>
+                  <CardDescription className="text-xs">Limits for users, stations and partner organisations (the internal one is free).</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-4">
                   <CapacityControls

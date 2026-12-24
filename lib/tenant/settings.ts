@@ -58,7 +58,7 @@ export const tenantSettingsSchema = z.object({
   maxUsers: z.number().int().min(1).default(50),
   /** Max number of stations allowed (enforced during trial) */
   maxStations: z.number().int().min(1).default(10),
-  /** Max number of organizations allowed (enforced during trial) */
+  /** Max number of partner (EXTERNAL) organisations allowed; the internal one is free (Q22) */
   maxOrganizations: z.number().int().min(1).default(5),
 
   // ── Platform-controlled feature gates ────────────────────────────────────

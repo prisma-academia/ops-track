@@ -289,7 +289,25 @@ export type NavAccess = {
   /** Station feature switches (tenant settings + active modules, lower case). */
   enabledFeatures: readonly string[];
   flags: { billing: boolean; ai: boolean };
+  /**
+   * Q21: modules this workspace can't use yet, shown to owners as items in
+   * the Workspace lens that open Billing: `locked` = not in the plan,
+   * `available` = in the plan but not switched on (the owner turns it on there).
+   */
+  moduleOffers?: ReadonlyArray<{ module: WorkspaceModule; state: "locked" | "available" }>;
 };
+
+const MODULE_TITLES: Record<WorkspaceModule, string> = { FLEET: "Fleet", STATION: "Station" };
+
+/** Q21: the owner's locked / switch-on items, appended at the end of the Workspace lens. */
+function moduleOfferItems(access: NavAccess): NavDef[] {
+  if (!access.isOwner || !access.moduleOffers?.length) return [];
+  return access.moduleOffers.map(({ module, state }) =>
+    state === "locked"
+      ? { key: `moduleLocked${module}`, title: `${MODULE_TITLES[module]} (not in plan)`, href: `/admin/workspace/billing?upsell=${module}#modules`, icon: "LockIcon", module: "ANY" as const }
+      : { key: `moduleOff${module}`, title: `Turn on ${MODULE_TITLES[module]}`, href: "/admin/workspace/billing#modules", icon: "LockIcon", module: "ANY" as const },
+  );
+}
 
 function passesGate(gate: { module: ModuleGate; permission?: string | null; feature?: string | null }, access: NavAccess): boolean {
   if (gate.module === "FLEET" && !access.hasFleet) return false;
@@ -359,7 +377,8 @@ function firstHref(items: LensNavItem[]): string | undefined {
 
 /** The lenses (and items) this person may see, in the IA order. Empty lenses are dropped. */
 export function buildLenses(access: NavAccess, catalogue: readonly LensDef[] = LENS_CATALOGUE): LensNav[] {
-  const filtered = catalogue.map((lens) => ({ lens, items: filterItems(lens.items, access) }));
+  const offers = moduleOfferItems(access);
+  const filtered = catalogue.map((lens) => ({ lens, items: lens.id === "workspace" ? [...filterItems(lens.items, access), ...offers] : filterItems(lens.items, access) }));
   const pairs = new Map<string, number>();
   for (const f of filtered) countPairs(f.items, pairs);
   const lenses: LensNav[] = [];

@@ -26,7 +26,7 @@ export const POST = defineRoute({
       before,
       after: perms,
     });
-    await setPlatformUserPermissions(id, perms, target.isSuperAdmin);
+    await setPlatformUserPermissions(id, perms, target.isSuperAdmin, role.id); // ID-007: recorded for role drift
     await audit({
       actorType: "PLATFORM_USER",
       actorId: actor.userId,

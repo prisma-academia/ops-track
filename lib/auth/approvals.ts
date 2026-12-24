@@ -13,7 +13,7 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  *  3. amounts at or above the policy's owner threshold need the owner,
  *  4. below that, a user with an approval limit can approve up to it.
  */
-export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "expense.void" | "payment.review" | "settlement.approve";
+export type ApprovalRuleKey = "expense.approve" | "expense.reject" | "expense.void" | "payment.review" | "settlement.approve" | "price.approve" | "cash.confirm";
 
 type Rule = { what: string; sod: boolean; amountLimited: boolean; ownerThreshold?: (p: Awaited<ReturnType<typeof getTenantPolicy>>) => number };
 
@@ -25,6 +25,9 @@ export const APPROVAL_RULES: Record<ApprovalRuleKey, Rule> = {
   "payment.review": { what: "a payment", sod: true, amountLimited: true },
   // FLT-005: the preparer of a trip settlement can't approve it; amounts follow approval limits.
   "settlement.approve": { what: "a settlement", sod: true, amountLimited: true },
+  // ID-002 follow-up: price changes (PRC) and lodgement confirmations (STN-004) on the same table.
+  "price.approve": { what: "a price change", sod: true, amountLimited: false },
+  "cash.confirm": { what: "a lodgement", sod: true, amountLimited: false },
 };
 
 export type ApprovalActor = { userId: string; isOwner: boolean; permissions: ReadonlySet<string> };
@@ -77,4 +80,16 @@ export async function assertApproval(
     userLimit: user?.approvalLimit != null ? Number(user.approvalLimit) : null,
   });
   if (!decision.ok) throw new DomainError(decision.status, decision.code, decision.message);
+}
+
+/**
+ * ID-002: maker ≠ checker for flows whose permission check is their own (price
+ * rights, bank rights): refuses reviewing your own record, the owner included
+ * when the tenant policy turns owner self-approval off. Throws DomainError.
+ */
+export async function assertNotOwnRecord(actor: { tenantId: string; userId: string; isOwner: boolean }, ruleKey: ApprovalRuleKey, recordedById: string | null | undefined) {
+  const rule = APPROVAL_RULES[ruleKey];
+  if (!rule.sod || !recordedById || recordedById !== actor.userId) return;
+  if (actor.isOwner && (await getTenantPolicy(actor.tenantId)).approvals.ownerMaySelfApprove) return;
+  throw new DomainError(403, "sod_self_review", `Someone else must review ${rule.what} you recorded.`);
 }

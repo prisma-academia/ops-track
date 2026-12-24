@@ -371,6 +371,8 @@ import * as tenantMfaDisable from "@/app/api/tenant/mfa/disable/route";
 import * as tenantUserMfaReset from "@/app/api/tenant/users/[id]/mfa/route";
 import * as consoleWebhookSupport from "@/app/api/platform/webhooks/workspaces/route";
 import * as archTenantWalls from "@/app/api/platform/operations/tenant-walls/route";
+import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route";
+import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -853,4 +855,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/users/[id]/mfa", tag: "Workspace", summary: "Owner resets a staff member's authenticator (signs them out) (ID-005)", spec: tenantUserMfaReset.DELETE.spec },
   { method: "GET", path: "/platform/webhooks/workspaces", tag: "Console", summary: "Support view of workspace webhook endpoints: health and last failure, never secrets (?tenantId=&status=attention)", spec: consoleWebhookSupport.GET.spec },
   { method: "GET", path: "/platform/operations/tenant-walls", tag: "Console", summary: "Database tenant walls: row level security per pilot table, composite tenant FKs and the runtime role", spec: archTenantWalls.GET.spec },
+  { method: "GET", path: "/tenant/users/[id]/open-work", tag: "Workspace", summary: "Open exceptions, reviews and approval links a staff member holds, and who can take them over (ID-006)", spec: tenantUserOpenWork.GET.spec },
+  { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
 ];

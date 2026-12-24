@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { isFleetPermissionKey, PERMISSIONS } from "@/lib/auth/permissions";
+import { STATION_APP_MODULES } from "@/lib/auth/permission-merge";
 import { Save, ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -69,13 +70,12 @@ export function RoleEditor({
       !m.moduleName.startsWith("tenant.fleet") &&
       !(moduleContext === "FLEET" && isFleetAdminModule(m.moduleName))
   );
-  const mobileModulesList = modulesList.filter((m) => m.moduleName.startsWith("mobile."));
-  const webModulesList = modulesList.filter((m) => !m.moduleName.startsWith("mobile."));
+  // ID-001 (D-70): one catalogue for web and app; modules the Station app reads are tagged instead of listed apart.
+  const webModulesList = modulesList;
   const useInviteLayout = stationModulesList.length > 0 || fleetModulesList.length > 0;
 
   const getModuleName = (module: string) => {
     return module
-      .replace("mobile.tenant.", "")
       .replace("tenant.", "")
       .replace("platform.", "")
       .split(".")
@@ -129,7 +129,14 @@ export function RoleEditor({
                   }`}
                 >
                   <div className="col-span-3 pr-4">
-                    <p className="font-medium text-foreground text-sm">{getModuleName(mod.moduleName)}</p>
+                    <p className="font-medium text-foreground text-sm">
+                      {getModuleName(mod.moduleName)}
+                      {STATION_APP_MODULES.has(mod.moduleName) && (
+                        <span className="ml-2 rounded border border-border/60 px-1.5 py-0.5 align-middle text-xs font-normal text-muted-foreground" title="This permission also applies in the Station app">
+                          Web + Station app
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-muted-foreground mt-0.5 leading-snug">{desc}</p>
                     {otherPerms.length > 0 && (
                       <div className="flex flex-wrap gap-2 mt-2">
@@ -245,17 +252,12 @@ export function RoleEditor({
           {renderPermissionsCard(
             stationModulesList,
             "Station",
-            "Station web portal modules such as users, roles, stations, and operations."
+            "Station modules such as users, roles, stations, and operations. Tagged ones also apply in the Station app."
           )}
           {renderPermissionsCard(
             fleetModulesList,
             "Fleet",
             "Fleet web portal modules such as orders, transports, sales, and reports."
-          )}
-          {renderPermissionsCard(
-            mobileModulesList,
-            "Mobile Station",
-            "Field mobile access permissions for users assigned this role template."
           )}
         </>
       ) : (
@@ -264,11 +266,6 @@ export function RoleEditor({
             webModulesList,
             "Web Portal Permissions",
             "Select module read, write, or approve access rights for users assigned this role template."
-          )}
-          {renderPermissionsCard(
-            mobileModulesList,
-            "Mobile App Permissions",
-            "Select field mobile access permissions for users assigned this role template."
           )}
         </>
       )}

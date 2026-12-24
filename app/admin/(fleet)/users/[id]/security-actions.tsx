@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiPost } from "@/lib/client/api";
+import { apiGet, apiPost } from "@/lib/client/api";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -20,6 +21,14 @@ import {
 import { generateRandomPassword, validatePolicy } from "@/lib/auth/password-policy";
 import { Ban, KeyRound, Pencil, RefreshCw, ShieldAlert } from "lucide-react";
 import { useConfirm } from "@/components/ds";
+
+type OpenWork = {
+  exceptions: number;
+  reviews: number;
+  approvalLinks: number;
+  candidates: Array<{ id: string; name: string; isOwner: boolean }>;
+};
+const UNASSIGNED = "__unassigned";
 
 export function UserSecurityCard({
   userId,
@@ -55,6 +64,19 @@ export function UserSecurityCard({
   const [banPending, setBanPending] = useState(false);
   const [banError, setBanError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  // ID-006: open work the person holds, and who takes it over.
+  const [openWork, setOpenWork] = useState<OpenWork | null>(null);
+  const [handOverTo, setHandOverTo] = useState<string>(UNASSIGNED);
+
+  async function openBan() {
+    setBanReason("");
+    setBanError(null);
+    setHandOverTo(UNASSIGNED);
+    setOpenWork(null);
+    setBanOpen(true);
+    const res = await apiGet<OpenWork>(`/api/tenant/users/${userId}/open-work`);
+    if (res.data) setOpenWork(res.data);
+  }
 
   function openReset() {
     setPassword("");
@@ -108,7 +130,10 @@ export function UserSecurityCard({
     setBanPending(true);
     setBanError(null);
     setInfo(null);
-    const res = await apiPost(`/api/tenant/users/${userId}/ban`, { reason });
+    const res = await apiPost<{ handedOver?: { exceptions: number; reviews: number; toUserId: string | null } }>(`/api/tenant/users/${userId}/ban`, {
+      reason,
+      handOverToId: handOverTo === UNASSIGNED ? null : handOverTo,
+    });
     setBanPending(false);
     if (res.error) {
       setBanError(res.error.message);
@@ -116,7 +141,13 @@ export function UserSecurityCard({
     }
     setBanOpen(false);
     setBanReason("");
-    setInfo("User banned. They can no longer sign in.");
+    const moved = res.data?.handedOver;
+    const work = moved ? moved.exceptions + moved.reviews : 0;
+    setInfo(
+      work
+        ? `User banned. They can no longer sign in. ${work} open item${work === 1 ? "" : "s"} ${moved?.toUserId ? "handed over" : "left unassigned"}.`
+        : "User banned. They can no longer sign in.",
+    );
     router.refresh();
   }
 
@@ -191,11 +222,7 @@ export function UserSecurityCard({
               variant="destructive"
               size="lg"
               className="w-full justify-start gap-2"
-              onClick={() => {
-                setBanReason("");
-                setBanError(null);
-                setBanOpen(true);
-              }}
+              onClick={openBan}
             >
               <Ban className="h-4 w-4" />
               Ban user
@@ -291,6 +318,34 @@ export function UserSecurityCard({
                 rows={4}
               />
             </div>
+            {openWork && openWork.exceptions + openWork.reviews + openWork.approvalLinks > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="ban-hand-over">Hand their open work to</Label>
+                <p className="text-xs text-muted-foreground">
+                  {[
+                    openWork.exceptions ? `${openWork.exceptions} open exception${openWork.exceptions === 1 ? "" : "s"}` : null,
+                    openWork.reviews ? `${openWork.reviews} station day${openWork.reviews === 1 ? "" : "s"} in review` : null,
+                    openWork.approvalLinks ? `${openWork.approvalLinks} approval link${openWork.approvalLinks === 1 ? "" : "s"} (these stop working; the expenses stay in the queue)` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <Select value={handOverTo} onValueChange={setHandOverTo}>
+                  <SelectTrigger id="ban-hand-over" className="w-full">
+                    <SelectValue placeholder="Leave unassigned" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={UNASSIGNED}>Leave unassigned</SelectItem>
+                    {openWork.candidates.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                        {c.isOwner ? " (owner)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             {banError && <p className="text-sm text-destructive">{banError}</p>}
           </div>
           <DialogFooter>

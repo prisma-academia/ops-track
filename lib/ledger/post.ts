@@ -1,5 +1,6 @@
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
+import { getContext } from "@/lib/db/tenant-context";
 import { DomainError } from "@/lib/api/domain-error";
 import { moneyString, sumMoney } from "@/lib/shared/money";
 import { businessDateOf, toDbDate, type BusinessDate } from "@/lib/shared/time";
@@ -62,6 +63,8 @@ async function postIn(tx: Tx, input: InternalInput): Promise<PostedJournal> {
       description: input.description.trim(),
       idempotencyKey: input.idempotencyKey,
       createdById: input.createdById ?? null,
+      // ID-008: posted in an OpsTrack support session (createdById is then the user viewed as).
+      impersonationId: getContext()?.impersonation?.id ?? null,
       reversalOfId: input.reversalOfId ?? null,
       lines: {
         create: j.lines.map((l) => ({

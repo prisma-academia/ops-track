@@ -1,5 +1,6 @@
 import { DomainError } from "@/lib/api/domain-error";
 import type { prisma } from "@/lib/db/client";
+import { getContext } from "@/lib/db/tenant-context";
 
 /**
  * ARCH-004: a small, typed state machine. Each action names the states it may
@@ -42,5 +43,7 @@ export function recordTransition(
   tx: Tx,
   input: { tenantId: string; aggregateType: string; aggregateId: string; action: string; fromState: string | null; toState: string; actorId: string | null; reason?: string | null },
 ) {
-  return tx.stateTransition.create({ data: { ...input, reason: input.reason ?? null } });
+  // ID-008: in a support session actorId is the user viewed as; the log id says who really acted.
+  const impersonationId = getContext()?.impersonation?.id ?? null;
+  return tx.stateTransition.create({ data: { ...input, reason: input.reason ?? null, impersonationId } });
 }

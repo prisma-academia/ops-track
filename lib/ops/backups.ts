@@ -56,11 +56,11 @@ function backupClient(): S3Client {
 
 export type ListPage = (continuationToken?: string) => Promise<Pick<ListObjectsV2CommandOutput, "Contents" | "IsTruncated" | "NextContinuationToken">>;
 
-const s3ListPage: ListPage = (token) =>
-  backupClient().send(new ListObjectsV2Command({ Bucket: env.BACKUP_S3_BUCKET!, Prefix: env.BACKUP_S3_PREFIX || undefined, ContinuationToken: token }));
+const s3ListPageFor = (prefix: string): ListPage => (token) =>
+  backupClient().send(new ListObjectsV2Command({ Bucket: env.BACKUP_S3_BUCKET!, Prefix: prefix || undefined, ContinuationToken: token }));
 
 /** The newest object under the prefix (folder markers ignored), and how many objects were seen. */
-export async function findLatestBackup(listPage: ListPage = s3ListPage): Promise<{ latest: BackupObject | null; seen: number }> {
+export async function findLatestBackup(listPage: ListPage = s3ListPageFor(env.BACKUP_S3_PREFIX)): Promise<{ latest: BackupObject | null; seen: number }> {
   let latest: BackupObject | null = null;
   let seen = 0;
   let token: string | undefined;
@@ -85,17 +85,19 @@ export function assessFreshness(latest: BackupObject | null, now: Date, opts: { 
   return "fresh";
 }
 
-export async function backupFreshness(now = new Date(), listPage?: ListPage): Promise<BackupFreshness> {
+/** Freshness of the newest object under `opts.prefix` (default: the database backups' BACKUP_S3_PREFIX). */
+export async function backupFreshness(now = new Date(), listPage?: ListPage, opts: { prefix?: string } = {}): Promise<BackupFreshness> {
+  const prefix = opts.prefix ?? env.BACKUP_S3_PREFIX;
   const base = {
     checkedAt: now.toISOString(),
     bucket: env.BACKUP_S3_BUCKET ?? null,
-    prefix: env.BACKUP_S3_PREFIX,
+    prefix,
     maxAgeHours: env.BACKUP_MAX_AGE_HOURS,
     minBytes: env.BACKUP_MIN_BYTES,
   };
   if (!listPage && !backupCheckConfigured()) return { ...base, status: "unconfigured", latest: null, objectsSeen: 0, error: null };
   try {
-    const { latest, seen } = await findLatestBackup(listPage);
+    const { latest, seen } = await findLatestBackup(listPage ?? s3ListPageFor(prefix));
     return {
       ...base,
       status: assessFreshness(latest, now, base),
@@ -135,6 +137,35 @@ export async function runBackupFreshnessCheck(now = new Date(), listPage?: ListP
   ].filter(Boolean).join("\n");
   await alert({ title: "OpsTrack: database backup check failed", message: detail, priority: "P1", tags: ["backup"] });
   throw new Error(`backup_${f.status}: ${PROBLEM[f.status]}`);
+}
+
+/** OPS-008 (`15` §12 row 4): the Dokploy self-backup check runs when its folder is set. */
+export function dokployBackupCheckConfigured(): boolean {
+  return backupCheckConfigured() && Boolean(env.BACKUP_DOKPLOY_S3_PREFIX);
+}
+
+/**
+ * The worker's daily `dokploy-backup-freshness` job: Dokploy's own backup
+ * (its database and /etc/dokploy, needed to rebuild the deployment) must be
+ * as fresh as the database backups. P2: losing it slows a rebuild, it loses
+ * no tenant data.
+ */
+export async function runDokployBackupCheck(now = new Date(), listPage?: ListPage, alert = sendOpsAlert): Promise<BackupFreshness> {
+  const prefix = env.BACKUP_DOKPLOY_S3_PREFIX ?? "";
+  if (!prefix && !listPage) {
+    return { status: "unconfigured", checkedAt: now.toISOString(), bucket: env.BACKUP_S3_BUCKET ?? null, prefix, maxAgeHours: env.BACKUP_MAX_AGE_HOURS, minBytes: env.BACKUP_MIN_BYTES, latest: null, objectsSeen: 0, error: null };
+  }
+  const f = await backupFreshness(now, listPage, { prefix });
+  if (f.status === "fresh" || f.status === "unconfigured") return f;
+  const detail = [
+    PROBLEM[f.status].replace("database backup", "Dokploy self-backup"),
+    `Bucket ${f.bucket ?? "?"} / ${f.prefix}.`,
+    f.latest ? `Newest: ${f.latest.key} (${f.latest.size} bytes, ${f.latest.ageHours} h old; limit ${f.maxAgeHours} h).` : "",
+    f.error ?? "",
+    "Runbook: docs/runbooks/backup-restore.md",
+  ].filter(Boolean).join("\n");
+  await alert({ title: "OpsTrack: Dokploy self-backup check failed", message: detail, priority: "P2", tags: ["backup", "dokploy"] });
+  throw new Error(`dokploy_backup_${f.status}: ${PROBLEM[f.status]}`);
 }
 
 // ---------------------------------------------------------------- drills

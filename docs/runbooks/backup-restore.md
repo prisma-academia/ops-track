@@ -44,6 +44,31 @@ missing, too old or too small, it sends a P1 alert and the job shows as
 failed in **Console → Operations**. **Console → Backups** shows the same check
 live. Use **Run now** on the job after changing the settings.
 
+### Queue Redis and Dokploy self-backup checks (`15` §12 rows 2 and 4)
+
+Two more daily worker jobs watch the rest of the backup set:
+
+| Job | When | Needs | Alerts |
+|---|---|---|---|
+| `redis-persistence` | 09:05 | `QUEUE_REDIS_URL` (else `REDIS_URL`) | P2 when neither AOF nor snapshots are on, the last disk write failed, or AOF is off and the last snapshot is over 26 h old |
+| `dokploy-backup-freshness` | 09:10 | the `BACKUP_S3_*` settings above plus `BACKUP_DOKPLOY_S3_PREFIX` | P2 when Dokploy's own backup (its database and `/etc/dokploy`) is missing, old or tiny |
+
+The Redis check only reads `INFO persistence` (and `CONFIG GET save` when the
+server allows it); it never changes the Redis config. To fix a failure, turn
+on `appendonly yes` on the queue Redis and keep the Dokploy volume backup for
+its data volume. For Dokploy, open **Settings → Backups** in Dokploy and point
+it at the same bucket under the prefix you set in `BACKUP_DOKPLOY_S3_PREFIX`
+(for example `dokploy/`).
+
+### Alerts that could not be sent
+
+An alert that passes the dedupe and rate limit but cannot reach ntfy (ntfy
+down, a network error) is queued in Redis (`ops-alert:queue`, at most 200;
+in process memory without Redis). The `ops-alert-retry` job (every 5 min)
+sends the waiting ones again with a "Delayed" note, oldest first. An alert
+that still fails after 6 attempts, or is a day old, is dropped and logged as
+`ops_alert_dropped`: search the logs for it after an ntfy outage.
+
 ## 3. Restore drill (quarterly, and after any change to the backup set-up)
 
 Record the start time when you begin step 1 and the finish time when step 6

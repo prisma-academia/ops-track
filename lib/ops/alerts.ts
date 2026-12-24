@@ -85,7 +85,13 @@ export function opsAlertsConfigured(): boolean {
   return Boolean(env.NTFY_URL && env.NTFY_TOPIC);
 }
 
-/** Sends the alert unless it repeats one sent inside its window or the deployment is over its alert rate (OPS-008). */
+/**
+ * Sends the alert unless it repeats one sent inside its window or the
+ * deployment is over its alert rate (OPS-008). An alert that passed the gate
+ * but could not be delivered (ntfy down, a network error) is queued, and the
+ * worker's `ops-alert-retry` job sends it again, so a P1 raised while the
+ * alert channel blinks is late rather than lost. Returns whether it went out now.
+ */
 export async function sendOpsAlert(alert: OpsAlert, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
   if (!opsAlertsConfigured()) {
     logger.warn({ alert: alert.title, priority: alert.priority }, "ops_alert_not_configured");
@@ -97,6 +103,13 @@ export async function sendOpsAlert(alert: OpsAlert, fetchImpl: typeof fetch = fe
     return false;
   }
   const body = decision.suppressedBefore > 0 ? `${alert.message}\n\n(${decision.suppressedBefore} other alert${decision.suppressedBefore === 1 ? " was" : "s were"} held back by the alert rate limit; see the logs.)` : alert.message;
+  if (await deliver(alert, body, fetchImpl)) return true;
+  await enqueue({ title: alert.title, priority: alert.priority, tags: alert.tags ?? [], body, attempts: 1, firstFailedAt: now });
+  return false;
+}
+
+/** POST one alert to ntfy. Never throws. */
+async function deliver(alert: Pick<OpsAlert, "title" | "priority" | "tags">, body: string, fetchImpl: typeof fetch): Promise<boolean> {
   const url = `${env.NTFY_URL!.replace(/\/$/, "")}/${encodeURIComponent(env.NTFY_TOPIC!)}`;
   const headers: Record<string, string> = {
     // ntfy reads the title from a header; keep it to plain ASCII.
@@ -116,4 +129,108 @@ export async function sendOpsAlert(alert: OpsAlert, fetchImpl: typeof fetch = fe
     logger.error({ err, alert: alert.title }, "ops_alert_failed");
     return false;
   }
+}
+
+// ---------------------------------------------------------------- queue
+
+/**
+ * OPS-008 (15 §14): alerts that could not be delivered wait here. Redis list
+ * when Redis is configured (shared by the web and worker processes), else an
+ * in-process list. Bounded to `ALERT_QUEUE.max`: when the channel is down
+ * for long, the oldest waiting alerts are trimmed first.
+ */
+export type QueuedAlert = { title: string; priority: OpsAlert["priority"]; tags: string[]; body: string; attempts: number; firstFailedAt: number };
+
+export const ALERT_QUEUE = { key: "ops-alert:queue", max: 200, maxAttempts: 6, drainBatch: 25, maxAgeMs: 24 * 60 * 60_000 } as const;
+
+const localQueue: QueuedAlert[] = [];
+
+async function enqueue(item: QueuedAlert): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    try {
+      await redis.lpush(ALERT_QUEUE.key, JSON.stringify(item));
+      await redis.ltrim(ALERT_QUEUE.key, 0, ALERT_QUEUE.max - 1);
+      logger.warn({ alert: item.title, attempts: item.attempts }, "ops_alert_queued");
+      return;
+    } catch (err) {
+      logger.warn({ err, alert: item.title }, "ops_alert_queue_redis_failed");
+    }
+  }
+  localQueue.unshift(item);
+  if (localQueue.length > ALERT_QUEUE.max) {
+    const dropped = localQueue.splice(ALERT_QUEUE.max);
+    for (const d of dropped) logger.error({ alert: d.title, priority: d.priority }, "ops_alert_dropped");
+  }
+  logger.warn({ alert: item.title, attempts: item.attempts }, "ops_alert_queued");
+}
+
+async function dequeue(): Promise<QueuedAlert | null> {
+  const redis = getRedis();
+  if (redis) {
+    try {
+      const raw = await redis.rpop(ALERT_QUEUE.key);
+      if (raw) {
+        try {
+          return JSON.parse(raw) as QueuedAlert;
+        } catch {
+          logger.error({}, "ops_alert_queue_bad_item");
+          return dequeue();
+        }
+      }
+    } catch (err) {
+      logger.warn({ err }, "ops_alert_queue_redis_failed");
+    }
+  }
+  return localQueue.pop() ?? null;
+}
+
+/** How many alerts are waiting (Redis and this process). */
+export async function queuedAlertCount(): Promise<number> {
+  const redis = getRedis();
+  let shared = 0;
+  if (redis) {
+    try {
+      shared = await redis.llen(ALERT_QUEUE.key);
+    } catch {
+      shared = 0;
+    }
+  }
+  return shared + localQueue.length;
+}
+
+/**
+ * The worker's `ops-alert-retry` job: send waiting alerts again, oldest
+ * first. One that fails again goes back with one more attempt; after
+ * `maxAttempts`, or once a day old, it is dropped and logged as
+ * `ops_alert_dropped` (the log shipper still carries it). Stops at the
+ * first failure of a batch so a dead channel is not hammered.
+ */
+export async function drainOpsAlertQueue(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<{ sent: number; requeued: number; dropped: number; waiting: number }> {
+  const out = { sent: 0, requeued: 0, dropped: 0, waiting: 0 };
+  if (!opsAlertsConfigured()) return { ...out, waiting: await queuedAlertCount() };
+  for (let i = 0; i < ALERT_QUEUE.drainBatch; i++) {
+    const item = await dequeue();
+    if (!item) break;
+    if (now - item.firstFailedAt > ALERT_QUEUE.maxAgeMs) {
+      logger.error({ alert: item.title, priority: item.priority, attempts: item.attempts }, "ops_alert_dropped");
+      out.dropped++;
+      continue;
+    }
+    const late = `${item.body}\n\n(Delayed: first attempt ${new Date(item.firstFailedAt).toISOString()}, the alert channel was not reachable.)`;
+    if (await deliver(item, late.slice(0, 4000), fetchImpl)) {
+      out.sent++;
+      continue;
+    }
+    if (item.attempts + 1 >= ALERT_QUEUE.maxAttempts) {
+      logger.error({ alert: item.title, priority: item.priority, attempts: item.attempts + 1 }, "ops_alert_dropped");
+      out.dropped++;
+    } else {
+      await enqueue({ ...item, attempts: item.attempts + 1 });
+      out.requeued++;
+    }
+    break;
+  }
+  out.waiting = await queuedAlertCount();
+  return out;
 }

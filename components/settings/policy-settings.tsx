@@ -24,9 +24,6 @@ type Policy = {
   cash: { lodgementConfirmDays: number };
   /** Q2 / R2-1: VAT reversal on write-offs (off by default); credit notes always reverse VAT. */
   invoicing?: { reverseVatOnWriteOff: boolean };
-  fills: { voidSecondPersonAmount: number };
-  /** Q2: VAT reversal on write-offs and credit notes (off by default). */
-  invoicing?: { reverseVatOnCredit: boolean };
   /** COM-005: offlineAllowanceHours (older saved policies come back with the default 6). */
   fills: { voidSecondPersonAmount: number; offlineAllowanceHours?: number };
   litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };

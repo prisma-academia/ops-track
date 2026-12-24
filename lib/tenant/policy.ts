@@ -68,8 +68,6 @@ export const PolicySchema = z.object({
    * old key `reverseVatOnCredit`; `resolvePolicy` reads it as this one.
    */
   invoicing: z.object({ reverseVatOnWriteOff: z.boolean() }).default({ reverseVatOnWriteOff: false }),
-  /** Q8 (COM-002): client fuel-fill voids. */
-  invoicing: z.object({ reverseVatOnCredit: z.boolean() }).default({ reverseVatOnCredit: false }),
   /** Q8 (COM-002): client fuel-fill voids; COM-005: offline allowance lifetime. */
   fills: z.object({
     /** A non-owner's void above this amount (₦) needs a second person (0 = never). */
@@ -109,8 +107,6 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
   invoicing: { reverseVatOnWriteOff: false },
-  fills: { voidSecondPersonAmount: 200_000 },
-  invoicing: { reverseVatOnCredit: false },
   fills: { voidSecondPersonAmount: 200_000, offlineAllowanceHours: 6 },
   litreTests: { tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 },
 };

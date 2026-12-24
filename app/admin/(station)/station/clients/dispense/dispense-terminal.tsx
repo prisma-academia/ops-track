@@ -7,7 +7,7 @@ import { Card } from "@/components/shell";
 import { WaitingFills } from "./waiting-fills";
 import { QrScanButton } from "./qr-scan";
 import { DocumentActions } from "@/components/documents/document-actions";
-import { enqueueOutbox, isOfflineError, outboxSupported } from "@/lib/client/outbox";
+import { carriesDriverProof, enqueueOutbox, isOfflineError, outboxSupported } from "@/lib/client/outbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FormField, TextInput } from "@/components/form-field";
@@ -51,7 +51,7 @@ interface StationOption {
   prices: Array<{ productType: string; price: number }>;
 }
 
-export function ClientDispenseTerminal({ stations, canVoid = false }: { stations: StationOption[]; canVoid?: boolean }) {
+export function ClientDispenseTerminal({ stations, canVoid = false, userId = null }: { stations: StationOption[]; canVoid?: boolean; userId?: string | null }) {
   const router = useRouter();
   const [selectedStationId, setSelectedStationId] = useState<string>(stations[0]?.id || "");
   const [stationOpen, setStationOpen] = useState(false);
@@ -190,9 +190,18 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
     if (res.error) {
       const outcomeUnknown = !res.error.status || res.error.status >= 500;
       if (!outcomeUnknown) pendingSubmission.current = null;
+      // Q3 (UX-012): only fills that need no driver PIN or code may wait on this device;
+      // a code would be stored on the phone until sent and may expire first.
+      const driver = (selectedMatch.client.drivers as Array<{ id: string; needsProof?: boolean }> | undefined)?.find((d) => d.id === selectedDriverId);
+      const needsCode = !!driver?.needsProof || carriesDriverProof(payload);
+      if (outcomeUnknown && isOfflineError(res.error) && needsCode) {
+        setQueueable(null);
+        setError(`${res.error.message} This driver's fill needs their PIN or code, so it can't be queued offline. Wait for signal and press Dispense again.`);
+        return;
+      }
       setQueueable(
         outcomeUnknown && isOfflineError(res.error) && outboxSupported()
-          ? { body: payload, key: pendingSubmission.current!.key, label: `${numLiters} L ${selectedMatch.vehicle.fuelType} for ${selectedMatch.vehicle.plateNumber}${activeStation ? ` at ${activeStation.name}` : ""}` }
+          ?{ body: payload, key: pendingSubmission.current!.key, label: `${numLiters} L ${selectedMatch.vehicle.fuelType} for ${selectedMatch.vehicle.plateNumber}${activeStation ? ` at ${activeStation.name}` : ""}` }
           : null
       );
       setError(
@@ -617,7 +626,7 @@ export function ClientDispenseTerminal({ stations, canVoid = false }: { stations
       {pendingNotice ? (
         <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{pendingNotice}</p>
       ) : null}
-      <WaitingFills stationId={selectedStationId} canVoid={canVoid} />
+      <WaitingFills stationId={selectedStationId} canVoid={canVoid} userId={userId} />
 
       {/* 4. SUCCESS RECEIPT MODAL */}
       {successReceipt && (

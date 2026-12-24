@@ -15,6 +15,9 @@ const CreateWaybillDippingSchema = z.object({
     beforeLiters: z.coerce.number().nonnegative(),
     afterLiters: z.coerce.number().nonnegative().optional().nullable(),
     observations: z.string().optional().nullable(),
+    // Q24: product temperature at the discharge dip (°C) and density at 15 °C (kg/m³), both optional.
+    temperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+    density15: z.coerce.number().min(653).max(1075).optional().nullable(),
   })).optional().default([]),
   completeWithShortage: z.boolean().optional().default(false),
 });
@@ -139,6 +142,8 @@ export async function POST(
             beforeLiters: dip.beforeLiters,
             afterLiters: dip.afterLiters ?? null,
             observations: dip.observations || null,
+            temperatureC: dip.temperatureC ?? null,
+            density15: dip.density15 ?? null,
             recordedById: actor.userId,
             dischargedAt: dip.afterLiters != null ? new Date() : null,
             sessionId: openSessionByTank.get(dip.tankId) ?? null,
@@ -252,13 +257,14 @@ export async function POST(
           raisedById: actor.userId,
           varianceType: "WAYBILL_DELIVERY",
           expectedVolume: Number(allocation.litersToDispense),
-          actualVolume: result.received,
+          // Q24: judged at 15 °C when the dips carried a temperature.
+          actualVolume: match.snapshot.temperature.corrected ? match.snapshot.temperature.litres15 : result.received,
           waybillId: allocation.waybillId,
           referenceNumber: allocation.waybill.number,
         });
       }
     }
-    return ok({ dippings: result.createdDippings, completed: result.completed, variance: result.variance, match: match ? { status: match.status, shortage: match.shortage, allowance: match.allowance, chargeable: match.chargeable, attribution: match.attribution, reasons: match.reasons } : null });
+    return ok({ dippings: result.createdDippings, completed: result.completed, variance: result.variance, match: match ? { status: match.status, shortage: match.shortage, allowance: match.allowance, chargeable: match.chargeable, attribution: match.attribution, reasons: match.reasons, temperatureCorrected: match.snapshot.temperature.corrected, litres15: match.snapshot.temperature.litres15, observedLitres: match.snapshot.temperature.observedLitres } : null });
   } catch (e) {
     return handleError(e);
   }

@@ -75,6 +75,9 @@ export async function tasksFor(actor: Actor, scope: { orgId: string | null; modu
       n ? { key: "clients-review", title: "Client applications to review", detail: "Check their documents and set terms", count: n, href: "/admin/station/clients?stage=review", tone: "warning", since: null } : null));
     add(prisma.clientFuelOrder.aggregate({ where: { tenantId: t, status: "APPROVED", ...station }, _count: true, _min: { decidedAt: true } }).then((r) =>
       r._count ? { key: "fills-ready", title: "Approved fills to pump", detail: "The client said yes; record them at the terminal", count: r._count, href: "/admin/station/clients/dispense", tone: "critical", since: r._min.decidedAt } : null));
+    // Q8 (COM-002): a colleague's void above the policy amount waits for a second person.
+    add(prisma.clientFuelOrder.aggregate({ where: { tenantId: t, status: "DISPENSED", voidRequestedById: { not: null }, NOT: { voidRequestedById: actor.userId }, ...station }, _count: true, _min: { voidRequestedAt: true } }).then((r) =>
+      r._count ? { key: "fill-voids-approve", title: "Fill voids to approve", detail: "A colleague asked to void a large client fill", count: r._count, href: "/admin/station/clients/dispense", tone: "warning", since: r._min.voidRequestedAt } : null));
   }
   if (stationMod && can(actor, PERMISSIONS.TENANT_CLIENTS_READ.key)) {
     add(prisma.clientInvoice.aggregate({ where: { tenantId: t, status: "OVERDUE" }, _count: true, _min: { dueAt: true }, _sum: { totalAmount: true, amountPaid: true } }).then((r) =>

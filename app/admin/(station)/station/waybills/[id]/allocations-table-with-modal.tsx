@@ -266,6 +266,9 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
   const [afterLiters, setAfterLiters] = useState("");
   const [beforeLiters, setBeforeLiters] = useState("");
   const [observations, setObservations] = useState("");
+  // Q24: optional product temperature (°C) and density at 15 °C (kg/m³) at the discharge dip.
+  const [temperatureC, setTemperatureC] = useState("");
+  const [density15, setDensity15] = useState("");
   const [recordedDips, setRecordedDips] = useState<RecordedDip[]>([]);
   const [receivedSoFar, setReceivedSoFar] = useState(Number(allocation.litersReceived ?? 0));
   const savedThisSession = React.useRef(false);
@@ -336,6 +339,8 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
     setAfterLiters("");
     setBeforeLiters("");
     setObservations("");
+    setTemperatureC("");
+    setDensity15("");
   };
 
   const validateCurrentDip = () => {
@@ -382,6 +387,8 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
           beforeLiters: currentBeforeLiters,
           afterLiters: Number(afterLiters),
           observations: observations || null,
+          temperatureC: temperatureC.trim() === "" ? null : Number(temperatureC),
+          density15: density15.trim() === "" ? null : Number(density15),
         }],
         completeWithShortage: false,
       });
@@ -658,6 +665,19 @@ export function LogDippingModal({ allocation, onSuccess }: { allocation: any; on
                         />
                       </div>
                     </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="dip-temp">Product temperature, °C (optional)</Label>
+                        <Input id="dip-temp" type="number" inputMode="decimal" step="0.1" min="-10" max="60" value={temperatureC} onChange={(e) => setTemperatureC(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="dip-density">Density at 15 °C, kg/m³ (optional)</Label>
+                        <Input id="dip-density" type="number" inputMode="decimal" step="0.1" min="653" max="1075" value={density15} onChange={(e) => setDensity15(e.target.value)} />
+                      </div>
+                      <p className="col-span-2 text-xs text-muted-foreground">
+                        Loading tickets give litres at 15 °C. With a temperature, the litres discharged are corrected to 15 °C (ASTM Table 54B) before the shortage is judged. Without a density, the ticket&apos;s or the product&apos;s typical figure is used. LPG is not corrected.
+                      </p>
+                    </div>
                     <div className="space-y-2">
                       <Label>Observations / Notes (Optional)</Label>
                       <textarea
@@ -797,7 +817,7 @@ export type Allocation = {
   litersReceived: any;
   /** INV-001 */
   matchStatus?: "RECONCILED" | "DISPUTED" | null;
-  match?: { shortage: number; allowance: number; chargeable: number; attribution: string; reasons: string[]; party: string | null } | null;
+  match?: { shortage: number; allowance: number; chargeable: number; attribution: string; reasons: string[]; party: string | null; temperature?: { corrected: boolean; observedLitres: number; litres15: number } | null } | null;
   /** INV-001 (US-5.1): arrival checks. */
   sealIntact?: boolean | null;
   sealNumbers?: string[];
@@ -902,6 +922,11 @@ export function AllocationsTableWithModal({
                           : a.match && a.match.chargeable > 0
                             ? `${a.match.chargeable.toLocaleString("en-NG")} L chargeable → ${a.match.attribution === "TRANSPORTER" ? a.match.party ?? "transporter" : a.match.attribution === "SUPPLIER" ? a.match.party ?? "supplier" : "to be assigned"}`
                             : "Disputed: check the figures"}
+                      </p>
+                    ) : null}
+                    {a.match?.temperature?.corrected ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Judged at 15 °C: {a.match.temperature.observedLitres.toLocaleString("en-NG")} L dipped = {a.match.temperature.litres15.toLocaleString("en-NG")} L (ASTM 54B)
                       </p>
                     ) : null}
                   </TableCell>

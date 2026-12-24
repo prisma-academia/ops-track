@@ -141,7 +141,7 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
           { key: "salesPnl", title: "Daily Sales Profit Report", href: "/admin/station/sales-pnl", icon: "Analytics01Icon", module: "STATION", feature: "operations", permission: P.TENANT_SALES_REPORTS_READ.key },
           { key: "deliveryPnl", title: "Waybill Profit Report", href: "/admin/station/delivery-pnl", icon: "TruckDeliveryIcon", module: "STATION", feature: "operations", permission: P.TENANT_STOCK_REPORTS_READ.key },
           // STN-012: per-attendant short/over, share of shortages and speed, with reasons.
-          { key: "scorecards", title: "Attendant scorecards", href: "/admin/station/scorecards", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_SHIFTS_READ.key },
+          { key: "scorecards", title: "Attendant scorecards", href: "/admin/station/scorecards", icon: "UserGroup02Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
           // STN-013: generator hours, fuel and power cost per litre sold, by month.
           { key: "powerReport", title: "Generator & power", href: "/admin/station/power-report", icon: "Activity01Icon", module: "STATION", feature: "operations", permission: P.TENANT_STATIONS_READ.key },
           // EXC-001 (US-4.4): cash shortages charged to staff, per person.

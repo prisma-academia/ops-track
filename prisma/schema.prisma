@@ -730,6 +730,10 @@ model ClientFuelOrder {
   voidedAt           DateTime?
   voidedById         String?
   voidReason         String?
+  /// Q8 (COM-002): a void above the policy amount waits for a second person (requester, reason, when).
+  voidRequestedAt    DateTime?
+  voidRequestedById  String?
+  voidRequestReason  String?
   /// COM-005: the signed offline allowance this fill was pumped under (offline fills only).
   offlineAllowanceId String?
 
@@ -1664,6 +1668,11 @@ model Waybill {
   depot            String?
   transportCompany String?
 
+  /// Q24 (INV-001): from the loading ticket, optional. Litres loaded are at 15 °C; the
+  /// density at 15 °C (kg/m³) picks the ASTM 54B table for correcting the discharge.
+  loadingTemperatureC Decimal? @db.Decimal(5, 2)
+  density15           Decimal? @db.Decimal(6, 1)
+
   recordedById String
   recordedBy   TenantUser @relation(fields: [recordedById], references: [id], onDelete: Restrict)
 
@@ -1889,6 +1898,11 @@ model WaybillDipping {
   /// INV-002: the tank session that was open when the product went in, if any.
   sessionId           String?
   session             DippingSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  /// Q24 (INV-001): product temperature in the tank at the discharge dip (°C) and, if
+  /// measured, density at 15 °C (kg/m³). With a temperature, the litres discharged are
+  /// corrected to 15 °C (ASTM 54B) before the receipt is judged.
+  temperatureC        Decimal?          @db.Decimal(5, 2)
+  density15           Decimal?          @db.Decimal(6, 1)
 
   @@index([tenantId])
   @@index([waybillId])

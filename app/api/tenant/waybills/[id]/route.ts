@@ -26,6 +26,9 @@ const DeliverWaybillSchema = z.object({
   sealIntact: z.boolean().optional().nullable(),
   sealNumbers: z.array(z.string().trim().max(40)).max(12).optional(),
   arrivalNotes: z.string().trim().max(1000).optional().nullable(),
+  // Q24: the loading ticket's temperature and density at 15 °C, if not entered when the waybill was created.
+  loadingTemperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
 });
 
 export async function GET(
@@ -256,6 +259,15 @@ export async function PATCH(
         data: {
           pictures: updatedPictures
         }
+      });
+    }
+    if (body.loadingTemperatureC !== undefined || body.density15 !== undefined) {
+      await prisma.waybill.update({
+        where: { id: existing.waybillId },
+        data: {
+          ...(body.loadingTemperatureC !== undefined ? { loadingTemperatureC: body.loadingTemperatureC } : {}),
+          ...(body.density15 !== undefined ? { density15: body.density15 } : {}),
+        },
       });
     }
 

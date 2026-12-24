@@ -5,7 +5,7 @@ import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { EXCEPTION_RULES, dueAtFor } from "@/lib/exceptions/rules";
 import { resolveRecalibrationTasks } from "@/lib/exceptions/recalibration";
 import { addDays, businessDateOf, businessDayWindow, daysBetween, fromDbDate, toDbDate, type BusinessDate } from "@/lib/shared/time";
-import { getTenantPolicy } from "@/lib/tenant/policy";
+import { getTenantPolicy, type TenantPolicyDoc } from "@/lib/tenant/policy";
 
 /**
  * STN-011 (US-3.11, US-16.1, `13` S5): litre tests and calibration per nozzle,
@@ -21,10 +21,25 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  * 7 days before and when it is overdue.
  */
 
-/** Maximum permissible error on an in-service fuel dispenser, ± % (OIML R117 in-service figure; to be confirmed for NMDPRA / Weights and Measures). */
+/**
+ * Built-in maximum permissible error on an in-service fuel dispenser, ± % (OIML R117
+ * in-service figure). Q27 (owner decision 2026-12-24): the tolerance and both intervals
+ * are tenant policy fields (`litreTests` in lib/tenant/policy.ts) with these values as
+ * defaults; each business confirms them against the current NMDPRA / Weights and
+ * Measures rules. These constants are only the defaults.
+ */
 export const LITRE_TEST_TOLERANCE_PCT = 0.5;
-/** Default interval to the next test, in days, when none is given. */
+/** Default interval to the next test, in days, when none is given (policy default). */
 export const NEXT_DUE_DAYS: Record<LitreTestKind, number> = { LITRE_TEST: 30, CALIBRATION: 365 };
+
+/** Q27: the tenant's tolerance and intervals from its policy at a moment. */
+export function litreTestRules(policy: Partial<Pick<TenantPolicyDoc, "litreTests">>) {
+  const lt = policy.litreTests;
+  return {
+    tolerancePct: lt?.tolerancePct ?? LITRE_TEST_TOLERANCE_PCT,
+    nextDueDays: { LITRE_TEST: lt?.testIntervalDays ?? NEXT_DUE_DAYS.LITRE_TEST, CALIBRATION: lt?.calibrationIntervalDays ?? NEXT_DUE_DAYS.CALIBRATION } as Record<LitreTestKind, number>,
+  };
+}
 const DUE_SOON_DAYS = 7;
 
 export type LitreTestInput = {
@@ -65,10 +80,12 @@ export async function recordLitreTest(actor: TenantActor, stationId: string, inp
   const kind = input.kind ?? "LITRE_TEST";
   const testedAt = input.testedAt ?? new Date();
   if (testedAt.getTime() > Date.now() + 5 * 60_000) throw new DomainError(400, "validation_error", "The test time can't be in the future.");
-  const { deviationPct, withinTolerance, underDispensing } = litreTestResult(input.pumpLitres, input.measuredLitres);
+  // Q27: judged by the policy in force when the test was done; the tolerance used is stored on the test.
   const policy = await getTenantPolicy(actor.tenantId, testedAt);
+  const rules = litreTestRules(policy);
+  const { deviationPct, withinTolerance, underDispensing } = litreTestResult(input.pumpLitres, input.measuredLitres, rules.tolerancePct);
   const testedDay = businessDateOf(testedAt, policy.timezone);
-  const nextDue = input.nextDueAt ?? addDays(testedDay, NEXT_DUE_DAYS[kind]);
+  const nextDue = input.nextDueAt ?? addDays(testedDay, rules.nextDueDays[kind]);
   if (daysBetween(testedDay, nextDue) < 0) throw new DomainError(400, "validation_error", "The next test can't be due before this one.");
   const note = input.note?.trim() || null;
 
@@ -83,7 +100,7 @@ export async function recordLitreTest(actor: TenantActor, stationId: string, inp
         pumpLitres: input.pumpLitres,
         measuredLitres: input.measuredLitres,
         deviationPct,
-        tolerancePct: LITRE_TEST_TOLERANCE_PCT,
+        tolerancePct: rules.tolerancePct,
         withinTolerance,
         testedBy: input.testedBy?.trim() || null,
         certificateNumber: input.certificateNumber?.trim() || null,
@@ -107,7 +124,7 @@ export async function recordLitreTest(actor: TenantActor, stationId: string, inp
           pumpId: nozzle.pumpId,
           nozzleId: nozzle.id,
           title: `${nozzle.pump.name} ${nozzle.name} failed its ${kind === "CALIBRATION" ? "calibration check" : "litre test"} (${deviationPct > 0 ? "+" : ""}${deviationPct}%)`,
-          description: `The pump showed ${input.pumpLitres} L; the measure held ${input.measuredLitres} L. ${underDispensing ? "It is under-dispensing: customers get less than they pay for." : "It is over-dispensing: the station is giving away fuel."} Tolerance ±${LITRE_TEST_TOLERANCE_PCT}%. Have it recalibrated and record a new test.${note ? ` Note: ${note}` : ""}`,
+          description: `The pump showed ${input.pumpLitres} L; the measure held ${input.measuredLitres} L. ${underDispensing ? "It is under-dispensing: customers get less than they pay for." : "It is over-dispensing: the station is giving away fuel."} Tolerance ±${rules.tolerancePct}%. Have it recalibrated and record a new test.${note ? ` Note: ${note}` : ""}`,
           status: "OPEN",
           sourceKey: `litre-test:${test.id}`,
         },
@@ -172,7 +189,9 @@ export async function litreTestBoard(tenantId: string, stationId: string, opts: 
   });
   return {
     station,
-    tolerancePct: LITRE_TEST_TOLERANCE_PCT,
+    tolerancePct: litreTestRules(policy).tolerancePct,
+    testIntervalDays: litreTestRules(policy).nextDueDays.LITRE_TEST,
+    calibrationIntervalDays: litreTestRules(policy).nextDueDays.CALIBRATION,
     nozzles: rows,
     summary: {
       nozzles: rows.length,

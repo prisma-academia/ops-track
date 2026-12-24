@@ -66,6 +66,12 @@ export const PolicySchema = z.object({
    * bad debts 6100 and stays owed to NRS. Credit notes always reverse VAT
    * output (R2-1), whatever this says. Policies stored before R2-1 carry the
    * old key `reverseVatOnCredit`; `resolvePolicy` reads it as this one.
+   * Q2 (FIN-002/FIN-011): when an invoice is written off, also take its VAT
+   * share off VAT output (bad-debt VAT relief). Off until the accountant
+   * confirms the treatment; when off, the VAT share is absorbed in bad debts
+   * 6100 and stays owed to NRS. R2-1 (owner decision 2026-12-24): credit
+   * notes always reverse VAT output, whatever this switch says; despite its
+   * name it now covers write-offs only.
    */
   invoicing: z.object({ reverseVatOnWriteOff: z.boolean() }).default({ reverseVatOnWriteOff: false }),
   /** Q8 (COM-002): client fuel-fill voids; COM-005: offline allowance lifetime. */

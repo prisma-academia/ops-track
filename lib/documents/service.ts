@@ -11,7 +11,8 @@ import { toWhatsAppNumber, whatsappAdapter } from "@/lib/comms/whatsapp";
 import { zBusinessDate } from "@/lib/shared/time";
 import { renderDocument } from "./layout";
 import { loadDocument, type VerifyFacts } from "./sources";
-import { DOCUMENT_KINDS, SHARE_TTL_DAYS, readDocumentToken, signDocumentToken, type DocumentKind, type DocumentRef } from "./tokens";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
+import { DOCUMENT_KINDS, readDocumentToken, signDocumentToken, type DocumentKind, type DocumentRef } from "./tokens";
 
 /**
  * UX-010 (`todov1/11` §6): one print mechanism. Every document (invoice,
@@ -26,7 +27,8 @@ export const ShareInput = z.object({
   channel: z.enum(["link", "email", "whatsapp"]).default("link"),
   /** E-mail address or phone number for the email and whatsapp channels. */
   recipient: z.string().trim().max(200).optional(),
-  ttlDays: z.coerce.number().int().min(1).max(30).default(SHARE_TTL_DAYS),
+  /** Q29: link lifetime in days; left out = the console setting (Settings → Compliance, 7 by default). */
+  ttlDays: z.coerce.number().int().min(1).max(30).optional(),
 });
 
 const PERMISSION: Record<DocumentKind, { permission: PermissionKey; module: "STATION" | "FLEET" }> = {
@@ -91,13 +93,14 @@ export function pdfResponse(pdf: Buffer, filename: string, opts: { inline?: bool
 export async function shareDocument(actor: TenantActor, ref: DocumentRef, input: z.infer<typeof ShareInput>, meta: { ip: string | null; userAgent: string | null }) {
   const doc = await loadDocument(ref);
   const slug = await tenantSlug(ref.tenantId);
-  const expiresAt = Date.now() + input.ttlDays * 86_400_000;
+  const ttlDays = input.ttlDays ?? (await getComplianceSettings()).shareLinkDays;
+  const expiresAt = Date.now() + ttlDays * 86_400_000;
   const shareToken = signDocumentToken({ ...ref, purpose: "share", expiresAt });
   const verifyToken = signDocumentToken({ ...ref, purpose: "verify", fingerprint: doc.fingerprint });
   const url = urls.tenant(slug, sharedPath(shareToken));
   const verifyUrl = urls.tenant(slug, verifyPath(verifyToken));
   const issuer = doc.model.issuer.name;
-  const message = `${issuer}: ${doc.facts.title} ${doc.facts.number}${doc.facts.amount ? ` (${doc.facts.amount})` : ""}. Download: ${url} (link valid ${input.ttlDays} day${input.ttlDays === 1 ? "" : "s"}).`;
+  const message = `${issuer}: ${doc.facts.title} ${doc.facts.number}${doc.facts.amount ? ` (${doc.facts.amount})` : ""}. Download: ${url} (link valid ${ttlDays} day${ttlDays === 1 ? "" : "s"}).`;
 
   let sentTo: string | null = null;
   if (input.channel === "email") {
@@ -108,7 +111,7 @@ export async function shareDocument(actor: TenantActor, ref: DocumentRef, input:
       subject: `${doc.facts.title} ${doc.facts.number} from ${issuer}`,
       html: notificationEmail({
         title: `${doc.facts.title} ${doc.facts.number}`,
-        body: `${issuer} has shared a document with you.${doc.facts.amount ? `\nAmount: ${doc.facts.amount}.` : ""}\nThe link works for ${input.ttlDays} day${input.ttlDays === 1 ? "" : "s"}. The QR code on the PDF lets anyone check it is genuine.`,
+        body: `${issuer} has shared a document with you.${doc.facts.amount ? `\nAmount: ${doc.facts.amount}.` : ""}\nThe link works for ${ttlDays} day${ttlDays === 1 ? "" : "s"}. The QR code on the PDF lets anyone check it is genuine.`,
         moduleLabel: "Document",
         brand: { companyName: issuer },
         action: { label: "Download the PDF", url },

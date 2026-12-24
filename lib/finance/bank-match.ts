@@ -50,7 +50,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 export const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const DEFAULT_POS_FEE = { rate: 0.005, cap: 1000 } as const;
-/** Applied without a second look by "apply confident matches". */
+/** Applied without a second look by "apply confident matches". The default; the console setting bankMatchThreshold (Settings → Compliance) is passed in. */
 export const AUTO_MATCH_CONFIDENCE = 90;
 
 export function scoreCandidate(line: StatementLineForMatch, c: MatchCandidate): MatchSuggestion | null {
@@ -120,11 +120,11 @@ export function suggestMatches(line: StatementLineForMatch, candidates: readonly
  * confident and clearly ahead of the next one, and no other line wants the
  * same target more. Returns line id → suggestion.
  */
-export function confidentMatches(lines: readonly (StatementLineForMatch & { id: string })[], candidates: readonly MatchCandidate[]): Map<string, MatchSuggestion> {
+export function confidentMatches(lines: readonly (StatementLineForMatch & { id: string })[], candidates: readonly MatchCandidate[], threshold: number = AUTO_MATCH_CONFIDENCE): Map<string, MatchSuggestion> {
   const best = new Map<string, MatchSuggestion>();
   for (const line of lines) {
     const [top, next] = suggestMatches(line, candidates, 2);
-    if (!top || top.confidence < AUTO_MATCH_CONFIDENCE) continue;
+    if (!top || top.confidence < threshold) continue;
     if (next && next.confidence >= top.confidence - 15) continue;
     best.set(line.id, top);
   }

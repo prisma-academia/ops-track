@@ -29,7 +29,8 @@ import type { Prisma } from "@/lib/generated/prisma/client";
  *      key) are removed too: outbox events (their payloads can carry names
  *      and numbers) and the console's staff notes about the workspace.
  */
-const RETENTION_YEARS = 6;
+/** Q13: the default; the console setting (Settings → Compliance, retention.recordYears) is passed in by the job. */
+export const DEFAULT_RETENTION_YEARS = 6;
 export const DELETED_BUYER_LABEL = "Deleted workspace";
 
 export type PurgeResult = { deleted: true; retainedInvoices: number; exportKeys: string[] } | { deleted: false; reason: string };
@@ -99,7 +100,7 @@ export async function purgeExpiredRetainedInvoices(now: Date, batch = 500): Prom
 /** Q4: what the retained invoices say about the buyer. */
 export type RetainedBuyerPolicy = { keepBuyerIdentity: boolean };
 
-export async function purgeTenant(tenantId: string, now: Date, buyer: RetainedBuyerPolicy = { keepBuyerIdentity: false }): Promise<PurgeResult> {
+export async function purgeTenant(tenantId: string, now: Date, buyer: RetainedBuyerPolicy = { keepBuyerIdentity: false }, retentionYears: number = DEFAULT_RETENTION_YEARS): Promise<PurgeResult> {
   return basePrisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('opstrack.ledger_purge', 'on', true), set_config('opstrack.audit_purge', 'on', true)`;
@@ -145,7 +146,7 @@ export async function purgeTenant(tenantId: string, now: Date, buyer: RetainedBu
             lines: inv.lines.map((l) => ({ kind: l.kind, description: l.description, quantity: l.quantity, unitKobo: l.unitKobo.toString(), amountKobo: l.amountKobo.toString() })),
             payments: inv.attempts.map((a) => ({ reference: a.reference, providerTxnId: a.providerTxnId, provider: a.provider, status: a.status, amountKobo: a.amountKobo.toString(), amountReceivedKobo: a.amountReceivedKobo.toString(), paidAt: a.paidAt?.toISOString() ?? null })),
             originalCreatedAt: inv.createdAt,
-            retainUntil: addYears(inv.periodEnd ?? inv.issuedAt ?? inv.createdAt, RETENTION_YEARS),
+            retainUntil: addYears(inv.periodEnd ?? inv.issuedAt ?? inv.createdAt, retentionYears),
           })),
         });
       }

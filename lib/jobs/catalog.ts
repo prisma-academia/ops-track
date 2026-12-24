@@ -78,8 +78,8 @@ export const JOBS: Job[] = [
   { name: "comms-broadcasts", schedule: { kind: "every", minutes: 1 }, run: (now) => runBroadcasts(now) },
   // BIL-013: T-7 and T-1 warnings before a workspace waiting for deletion is deleted.
   { name: "tenant-deletion-warnings", schedule: { kind: "daily", at: "08:30" }, run: (now) => sendDeletionWarnings(now) },
-  // TEN-004: carry out deletions whose cooling-off has ended (off unless TENANT_HARD_DELETE=on).
-  { name: "tenant-deletion", schedule: { kind: "daily", at: "04:00" }, enabled: () => hardDeleteEnabled(), run: (now) => deleteDueTenants(now) },
+  // TEN-004 / Q13: carry out deletions whose cooling-off has ended (off until switched on in console Settings → Compliance; TENANT_HARD_DELETE overrides).
+  { name: "tenant-deletion", schedule: { kind: "daily", at: "04:00" }, run: async (now) => ((await hardDeleteEnabled()) ? deleteDueTenants(now) : { off: true }) },
   // BIL-011: build workspace exports the owners asked for (e-mailed as a signed link).
   { name: "workspace-exports", schedule: { kind: "every", minutes: 2 }, run: (now) => runQueuedExports(now) },
   // DM-008: order P&L snapshots for orders whose trips, deliveries, losses or payments changed (30 min window; overlapping runs are harmless).

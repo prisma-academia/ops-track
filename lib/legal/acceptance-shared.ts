@@ -5,7 +5,8 @@ import type { LegalDoc } from "@/lib/platform/console-settings-shared";
 /**
  * Q28 (owner decision 2026-12-24): a new version in force only shows a banner
  * for this many days. After that the owner must accept it before billing or
- * settings open again (lib/legal/gate.ts).
+ * settings open again (lib/legal/gate.ts). The default; the console setting
+ * `legalGraceDays` (Settings → Compliance) is what applies.
  */
 export const LEGAL_ACCEPTANCE_GRACE_DAYS = 30;
 

@@ -413,6 +413,7 @@ import * as termiiDeliveryWebhook from "@/app/api/webhooks/termii/route";
 import * as phoneVerificationStart from "@/app/api/tenant/users/me/phone-verification/route";
 import * as phoneVerificationConfirm from "@/app/api/tenant/users/me/phone-verification/confirm/route";
 import * as conSmsProvider from "@/app/api/platform/sms-provider/route";
+import * as conComplianceSettings from "@/app/api/platform/settings/compliance/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -946,4 +947,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/users/me/phone-verification", tag: "Auth", summary: "Text a one-time code to the mobile number on your profile (Termii, SS-002)", spec: phoneVerificationStart.POST.spec },
   { method: "POST", path: "/tenant/users/me/phone-verification/confirm", tag: "Auth", summary: "Confirm your mobile number with the texted code (SS-002)", spec: phoneVerificationConfirm.POST.spec },
   { method: "GET", path: "/platform/sms-provider", tag: "Console", summary: "The SMS provider (Termii): set up or not, balance, sender ids, code route; never the key (NOT-004)", spec: conSmsProvider.GET.spec },
+  { method: "GET", path: "/platform/settings/compliance", tag: "Console", summary: "Compliance settings: retention, hard delete, DSR erase, legal grace, link days, NRS e-invoicing mode, bank match threshold", spec: conComplianceSettings.GET.spec },
+  { method: "PUT", path: "/platform/settings/compliance", tag: "Console", summary: "Change compliance settings (owners only, fresh second factor, audited; hard delete needs counsel and restore drill dates)", spec: conComplianceSettings.PUT.spec },
 ];

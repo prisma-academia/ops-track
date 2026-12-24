@@ -8,6 +8,7 @@ import { urls } from "@/lib/hosts";
 import { buildZip, type ZipEntry } from "@/lib/shared/zip";
 import { deleteObject, presignPrivateGet, s3Configured, uploadPrivateExport } from "@/lib/storage/s3";
 import { enqueueBillingNotice } from "@/lib/billing/comms";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
 
 /**
  * BIL-011 / TEN-004: the owner's full workspace export (todov1/23 §3.4).
@@ -26,6 +27,7 @@ import { enqueueBillingNotice } from "@/lib/billing/comms";
  * Worker-safe: no next/* imports.
  */
 const DAY = 86_400_000;
+/** Q29: the default; the console setting shareLinkDays (Settings → Compliance) is what applies. */
 export const EXPORT_LINK_DAYS = 7;
 export const EXPORTS_PER_DAY = 3;
 const MAX_ATTEMPTS = 3;
@@ -317,7 +319,7 @@ export async function runQueuedExports(now = new Date(), opts: { limit?: number 
       if (s3Configured()) objectKey = (await uploadPrivateExport({ tenantId: job.tenantId, body: zip })).key;
       else if (zip.length <= MAX_INLINE_BYTES) content = new Uint8Array(zip);
       else throw new DomainError(503, "storage_unconfigured", "The export is too large to keep without object storage.");
-      const expiresAt = new Date(now.getTime() + EXPORT_LINK_DAYS * DAY);
+      const expiresAt = new Date(now.getTime() + (await getComplianceSettings()).shareLinkDays * DAY);
       const tenant = await prisma.tenant.findUnique({ where: { id: job.tenantId }, select: { slug: true } });
       await prisma.$transaction(async (tx) => {
         await tx.workspaceExport.update({

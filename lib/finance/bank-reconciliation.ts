@@ -12,6 +12,7 @@ import { bankLineCategoryOf, postExplainedBankLineQuietly } from "@/lib/ledger/b
 import type { BankLineCategory } from "@/lib/ledger/posting-rules";
 import { parseBankStatementCsv } from "./bank-statement-csv";
 import { assertPeriodOpen } from "./periods";
+import { getComplianceSettings } from "@/lib/platform/settings-compliance";
 import { DEFAULT_POS_FEE, confidentMatches, scoreCandidate, squash, suggestMatches, type MatchCandidate, type MatchSuggestion } from "./bank-match";
 
 /**
@@ -318,7 +319,7 @@ export async function reconciliationView(actor: TenantActor, bankAccountId: stri
     summary,
     statements: statements.map((s) => ({ ...s, periodFrom: s.periodFrom ? fromDbDate(s.periodFrom) : null, periodTo: s.periodTo ? fromDbDate(s.periodTo) : null, createdAt: s.createdAt.toISOString() })),
     lines: view,
-    confidentCount: confidentMatches(open.map((l) => ({ id: l.id, amount: n(l.amount), valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference })), candidates).size,
+    confidentCount: confidentMatches(open.map((l) => ({ id: l.id, amount: n(l.amount), valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference })), candidates, (await getComplianceSettings()).bankMatchThreshold).size,
   };
 }
 
@@ -442,7 +443,7 @@ export async function autoMatch(actor: TenantActor, bankAccountId: string) {
   if (!open.length) return { matched: 0, failed: [] as { lineId: string; reason: string }[] };
   const dates = open.map((l) => fromDbDate(l.valueDate)).sort();
   const candidates = await gatherCandidates(actor.tenantId, account.id, dates[0], dates[dates.length - 1]);
-  const picks = confidentMatches(open.map((l) => ({ id: l.id, amount: n(l.amount), valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference })), candidates);
+  const picks = confidentMatches(open.map((l) => ({ id: l.id, amount: n(l.amount), valueDate: fromDbDate(l.valueDate), description: l.description, reference: l.reference })), candidates, (await getComplianceSettings()).bankMatchThreshold);
   let matched = 0;
   const failed: { lineId: string; reason: string }[] = [];
   const canClients = hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key);

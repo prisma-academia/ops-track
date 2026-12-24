@@ -1,6 +1,7 @@
 import { isFeatureEnabled } from "@/lib/ops/flags";
 import { EINVOICE_PROVIDERS, StubEInvoiceTransport, serverTransports, type EInvoiceProvider, type EInvoiceTransport } from "./adapter";
 import { NrsTransport, nrsConfigFromEnv } from "./nrs";
+import { eInvoiceAccess } from "@/lib/platform/settings-compliance";
 
 /**
  * Q15 (FIN-011): which e-invoice transports a workspace may use.
@@ -18,10 +19,19 @@ export type TransportStatus = { allowed: boolean; reason: string | null };
 export type EInvoiceAvailability = Record<EInvoiceProvider, TransportStatus> & { nrsConfigured: boolean };
 
 export async function eInvoiceAvailability(tenantId: string, env: NodeJS.ProcessEnv = process.env): Promise<EInvoiceAvailability> {
-  const [testOn, nrsOn] = await Promise.all([
+  // Q15: the console Compliance page sets the platform mode (off / sandbox / production, with a
+  // list of workspaces allowed on production); the einvoice_test / einvoice_nrs switches also allow it per workspace.
+  const [testFlag, nrsFlag, access] = await Promise.all([
     isFeatureEnabled(tenantId, "einvoice_test").catch(() => false),
     isFeatureEnabled(tenantId, "einvoice_nrs").catch(() => false),
+    eInvoiceAccess(tenantId).catch(() => "test" as const),
   ]);
+  if (access === "off") {
+    const reason = "E-invoicing is switched off on the platform (console, Settings, Compliance).";
+    return { stub: { allowed: false, reason }, nrs: { allowed: false, reason }, nrsConfigured: false };
+  }
+  const testOn = testFlag || access === "test";
+  const nrsOn = nrsFlag || access === "live";
   const devServer = env.NODE_ENV !== "production";
   const offered = serverTransports(env).includes("nrs");
   const { config, missing } = nrsConfigFromEnv(env);

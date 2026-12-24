@@ -27,6 +27,7 @@ type Policy = {
   /** COM-005: offlineAllowanceHours (older saved policies come back with the default 6). */
   fills: { voidSecondPersonAmount: number; offlineAllowanceHours?: number };
   litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };
+  // VAT on write-offs, litre tests, fill voids, driver cash and offline allowances: Compliance tab (compliance-settings.tsx).
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -160,8 +161,6 @@ export function PolicySettings() {
         <CardContent className="flex flex-col gap-5">
           <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
             onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, expenseAmount: v } })} />
-          <Num id="driver-cash-approval" label="Driver cash settlements and write-offs above this amount need a second person (0 = never)" step="1000" suffix="₦" value={policy.approvals.driverCashAmount}
-            onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, driverCashAmount: v } })} />
           <Num id="price-auto" label="Price changes larger than this need a second person's approval" step="1" suffix="%" value={policy.pricing.autoApprovePct}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
           <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}
@@ -219,6 +218,10 @@ export function PolicySettings() {
             onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, testIntervalDays: v } })} />
           <Num id="lt-cal" label="Calibration every" step="1" suffix="days" value={policy.litreTests.calibrationIntervalDays}
             onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, calibrationIntervalDays: v } })} />
+          <p className="text-xs text-muted-foreground">
+            VAT on write-offs, pump litre-test limits, the second-person amounts for fill voids and driver cash, and offline pump allowances are on the{" "}
+            <a href="?tab=compliance" className="text-primary underline-offset-2 hover:underline">Compliance</a> tab.
+          </p>
         </CardContent>
       </Card>
 

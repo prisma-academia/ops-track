@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Building2 as Building02Icon, Calculator as Calculator01Icon, ScrollText as PolicyIcon } from "lucide-react";
+import { Building2 as Building02Icon, Calculator as Calculator01Icon, ScrollText as PolicyIcon, ShieldCheck as ComplianceIcon } from "lucide-react";
 import { AppIcon } from "@/components/ui/app-icon";
 
 export function SettingsPageTabs({
@@ -11,6 +11,7 @@ export function SettingsPageTabs({
   general,
   fleet,
   policies,
+  compliance,
   showFleetTab = false,
 }: {
   header: ReactNode;
@@ -18,6 +19,8 @@ export function SettingsPageTabs({
   fleet: ReactNode;
   /** TEN-003: owner-only operating policies tab. */
   policies?: ReactNode;
+  /** Owner-only compliance settings (VAT on write-offs, litre tests, second-person amounts, offline allowances). */
+  compliance?: ReactNode;
   showFleetTab?: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -25,11 +28,12 @@ export function SettingsPageTabs({
   const pathname = usePathname();
   const requested = searchParams.get("tab");
   const tab =
-    showFleetTab && requested === "fleet" ? "fleet" : policies && requested === "policies" ? "policies" : "general";
+    showFleetTab && requested === "fleet" ? "fleet" : policies && requested === "policies" ? "policies" : compliance && requested === "compliance" ? "compliance" : "general";
 
   const onTabChange = (value: string) => {
     if (value === "fleet" && !showFleetTab) return;
     if (value === "policies" && !policies) return;
+    if (value === "compliance" && !compliance) return;
     const params = new URLSearchParams(searchParams.toString());
     if (value === "general") {
       params.delete("tab");
@@ -68,6 +72,12 @@ export function SettingsPageTabs({
                 Policies
               </TabsTrigger>
             ) : null}
+            {compliance ? (
+              <TabsTrigger value="compliance" className="h-11 gap-2 rounded-none px-4 text-sm font-medium">
+                <AppIcon icon={ComplianceIcon} size={16} />
+                Compliance
+              </TabsTrigger>
+            ) : null}
           </TabsList>
         </div>
       </section>
@@ -82,6 +92,11 @@ export function SettingsPageTabs({
       {policies ? (
         <TabsContent value="policies" className="mt-6 focus-visible:outline-none">
           {policies}
+        </TabsContent>
+      ) : null}
+      {compliance ? (
+        <TabsContent value="compliance" className="mt-6 focus-visible:outline-none">
+          {compliance}
         </TabsContent>
       ) : null}
     </Tabs>

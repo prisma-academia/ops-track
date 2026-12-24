@@ -507,6 +507,8 @@ export const ERROR_CATALOGUE = {
   phone_otp_expired: 410,
   phone_changed: 409,
   phone_otp_invalid: 400,
+  // Compliance settings: hard delete needs the counsel and restore drill dates
+  hard_delete_evidence_required: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

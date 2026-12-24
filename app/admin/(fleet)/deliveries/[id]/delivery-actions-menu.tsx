@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FormattedNumberInput } from "@/components/ui/formatted-number-input";
 import SpinnerEllipsis from "@/components/spinner-ellipsis";
+import { deliveryPdfHref } from "@/lib/fleet/delivery-pdf";
 import { EditDeliveryDialog, type StationOption } from "./edit-delivery-dialog";
 import { fmtMoneyLocal, sellingPriceError, type DeliveryRecord, type DeliverySummary } from "./delivery-summary";
 
@@ -95,10 +96,10 @@ export function DeliveryActionsMenu({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href={`/admin/fleet/deliveries/${delivery.id}/print`}>
+            <a href={deliveryPdfHref(delivery.id)} target="_blank" rel="noopener">
               <FileText className="w-4 h-4 mr-2 text-muted-foreground" />
-              <span>Print Invoice</span>
-            </Link>
+              <span>Invoice PDF</span>
+            </a>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -488,6 +488,8 @@ export const ERROR_CATALOGUE = {
   internal_organization_exists: 409,
   // OPS-008: the console tenant-restore copy needs the workspace slug typed to confirm
   restore_confirmation_mismatch: 400,
+  // FLT-001: a settled order whose last activity is in a closed accounting month is locked
+  order_closed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

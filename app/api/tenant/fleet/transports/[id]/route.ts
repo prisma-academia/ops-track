@@ -4,6 +4,7 @@ import { assertAssignable } from "@/lib/fleet/dispatch";
 import { recordTransition } from "@/lib/state/machine";
 import { statusStamps, tripAction, tripFleetSettings } from "@/lib/fleet/trip";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
@@ -79,6 +80,9 @@ export async function PATCH(
       include: { deliveries: true },
     });
     if (!existing) throw new DomainError(404, "not_found", "Transport not found.");
+    // FLT-001: trips of a Closed order are locked, and a trip can't be moved onto one.
+    await assertOrderNotClosed(actor.tenantId, existing.orderId);
+    if (body.orderId && body.orderId !== existing.orderId) await assertOrderNotClosed(actor.tenantId, body.orderId);
 
     // FLT-002: status moves only along the trip machine (409 invalid_transition).
     const requestedAction = tripAction(existing.status, body.status);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -92,6 +93,8 @@ async function postHandler(request: Request) {
       tenantId: actor.tenantId,
       context: "FLEET",
     });
+    // FLT-001: a Closed order (settled, last activity in a closed month) takes no more payments.
+    await assertOrderNotClosed(actor.tenantId, body.orderId);
 
     // FIN-011: WHT withheld from the supplier. `amount` is what the payment settles; the cash paid is amount − WHT.
     let wht = 0;

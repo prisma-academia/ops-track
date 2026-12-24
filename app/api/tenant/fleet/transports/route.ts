@@ -3,6 +3,7 @@ import { findLane, resolveLocation } from "@/lib/fleet/master-data";
 import { DomainError } from "@/lib/api/errors";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -92,6 +93,8 @@ export async function POST(request: Request) {
     const tenantRow = await prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { settingsJson: true } });
     const fleetSettingsSnapshot = parseTenantSettings(tenantRow?.settingsJson).fleet as object;
     const dispatchedAt = new Date();
+    // FLT-001: no new trips on a Closed order.
+    await assertOrderNotClosed(actor.tenantId, body.orderId);
 
     const transports = await prisma.$transaction(async (tx) => {
       const newLiters = body.assignments.reduce((sum, a) => sum + a.litersCarried, 0);

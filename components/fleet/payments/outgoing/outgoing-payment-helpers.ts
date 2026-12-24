@@ -76,7 +76,15 @@ export type OutgoingFormData = {
   supplierId: string;
   supplierOrderId: string;
   paymentType: string;
+  /** FLT-001: pay more than the order owes, on purpose (the API refuses it otherwise with 409 order_overpaid). */
+  prepayment?: boolean;
 };
+
+/** FLT-001: how much a supplier payment goes above the order's balance (0 when it doesn't). */
+export function supplierPrepaidAbove(form: Pick<OutgoingFormData, "amount">, order: { balance?: unknown } | null | undefined) {
+  if (!order) return 0;
+  return Math.max(0, Math.round((Number(form.amount) - Number(order.balance ?? 0)) * 100) / 100);
+}
 
 export type SetFormData = (next: OutgoingFormData | ((prev: OutgoingFormData) => OutgoingFormData)) => void;
 
@@ -207,8 +215,8 @@ export function outgoingPaymentError(form: OutgoingFormData, sel: Selection): st
     const amount = Number(form.amount);
     if (!form.supplierId) return "Select a supplier.";
     if (!form.amount || amount <= 0) return "Enter a valid amount.";
-    if (sel.supplierOrder && amount > Number(sel.supplierOrder.balance || 0)) {
-      return `Amount cannot exceed remaining ₦${Number(sel.supplierOrder.balance).toLocaleString()}`;
+    if (sel.supplierOrder && amount > Number(sel.supplierOrder.balance || 0) && !form.prepayment) {
+      return `Amount cannot exceed remaining ₦${Number(sel.supplierOrder.balance).toLocaleString()}. Tick "Prepayment" to pay more on purpose.`;
     }
     if (form.paymentMethod === "DEPOSIT" && sel.supplier && amount > Number(sel.supplier.depositBalance || 0)) {
       return "Insufficient supplier deposit balance.";
@@ -238,6 +246,8 @@ export function buildOutgoingRequest(
         description: form.description || undefined,
         // Cash and supplier deposit do not leave a bank account.
         bankAccountId: form.paymentMethod !== "CASH" && form.paymentMethod !== "DEPOSIT" ? form.bankAccountId : undefined,
+        // FLT-001: only sent for an order payment the person marked as a prepayment.
+        ...(form.prepayment && form.supplierOrderId !== "none" ? { prepayment: true } : {}),
       },
     };
   }
@@ -306,6 +316,8 @@ export function buildConfirmRows(
         });
       }
       rows.push({ label: "Outstanding", value: naira(order.balance), emphasis: true });
+      const above = form.prepayment ? supplierPrepaidAbove(form, order) : 0;
+      if (above > 0) rows.push({ label: "Prepayment above the balance", value: naira(above) });
     }
   }
   if (sel.category === "TRANSPORT_FEE") {

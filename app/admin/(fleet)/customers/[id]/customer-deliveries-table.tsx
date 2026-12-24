@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable, DataTableColumnHeader, type DataTableFilterField } from "@/components/tables";
 import { Truck, Printer } from "lucide-react";
@@ -10,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { deliveryPdfHref } from "@/lib/fleet/delivery-pdf";
 
 export type CustomerDeliveryRow = {
   id: string;
@@ -228,7 +228,7 @@ export function CustomerDeliveriesTable({
             ? `/admin/fleet/customers/${customerId}/invoice/${row.original.id}`
             : organizationId
               ? `/admin/workspace/organizations/${organizationId}/invoice/${row.original.id}`
-              : `/admin/fleet/deliveries/${row.original.id}/print`;
+              : deliveryPdfHref(row.original.id);
           return (
             <div className="flex items-center justify-end gap-1.5 pr-1" onClick={(e) => e.stopPropagation()}>
               <Button
@@ -238,10 +238,10 @@ export function CustomerDeliveriesTable({
                 asChild
                 title="Print Delivery Invoice"
               >
-                <Link href={invoiceHref}>
+                <a href={invoiceHref}>
                   <Printer className="w-3.5 h-3.5 mr-1.5" />
                   <span>Print</span>
-                </Link>
+                </a>
               </Button>
             </div>
           );

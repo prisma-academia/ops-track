@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 import { prisma } from "@/lib/db/client";
 import { requireTenantActor, PERMISSIONS } from "@/lib/auth/guards";
 import { audit, requestMeta } from "@/lib/auth/audit";
@@ -117,6 +118,8 @@ export async function DELETE(
     if (!transaction || isStationLedgerTransaction(transaction)) {
       throw new DomainError(404, "not_found", "Payment not found.");
     }
+    // FLT-001: payments on a Closed order stay as they are.
+    await assertOrderNotClosed(actor.tenantId, transaction.orderId);
 
     const amount = Number(transaction.amount);
 

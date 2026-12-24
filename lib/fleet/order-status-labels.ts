@@ -9,4 +9,6 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
   COMPLETED: "Settled",
   CANCELLED: "Cancelled",
   REJECTED: "Rejected",
+  /** FLT-001: derived, never stored: Settled and the last activity is in a closed accounting month (lib/fleet/order-closed.ts). */
+  CLOSED: "Closed",
 };

@@ -5,6 +5,7 @@ import { Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -13,6 +14,7 @@ import {
   isSupplierFullPaymentType,
   naira,
   supplierOrderBalanceAmount,
+  supplierPrepaidAbove,
   type MetaOrder,
   type MetaSupplier,
   type OutgoingFormData,
@@ -37,6 +39,7 @@ export function SupplierPaymentFields({
 }) {
   const [supplierOpen, setSupplierOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
+  const prepaidAbove = supplierPrepaidAbove(formData, selectedSupplierOrder);
 
   return (
     <>
@@ -60,7 +63,7 @@ export function SupplierPaymentFields({
                       key={s.id}
                       value={s.name}
                       onSelect={() => {
-                        setFormData({ ...formData, supplierId: s.id, supplierOrderId: "none" });
+                        setFormData({ ...formData, supplierId: s.id, supplierOrderId: "none", prepayment: false });
                         setSupplierOpen(false);
                       }}
                     >
@@ -94,7 +97,7 @@ export function SupplierPaymentFields({
                   <CommandItem
                     value="none"
                     onSelect={() => {
-                      setFormData({ ...formData, supplierOrderId: "none", amount: "" });
+                      setFormData({ ...formData, supplierOrderId: "none", amount: "", prepayment: false });
                       setOrderOpen(false);
                     }}
                   >
@@ -108,6 +111,7 @@ export function SupplierPaymentFields({
                         setFormData({
                           ...formData,
                           supplierOrderId: o.id,
+                          prepayment: false,
                           amount: isSupplierFullPaymentType(formData.paymentType) ? supplierOrderBalanceAmount(o) : "",
                         });
                         setOrderOpen(false);
@@ -142,6 +146,26 @@ export function SupplierPaymentFields({
           </SelectContent>
         </Select>
       </div>
+      {selectedSupplierOrder ? (
+        <div className="flex items-start gap-3 md:col-span-2">
+          <Checkbox
+            id="supplier-prepayment"
+            checked={formData.prepayment === true}
+            onCheckedChange={(v) => setFormData({ ...formData, prepayment: v === true })}
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="supplier-prepayment">Prepayment (pay more than the order owes)</Label>
+            <p className="text-xs text-muted-foreground">
+              {formData.prepayment
+                ? prepaidAbove > 0
+                  ? `${naira(prepaidAbove)} above the ${naira(selectedSupplierOrder.balance)} due is held as a prepayment with the supplier.`
+                  : `You can enter more than the ${naira(selectedSupplierOrder.balance)} due; the extra is held as a prepayment with the supplier.`
+                : `Leave this off to pay up to the ${naira(selectedSupplierOrder.balance)} due.`}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

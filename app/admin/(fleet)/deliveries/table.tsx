@@ -62,6 +62,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { BadgePercent as BadgePercentIcon } from "lucide-react";
 import { AppIcon } from "@/components/ui/app-icon";
+import { deliveryPdfHref } from "@/lib/fleet/delivery-pdf";
 
 export type SaleRow = {
   id: string;
@@ -301,10 +302,10 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
           </DropdownMenuItem>
 
           <DropdownMenuItem asChild>
-            <Link href={`/admin/fleet/deliveries/${row.id}/print`}>
+            <a href={deliveryPdfHref(row.id)} target="_blank" rel="noopener">
               <FileText className="w-4 h-4 mr-2 text-muted-foreground" />
-              <span>Print Invoice</span>
-            </Link>
+              <span>Invoice PDF</span>
+            </a>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

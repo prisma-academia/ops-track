@@ -6,6 +6,7 @@ import { OrderDetailsManager } from "./order-details-manager";
 import { calculateOrderPnlSummary } from "@/lib/fleet/order-pnl-summary";
 import { loadOrderPnlOptionsForTenant } from "@/lib/fleet/pnl-context";
 import { parseTenantSettings } from "@/lib/tenant/settings";
+import { orderClosedState } from "@/lib/fleet/order-closed";
 
 export default async function OrderDetailPage({
   params,
@@ -91,6 +92,8 @@ export default async function OrderDetailPage({
   const { summary: pnlSummary } = calculateOrderPnlSummary(order, pnlOptions);
   const serializedPnlSummary = JSON.parse(JSON.stringify(pnlSummary));
   const originToDepotFee = parseTenantSettings(tenant?.settingsJson).originToDepotFee;
+  // FLT-001: Closed is derived (settled, last activity in a closed accounting month).
+  const closedState = await orderClosedState(actor.tenantId, order.id);
 
   return (
     <OrderDetailsManager
@@ -98,6 +101,7 @@ export default async function OrderDetailPage({
       lookups={{ suppliers, depots: serializedDepots }}
       pnlSummary={serializedPnlSummary}
       originToDepotFee={originToDepotFee}
+      closedPeriod={closedState.closed ? closedState.period : null}
     />
   );
 }

@@ -2,6 +2,7 @@ import { PERMISSIONS } from "@/lib/auth/guards";
 import { audit } from "@/lib/auth/audit";
 import { defineRoute } from "@/lib/api/define-route";
 import { DecideDispute, decideDispute } from "@/lib/fleet/settlement-disputes";
+import { notifyDisputeDecided } from "@/lib/fleet/transporter-portal/dispute-alerts";
 
 /**
  * Q20: decide a dispute on an approved settlement. Accept with a signed
@@ -20,6 +21,8 @@ export const PATCH = defineRoute({
       after: { status: dispute.status, adjustment: dispute.adjustment, note: dispute.decisionNote },
       ip: meta.ip, userAgent: meta.userAgent,
     });
+    // Q20 follow-up: tell the transporter (e-mail, WhatsApp when set up). Best effort.
+    await notifyDisputeDecided(actor.tenantId, dispute.id);
     return { dispute };
   },
 });

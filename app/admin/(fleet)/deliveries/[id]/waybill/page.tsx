@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { DeliveryWaybillView } from "../delivery-waybill-view";
 import { WaybillActions } from "./waybill-actions";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
+import { deliveryPdfHref } from "@/lib/fleet/delivery-pdf";
 
 export default async function DeliveryWaybillPage({
   params,
@@ -202,7 +203,8 @@ export default async function DeliveryWaybillPage({
           ? "Back to Organization"
           : "Back to Deliveries";
 
-  const invoiceHref = `/admin/fleet/deliveries/${delivery.id}/print${from ? `?from=${from}` : ""}`;
+  // UX-010: the invoice is the server PDF.
+  const invoiceHref = deliveryPdfHref(delivery.id);
 
   return (
     <div className="space-y-6">

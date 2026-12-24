@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, Printer, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import Link from "next/link";
 
 interface WaybillActionsProps {
   backHref: string;
@@ -55,10 +54,10 @@ export function WaybillActions({
             size={"icon-lg"}
             asChild
           >
-            <Link href={invoiceHref}>
+            <a href={invoiceHref} target="_blank" rel="noopener">
               <FileText className="mr-2 h-4 w-4" />
-              View Invoice
-            </Link>
+              Invoice PDF
+            </a>
           </Button>
         )}
       </CardContent>

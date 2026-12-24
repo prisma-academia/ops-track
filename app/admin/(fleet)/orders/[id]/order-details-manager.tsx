@@ -123,11 +123,14 @@ export function OrderDetailsManager({
   lookups,
   pnlSummary,
   originToDepotFee = 0,
+  closedPeriod = null,
 }: {
   order: any;
   lookups: { suppliers: LookupItem[]; depots: DepotLookup[] };
   pnlSummary?: OrderPnlSummary | null;
   originToDepotFee?: number;
+  /** FLT-001: the closed accounting month that makes this settled order Closed (locked), or null. */
+  closedPeriod?: string | null;
 }) {
   const router = useRouter();
   
@@ -257,10 +260,21 @@ export function OrderDetailsManager({
             <div>
               <CardTitle className="text-xl flex items-center gap-3">
                 Order Details
-                <Badge variant="outline" className={getStatusBadgeVariant(order.status)} title="Follows the order's trips and payments">
-                  {ORDER_STATUS_LABEL[order.status] ?? order.status}
-                </Badge>
+                {closedPeriod ? (
+                  <Badge variant="outline" className="text-stone-700 bg-stone-100 border-stone-300" title={`Settled, and ${closedPeriod} is closed for accounting`}>
+                    {ORDER_STATUS_LABEL.CLOSED}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className={getStatusBadgeVariant(order.status)} title="Follows the order's trips and payments">
+                    {ORDER_STATUS_LABEL[order.status] ?? order.status}
+                  </Badge>
+                )}
               </CardTitle>
+              {closedPeriod ? (
+                <p className="mt-1 text-sm text-muted-foreground" role="status">
+                  Locked: this order is settled and {closedPeriod} is closed for accounting, so its payments, trips and details can&apos;t change. The owner can reopen {closedPeriod} in Finance to make a correction.
+                </p>
+              ) : null}
             </div>
           </div>
           <CardAction className="flex flex-wrap items-center gap-2">

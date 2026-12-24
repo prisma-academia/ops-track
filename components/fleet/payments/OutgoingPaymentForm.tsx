@@ -83,6 +83,7 @@ export default function OutgoingPaymentForm({
     supplierId: initialSupplierLink?.supplierId ?? "",
     supplierOrderId: initialSupplierLink?.supplierOrderId || "none",
     paymentType: "ADVANCE_DEPOSIT",
+    prepayment: false,
   });
 
   const originToDepotFee = metadata?.originToDepotFee ?? 0;
@@ -136,7 +137,8 @@ export default function OutgoingPaymentForm({
     if (!selectedSupplierOrder || !isSupplierFullPaymentType(formData.paymentType)) return;
     const nextAmount = supplierOrderBalanceAmount(selectedSupplierOrder);
     if (!nextAmount) return;
-    setFormData((prev) => (prev.amount === nextAmount ? prev : { ...prev, amount: nextAmount }));
+    // FLT-001: a prepayment deliberately pays more than the balance; keep the amount typed.
+    setFormData((prev) => (prev.amount === nextAmount || (prev.prepayment && Number(prev.amount) > Number(nextAmount)) ? prev : { ...prev, amount: nextAmount }));
   }, [category, formData.paymentType, formData.supplierOrderId, selectedSupplierOrder]);
 
   // An order with nothing left to pay falls back to an advance.

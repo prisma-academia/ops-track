@@ -27,8 +27,15 @@ type Item = {
   actions: Action[];
 };
 type FleetItem = {
-  id: string; source: "trip_incident" | "document_expiry" | "receipt_shortage"; title: string; kind: string; severity: Severity;
+  id: string; source: "trip_incident" | "document_expiry" | "receipt_shortage" | "driver_cash_approval"; title: string; kind: string; severity: Severity;
   dueAt: string; overdue: boolean; where: string; href: string;
+  /** Q12: on driver_cash_approval rows, who settled it (they can't approve it). */
+  settledById?: string;
+};
+/** Q12: rows that wait for someone to approve (listed under "To verify" too). */
+const isApproval = (f: FleetItem) => f.source === "driver_cash_approval";
+const FLEET_LINK: Record<FleetItem["source"], string> = {
+  trip_incident: "Open the trip", receipt_shortage: "Open the waybill", document_expiry: "Renew", driver_cash_approval: "Review and approve",
 };
 type Person = { id: string; firstName: string | null; lastName: string | null };
 type PumpStatus = "ACTIVE" | "MAINTENANCE" | "OFFLINE" | "ISSUE";
@@ -112,7 +119,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
     if (sev !== ALL && r.severity !== sev) return false;
     if (view === "overdue") return r.overdue;
     if (view === "mine") return r.type === "ticket" && r.item.owner?.id === me;
-    if (view === "verify") return r.type === "ticket" && r.item.status === "RESOLVED";
+    if (view === "verify") return r.type === "ticket" ? r.item.status === "RESOLVED" : isApproval(r.item);
     return true;
   }), [rows, view, kind, place, sev, me]);
 
@@ -151,8 +158,8 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
     { key: "overdue", label: "Overdue", n: counts.overdue + fleetOverdue },
     ...(items.length || canAct ? [
       { key: "mine" as const, label: "Mine", n: items.filter((i) => i.owner?.id === me).length },
-      { key: "verify" as const, label: "To verify", n: counts.awaitingVerification },
-    ] : []),
+      { key: "verify" as const, label: "To verify", n: counts.awaitingVerification + fleetItems.filter(isApproval).length },
+    ] : fleetItems.some(isApproval) ? [{ key: "verify" as const, label: "To approve", n: fleetItems.filter(isApproval).length }] : []),
   ];
   const needsRemark = open && (open.action === "resolve" || open.action === "reject_resolution");
   const verifyNote = open?.action === "verify" && open.item.resolutionType ? POSTS[open.item.resolutionType] : null;
@@ -172,7 +179,7 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
       <div>
         <h1 className="text-xl font-semibold">Exceptions</h1>
         <p className="text-sm text-muted-foreground">
-          Stock variances, cash gaps, faults and incidents in one place{fleetItems.length ? ", with trip incidents and expiring documents" : ""}. Overdue items come first.
+          Stock variances, cash gaps, faults and incidents in one place{fleetItems.length ? ", with trip incidents and expiring documents" : ""}{fleetItems.some(isApproval) ? ", and driver cash settlements waiting for approval" : ""}. Overdue items come first.
         </p>
       </div>
 
@@ -238,7 +245,11 @@ export function ExceptionsInbox({ items, fleetItems, counts, staff, me, canAct, 
                 </p>
               </div>
               {r.type === "fleet" ? (
-                <Link href={r.item.href} className="shrink-0 text-sm text-primary hover:underline">{r.item.source === "trip_incident" ? "Open the trip" : r.item.source === "receipt_shortage" ? "Open the waybill" : "Renew"}</Link>
+                r.item.source === "driver_cash_approval" && r.item.settledById === me ? (
+                  <span className="shrink-0 self-center text-xs text-muted-foreground">You settled it; someone else approves</span>
+                ) : (
+                  <Link href={r.item.href} className="shrink-0 text-sm text-primary hover:underline">{FLEET_LINK[r.item.source]}</Link>
+                )
               ) : canAct ? (
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {r.item.actions.filter((a) => !((a === "verify" || a === "reject_resolution") && r.item.resolvedById === me)).map((a) => (

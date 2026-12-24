@@ -478,6 +478,8 @@ export const ERROR_CATALOGUE = {
   // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
   settlement_dispute_open: 409,
   settlement_dispute_closed: 409,
+  // FLT-001: a settled order whose last activity is in a closed accounting month is locked
+  order_closed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

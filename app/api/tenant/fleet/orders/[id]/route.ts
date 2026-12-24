@@ -7,6 +7,7 @@ import { handleError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { upsertSupplierByName } from "@/lib/fleet/suppliers";
 import { assertManualOrderChange, syncOrderStatus } from "@/lib/fleet/order-status";
+import { assertOrderNotClosed } from "@/lib/fleet/order-closed";
 
 const UpdateOrderSchema = z.object({
   status: z.enum(["DRAFT", "PENDING", "CONFIRMED", "ASSIGNED", "IN_TRANSIT", "DELIVERED", "COMPLETED", "CANCELLED", "REJECTED"]).optional(),
@@ -38,6 +39,8 @@ export async function PATCH(
       return new Response("Order not found", { status: 404 });
     }
 
+    // FLT-001: a Closed order (settled, last activity in a closed month) can't be edited.
+    await assertOrderNotClosed(actor.tenantId, existing.id);
     // FLT-001: status follows trips and payments; terms lock once work starts.
     const liveTrips = await prisma.transport.count({ where: { orderId: id, status: { not: "CANCELLED" } } });
     assertManualOrderChange(

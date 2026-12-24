@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Status = "OPEN" | "PENDING" | "ON_HOLD" | "RESOLVED" | "CLOSED";
 type Priority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
-type SlaState = "met" | "due" | "breached";
+type SlaState = "met" | "due" | "breached" | "paused";
 type Sla = { firstResponse: SlaState; resolution: SlaState; breached: boolean };
 type Row = {
   id: string;
@@ -60,6 +60,7 @@ const when = (iso: string) => new Date(iso).toLocaleString();
 function SlaBadge({ sla }: { sla: Sla }) {
   if (sla.breached) return <Badge variant="destructive">SLA breached</Badge>;
   if (sla.firstResponse === "due") return <Badge variant="outline">awaiting first answer</Badge>;
+  if (sla.resolution === "paused") return <Badge variant="secondary">SLA paused (waiting on requester)</Badge>;
   return null;
 }
 

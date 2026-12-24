@@ -7,6 +7,7 @@ import { creditBalanceKobo } from "./credit";
 import { tenantEntitlements, usageFor } from "./limits";
 import { koboJson } from "./money";
 import { SYSTEM_PLAN_CODES } from "./subscribe";
+import { ownerCouponView } from "./owner-coupon";
 
 /** SS-006: billing is owner-only (D-25) and exists only with self-serve on (D-22). */
 export async function requireBillingOwner(): Promise<TenantActor> {
@@ -74,7 +75,7 @@ export function invoiceJson(i: {
 }
 
 export async function billingOverview(tenantId: string) {
-  const [sub, decision, credit, invoices, plans, addons, entitlements] = await Promise.all([
+  const [sub, decision, credit, invoices, plans, addons, entitlements, coupon] = await Promise.all([
     prisma.billingSubscription.findUnique({
       where: { tenantId },
       include: { planVersion: { include: { plan: true } }, items: { include: { addon: true } } },
@@ -89,6 +90,8 @@ export async function billingOverview(tenantId: string) {
     }),
     prisma.billingAddon.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" } }),
     tenantEntitlements(tenantId),
+    // CON-004 (follow-up): the coupon running on the workspace, shown on Billing.
+    ownerCouponView(tenantId),
   ]);
   const usage = entitlements
     ? {
@@ -114,6 +117,7 @@ export async function billingOverview(tenantId: string) {
       : null,
     access: decision ? { access: decision.access, banner: decision.banner ?? null, captureUntil: decision.captureUntil?.toISOString() ?? null } : null,
     creditKobo: koboJson(credit),
+    coupon,
     entitlements,
     usage,
     invoices: invoices.map(invoiceJson),

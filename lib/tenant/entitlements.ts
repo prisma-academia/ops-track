@@ -125,5 +125,9 @@ export async function assertPlanFeature(tenantId: string, key: string, label: st
  */
 export async function aiCreditsLimit(tenantId: string): Promise<number | null> {
   const plan = await planEntitlements(tenantId);
-  return plan ? plan.aiCredits : null;
+  if (!plan) return null;
+  // TEN-001 (follow-up): a plan with feature `ai: false` has no AI at all (an
+  // add-on with entitlementKey "ai" turns it back on, BIL-005).
+  if (plan.features.ai === false) return 0;
+  return plan.aiCredits;
 }

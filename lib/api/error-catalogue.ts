@@ -451,6 +451,9 @@ export const ERROR_CATALOGUE = {
   tax_remittance_voided: 409,
   // FIN-010: "Send now" with no accountant address set
   export_no_recipients: 409,
+  // CON-004 (follow-up): owner enters a coupon code on Billing (unknown or archived; needs support to apply).
+  coupon_not_found: 404,
+  coupon_needs_support: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

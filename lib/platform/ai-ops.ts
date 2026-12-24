@@ -3,6 +3,7 @@ import { isFeatureEnabled } from "@/lib/ops/flags";
 import { aiCreditsLimit } from "@/lib/tenant/entitlements";
 import { aiGloballyEnabled } from "@/lib/ai/gateway";
 import { aiModel } from "@/lib/ai/models";
+import { DomainError } from "@/lib/api/domain-error";
 
 /**
  * CON-013: console AI ops (todov1/22 §2.2): AI usage and cost per workspace,
@@ -114,4 +115,24 @@ export function bucketDaily(rows: ReadonlyArray<{ createdAt: Date; ok: boolean; 
     days.set(day, d);
   }
   return [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => ({ day: d.day, calls: d.calls, failed: d.failed, costMicros: d.cost.toString() }));
+}
+
+/**
+ * CON-013 (follow-up): console staff set one workspace's monthly AI budget
+ * (the same cap the owner sets on the AI settings page; the gateway stops at
+ * it). Creates the settings row when the workspace never opened AI settings;
+ * AI stays off until the owner accepts the data notice and turns it on.
+ * Platform context. Returns the old and new budget for the audit row.
+ */
+export async function setWorkspaceAiBudget(tenantId: string, monthlyBudgetUsd: number) {
+  const tenant = await prisma.tenant.findFirst({ where: { id: tenantId }, select: { id: true, name: true } });
+  if (!tenant) throw new DomainError(404, "not_found", "Workspace not found.");
+  const before = await prisma.tenantAiSettings.findFirst({ where: { tenantId }, select: { monthlyBudgetMicros: true } });
+  const monthlyBudgetMicros = BigInt(Math.round(monthlyBudgetUsd * 1_000_000));
+  await prisma.tenantAiSettings.upsert({ where: { tenantId }, create: { tenantId, monthlyBudgetMicros }, update: { monthlyBudgetMicros } });
+  return {
+    tenant,
+    beforeUsd: before ? Number(before.monthlyBudgetMicros) / 1_000_000 : null,
+    afterUsd: Number(monthlyBudgetMicros) / 1_000_000,
+  };
 }

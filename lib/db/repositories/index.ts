@@ -20,3 +20,4 @@ export { clientsRepo, type ClientsRepo } from "./clients";
 export { stationDaysRepo, type StationDaysRepo } from "./station-days";
 export { stationAssetsRepo, type StationAssetsRepo } from "./station-assets";
 export { staffReceivablesRepo, type StaffReceivablesRepo } from "./staff-receivables";
+export { billingInvoicesRepo, platformBillingInvoiceForDocument, type BillingInvoiceForDocument } from "./billing-invoices";

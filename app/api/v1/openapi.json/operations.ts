@@ -383,6 +383,10 @@ import * as finTaxRemittances from "@/app/api/tenant/finance/tax/remittances/rou
 import * as finTaxRemittanceVoid from "@/app/api/tenant/finance/tax/remittances/[id]/void/route";
 import * as clientDocumentPdfRoute from "@/app/api/client/documents/[kind]/[id]/route";
 import * as clientFillApproveLink from "@/app/api/client/approve-link/route";
+import * as aiOpsBudget from "@/app/api/platform/ai-ops/budget/route";
+import * as tenantBillingInvoicePdf from "@/app/api/tenant/billing/invoices/[id]/pdf/route";
+import * as consoleBillingInvoicePdf from "@/app/api/platform/billing/invoices/[id]/pdf/route";
+import * as tenantBillingCoupon from "@/app/api/tenant/billing/coupon/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -880,4 +884,8 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/client/documents/[kind]/[id]", tag: "Client portal", summary: "The client's own invoice, fill receipt or statement (id 'me') as a server PDF with a QR verification code (COM-004)", spec: clientDocumentPdfRoute.GET.spec },
   { method: "GET", path: "/client/approve-link", tag: "Client portal", summary: "What a one-time fill approve link is for (no sign-in; null when not a link of this workspace) (COM-002)", spec: clientFillApproveLink.GET.spec },
   { method: "POST", path: "/client/approve-link", tag: "Client portal", summary: "Approve or decline a waiting fill from its one-time link, until the request expires (no sign-in; audited) (COM-002)", spec: clientFillApproveLink.POST.spec },
+  { method: "PUT", path: "/platform/ai-ops/budget", tag: "Console", summary: "Set one workspace's monthly AI budget (reason audited)", spec: aiOpsBudget.PUT.spec },
+  { method: "GET", path: "/tenant/billing/invoices/[id]/pdf", tag: "Workspace", summary: "Download one of the workspace's OpsTrack invoices as a PDF (owner)", spec: tenantBillingInvoicePdf.GET.spec },
+  { method: "GET", path: "/platform/billing/invoices/[id]/pdf", tag: "Console", summary: "Download a workspace's platform invoice as a PDF (audited)", spec: consoleBillingInvoicePdf.GET.spec },
+  { method: "POST", path: "/tenant/billing/coupon", tag: "Workspace", summary: "Owner applies a coupon code to the next plan invoice", spec: tenantBillingCoupon.POST.spec },
 ];

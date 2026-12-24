@@ -44,8 +44,8 @@ export async function runSupportAlerts(now = new Date()) {
       take: BATCH,
     }),
     prisma.supportTicket.findMany({
-      where: { status: { in: [...OPEN] }, OR: [{ firstRespondedAt: null, firstResponseDueAt: { lt: now } }, { resolutionDueAt: { lt: now } }] },
-      select: { id: true, number: true, subject: true, priority: true, assignedToId: true, firstRespondedAt: true, firstResponseDueAt: true, resolutionDueAt: true },
+      where: { status: { in: [...OPEN] }, OR: [{ firstRespondedAt: null, firstResponseDueAt: { lt: now } }, { resolutionDueAt: { lt: now }, slaPausedAt: null }] },
+      select: { id: true, number: true, subject: true, priority: true, assignedToId: true, firstRespondedAt: true, firstResponseDueAt: true, resolutionDueAt: true, slaPausedAt: true },
       orderBy: { resolutionDueAt: "asc" },
       take: BATCH,
     }),
@@ -55,7 +55,8 @@ export async function runSupportAlerts(now = new Date()) {
     ...late.flatMap((t) => {
       const out: Alert[] = [];
       if (!t.firstRespondedAt && t.firstResponseDueAt < now) out.push({ key: alertKey("first_response", t.id), ticketId: t.id, number: t.number, subject: t.subject, priority: t.priority, kind: "first_response", assignedToId: t.assignedToId });
-      if (t.resolutionDueAt < now) out.push({ key: alertKey("resolution", t.id), ticketId: t.id, number: t.number, subject: t.subject, priority: t.priority, kind: "resolution", assignedToId: t.assignedToId });
+      // CON-009: no resolution alert while the clock is paused (waiting on the requester).
+      if (t.resolutionDueAt < now && !t.slaPausedAt) out.push({ key: alertKey("resolution", t.id), ticketId: t.id, number: t.number, subject: t.subject, priority: t.priority, kind: "resolution", assignedToId: t.assignedToId });
       return out;
     }),
   ];

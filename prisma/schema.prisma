@@ -5041,6 +5041,9 @@ model SupportTicket {
   firstRespondedAt   DateTime?
   resolvedAt         DateTime?
   closedAt           DateTime?
+  /// CON-009: the resolution clock is paused while the ticket waits on the requester (PENDING): when the pause started, and the paused time so far (already added to resolutionDueAt).
+  slaPausedAt        DateTime?
+  slaPausedMs        Int                    @default(0)
   lastMessageAt      DateTime               @default(now())
   /// CSAT 1–5 from the requester once resolved.
   csatScore          Int?

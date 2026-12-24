@@ -46,14 +46,14 @@ CMD ["npx", "prisma", "migrate", "deploy"]
 
 # ---- bootstrap (one-shot): migrate, then idempotent platform seed -----------
 # Seeds permissions, the platform admin (PLATFORM_ADMIN_EMAIL/PASSWORD) and the
-# billing catalogue. Safe to re-run on every release.
+# billing catalogue. Safe to re-run on every release. A one-off command
+# override can also run the demo seed (README, Demo data).
 FROM base AS bootstrap
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json prisma.config.ts tsconfig.json ./
-COPY prisma ./prisma
-COPY lib/auth/permissions.ts ./lib/auth/permissions.ts
-COPY lib/billing/catalogue.ts lib/billing/entitlements.ts ./lib/billing/
+# The whole source (minus .dockerignore), so one-off CLIs in prisma/ such as
+# seed-demo.ts (npm run seed:demo) can run here through tsx.
+COPY . .
 # The generated client is git-ignored; build it here (no DB connection needed).
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build npx prisma generate
 USER node

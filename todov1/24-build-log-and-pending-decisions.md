@@ -1538,3 +1538,16 @@ The 313 open decision lines from batches 1–7 were merged into 32 real question
 - **wf9/g4**: Q4: the erase does not cover ClientMember, ClientDriver, TransporterMember, Party contacts or stored files (KYC/photos); DSR export is still manual
 - **wf9/g4**: Q13: turning hard delete on in production waits for counsel and a restore drill (ops step, not code)
 - **wf9/g4**: Tests not written or run (owner postponed testing)
+
+## ✅ Owner decisions, round 2 (2026-12-24)
+
+Covers every "(Open)" question raised in batches 8 and 9.
+
+| # | Topic | Decision |
+|---|---|---|
+| R2-1 | VAT on credit notes (FIN-002/FIN-011) | **Credit notes always reverse VAT output.** Split the switch: `invoicing.reverseVatOnCredit` now covers write-offs only (still off until the accountant confirms). |
+| R2-2 | Staff receivables (EXC-001) | **Supervisors and owners only** (people who approve station days), same as attendant scorecards (Q26). Add a repayment record (cash or payroll deduction) that clears the debt. |
+| R2-3 | Client fill approval link (COM-002) | **Send one link to every active client member allowed to approve**, not only the account owner. No sign-in still (the driver waits); 60-minute expiry kept. |
+| R2-4 | Driver link expenses (FLT-010) | **Count at once, staff can void** (as built). |
+| R2-5 | Platform invoice seller details (CON-004) | **Later, before invoicing.** BILLING_SELLER_NAME / ADDRESS / TIN / EMAIL go into the deployment settings (never the repo); listed in .env.example and the go-live checklist. |
+| R2-6 | All other batch 8 and 9 questions (34) | **Accepted as recommended** (keep as built, or do it later as each recommendation says). |

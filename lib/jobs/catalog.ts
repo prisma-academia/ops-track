@@ -36,6 +36,7 @@ import { flagOverduePosSettlements } from "@/lib/finance/pos-terminals";
 import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
 import { restoreDrillCheckConfigured, runRestoreDrillCheck } from "@/lib/ops/restore-drill";
 import { drainOpsAlertQueue, opsAlertsConfigured } from "@/lib/ops/alerts";
+import { checkOutboxLag } from "@/lib/ops/outbox";
 import { redisPersistenceCheckConfigured, runRedisPersistenceCheck } from "@/lib/ops/redis-persistence";
 
 /**
@@ -110,4 +111,6 @@ export const JOBS: Job[] = [
   { name: "redis-persistence", schedule: { kind: "daily", at: "09:05" }, enabled: redisPersistenceCheckConfigured, run: (now) => runRedisPersistenceCheck(now) },
   // OPS-008 (15 §12 row 4): Dokploy's own backup is fresh (only when BACKUP_DOKPLOY_S3_PREFIX is set).
   { name: "dokploy-backup-freshness", schedule: { kind: "daily", at: "09:10" }, enabled: dokployBackupCheckConfigured, run: (now) => runDokployBackupCheck(now) },
+  // PERF-002: outbox lag (oldest due event) as the job result; P2 alert past 10 min.
+  { name: "outbox-lag", schedule: { kind: "every", minutes: 5 }, run: (now) => checkOutboxLag(now) },
 ];

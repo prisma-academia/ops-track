@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
 import { requeueDead } from "@/lib/outbox/relay";
+import { sendOpsAlert } from "@/lib/ops/alerts";
 
 /**
  * CON-011: background queue (outbox) health and the two console actions on a
@@ -88,4 +89,35 @@ export async function retryAllFailed(opts: { type?: string | null } = {}, now = 
     prisma.outboxEvent.updateMany({ where: { status: "PENDING", attempts: { gt: 0 }, availableAt: { gt: now }, ...type, ...notHeld }, data: { availableAt: now } }),
   ]);
   return { requeued: dead.count, retryNow: retrying.count };
+}
+
+/** PERF-002 / `14` §SLO: due events should leave the outbox within 2 minutes; alert well past that. */
+export const OUTBOX_LAG_ALERT_SECONDS = 10 * 60;
+
+/**
+ * PERF-002: the worker's `outbox-lag` job. Measures how long the oldest due
+ * PENDING event has waited (the outbox lag) and how many gave up (DEAD), and
+ * sends a P2 alert when the lag passes OUTBOX_LAG_ALERT_SECONDS, i.e. the
+ * relay is stuck or far behind. The result is kept as the job's last result,
+ * so the Operations console shows the lag over time. Never throws for lag
+ * alone: the alert is the signal, the job stays green.
+ */
+export async function checkOutboxLag(now = new Date(), alert = sendOpsAlert) {
+  const [oldestDue, due, dead] = await Promise.all([
+    prisma.outboxEvent.findFirst({ where: { status: "PENDING", availableAt: { lte: now } }, orderBy: { availableAt: "asc" }, select: { availableAt: true, type: true } }),
+    prisma.outboxEvent.count({ where: { status: "PENDING", availableAt: { lte: now } } }),
+    prisma.outboxEvent.count({ where: { status: "DEAD" } }),
+  ]);
+  const lagSeconds = oldestDue ? Math.max(0, Math.round((now.getTime() - oldestDue.availableAt.getTime()) / 1000)) : 0;
+  const behind = lagSeconds > OUTBOX_LAG_ALERT_SECONDS;
+  if (behind) {
+    await alert({
+      title: "OpsTrack: background queue is behind",
+      message: `The oldest due queue item (${oldestDue?.type ?? "?"}) has waited ${Math.round(lagSeconds / 60)} min; ${due} item(s) are due and ${dead} gave up. Check the worker in Console → Operations.`,
+      priority: "P2",
+      tags: ["outbox"],
+      dedupeKey: "outbox-lag",
+    });
+  }
+  return { lagSeconds, due, dead, alerted: behind };
 }

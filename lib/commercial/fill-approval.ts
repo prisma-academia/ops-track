@@ -8,6 +8,11 @@ import { logger } from "@/lib/logger";
 import { APPROVAL_TTL_MINUTES, settleFill } from "./fuel-authorisation";
 import { enqueue } from "@/lib/outbox";
 import { FILL_DISPENSED_EVENT } from "./fill-receipt";
+import { emailBrandFromTenant } from "@/lib/email/branding";
+import { isFeatureEnabled } from "@/lib/ops/flags";
+import { toWhatsAppNumber, whatsappAdapter } from "@/lib/comms/whatsapp";
+import { whatsappText } from "@/lib/notifications/phone-channels";
+import { fillApproveLinkUrl, issueFillApproveLink } from "./fill-approve-link";
 
 /**
  * COM-002 (L14 FuelAuthorisation): a fill that needs the client admin's OK.
@@ -34,23 +39,49 @@ const orderSelect = {
   tenant: { select: { name: true } },
 } as const;
 
+/**
+ * Tell the account a fill is waiting. COM-002: the message carries a one-time
+ * approve link (no sign-in, dead when the request expires), by e-mail and,
+ * when the adapter is set up and the flag is on, WhatsApp (D-08). Best
+ * effort: the fill is already recorded and also shows in the portal.
+ */
 export async function askClientToApprove(orderId: string) {
-  const o = await prisma.clientFuelOrder.findUnique({ where: { id: orderId }, select: orderSelect });
-  if (!o) return;
+  const o = await prisma.clientFuelOrder.findFirst({ where: { id: orderId }, select: { ...orderSelect, client: { select: { email: true, phone: true, companyName: true, firstName: true, billingModel: true } }, tenant: { select: { name: true, slug: true, settingsJson: true } } } });
+  if (!o || o.status !== "PENDING_APPROVAL") return;
+  let url: string | null = null;
+  try {
+    const link = await issueFillApproveLink({ id: o.id, tenantId: o.tenantId, clientId: o.clientId, createdAt: o.createdAt });
+    url = fillApproveLinkUrl(o.tenant.slug, link.raw);
+  } catch (err) {
+    logger.warn({ err, orderId }, "fill_approve_link_failed");
+  }
+  const title = `${o.driver.fullName} is waiting at ${o.station.name}`;
+  const body = `${Number(o.liters)} L of ${o.productType} for ${o.vehicle.plateNumber}, ${formatMoney(Number(o.totalAmount))} at ₦${Number(o.pricePerLiter)}/L.\n${url ? "Approve or decline it from the link (it works once)" : "Approve or decline it in your client portal under Fuel orders"}. It expires after ${APPROVAL_TTL_MINUTES} minutes.`;
   try {
     await sendEmail({
       to: o.client.email,
       subject: `Approve a fill: ${o.vehicle.plateNumber}, ${Number(o.liters)} L ${o.productType}`,
       html: notificationEmail({
         name: o.client.companyName || o.client.firstName || "there",
-        title: `${o.driver.fullName} is waiting at ${o.station.name}`,
-        body: `${Number(o.liters)} L of ${o.productType} for ${o.vehicle.plateNumber}, ${formatMoney(Number(o.totalAmount))} at ₦${Number(o.pricePerLiter)}/L.\nApprove or decline it in your client portal under Fuel orders. It expires after ${APPROVAL_TTL_MINUTES} minutes.`,
+        title,
+        body,
         moduleLabel: o.tenant.name,
+        brand: emailBrandFromTenant(o.tenant),
+        action: url ? { label: "Approve or decline", url } : null,
       }),
     });
   } catch (err) {
     // The order is already recorded; the client can still find it in the portal.
     logger.warn({ err, orderId }, "fill_approval_email_failed");
+  }
+  const to = toWhatsAppNumber(o.client.phone);
+  const adapter = whatsappAdapter();
+  if (!to || !adapter) return;
+  try {
+    if (!(await isFeatureEnabled(o.tenantId, "whatsapp"))) return;
+    await adapter.sendText(to, whatsappText(`Approve a fill: ${o.vehicle.plateNumber}`, `${title}.\n${body}${url ? `\n${url}` : ""}`));
+  } catch (err) {
+    logger.warn({ err, orderId }, "fill_approval_whatsapp_failed");
   }
 }
 

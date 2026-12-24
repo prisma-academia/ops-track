@@ -55,7 +55,11 @@ export default async function ClientStatementPage({ searchParams }: { searchPara
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">To<Input type="date" name="to" defaultValue={range.to ?? ""} className="h-8 w-40" /></label>
             <Button type="submit" size="sm" variant="outline">Show</Button>
             {clientCan(actor, "billing") ? (
-              <Button asChild size="sm" variant="outline"><a href={`/api/client/statement/export${exportQs.size ? `?${exportQs.toString()}` : ""}`}>Download CSV</a></Button>
+              <>
+                <Button asChild size="sm" variant="outline"><a href={`/api/client/statement/export${exportQs.size ? `?${exportQs.toString()}` : ""}`}>Download CSV</a></Button>
+                {/* COM-004: the statement as a server PDF (no dates: the last 30 days). */}
+                <Button asChild size="sm" variant="outline"><a href={`/api/client/documents/statement/me${exportQs.size ? `?${exportQs.toString()}` : ""}`}>Download PDF</a></Button>
+              </>
             ) : null}
           </form>
         </header>

@@ -3,6 +3,7 @@ import { loadPortalPage } from "@/lib/client-portal/portal-context";
 import { clientInvoiceDetail } from "@/lib/client-portal/statement";
 import { formatDate, formatDateTime, formatLitres, formatMoney } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { PortalShell } from "../../_components/portal-shell";
 import { PrintButton } from "../../_components/print-button";
 import { INVOICE_LABEL } from "../../_components/invoice-labels";
@@ -36,7 +37,11 @@ export default async function ClientInvoicePage({ params }: { params: Promise<{ 
             <Badge variant="outline" className={inv.status === "OVERDUE" ? "border-destructive/40 text-destructive" : ""}>{INVOICE_LABEL[inv.status] ?? inv.status}</Badge>
             <span>Period {formatDate(inv.periodStart, timeZone)} – {formatDate(new Date(new Date(inv.periodEnd).getTime() - 1), timeZone)}</span>
             <span>Issued {inv.issuedAt ? formatDate(inv.issuedAt, timeZone) : "—"} · Due {inv.dueAt ? formatDate(inv.dueAt, timeZone) : "—"}</span>
-            <PrintButton />
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <PrintButton label="Print" />
+              {/* COM-004: the server-made PDF with the QR verification code (UX-010). */}
+              <Button asChild size="sm" variant="outline"><a href={`/api/client/documents/invoice/${inv.id}`}>Download PDF</a></Button>
+            </div>
           </div>
         </header>
         <div className="overflow-x-auto py-4">

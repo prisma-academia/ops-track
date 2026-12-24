@@ -127,7 +127,7 @@ async function notifyOwner(actor: ClientActor, change: { kind: "invited" | "role
         body: `${what.text}\nIf you didn't expect this, review the people on your account.`,
         moduleLabel: tenant.name,
         brand: emailBrandFromTenant(tenant),
-        action: { label: "Open Users", url: urls.tenant(tenant.slug, "/c/users") },
+        action: { label: "Open Users", url: urls.tenant(tenant.slug, "/users") },
       }),
     });
   } catch (err) {

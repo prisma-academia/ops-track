@@ -48,10 +48,6 @@ export default async function ClientDashboardPage() {
             driver: { select: { fullName: true } },
           },
         },
-        walletLedgers: {
-          orderBy: { createdAt: "desc" },
-          take: 20,
-        },
       },
     }),
     prisma.tenant.findUnique({ where: { id: actor.tenantId } }),
@@ -85,13 +81,6 @@ export default async function ClientDashboardPage() {
       pricePerLiter: Number(o.pricePerLiter),
       totalAmount: Number(o.totalAmount),
       createdAt: o.createdAt.toISOString(),
-    })),
-    walletLedgers: client.walletLedgers.map((l) => ({
-      ...l,
-      amount: Number(l.amount),
-      balanceBefore: Number(l.balanceBefore),
-      balanceAfter: Number(l.balanceAfter),
-      createdAt: l.createdAt.toISOString(),
     })),
   };
 

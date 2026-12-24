@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { businessDateOf } from "@/lib/shared/time";
+import { addDays, businessDateOf, type BusinessDate } from "@/lib/shared/time";
 
 /**
  * COM-004 (US-11.7, US-11.5): consumption per vehicle, misuse flags and how
@@ -10,7 +10,7 @@ import { businessDateOf } from "@/lib/shared/time";
 export const ANALYTICS_DAYS = 30;
 const BURN_DAYS = 14;
 
-export type FillPoint = { id: string; vehicleId: string; at: Date; liters: number; amount: number; odometer: number | null };
+export type FillPoint = { id: string; vehicleId: string; at: Date; liters: number; amount: number; odometer: number | null; stationName?: string | null; productType?: string | null };
 export type VehicleInfo = { id: string; plateNumber: string; tankCapacity: number };
 
 export type AnomalyKind = "two_fills_one_day" | "over_tank_capacity" | "odometer_went_back";
@@ -79,6 +79,46 @@ export function burnRate(balance: number, spendInWindow: number, windowDays: num
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+export type DayPoint = { date: string; liters: number; amount: number; fills: number };
+export type Breakdown = { key: string; liters: number; amount: number; fills: number; share: number };
+
+/** COM-004 (richer charts): litres and spend per business day over the window, every day present (zeros included). Pure. */
+export function dailySeries(fills: FillPoint[], days: number, timeZone: string, now: Date): DayPoint[] {
+  const last = businessDateOf(now, timeZone);
+  const first = addDays(last, -(days - 1));
+  const byDay = new Map<string, DayPoint>();
+  for (let i = 0; i < days; i++) {
+    const d = addDays(first, i);
+    byDay.set(d, { date: d, liters: 0, amount: 0, fills: 0 });
+  }
+  for (const f of fills) {
+    const row = byDay.get(businessDateOf(f.at, timeZone) as BusinessDate);
+    if (!row) continue;
+    row.liters += f.liters;
+    row.amount += f.amount;
+    row.fills += 1;
+  }
+  return [...byDay.values()].map((r) => ({ ...r, liters: round(r.liters), amount: round(r.amount) }));
+}
+
+/** COM-004: fills grouped by a label (station or product), biggest spend first, with each group's share of the litres. Pure. */
+export function breakdown(fills: FillPoint[], keyOf: (f: FillPoint) => string): Breakdown[] {
+  const groups = new Map<string, Breakdown>();
+  let total = 0;
+  for (const f of fills) {
+    const k = keyOf(f);
+    const g = groups.get(k) ?? { key: k, liters: 0, amount: 0, fills: 0, share: 0 };
+    g.liters += f.liters;
+    g.amount += f.amount;
+    g.fills += 1;
+    groups.set(k, g);
+    total += f.liters;
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, liters: round(g.liters), amount: round(g.amount), share: total > 0 ? Math.round((g.liters / total) * 1000) / 10 : 0 }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
 export async function clientAnalytics(tenantId: string, clientId: string, timeZone: string, now = new Date()) {
   const since = new Date(now.getTime() - ANALYTICS_DAYS * 86_400_000);
   const [client, vehicles, orders] = await Promise.all([
@@ -86,7 +126,7 @@ export async function clientAnalytics(tenantId: string, clientId: string, timeZo
     prisma.clientVehicle.findMany({ where: { tenantId, clientId }, select: { id: true, plateNumber: true, tankCapacity: true, isActive: true }, orderBy: { plateNumber: "asc" } }),
     prisma.clientFuelOrder.findMany({
       where: { tenantId, clientId, status: "DISPENSED", createdAt: { gte: since } },
-      select: { id: true, vehicleId: true, dispensedAt: true, createdAt: true, liters: true, totalAmount: true, odometerReading: true },
+      select: { id: true, vehicleId: true, dispensedAt: true, createdAt: true, liters: true, totalAmount: true, odometerReading: true, productType: true, station: { select: { name: true } } },
     }),
   ]);
   const fills: FillPoint[] = orders.map((o) => ({
@@ -96,6 +136,8 @@ export async function clientAnalytics(tenantId: string, clientId: string, timeZo
     liters: Number(o.liters),
     amount: Number(o.totalAmount),
     odometer: o.odometerReading === null ? null : Number(o.odometerReading),
+    stationName: o.station?.name ?? null,
+    productType: o.productType,
   }));
   const usage = vehicles
     .map((v) => vehicleUsage({ id: v.id, plateNumber: v.plateNumber, tankCapacity: Number(v.tankCapacity) }, fills, ANALYTICS_DAYS, timeZone))
@@ -106,6 +148,9 @@ export async function clientAnalytics(tenantId: string, clientId: string, timeZo
   return {
     days: ANALYTICS_DAYS,
     usage,
+    daily: dailySeries(fills, ANALYTICS_DAYS, timeZone, now),
+    byStation: breakdown(fills, (f) => f.stationName ?? "Unknown station"),
+    byProduct: breakdown(fills, (f) => f.productType ?? "Other"),
     totals: { liters: round(fills.reduce((s, f) => s + f.liters, 0)), amount: round(fills.reduce((s, f) => s + f.amount, 0)), fills: fills.length, anomalies: usage.reduce((s, u) => s + u.anomalies.length, 0) },
     burn: prepaid ? { ...burnRate(Number(client?.depositBalance ?? 0), recentSpend, BURN_DAYS), balance: Number(client?.depositBalance ?? 0), windowDays: BURN_DAYS } : null,
   };

@@ -7,12 +7,14 @@ import { PortalNav, type PortalSection } from "./portal-nav";
 const ROLE_LABEL: Record<ClientActor["role"], string> = { OWNER: "Account owner", ADMIN: "Admin", FINANCE: "Finance", VIEWER: "Viewer" };
 
 /**
- * COM-004: the client portal v2 shell. Overview · Statement · Invoices
+ * COM-004: the client portal v2 shell. Overview · Fills · Statement · Invoices
  * (postpaid) · Payments · Analytics · Users, each its own URL.
  */
 export function PortalShell({ actor, title, postpaid, children }: { actor: ClientActor; title: string; postpaid: boolean; children: ReactNode }) {
   const sections: PortalSection[] = [
     { href: "/dashboard", label: "Overview" },
+    // COM-004: the old dashboard "Fuel Dispenses" tab, as its own paged section.
+    { href: "/fills", label: "Fills" },
     { href: "/statement", label: "Statement" },
     ...(postpaid ? [{ href: "/invoices", label: "Invoices" }] : []),
     { href: "/payments", label: "Payments" },

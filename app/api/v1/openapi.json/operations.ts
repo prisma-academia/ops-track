@@ -371,6 +371,8 @@ import * as tenantMfaDisable from "@/app/api/tenant/mfa/disable/route";
 import * as tenantUserMfaReset from "@/app/api/tenant/users/[id]/mfa/route";
 import * as consoleWebhookSupport from "@/app/api/platform/webhooks/workspaces/route";
 import * as archTenantWalls from "@/app/api/platform/operations/tenant-walls/route";
+import * as clientDocumentPdfRoute from "@/app/api/client/documents/[kind]/[id]/route";
+import * as clientFillApproveLink from "@/app/api/client/approve-link/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -853,4 +855,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "DELETE", path: "/tenant/users/[id]/mfa", tag: "Workspace", summary: "Owner resets a staff member's authenticator (signs them out) (ID-005)", spec: tenantUserMfaReset.DELETE.spec },
   { method: "GET", path: "/platform/webhooks/workspaces", tag: "Console", summary: "Support view of workspace webhook endpoints: health and last failure, never secrets (?tenantId=&status=attention)", spec: consoleWebhookSupport.GET.spec },
   { method: "GET", path: "/platform/operations/tenant-walls", tag: "Console", summary: "Database tenant walls: row level security per pilot table, composite tenant FKs and the runtime role", spec: archTenantWalls.GET.spec },
+  { method: "GET", path: "/client/documents/[kind]/[id]", tag: "Client portal", summary: "The client's own invoice, fill receipt or statement (id 'me') as a server PDF with a QR verification code (COM-004)", spec: clientDocumentPdfRoute.GET.spec },
+  { method: "GET", path: "/client/approve-link", tag: "Client portal", summary: "What a one-time fill approve link is for (no sign-in; null when not a link of this workspace) (COM-002)", spec: clientFillApproveLink.GET.spec },
+  { method: "POST", path: "/client/approve-link", tag: "Client portal", summary: "Approve or decline a waiting fill from its one-time link, until the request expires (no sign-in; audited) (COM-002)", spec: clientFillApproveLink.POST.spec },
 ];

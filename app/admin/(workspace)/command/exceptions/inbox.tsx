@@ -41,7 +41,7 @@ type Row =
   | { type: "fleet"; key: string; severity: Severity; dueAt: string; overdue: boolean; kind: string; place: string; item: FleetItem };
 
 const CATEGORY_LABEL: Record<Category, string> = {
-  INVENTORY_VARIANCE: "Stock variance", CASH_DISCREPANCY: "Cash gap", EQUIPMENT_FAULT: "Equipment fault", INCIDENT_REPORT: "Incident", OTHER: "Other",
+  INVENTORY_VARIANCE: "Stock variance", CASH_DISCREPANCY: "Cash gap", EQUIPMENT_FAULT: "Equipment fault", INCIDENT_REPORT: "Incident", OTHER: "Other", OFFLINE_CLIENT_FILL: "Offline client fill",
 };
 const STATUS_LABEL: Record<string, string> = {
   OPEN: "New", APPROVED: "Acknowledged", TRIAGED: "Triaged", INVESTIGATING: "Investigating", ESCALATED: "Escalated", RESOLVED: "Awaiting verification", CLOSED: "Closed",

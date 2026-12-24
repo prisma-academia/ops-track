@@ -9,6 +9,7 @@ import { enqueue } from "@/lib/outbox";
 import { litresToday, remaining, tenantTimeZone, verifyDriver, type AuthMethod } from "./fuel-authorisation";
 import { FILL_DISPENSED_EVENT } from "./fill-receipt";
 import { DISPENSE_AUTH } from "./dispense";
+import { DEFAULT_POLICY, getTenantPolicy } from "@/lib/tenant/policy";
 import type { OfflineFill } from "@opstrack/contracts/sync";
 
 /**
@@ -24,7 +25,8 @@ import type { OfflineFill } from "@opstrack/contracts/sync";
  * fills always need a connection.
  */
 
-export const OFFLINE_ALLOWANCE_TTL_HOURS = 6;
+/** Default allowance lifetime; each tenant sets its own in Settings → Policies (`fills.offlineAllowanceHours`, COM-005). */
+export const OFFLINE_ALLOWANCE_TTL_HOURS = DEFAULT_POLICY.fills.offlineAllowanceHours;
 /** A capture this long before the allowance was issued means the device clock is wrong. */
 const ISSUE_SKEW_MS = 5 * 60_000;
 
@@ -99,7 +101,8 @@ export async function issueOfflineAllowances(tenantId: string, stationId: string
   });
   const timeZone = await tenantTimeZone(tenantId);
   const iat = now.getTime();
-  const exp = iat + OFFLINE_ALLOWANCE_TTL_HOURS * 3_600_000;
+  const ttlHours = (await getTenantPolicy(tenantId, now)).fills.offlineAllowanceHours;
+  const exp = iat + ttlHours * 3_600_000;
   const prices = new Map<ProductType, number | null>();
   const priceOf = async (p: ProductType) => {
     if (!prices.has(p)) prices.set(p, (await findPriceAt(prisma, { tenantId, stationId, productType: p, at: now }))?.pricePerLiter ?? null);
@@ -232,7 +235,8 @@ export async function recordOfflineFill(
           tenantId: actor.tenantId,
           stationId: input.stationId,
           raisedById: actor.userId,
-          category: "OTHER",
+          // COM-005: its own category, so the inbox can sort and resolve offline fills apart from other station tickets.
+          category: "OFFLINE_CLIENT_FILL",
           severity: issues.some((i) => i.severity === "HIGH") ? "HIGH" : "MEDIUM",
           origin: "MOBILE",
           status: "OPEN",

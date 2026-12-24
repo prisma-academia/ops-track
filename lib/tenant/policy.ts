@@ -66,11 +66,13 @@ export const PolicySchema = z.object({
    * bad debts 6100 and stays owed to NRS.
    */
   invoicing: z.object({ reverseVatOnCredit: z.boolean() }).default({ reverseVatOnCredit: false }),
-  /** Q8 (COM-002): client fuel-fill voids. */
+  /** Q8 (COM-002): client fuel-fill voids; COM-005: offline allowance lifetime. */
   fills: z.object({
     /** A non-owner's void above this amount (₦) needs a second person (0 = never). */
     voidSecondPersonAmount: z.number().min(0).max(1_000_000_000),
-  }).default({ voidSecondPersonAmount: 200_000 }),
+    /** COM-005: how long a prepaid client's offline allowance stays valid on a station device (hours). */
+    offlineAllowanceHours: z.number().int().min(1).max(24).default(6),
+  }).default({ voidSecondPersonAmount: 200_000, offlineAllowanceHours: 6 }),
   /**
    * Q27 (STN-011): pump litre tests and calibration. The defaults are the values
    * built in (±0.5%, 30 days, 365 days); each business confirms them against the
@@ -103,7 +105,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
   invoicing: { reverseVatOnCredit: false },
-  fills: { voidSecondPersonAmount: 200_000 },
+  fills: { voidSecondPersonAmount: 200_000, offlineAllowanceHours: 6 },
   litreTests: { tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 },
 };
 

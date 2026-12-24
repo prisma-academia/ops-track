@@ -14,6 +14,8 @@ export const EXCEPTION_RULES: Record<TicketCategory, { severity: ExceptionSeveri
   EQUIPMENT_FAULT: { severity: "MEDIUM", resolutions: ["REPAIRED", "REPLACED", "CALIBRATED"] },
   INCIDENT_REPORT: { severity: "HIGH", resolutions: ["REPORTED_TO_POLICE", "INSURANCE_CLAIM", "CLOSED_NO_ACTION"] },
   OTHER: { severity: "LOW", resolutions: ["RESOLVED", "CLOSED_NO_ACTION"] },
+  /** COM-005: an offline client fill that broke its allowance or a check. The money already moved at sync; void or adjust on the client page. */
+  OFFLINE_CLIENT_FILL: { severity: "HIGH", resolutions: ["FILL_STANDS", "FILL_VOIDED", "ACCOUNT_ADJUSTED"] },
 };
 
 export const RESOLUTION_LABEL: Record<string, string> = {
@@ -31,6 +33,9 @@ export const RESOLUTION_LABEL: Record<string, string> = {
   INSURANCE_CLAIM: "Insurance claim",
   CLOSED_NO_ACTION: "Closed, no action",
   RESOLVED: "Resolved",
+  FILL_STANDS: "Fill stands (checked with station and client)",
+  FILL_VOIDED: "Fill voided",
+  ACCOUNT_ADJUSTED: "Client account adjusted",
 };
 
 /** Statuses an exception can still breach its SLA in. */

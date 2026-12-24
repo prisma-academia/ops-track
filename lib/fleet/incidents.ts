@@ -10,6 +10,7 @@ import { parseTenantSettings } from "@/lib/tenant/settings";
 import { statusStamps, tripFleetSettings, tripMachine } from "@/lib/fleet/trip";
 import { syncOrderStatus } from "@/lib/fleet/order-status";
 import type { ProductLossType } from "@/lib/fleet/loss-types";
+import { postIncidentRecoveryQuietly } from "@/lib/fleet/fleet-ledger";
 
 /**
  * FLT-006 (US-9.5): incidents on a trip (breakdown, accident, robbery,
@@ -140,7 +141,7 @@ export async function actOnIncident(actor: Actor, incidentId: string, input: z.i
     if (input.claimStatus === "SETTLED" && input.recoveredAmount === undefined && incident.recoveredAmount === null) {
       throw new DomainError(400, "validation_error", "Enter the amount recovered when the claim is settled.");
     }
-    return prisma.tripIncident.update({
+    const claimed = await prisma.tripIncident.update({
       where: { id: incident.id },
       data: {
         claimStatus: input.claimStatus as InsuranceClaimStatus,
@@ -149,6 +150,9 @@ export async function actOnIncident(actor: Actor, incidentId: string, input: z.i
         ...(input.recoveredAmount !== undefined && { recoveredAmount: input.recoveredAmount }),
       },
     });
+    // FLT-006 follow-up: what the insurer paid goes to the ledger (and comes off it if the claim is moved off SETTLED).
+    await postIncidentRecoveryQuietly(actor.tenantId, incident.id, actor.userId);
+    return claimed;
   }
 
   const to = incidentMachine.next(incident.status, input.action);

@@ -5,6 +5,7 @@ import { parseEvolutionInbound, parseEvolutionReceipts, verifyWhatsAppWebhookTok
 import { ingestInbound } from "@/lib/support/desk";
 import { applyWhatsAppReceipts } from "@/lib/comms/broadcast-sender";
 import { applyNotificationReceipts } from "@/lib/notifications/phone-channels";
+import { tryDriverWhatsAppCheckIn } from "@/lib/fleet/driver-whatsapp";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,8 @@ export const dynamic = "force-dynamic";
  *
  * CON-009: incoming text messages (`messages.upsert`) become support desk
  * tickets or replies on the sender's open ticket (deduped on the message id).
+ * FLT-011 follow-up: a driver on a trip replying LOADED / DEPARTED / ARRIVED…
+ * is checked in on the trip instead (lib/fleet/driver-whatsapp.ts).
  */
 export async function POST(request: Request) {
   if (!process.env.WHATSAPP_WEBHOOK_TOKEN) {
@@ -39,7 +42,14 @@ export async function POST(request: Request) {
     try {
       const results = await runWithContext({ mode: "platform", tenantId: null }, async () => {
         const out: string[] = [];
-        for (const m of inbound) out.push((await ingestInbound({ channel: "WHATSAPP", from: m.from, name: m.name, body: m.text, externalId: `wa:${m.providerMessageId}` })).outcome);
+        for (const m of inbound) {
+          const checkIn = await tryDriverWhatsAppCheckIn(m);
+          if (checkIn) {
+            out.push(`driver_${checkIn}`);
+            continue;
+          }
+          out.push((await ingestInbound({ channel: "WHATSAPP", from: m.from, name: m.name, body: m.text, externalId: `wa:${m.providerMessageId}` })).outcome);
+        }
         return out;
       });
       return NextResponse.json({ ok: true, support: results });

@@ -10,8 +10,10 @@ import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/ds/confirm-dialog";
 import { apiDelete, apiPost } from "@/lib/client/api";
 
-type CheckIn = { id: string; stage: string; at: string; receivedAt: string; source: string; latitude: number | null; longitude: number | null; details: { loadingTicket?: string; seals?: string[]; note?: string; milestone?: string } | null };
-type Pod = { id: string; receiverName: string; receiverPhone: string | null; litresReceived: number | null; note: string | null; at: string; latitude: number | null; longitude: number | null; receiverCopy: string | null; signature: string | null };
+type CheckIn = { id: string; stage: string; at: string; receivedAt: string; source: string; latitude: number | null; longitude: number | null; details: { loadingTicket?: string; seals?: string[]; note?: string; milestone?: string; photos?: Photo[] } | null };
+/** FLT-011 follow-up: photos the driver took on the trip link (file references). */
+type Photo = { label: string; url: string };
+type Pod = { id: string; receiverName: string; receiverPhone: string | null; litresReceived: number | null; note: string | null; at: string; latitude: number | null; longitude: number | null; receiverCopy: string | null; signature: string | null; photos?: Photo[] };
 
 export type TripDriverLinkProps = {
   transportId: string;
@@ -102,8 +104,10 @@ export function TripDriverLink(p: TripDriverLinkProps) {
                   {c.details?.seals?.length ? <div>Seals: {c.details.seals.join(", ")}</div> : null}
                   {c.details?.note && <div className="text-muted-foreground">{c.details.note}</div>}
                   {c.details?.milestone && c.details.milestone !== "recorded" && <div className="text-muted-foreground">Trip timeline {c.details.milestone}</div>}
+                  <PhotoLinks photos={c.details?.photos} />
                 </div>
                 <div className="flex items-center gap-2">
+                  {c.source === "WHATSAPP" && <Badge variant="outline">By WhatsApp</Badge>}
                   {Math.abs(new Date(c.receivedAt).getTime() - new Date(c.at).getTime()) > 10 * 60_000 && <Badge variant="outline">Sent later</Badge>}
                   {c.latitude !== null && c.longitude !== null ? <a className="underline-offset-2 hover:underline" href={mapLink(c.latitude, c.longitude)} target="_blank" rel="noreferrer">Map</a> : <span className="text-muted-foreground">No location</span>}
                 </div>
@@ -120,7 +124,8 @@ export function TripDriverLink(p: TripDriverLinkProps) {
                   <span className="font-medium">{d.receiverName}</span>{d.receiverPhone ? <span className="text-muted-foreground"> · {d.receiverPhone}</span> : null}
                   <div className="text-muted-foreground">{when(d.at)}{d.litresReceived !== null ? ` · ${d.litresReceived.toLocaleString("en-NG")} L received` : ""}</div>
                   {d.note && <div className="text-muted-foreground">{d.note}</div>}
-                  <div className="text-muted-foreground">Receiver copy: {d.receiverCopy === "SENT" ? "sent on WhatsApp" : d.receiverCopy?.toLowerCase().replace(/^skipped: /, "not sent, ").replace(/^failed: /, "failed, ") ?? "pending"}</div>
+                  <PhotoLinks photos={d.photos} />
+                  <div className="text-muted-foreground">Receiver copy: {d.receiverCopy === "SENT" ? "sent on WhatsApp" : d.receiverCopy === "SENT_SMS" ? "sent by SMS" : d.receiverCopy?.toLowerCase().replace(/^skipped: /, "not sent, ").replace(/^failed: /, "failed, ") ?? "pending"}</div>
                 </div>
                 {d.signature && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -132,5 +137,19 @@ export function TripDriverLink(p: TripDriverLinkProps) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The driver's photos as links (private files: they open through a short signed link for staff of this workspace). */
+function PhotoLinks({ photos }: { photos?: Photo[] }) {
+  if (!photos?.length) return null;
+  return (
+    <div className="flex flex-wrap gap-x-3">
+      {photos.map((ph, i) => (
+        <a key={i} className="underline-offset-2 hover:underline" href={ph.url} target="_blank" rel="noreferrer">
+          Photo: {ph.label}
+        </a>
+      ))}
+    </div>
   );
 }

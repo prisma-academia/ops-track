@@ -439,6 +439,8 @@ export const ERROR_CATALOGUE = {
   // ARCH-001: defineRoute `webhook` auth kind (inbound provider calls)
   webhook_signature_invalid: 400,
   webhook_not_configured: 503,
+  // FLT-001 follow-up: a supplier payment above what the order owes needs the prepayment flag.
+  order_overpaid: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

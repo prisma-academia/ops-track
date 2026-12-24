@@ -15,7 +15,8 @@ const ASSETS = `opstrack-assets-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 const MAX_PAGES = 30;
 // Only field screens are kept for offline use (privacy on shared phones): the rest show the offline page.
-const FIELD_PAGES = ["/admin/station/clients/dispense", "/admin/station/waybills/create", "/admin/finance/expenses", "/admin/station/expenses", "/admin/command/today"];
+// FLT-011 follow-up: the driver's trip page (signed trip link) opens again without signal; taps queue on the phone.
+const FIELD_PAGES = ["/admin/station/clients/dispense", "/admin/station/waybills/create", "/admin/finance/expenses", "/admin/station/expenses", "/admin/command/today", "/admin/driver"];
 const isFieldPage = (path) => FIELD_PAGES.some((p) => path === p || path.startsWith(`${p}/`));
 
 self.addEventListener("install", (event) => {

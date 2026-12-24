@@ -39,10 +39,10 @@ export type SourceType = (typeof SOURCE_TYPES)[number];
 export function sourceHref(sourceType: string | null, sourceId: string | null): string | null {
   if (!sourceType || !sourceId) return null;
   switch (sourceType) {
-    case "Customer": return `/admin/customers/${sourceId}`;
-    case "Supplier": return `/admin/suppliers/${sourceId}`;
-    case "Transporter": return `/admin/transporters/${sourceId}`;
-    case "Organization": return `/admin/organizations/${sourceId}`;
+    case "Customer": return `/admin/fleet/customers/${sourceId}`;
+    case "Supplier": return `/admin/fleet/suppliers/${sourceId}`;
+    case "Transporter": return `/admin/fleet/transporters/${sourceId}`;
+    case "Organization": return `/admin/workspace/organizations/${sourceId}`;
     case "Client": return `/admin/station/clients/${sourceId}`;
     default: return null;
   }

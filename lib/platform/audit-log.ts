@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { tenantNamesById } from "@/lib/db/repositories/activity-log-tenants";
 
 /**
  * CON-012: the console's platform audit log. Rows are immutable in the
@@ -67,7 +68,6 @@ const SELECT = {
   userAgent: true,
   beforeJson: true,
   afterJson: true,
-  tenant: { select: { name: true } },
 } satisfies Prisma.ActivityLogSelect;
 
 type Row = Prisma.ActivityLogGetPayload<{ select: typeof SELECT }>;
@@ -102,12 +102,12 @@ export type AuditRow = {
 };
 
 async function shape(rows: Row[]): Promise<AuditRow[]> {
-  const labels = await actorLabels(rows);
+  const [labels, tenantNames] = await Promise.all([actorLabels(rows), tenantNamesById(rows.map((r) => r.tenantId))]);
   return rows.map((r) => ({
     id: r.id,
     at: r.createdAt.toISOString(),
     tenantId: r.tenantId,
-    tenantName: r.tenant?.name ?? null,
+    tenantName: r.tenantId ? (tenantNames.get(r.tenantId) ?? null) : null,
     actorType: r.actorType,
     actorId: r.actorId,
     actor: r.actorId ? (labels.get(r.actorId) ?? r.actorId) : null,

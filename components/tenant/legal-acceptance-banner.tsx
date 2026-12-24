@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
-import { apiGet, apiPost } from "@/lib/client/api";
+import { apiGet } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import type { LegalStatus } from "@/lib/legal/acceptance-shared";
+import { acceptPendingLegal, PendingLegalList } from "./legal-acceptance-required";
 
 /**
  * CON-014: asks the workspace owner to accept new versions of the terms,
  * privacy notice and DPA once they are in force. Other users see nothing.
+ * Q28: the banner says by when; after that billing and settings wait for
+ * acceptance (components/tenant/legal-acceptance-gate.tsx).
  */
 export function LegalAcceptanceBanner() {
   const [status, setStatus] = useState<LegalStatus | null>(null);
@@ -31,42 +34,28 @@ export function LegalAcceptanceBanner() {
   async function acceptAll() {
     setBusy(true);
     setError(null);
-    let latest: LegalStatus | null = null;
-    for (const item of pending) {
-      const res = await apiPost<{ status: LegalStatus }>("/api/tenant/legal/accept", { document: item.document, version: item.version });
-      if (res.error) {
-        setError(res.error.message);
-        break;
-      }
-      latest = res.data?.status ?? latest;
-    }
+    const r = await acceptPendingLegal(pending);
     setBusy(false);
-    if (latest) setStatus(latest);
+    if (r.error) setError(r.error);
+    if (r.status) setStatus(r.status);
   }
 
   return (
-    <div role="status" className="mb-4 flex items-start gap-3 rounded-md border border-border bg-muted/50 p-3 text-sm">
+    <div
+      role="status"
+      className={`mb-4 flex items-start gap-3 rounded-md border p-3 text-sm ${status.blocking ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-50" : "border-border bg-muted/50"}`}
+    >
       <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="font-medium">Updated legal documents</p>
-        <p className="text-muted-foreground">Please review and accept these for your workspace:</p>
-        <ul className="mt-1 list-disc pl-5">
-          {pending.map((i) => (
-            <li key={i.document}>
-              {i.url ? (
-                <a href={i.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">
-                  {i.label}
-                </a>
-              ) : (
-                <span className="font-medium">{i.label}</span>
-              )}{" "}
-              <span className="text-muted-foreground">
-                version {i.version}, in force from {i.effectiveFrom}
-                {i.note ? ` (${i.note})` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <p className={status.blocking ? undefined : "text-muted-foreground"}>
+          {status.blocking
+            ? "Billing and settings are closed until you accept these for your workspace:"
+            : status.requiredFrom
+              ? `Please review and accept these for your workspace by ${status.requiredFrom}. After that, billing and settings open only once they are accepted:`
+              : "Please review and accept these for your workspace:"}
+        </p>
+        <PendingLegalList pending={pending} />
         {error ? (
           <p role="alert" className="mt-1 text-destructive">
             {error}

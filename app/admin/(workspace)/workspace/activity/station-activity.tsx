@@ -6,6 +6,7 @@ import { StationActivityTable } from "./station-activity-table";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { resolveActiveOrgId } from "@/lib/auth/org-scope";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 import {
   validateStationAccess,
   buildStationActivityWhere,
@@ -113,10 +114,7 @@ export async function StationActivity({
         orderBy: { createdAt: "desc" },
         take,
         skip,
-        include: {
-          tenant: { select: { name: true } },
-        },
-      }),
+      }).then(withTenantNames),
       prisma.activityLog.count({ where: baseStationWhere }),
       prisma.activityLog.count({
         where: {

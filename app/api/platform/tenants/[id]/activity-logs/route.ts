@@ -6,6 +6,7 @@ import { handleError } from "@/lib/api/errors";
 import { parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 export async function GET(
   request: Request,
@@ -58,8 +59,7 @@ export async function GET(
         orderBy: { createdAt: "desc" },
         take,
         skip,
-        include: { tenant: { select: { name: true } } },
-      }),
+      }).then(withTenantNames),
     ]);
 
     const [statsTotal, failedCount, todayCount] = await Promise.all([

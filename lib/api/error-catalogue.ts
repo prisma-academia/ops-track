@@ -467,6 +467,10 @@ export const ERROR_CATALOGUE = {
   support_edit_owner_only: 403,
   support_edit_needs_user: 400,
   support_action_forbidden: 403,
+  /** Q4: only an open deletion request with a checked identity can erase personal data. */
+  dsr_not_erasable: 409,
+  /** Q4: a workspace owner or console owner is not erased until ownership is handed over. */
+  dsr_erase_owner: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

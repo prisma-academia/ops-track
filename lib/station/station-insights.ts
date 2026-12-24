@@ -8,6 +8,7 @@ import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
 import { validateStationAccess, buildStationActivityWhere } from "@/lib/station/station-activity";
 import { emptyStationProductStats, mergeSalesGroupBy } from "@/lib/station/station-product-stat-groups";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 /**
  * The stations dashboard figures and the station activity feeds (moved out
@@ -311,8 +312,7 @@ export async function allStationsActivity(actor: TenantActor, request: Request) 
           orderBy: { createdAt: "desc" },
           take,
           skip,
-          include: { tenant: { select: { name: true } } },
-        }),
+        }).then(withTenantNames),
         prisma.activityLog.count({ where: baseStationWhere }),
         prisma.activityLog.count({
           where: {
@@ -344,8 +344,7 @@ export async function allStationsActivity(actor: TenantActor, request: Request) 
       orderBy: { createdAt: "desc" },
       take,
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-      include: { tenant: { select: { name: true } } },
-    });
+    }).then(withTenantNames);
     meta = buildPageMeta(rows, take);
   }
 
@@ -404,8 +403,7 @@ export async function stationActivity(actor: TenantActor, stationId: string, req
           orderBy: { createdAt: "desc" },
           take,
           skip,
-          include: { tenant: { select: { name: true } } },
-        }),
+        }).then(withTenantNames),
         prisma.activityLog.count({ where: baseStationWhere }),
         prisma.activityLog.count({
           where: {
@@ -437,8 +435,7 @@ export async function stationActivity(actor: TenantActor, stationId: string, req
       orderBy: { createdAt: "desc" },
       take,
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-      include: { tenant: { select: { name: true } } },
-    });
+    }).then(withTenantNames);
     meta = buildPageMeta(rows, take);
   }
 

@@ -47,6 +47,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 function initials(name: string) {
   return (
@@ -116,8 +117,7 @@ export default async function TenantDrilldownPage({
       where: { tenantId: id },
       orderBy: { createdAt: "desc" },
       take: ACTIVITY_PAGE_SIZE,
-      include: { tenant: { select: { name: true } } },
-    }),
+    }).then(withTenantNames),
   ]);
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);

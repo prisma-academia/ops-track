@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { FleetActivityTable } from "./fleet-activity-table";
 import { resolveActivityLogRows } from "@/lib/activity/resolver";
 import { failedActivityWhere } from "@/lib/activity/status";
+import { withTenantNames } from "@/lib/db/repositories/activity-log-tenants";
 
 /** Fleet half of the Workspace Activity page (UX-003: was /admin/activity). */
 export async function FleetActivity({
@@ -92,10 +93,7 @@ export async function FleetActivity({
       orderBy: { createdAt: "desc" },
       take,
       skip,
-      include: {
-        tenant: { select: { name: true } },
-      },
-    }),
+    }).then(withTenantNames),
     prisma.activityLog.count({ where: moduleOverviewWhere }),
     prisma.activityLog.count({
       where: {

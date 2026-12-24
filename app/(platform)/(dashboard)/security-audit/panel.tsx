@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfirm } from "@/components/ds/confirm-dialog";
 import { DeletionsTab } from "./deletions-tab";
 
 type Tenant = { id: string; name: string };
@@ -23,7 +24,7 @@ type SignIns = {
   locked: { kind: "PLATFORM" | "TENANT" | "CLIENT"; id: string; who: string; tenantName: string | null; lockedUntil: string | null; failedAttempts: number }[];
   sessions: { ref: string; staff: string; scope: string; issuedAt: string; expiresAt: string; lastSeenAt: string | null; mfaAt: string | null; ip: string | null; userAgent: string | null; current: boolean }[];
 };
-type DsrDetail = Dsr & { outcome: string | null; actions: { id: string; kind: string; note: string | null; createdAt: string }[]; records: Record<string, unknown[]> };
+type DsrDetail = Dsr & { erasedAt: string | null; outcome: string | null; actions: { id: string; kind: string; note: string | null; createdAt: string }[]; records: Record<string, unknown[]> };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const ANY = "__any";
@@ -535,6 +536,8 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [eraseRef, setEraseRef] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(
     () =>
@@ -578,11 +581,37 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
     await Promise.all([load(), show(open.id)]);
   }
 
+  // Q4: anonymise the person's records (names, e-mails, phones); financial, ledger and audit rows stay.
+  async function erase() {
+    if (!open) return;
+    const ok = await confirm({
+      title: `Erase ${open.subjectName}'s personal data?`,
+      description: (
+        <>
+          Names, e-mail addresses and phone numbers on the records found are blanked, and those logins are switched off and signed out. Invoices, payments, ledger journals, fuel records and the audit log are kept. This can&apos;t be undone.
+        </>
+      ),
+      confirmLabel: "Erase personal data",
+      destructive: true,
+    });
+    if (!ok) return;
+    setPending(true);
+    setError(null);
+    const res = await apiPost<{ erased: Record<string, number> }>(`/api/platform/dsr/${open.id}/erase`, { confirm: eraseRef.trim(), ...(note.trim() ? { note: note.trim() } : {}) });
+    setPending(false);
+    // step_up_required opens the authenticator prompt; erase again after.
+    if (res.error) return void (res.error.code !== "step_up_required" && setError(res.error.message));
+    setEraseRef("");
+    setNote("");
+    await Promise.all([load(), show(open.id)]);
+  }
+
   const closed = open && (open.status === "COMPLETED" || open.status === "REJECTED");
   const found = open ? Object.entries(open.records).filter(([, v]) => v.length).map(([k, v]) => `${v.length} ${k.replace(/([A-Z])/g, " $1").toLowerCase()}`) : [];
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="rounded-md border">
         <Table>
@@ -629,6 +658,22 @@ function DataRequests({ tenants, canWrite }: { tenants: Tenant[]; canWrite: bool
               {KIND_LABEL[open.subjectKind] ?? open.subjectKind} · {tenantName(open.tenantId)} · received {when(open.receivedAt)} · due {when(open.dueAt)} · identity {open.identityVerifiedAt ? `checked ${when(open.identityVerifiedAt)}` : "not checked yet"}
             </p>
             <p className="text-muted-foreground">Records found: {found.length ? found.join(", ") : "none matching the e-mail or phone given"}.</p>
+            {open.erasedAt ? <p>Personal data erased {when(open.erasedAt)}. Financial, ledger and audit records were kept.</p> : null}
+            {canWrite && open.type === "DELETE" && open.status === "IN_PROGRESS" && open.identityVerifiedAt && (
+              <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+                <p className="font-medium">Erase personal data</p>
+                <p className="text-muted-foreground">Blanks names, e-mails and phones on the records found and switches those logins off. Invoices, payments, ledger, fuel records and the audit log are kept. Workspace owners must hand over ownership first.</p>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="d-erase-ref">Type {open.reference} to confirm</Label>
+                    <Input id="d-erase-ref" className="w-56 font-mono" value={eraseRef} onChange={(e) => setEraseRef(e.target.value)} autoComplete="off" />
+                  </div>
+                  <Button size="sm" variant="destructive" onClick={() => void erase()} disabled={pending || eraseRef.trim() !== open.reference}>
+                    Erase personal data
+                  </Button>
+                </div>
+              </div>
+            )}
             <ol className="space-y-1 border-l pl-4">
               {open.actions.map((a) => (
                 <li key={a.id}>

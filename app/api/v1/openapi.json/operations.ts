@@ -394,6 +394,8 @@ import * as opsTenantRestoreCopy from "@/app/api/platform/operations/tenant-rest
 import * as invoiceCreditNotesQ1 from "@/app/api/tenant/clients/invoices/[id]/credit-notes/route";
 import * as tenantMfaPolicy from "@/app/api/tenant/mfa/policy/route";
 import * as conSupportSessionUsers from "@/app/api/platform/impersonations/users/route";
+import * as conDsrErase from "@/app/api/platform/dsr/[id]/erase/route";
+import * as conDsrRetention from "@/app/api/platform/dsr/retention-policy/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -903,4 +905,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/tenant/mfa/policy", tag: "Workspace", summary: "Who must use two-step sign-in in the workspace, and how many staff still have to set it up (owner, Q5)", spec: tenantMfaPolicy.GET.spec },
   { method: "PUT", path: "/tenant/mfa/policy", tag: "Workspace", summary: "Owner sets the two-step sign-in policy: owners (default), everyone or optional; needs a fresh code (Q5)", spec: tenantMfaPolicy.PUT.spec },
   { method: "GET", path: "/platform/impersonations/users", tag: "Console", summary: "Active users of a workspace a support session can act as, owners first, e-mails masked (Q32)", spec: conSupportSessionUsers.GET.spec },
+  { method: "POST", path: "/platform/dsr/[id]/erase", tag: "Console", summary: "Erase a person's personal data for an open deletion request: names, e-mails and phones blanked, logins off; financial, ledger and audit rows kept (Q4, step-up, audited)", spec: conDsrErase.POST.spec },
+  { method: "GET", path: "/platform/dsr/retention-policy", tag: "Console", summary: "What is kept after erasure and workspace deletion, and whether hard delete is on (Q4/Q13)", spec: conDsrRetention.GET.spec },
+  { method: "PUT", path: "/platform/dsr/retention-policy", tag: "Console", summary: "Keep the buyer name and TIN on invoices kept after workspace deletion (owners, step-up, reason required, Q4)", spec: conDsrRetention.PUT.spec },
 ];

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
+import { getContext } from "@/lib/db/tenant-context";
 import { DomainError } from "@/lib/api/domain-error";
 import { audit } from "@/lib/auth/audit";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { getLegalDocuments } from "@/lib/platform/console-settings";
-import type { LegalStatus, LegalStatusItem } from "./acceptance-shared";
+import { acceptanceRequiredFrom, type LegalStatus, type LegalStatusItem } from "./acceptance-shared";
 import { LEGAL_DOC_LABELS, LEGAL_DOCS, type LegalDoc, type LegalDocuments, type LegalVersion } from "@/lib/platform/console-settings-shared";
 
 /**
@@ -43,17 +44,43 @@ export async function legalStatus(actor: TenantActor, now = new Date(), docs?: L
     const next = upcomingVersion(all[d], now);
     return [cur ? { d, v: cur, upcoming: false } : null, next ? { d, v: next, upcoming: true } : null].filter((x): x is { d: LegalDoc; v: LegalVersion; upcoming: boolean } => !!x);
   });
-  if (!wanted.length) return { canAccept: actor.isOwner, pending: 0, items: [] };
+  if (!wanted.length) return { canAccept: actor.isOwner, pending: 0, items: [], requiredFrom: null, blocking: false };
   const rows = await prisma.legalAcceptance.findMany({
     where: { tenantId: actor.tenantId, OR: wanted.map((w) => ({ document: w.d, version: w.v.version })) },
     select: { document: true, version: true, acceptedAt: true },
   });
   const got = new Map(rows.map((r) => [`${r.document}:${r.version}`, r.acceptedAt]));
-  const items = wanted.map(({ d, v, upcoming }) => {
+  const t = today(now);
+  const items: LegalStatusItem[] = wanted.map(({ d, v, upcoming }) => {
     const at = got.get(`${d}:${v.version}`) ?? null;
-    return { document: d, label: LEGAL_DOC_LABELS[d], version: v.version, effectiveFrom: v.effectiveFrom, url: v.url ?? null, note: v.note ?? null, accepted: !!at, acceptedAt: at?.toISOString() ?? null, upcoming };
+    const requiredFrom = acceptanceRequiredFrom(v.effectiveFrom);
+    return { document: d, label: LEGAL_DOC_LABELS[d], version: v.version, effectiveFrom: v.effectiveFrom, url: v.url ?? null, note: v.note ?? null, accepted: !!at, acceptedAt: at?.toISOString() ?? null, upcoming, requiredFrom, overdue: !at && !upcoming && requiredFrom <= t };
   });
-  return { canAccept: actor.isOwner, pending: items.filter((i) => !i.accepted && !i.upcoming).length, items };
+  const pending = items.filter((i) => !i.accepted && !i.upcoming);
+  return {
+    canAccept: actor.isOwner,
+    pending: pending.length,
+    items,
+    requiredFrom: pending.map((i) => i.requiredFrom).sort()[0] ?? null,
+    blocking: pending.some((i) => i.overdue),
+  };
+}
+
+/**
+ * Q28: whether this owner must accept before billing or settings open.
+ * Only owners are held back (only they can accept); other staff and view-only
+ * support sessions pass. Fails open if the documents can't be read, so a
+ * settings outage never locks an owner out of billing.
+ */
+export async function legalAcceptanceBlocks(actor: TenantActor, now = new Date()): Promise<LegalStatus | null> {
+  // A view-only support session is not the owner and cannot accept.
+  if (!actor.isOwner || getContext()?.impersonation) return null;
+  try {
+    const status = await legalStatus(actor, now);
+    return status.blocking ? status : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The owner accepts a published version for the workspace (accepting twice returns the first acceptance). */

@@ -1,6 +1,21 @@
 import type { LegalDoc } from "@/lib/platform/console-settings-shared";
 
 /** CON-014: legal acceptance shapes, safe for client components (no database). */
+
+/**
+ * Q28 (owner decision 2026-12-24): a new version in force only shows a banner
+ * for this many days. After that the owner must accept it before billing or
+ * settings open again (lib/legal/gate.ts).
+ */
+export const LEGAL_ACCEPTANCE_GRACE_DAYS = 30;
+
+/** The day (YYYY-MM-DD, UTC) acceptance becomes required: effectiveFrom + the grace period. */
+export function acceptanceRequiredFrom(effectiveFrom: string, graceDays = LEGAL_ACCEPTANCE_GRACE_DAYS): string {
+  const d = new Date(`${effectiveFrom}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + graceDays);
+  return d.toISOString().slice(0, 10);
+}
+
 export type LegalStatusItem = {
   document: LegalDoc;
   label: string;
@@ -12,5 +27,17 @@ export type LegalStatusItem = {
   acceptedAt: string | null;
   /** Published for a later date: can be accepted ahead of time. */
   upcoming: boolean;
+  /** Q28: from this day (YYYY-MM-DD) billing and settings wait for acceptance. */
+  requiredFrom: string;
+  /** Q28: in force, not accepted and past the grace period. */
+  overdue: boolean;
 };
-export type LegalStatus = { canAccept: boolean; pending: number; items: LegalStatusItem[] };
+export type LegalStatus = {
+  canAccept: boolean;
+  pending: number;
+  items: LegalStatusItem[];
+  /** Q28: the earliest day a pending version becomes required (null when nothing is pending). */
+  requiredFrom: string | null;
+  /** Q28: the owner must accept before billing or settings open (some pending version is overdue). */
+  blocking: boolean;
+};

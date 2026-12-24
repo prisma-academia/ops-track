@@ -227,8 +227,8 @@ async function main() {
       }
     }
     // Q20: accepted disputes on approved settlements (adjustments).
-    const adjustments = await prisma.settlementDispute.findMany({ where: { status: "ACCEPTED", ...(tenantId ? { tenantId } : {}) }, select: { id: true, tenantId: true } });
-    for (const a of adjustments) {
+    const disputes = await prisma.settlementDispute.findMany({ where: { status: "ACCEPTED", ...(tenantId ? { tenantId } : {}) }, select: { id: true, tenantId: true } });
+    for (const a of disputes) {
       try {
         await syncSettlementDispute(a.tenantId, a.id);
       } catch (err) {
@@ -236,7 +236,7 @@ async function main() {
         console.error(`Settlement adjustment ${a.id}: ${err instanceof Error ? err.message : err}`);
       }
     }
-    console.log(`Checked driver cash on ${cashTrips.length} trip(s), ${recoveries.length} incident claim(s) and ${adjustments.length} settlement adjustment(s), ${fleetFailed} failed.`);
+    console.log(`Checked driver cash on ${cashTrips.length} trip(s), ${recoveries.length} incident claim(s) and ${disputes.length} settlement adjustment(s), ${fleetFailed} failed.`);
     failed += fleetFailed;
     if (failed) process.exitCode = 1;
   });

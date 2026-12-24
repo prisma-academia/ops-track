@@ -240,7 +240,107 @@ async function statement(ref: DocumentRef): Promise<LoadedDocument> {
   };
 }
 
-const SOURCES: Record<DocumentKind, (ref: DocumentRef) => Promise<LoadedDocument>> = { invoice, receipt, waybill, statement };
+/**
+ * UX-010 sweep: the fleet delivery invoice (a drop to a customer or station
+ * on a trip), replacing the old HTML print page. A drop to one of the
+ * tenant's own stations (FLT-004 transfer) prints as a delivery note with no
+ * prices, because it is not a sale.
+ */
+async function delivery(ref: DocumentRef): Promise<LoadedDocument> {
+  const d = await prisma.delivery.findFirst({
+    where: { id: ref.id, tenantId: ref.tenantId },
+    include: {
+      customer: { select: { name: true, address: true, phone: true, email: true, contactPerson: true } },
+      station: { select: { name: true, location: true } },
+      organization: { select: { name: true } },
+      transport: {
+        select: {
+          destination: true, productType: true, departedAt: true, completedAt: true, createdAt: true, oneTimeTruckPlate: true, oneTimeDriverName: true,
+          truck: { select: { name: true, plateNumber: true } },
+          driver: { select: { firstName: true, lastName: true, phone: true } },
+          transporter: { select: { name: true } },
+          order: { select: { reference: true, productType: true } },
+        },
+      },
+    },
+  });
+  if (!d) throw new DomainError(404, "not_found", "Delivery not found.");
+  const t = d.transport;
+  const number = `DLV-${d.id.slice(-8).toUpperCase()}`;
+  const when = t?.completedAt ?? t?.departedAt ?? d.createdAt;
+  const product = String(t?.productType ?? t?.order?.productType ?? "-");
+  const party = d.customer?.name ?? d.station?.name ?? d.organization?.name ?? "Recipient not named";
+  const partyLines = d.customer
+    ? ([d.customer.contactPerson, d.customer.address, d.customer.phone, d.customer.email].filter(Boolean) as string[])
+    : ([d.station?.location, d.organization?.name && d.station ? d.organization.name : null].filter(Boolean) as string[]);
+  const truck = t?.truck ? `${t.truck.name}${t.truck.plateNumber && t.truck.plateNumber !== t.truck.name ? ` (${t.truck.plateNumber})` : ""}` : (t?.oneTimeTruckPlate ?? "-");
+  const driver = t?.driver ? [t.driver.firstName, t.driver.lastName].filter(Boolean).join(" ") : (t?.oneTimeDriverName ?? "-");
+  const received = d.litersReceived === null ? null : Number(d.litersReceived);
+  const returned = Number(d.litersReturned);
+  const balance = Number(d.totalExpectedAmount) - Number(d.paymentReceived);
+  const clientTransport = d.transportCostBorneBy === "CLIENT" && Number(d.transportCost) > 0;
+  const details: [string, string][] = [
+    ["Date", day(when)],
+    ["Product", product],
+    ["Truck", truck],
+    ["Driver", driver],
+    ...(t?.transporter ? ([["Transporter", t.transporter.name]] as [string, string][]) : []),
+    ...(t?.order?.reference ? ([["Order", t.order.reference]] as [string, string][]) : []),
+    ...(t?.destination ? ([["Destination", t.destination]] as [string, string][]) : []),
+    ...(clientTransport ? ([["Transport billed to client", money(d.transportCost)]] as [string, string][]) : []),
+  ];
+  const base = { number, issuer: await issuer(ref.tenantId), party: { label: d.isTransfer ? "Delivered to" : "Bill to", name: party, lines: partyLines }, details };
+  const fingerprint = fp("delivery", d.id, d.litersDespatched, d.litersReceived, d.amountPerLiter, d.totalExpectedAmount, d.transportCost, when);
+  if (d.isTransfer) {
+    return {
+      filename: safeFile(`delivery-note-${number}.pdf`),
+      fingerprint,
+      facts: { title: "Delivery note", number, date: day(when), amount: litres(d.litersDespatched), status: received === null ? "In transit" : "Received", party },
+      model: {
+        ...base,
+        title: "Delivery note",
+        columns: [
+          { label: "Product", width: 140 },
+          { label: "Despatched", width: 110, align: "right" },
+          { label: "Returned", width: 100, align: "right" },
+          { label: "Received", width: 110, align: "right" },
+        ],
+        rows: [[product, litres(d.litersDespatched), litres(returned), received === null ? "-" : litres(received)]],
+        totals: [{ label: "Received", value: received === null ? "-" : litres(received), strong: true }],
+        notes: ["Transfer to one of our own stations at landed cost: not a sale. Receiving station: sign and stamp after checking seals, plate and driver."],
+      },
+    };
+  }
+  return {
+    filename: safeFile(`delivery-invoice-${number}.pdf`),
+    fingerprint,
+    facts: { title: "Delivery invoice", number, date: day(when), amount: money(d.totalExpectedAmount), status: words(d.status), party },
+    model: {
+      ...base,
+      title: "Invoice",
+      stamp: d.status === "CLEARED" ? "Paid" : null,
+      columns: [
+        { label: "Product", width: 90 },
+        { label: "Despatched", width: 85, align: "right" },
+        { label: "Received", width: 85, align: "right" },
+        { label: "Price / L", width: 85, align: "right" },
+        { label: "Amount", width: 110, align: "right" },
+      ],
+      rows: [[product, litres(d.litersDespatched), received === null ? "-" : litres(received), money(d.amountPerLiter), money(d.totalExpectedAmount)]],
+      totals: [
+        { label: "Total", value: money(d.totalExpectedAmount), strong: true },
+        { label: "Paid", value: money(d.paymentReceived) },
+        { label: "Balance due", value: money(balance), strong: true },
+      ],
+      notes: [
+        ...(returned > 0 ? [`${litres(returned)} went back on the truck and is not charged.`] : []),
+        "Pay by bank transfer quoting the invoice number.",
+      ],
+    },
+  };
+}
+
+const SOURCES: Record<DocumentKind, (ref: DocumentRef) => Promise<LoadedDocument>> = { invoice, receipt, waybill, statement, delivery };
 
 export function loadDocument(ref: DocumentRef): Promise<LoadedDocument> {
   return SOURCES[ref.kind](ref);

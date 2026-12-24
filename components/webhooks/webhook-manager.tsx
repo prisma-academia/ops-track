@@ -435,10 +435,11 @@ export function WebhookManager({ apiBase, canWrite, audience }: { apiBase: strin
     )
       return;
     setBusy(e.id);
-    const r = await apiPost<{ secret: string; previousValidUntil: string }>(`${apiBase}/${e.id}/rotate-secret`, {});
+    const r = await apiPost<{ secret: string; previousValidUntil: string; olderValid?: number }>(`${apiBase}/${e.id}/rotate-secret`, {});
     setBusy(null);
     if (r.error || !r.data) return void toast.error(r.error?.message ?? "Something went wrong.");
-    setSecret({ value: r.data.secret, note: `The old secret keeps working until ${when(r.data.previousValidUntil)}.` });
+    const older = r.data.olderValid ?? 0;
+    setSecret({ value: r.data.secret, note: `The old secret keeps working until ${when(r.data.previousValidUntil)}.${older ? ` ${older} earlier secret${older === 1 ? " is" : "s are"} also still valid until ${older === 1 ? "its" : "their"} own 24 hours run out.` : ""}` });
     await loadEndpoints();
   }
 

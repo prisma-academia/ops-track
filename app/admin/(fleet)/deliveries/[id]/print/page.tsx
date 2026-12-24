@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import QRCode from "qrcode";
 import { DeliveryInvoiceView } from "../delivery-invoice-view";
 import { InvoiceActions } from "./invoice-actions";
+import { DocumentActions } from "@/components/documents/document-actions";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 
 export default async function PrintDeliveryInvoicePage({
@@ -207,12 +208,16 @@ export default async function PrintDeliveryInvoicePage({
 
       <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4 items-start">
         {/* Actions Card on the LEFT */}
-        <div className="md:sticky md:top-6">
+        <div className="flex flex-col gap-3 md:sticky md:top-6">
           <InvoiceActions
             backHref={backHref}
             backLabel={backLabel}
             waybillHref={waybillHref}
           />
+          {/* UX-010 sweep: server PDF with QR verification and share links (lib/documents, kind "delivery"). */}
+          <div className="print:hidden">
+            <DocumentActions kind="delivery" id={delivery.id} label="Download PDF" />
+          </div>
         </div>
 
         {/* Main Delivery Invoice Document */}

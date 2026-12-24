@@ -20,15 +20,16 @@ export type DriverCashTrip = {
   spent: number;
   balance: number;
   missingReceipts: number;
-  settled: { method: string; balance: number; settledAt: string; note: string | null } | null;
+  /** Q12: pending = waiting for a second person (still counted as open). */
+  settled: { method: string; balance: number; settledAt: string; note: string | null; pending?: boolean } | null;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Pure: totals over the trips. */
 export function driverCashSummary(trips: DriverCashTrip[]) {
-  const open = trips.filter((t) => !t.settled);
-  const settled = trips.filter((t) => t.settled);
+  const open = trips.filter((t) => !t.settled || t.settled.pending);
+  const settled = trips.filter((t) => t.settled && !t.settled.pending);
   const by = (m: string) => r2(settled.filter((t) => t.settled!.method === m).reduce((s, t) => s + t.settled!.balance, 0));
   return {
     trips: trips.length,
@@ -58,7 +59,7 @@ export async function driverCashStatement(tenantId: string, driverId: string, op
       status: true,
       createdAt: true,
       cashLines: { select: { kind: true, amount: true, receiptRef: true, voidedAt: true } },
-      cashSettlement: { select: { method: true, balance: true, settledAt: true, note: true } },
+      cashSettlement: { select: { method: true, balance: true, settledAt: true, note: true, status: true } },
     },
   });
   const rows: DriverCashTrip[] = trips.map((t) => {
@@ -72,7 +73,7 @@ export async function driverCashStatement(tenantId: string, driverId: string, op
       spent: totals.spent,
       balance: totals.balance,
       missingReceipts: totals.missingReceipts,
-      settled: t.cashSettlement ? { method: t.cashSettlement.method, balance: Number(t.cashSettlement.balance), settledAt: t.cashSettlement.settledAt.toISOString(), note: t.cashSettlement.note } : null,
+      settled: t.cashSettlement ? { method: t.cashSettlement.method, balance: Number(t.cashSettlement.balance), settledAt: t.cashSettlement.settledAt.toISOString(), note: t.cashSettlement.note, pending: t.cashSettlement.status === "PENDING_APPROVAL" } : null,
     };
   });
   return { driver: { id: driver.id, name: `${driver.firstName} ${driver.lastName}`.trim() }, trips: rows, summary: driverCashSummary(rows) };

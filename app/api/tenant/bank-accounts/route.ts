@@ -17,6 +17,8 @@ const CreateBankAccountSchema = z.object({
   bankSlug: z.string().max(120).optional().nullable(),
   bankCode: z.string().max(32).optional().nullable(),
   isActive: z.boolean().default(true),
+  /** Q10: list it on the client portal's Payments page (station accounts only; off unless chosen). */
+  showToClients: z.boolean().default(false),
   organizationId: z.string().optional().nullable(),
 });
 
@@ -159,6 +161,7 @@ export async function POST(request: Request) {
         bankSlug: body.bankSlug?.trim() || null,
         bankCode: body.bankCode?.trim() || null,
         isActive: body.isActive,
+        showToClients: body.scope === "STATION" && body.showToClients,
         organizationId,
       },
     });
@@ -176,6 +179,7 @@ export async function POST(request: Request) {
         bankSlug: bankAccount.bankSlug,
         bankCode: bankAccount.bankCode,
         scope: bankAccount.scope,
+        showToClients: bankAccount.showToClients,
         organizationId,
       } as object,
       ip: meta.ip,

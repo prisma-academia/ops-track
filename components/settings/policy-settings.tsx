@@ -18,7 +18,7 @@ type Policy = {
   timezone: string;
   measurementMode: "DIP" | "HYBRID" | "METER";
   tolerances: { transitLossPct: Record<Product, number>; stockVariancePct: Record<Product, number>; cashShort: number };
-  approvals: { expenseAmount: number; ownerMaySelfApprove: boolean };
+  approvals: { expenseAmount: number; ownerMaySelfApprove: boolean; driverCashAmount: number };
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
@@ -155,6 +155,8 @@ export function PolicySettings() {
         <CardContent className="flex flex-col gap-5">
           <Num id="exp-approval" label="Expenses from this amount need the owner's approval" step="1000" suffix="₦" value={policy.approvals.expenseAmount}
             onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, expenseAmount: v } })} />
+          <Num id="driver-cash-approval" label="Driver cash settlements and write-offs above this amount need a second person (0 = never)" step="1000" suffix="₦" value={policy.approvals.driverCashAmount}
+            onChange={(v) => setPolicy({ ...policy, approvals: { ...policy.approvals, driverCashAmount: v } })} />
           <Num id="price-auto" label="Price changes larger than this need a second person's approval" step="1" suffix="%" value={policy.pricing.autoApprovePct}
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, autoApprovePct: v } })} />
           <Num id="price-backdate" label="Price changes may be dated back at most (owners excepted)" step="1" suffix="hours" value={policy.pricing.backdateHours}

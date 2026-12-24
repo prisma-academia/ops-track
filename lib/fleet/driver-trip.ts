@@ -523,14 +523,15 @@ export async function storeDriverPhoto(link: OpenLink, input: DriverPhotoInput) 
 async function driverCashCard(link: OpenLink) {
   const [lines, settlement] = await Promise.all([
     prisma.tripCashLine.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { occurredAt: "asc" }, select: { kind: true, category: true, amount: true, occurredAt: true, receiptRef: true, voidedAt: true, source: true } }),
-    prisma.tripCashSettlement.findFirst({ where: { tenantId: link.tenantId, transportId: link.transportId }, select: { settledAt: true } }),
+    prisma.tripCashSettlement.findFirst({ where: { tenantId: link.tenantId, transportId: link.transportId }, select: { settledAt: true, status: true } }),
   ]);
   const totals = cashTotals(lines.map((l) => ({ kind: l.kind, amount: Number(l.amount), receiptRef: l.receiptRef, voidedAt: l.voidedAt })));
   return {
     advanced: totals.advanced,
     spent: totals.spent,
     balance: totals.balance,
-    settled: !!settlement,
+    // Q12: a settlement waiting for a second person is not settled yet for the driver either.
+    settled: settlement?.status === "SETTLED",
     mine: lines
       .filter((l) => l.source === "DRIVER_LINK" && l.kind === "EXPENSE")
       .map((l) => ({ category: l.category, amount: Number(l.amount), at: l.occurredAt.toISOString(), receipt: !!l.receiptRef, voided: !!l.voidedAt })),

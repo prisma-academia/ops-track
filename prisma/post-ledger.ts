@@ -21,7 +21,7 @@ import { reverseTaxJournalsQuietly, syncTaxEntry } from "../lib/tax/entries";
 import { syncLodgement } from "../lib/ledger/cash-custody";
 import { syncPosSettlement } from "../lib/ledger/pos-settlement";
 import { syncFleetPayment } from "../lib/ledger/fleet-payments";
-import { syncIncidentRecovery, syncTripCash } from "../lib/fleet/fleet-ledger";
+import { syncIncidentRecovery, syncSettlementDispute, syncTripCash } from "../lib/fleet/fleet-ledger";
 import { syncExplainedBankLine } from "../lib/ledger/bank-lines";
 import { syncRemittance } from "../lib/tax/remittances";
 
@@ -211,7 +211,17 @@ async function main() {
         console.error(`Incident recovery ${r.id}: ${err instanceof Error ? err.message : err}`);
       }
     }
-    console.log(`Checked driver cash on ${cashTrips.length} trip(s) and ${recoveries.length} incident claim(s), ${fleetFailed} failed.`);
+    // Q20: accepted disputes on approved settlements (adjustments).
+    const adjustments = await prisma.settlementDispute.findMany({ where: { status: "ACCEPTED", ...(tenantId ? { tenantId } : {}) }, select: { id: true, tenantId: true } });
+    for (const a of adjustments) {
+      try {
+        await syncSettlementDispute(a.tenantId, a.id);
+      } catch (err) {
+        fleetFailed++;
+        console.error(`Settlement adjustment ${a.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked driver cash on ${cashTrips.length} trip(s), ${recoveries.length} incident claim(s) and ${adjustments.length} settlement adjustment(s), ${fleetFailed} failed.`);
     failed += fleetFailed;
     if (failed) process.exitCode = 1;
   });

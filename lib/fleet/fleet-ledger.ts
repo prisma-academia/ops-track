@@ -33,6 +33,11 @@ import type { LineDimensions } from "@/lib/ledger/journal-rules";
  *   operating expenses (towing, repairs only). A changed amount reverses the
  *   last journal and posts the new one; a claim moved off SETTLED reverses it.
  *
+ * Q20: an accepted dispute on an approved trip settlement is an adjustment:
+ *   more owed to the transporter (> 0)  Dr 5100 transport cost / Cr 2010 transporter payable
+ *   less owed (< 0)                     Dr 1220 transporter receivable / Cr 5100
+ *   dated when it was accepted, so it sits with the next statement.
+ *
  * Every post is best effort after the business write commits (the
  * `ledger:sync` command catches up), and each has its own key, so posting
  * twice is a no-op.
@@ -92,6 +97,17 @@ export function incidentRecoveryRule(i: { tripId: string; amount: DecimalInput; 
   return out("InsuranceRecovery", "Insurance recovered on an incident", [dr("1100", v, { tripId: i.tripId, memo }), cr(i.productLost ? "5200" : "6000", v, { tripId: i.tripId, memo })]);
 }
 
+/** Q20: an accepted settlement dispute as journal lines (sign as the statement shows it). */
+export function settlementAdjustmentRule(a: { tripId: string; transporterId: string; amount: DecimalInput; memo?: string | null }): RuleOutput {
+  const bal = roundMoney(a.amount);
+  const v = positive(bal);
+  const party = { tripId: a.tripId, partyType: "Transporter", partyId: a.transporterId };
+  const memo = (a.memo ? `Settlement adjustment: ${a.memo}` : "Settlement adjustment").slice(0, 200);
+  return bal.isNegative()
+    ? out("SettlementAdjustment", "Trip settlement adjusted down (dispute accepted)", [dr("1220", v, { ...party, memo }), cr("5100", v, { tripId: a.tripId, memo })])
+    : out("SettlementAdjustment", "Trip settlement adjusted up (dispute accepted)", [dr("5100", v, { tripId: a.tripId, memo }), cr("2010", v, { ...party, memo })]);
+}
+
 // ── Wiring ──────────────────────────────────────────────────────────────────
 
 const lineKey = (id: string) => `trip-cash-line:${id}`;
@@ -109,7 +125,8 @@ async function liveJournal(tenantId: string, idempotencyKey: string) {
 export async function syncTripCash(tenantId: string, transportId: string, actorId?: string | null) {
   const [lines, settlement, policy] = await Promise.all([
     prisma.tripCashLine.findMany({ where: { tenantId, transportId }, select: { id: true, kind: true, category: true, amount: true, occurredAt: true, voidedAt: true, voidedById: true, voidReason: true, recordedById: true } }),
-    prisma.tripCashSettlement.findFirst({ where: { tenantId, transportId }, select: { id: true, balance: true, method: true, settledAt: true, settledById: true } }),
+    // Q12: a settlement waiting for a second person posts nothing until it is approved.
+    prisma.tripCashSettlement.findFirst({ where: { tenantId, transportId, status: "SETTLED" }, select: { id: true, balance: true, method: true, settledAt: true, settledById: true, approvedAt: true, approvedById: true } }),
     getTenantPolicy(tenantId),
   ]);
   const tz = policy.timezone;
@@ -143,7 +160,7 @@ export async function syncTripCash(tenantId: string, transportId: string, actorI
   }
   if (settlement && !money(String(settlement.balance)).isZero()) {
     const j = await postEvent(tripCashSettlementRule({ tripId: transportId, balance: String(settlement.balance), method: settlement.method }), {
-      tenantId, businessDate: businessDateOf(settlement.settledAt, tz), idempotencyKey: settlementKey(settlement.id), sourceId: settlement.id, createdById: settlement.settledById,
+      tenantId, businessDate: businessDateOf(settlement.approvedAt ?? settlement.settledAt, tz), idempotencyKey: settlementKey(settlement.id), sourceId: settlement.id, createdById: settlement.approvedById ?? settlement.settledById,
     });
     if (j) posted++;
   }
@@ -189,5 +206,23 @@ export async function postIncidentRecoveryQuietly(tenantId: string, incidentId: 
     await syncIncidentRecovery(tenantId, incidentId, actorId);
   } catch (err) {
     logger.error({ err, incidentId }, "ledger_incident_recovery_post_failed");
+  }
+}
+
+/** Q20: post an accepted settlement dispute once (its own key); anything else posts nothing. */
+export async function syncSettlementDispute(tenantId: string, disputeId: string) {
+  const d = await prisma.settlementDispute.findFirst({ where: { id: disputeId, tenantId }, select: { id: true, status: true, transportId: true, transporterId: true, adjustmentAmount: true, decidedAt: true, decidedById: true, decisionNote: true } });
+  if (!d || d.status !== "ACCEPTED" || !d.decidedAt || d.adjustmentAmount === null || money(String(d.adjustmentAmount)).isZero()) return null;
+  const policy = await getTenantPolicy(tenantId);
+  return postEvent(settlementAdjustmentRule({ tripId: d.transportId, transporterId: d.transporterId ?? "own-fleet", amount: String(d.adjustmentAmount), memo: d.decisionNote }), {
+    tenantId, businessDate: businessDateOf(d.decidedAt, policy.timezone), idempotencyKey: `settlement-dispute:${d.id}`, sourceId: d.id, createdById: d.decidedById,
+  });
+}
+
+export async function postSettlementDisputeQuietly(tenantId: string, disputeId: string) {
+  try {
+    await syncSettlementDispute(tenantId, disputeId);
+  } catch (err) {
+    logger.error({ err, disputeId }, "ledger_settlement_dispute_post_failed");
   }
 }

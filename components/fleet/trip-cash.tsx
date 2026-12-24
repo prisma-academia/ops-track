@@ -22,8 +22,10 @@ export type TripCashProps = {
   tripStatus: "IN_TRANSIT" | "COMPLETED" | "CANCELLED" | "LOSS";
   lines: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: number; occurredAt: string; receiptRef: string | null; note: string | null; voidedAt: string | null; voidReason: string | null; source?: string }[];
   totals: { advanced: number; spent: number; balance: number; missingReceipts: number; lines: number };
-  settlement: { id: string; advanced: number; spent: number; balance: number; missingReceipts: number; method: string; note: string | null; settledAt: string } | null;
+  settlement: { id: string; advanced: number; spent: number; balance: number; missingReceipts: number; method: string; note: string | null; settledAt: string; status?: "PENDING_APPROVAL" | "SETTLED"; approvedAt?: string | null } | null;
   canSettle: boolean;
+  /** Q12: balances above this (either way) need a second person; 0 = never. */
+  approvalAmount?: number;
   canWrite: boolean;
 };
 
@@ -64,7 +66,10 @@ export function TripCash(p: TripCashProps) {
   const [settle, setSettle] = useState({ method: "CASH", note: "", acceptMissing: false });
   const [reason, setReason] = useState("");
   const settled = !!p.settlement;
+  const pending = p.settlement?.status === "PENDING_APPROVAL";
   const finished = p.tripStatus !== "IN_TRANSIT";
+  const limit = p.approvalAmount ?? 0;
+  const needsSecond = limit > 0 && Math.abs(p.totals.balance) > limit;
 
   const add = async () => {
     if (!adding) return;
@@ -104,13 +109,23 @@ export function TripCash(p: TripCashProps) {
     const res = await apiPost(`/api/tenant/fleet/transports/${p.transportId}/cash/settlement`, { method: settle.method, note: settle.note || null, acceptMissingReceipts: settle.acceptMissing });
     setBusy(false);
     if (res.error) return void toast.error(res.error.message);
-    toast.success("Driver cash settled.");
+    toast.success(needsSecond ? "Sent for approval: someone else must approve it." : "Driver cash settled.");
     setSettling(false);
     router.refresh();
   };
 
+  const approve = async () => {
+    if (!(await confirm({ title: "Approve the driver's cash settlement?", description: "It is final once approved and posts to the books.", confirmLabel: "Approve" }))) return;
+    setBusy(true);
+    const res = await apiPatch(`/api/tenant/fleet/transports/${p.transportId}/cash/settlement`, { action: "approve" });
+    setBusy(false);
+    if (res.error) return void toast.error(res.error.message);
+    toast.success("Settlement approved.");
+    router.refresh();
+  };
+
   const reopen = async () => {
-    if (!(await confirm({ title: "Reopen the driver's cash?", description: "The settlement is undone so lines can be corrected. It stays in the activity log.", confirmLabel: "Reopen", destructive: true }))) return;
+    if (!(await confirm({ title: pending ? "Send the settlement back?" : "Reopen the driver's cash?", description: pending ? "The settlement waiting for approval is withdrawn so lines can be corrected. It stays in the activity log." : "The settlement is undone so lines can be corrected. It stays in the activity log.", confirmLabel: pending ? "Send back" : "Reopen", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/fleet/transports/${p.transportId}/cash/settlement`);
     if (res.error) return void toast.error(res.error.message);
     toast.success("Settlement reopened.");
@@ -131,15 +146,19 @@ export function TripCash(p: TripCashProps) {
           {p.canWrite && !settled && p.tripStatus !== "CANCELLED" && <Button size="sm" variant="outline" onClick={() => setAdding("ADVANCE")}>Give advance</Button>}
           {p.canWrite && !settled && <Button size="sm" variant="outline" onClick={() => setAdding("EXPENSE")}>Add expense</Button>}
           {p.canSettle && !settled && finished && p.totals.lines > 0 && <Button size="sm" onClick={() => setSettling(true)}>Settle</Button>}
-          {p.canSettle && settled && <Button size="sm" variant="ghost" onClick={reopen}>Reopen</Button>}
+          {p.canSettle && pending && <Button size="sm" onClick={approve} disabled={busy}>Approve</Button>}
+          {p.canSettle && settled && <Button size="sm" variant="ghost" onClick={reopen}>{pending ? "Send back" : "Reopen"}</Button>}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {p.settlement && (
           <div className="rounded-md border p-3 text-sm">
-            <span className="font-medium">Settled {when(p.settlement.settledAt)}</span> · {METHOD[p.settlement.method] ?? p.settlement.method} · <BalanceText balance={p.settlement.balance} />
+            {pending ? <Badge variant="outline" className="mr-1">Awaiting a second approver</Badge> : null}
+            <span className="font-medium">{pending ? "Submitted" : "Settled"} {when(p.settlement.settledAt)}</span> · {METHOD[p.settlement.method] ?? p.settlement.method} · <BalanceText balance={p.settlement.balance} />
             {p.settlement.missingReceipts > 0 && <span className="text-muted-foreground"> · accepted {p.settlement.missingReceipts} without a receipt</span>}
             {p.settlement.note && <div className="text-muted-foreground">{p.settlement.note}</div>}
+            {pending && <div className="text-xs text-muted-foreground">Above the <Money value={limit} /> limit: someone other than who settled it must approve. Nothing is posted to the books until then.</div>}
+            {p.settlement.approvedAt && <div className="text-xs text-muted-foreground">Approved {when(p.settlement.approvedAt)}</div>}
           </div>
         )}
         {!settled && p.totals.missingReceipts > 0 && <p className="text-sm text-muted-foreground">{p.totals.missingReceipts} expense line{p.totals.missingReceipts === 1 ? "" : "s"} without a receipt.</p>}
@@ -241,10 +260,11 @@ export function TripCash(p: TripCashProps) {
                 Accept {p.totals.missingReceipts} expense line{p.totals.missingReceipts === 1 ? "" : "s"} without a receipt
               </label>
             )}
+            {needsSecond && <p className="text-sm text-muted-foreground">This is above the <Money value={limit} /> limit, so it waits for someone else to approve it.</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSettling(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={doSettle} disabled={busy || (p.totals.missingReceipts > 0 && !settle.acceptMissing) || (settle.method === "WRITE_OFF" && !settle.note.trim())}>{busy ? "Settling…" : "Settle"}</Button>
+            <Button onClick={doSettle} disabled={busy || (p.totals.missingReceipts > 0 && !settle.acceptMissing) || (settle.method === "WRITE_OFF" && !settle.note.trim())}>{busy ? "Settling…" : needsSecond ? "Send for approval" : "Settle"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

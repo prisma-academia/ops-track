@@ -139,9 +139,9 @@ export async function clientPayments(tenantId: string, clientId: string, page = 
     prisma.clientWalletLedger.count({ where }),
     // COM-004: paged (newest first) instead of the latest 100 only.
     prisma.clientWalletLedger.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (p - 1) * PAYMENTS_PAGE_SIZE, take: PAYMENTS_PAGE_SIZE }),
-    // Transfer accounts of the stations this client may fuel at.
+    // Transfer accounts of the stations this client may fuel at, only those the business chose to show (Q10).
     prisma.stationBankAccount.findMany({
-      where: { tenantId, isActive: true, station: { clientAccesses: { some: { clientId } } }, bankAccount: { isActive: true } },
+      where: { tenantId, isActive: true, station: { clientAccesses: { some: { clientId } } }, bankAccount: { isActive: true, showToClients: true } },
       select: { station: { select: { name: true } }, bankAccount: { select: { id: true, accountName: true, accountNumber: true, bankName: true } } },
     }),
   ]);

@@ -155,6 +155,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "CollectionNote",
   "TaxRemittance",
   "AccountingExportSchedule",
+  // Q20: disputes on approved transporter settlements (adjustments on the next statement)
+  "SettlementDispute",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

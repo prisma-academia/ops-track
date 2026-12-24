@@ -391,6 +391,8 @@ import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route
 import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
 import * as opsTenantRestorePreview from "@/app/api/platform/operations/tenant-restore/preview/route";
 import * as opsTenantRestoreCopy from "@/app/api/platform/operations/tenant-restore/copy/route";
+import * as fleetSettlementDisputeDecide from "@/app/api/tenant/fleet/settlement-disputes/[disputeId]/route";
+import * as fleetSettlementDisputesRaise from "@/app/api/tenant/fleet/settlements/[settlementId]/disputes/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -638,7 +640,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/partner/fleet", tag: "Transporter portal", summary: "The transporter's trucks and drivers with document status", spec: partnerFleet.GET.spec },
   { method: "GET", path: "/partner/trips", tag: "Transporter portal", summary: "The transporter's trips (status filter, 25 a page)", spec: partnerTrips.GET.spec },
   { method: "GET", path: "/partner/settlements", tag: "Transporter portal", summary: "The transporter's trip settlements with fee and deduction lines", spec: partnerSettlements.GET.spec },
-  { method: "POST", path: "/partner/settlements/[id]/dispute", tag: "Transporter portal", summary: "Dispute a settlement waiting for approval", spec: partnerSettlementDispute.POST.spec },
+  { method: "POST", path: "/partner/settlements/[id]/dispute", tag: "Transporter portal", summary: "Dispute a settlement waiting for approval, or an approved one (Q20)", spec: partnerSettlementDispute.POST.spec },
   { method: "GET", path: "/partner/statement", tag: "Transporter portal", summary: "The transporter's monthly statement and today's balance", spec: partnerStatement.GET.spec },
   { method: "GET", path: "/partner/offers", tag: "Transporter portal", summary: "Trip offers waiting for an answer and those answered in 30 days", spec: partnerOffers.GET.spec },
   { method: "POST", path: "/partner/offers/[id]/accept", tag: "Transporter portal", summary: "Accept a trip offer with a truck and driver (creates the trip through the dispatch checks)", spec: partnerOfferAccept.POST.spec },
@@ -896,4 +898,7 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/preview", tag: "Console", summary: "Tenant-level restore, step 1: a workspace's rows in the restored backup copy that live no longer has, per table (OPS-008)", spec: opsTenantRestorePreview.POST.spec },
   { method: "POST", path: "/platform/operations/tenant-restore/copy", tag: "Console", summary: "Tenant-level restore, step 2: copy chosen rows of one table from the backup copy back into live (OPS-008)", spec: opsTenantRestoreCopy.POST.spec },
+  { method: "PATCH", path: "/tenant/fleet/transports/[id]/cash/settlement", tag: "Fleet", summary: "Approve a driver cash settlement waiting for a second person (Q12)", spec: tripCashSettlement.PATCH.spec },
+  { method: "PATCH", path: "/tenant/fleet/settlement-disputes/[disputeId]", tag: "Fleet", summary: "Accept (as an adjustment on the next statement) or reject a dispute on an approved settlement (Q20)", spec: fleetSettlementDisputeDecide.PATCH.spec },
+  { method: "POST", path: "/tenant/fleet/settlements/[settlementId]/disputes", tag: "Fleet", summary: "Record a transporter dispute on an approved settlement (Q20)", spec: fleetSettlementDisputesRaise.POST.spec },
 ];

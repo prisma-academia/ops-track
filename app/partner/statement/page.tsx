@@ -30,7 +30,7 @@ export default async function PartnerStatementPage({ searchParams }: { searchPar
         </div>
       </div>
       <section className="rounded-xl border border-border bg-card p-4">
-        <p className="text-xs text-muted-foreground">Approved trip settlements add to what you are owed; payments to you reduce it.</p>
+        <p className="text-xs text-muted-foreground">Approved trip settlements add to what you are owed; payments to you reduce it. Disputes the company accepted after approval show as adjustments.</p>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="py-2">Date</th><th className="py-2">Item</th><th className="py-2 text-right">Amount</th></tr></thead>

@@ -457,6 +457,11 @@ export const ERROR_CATALOGUE = {
   // OPS-008: tenant-level restore from a restored backup copy
   restore_source_unconfigured: 409,
   restore_table_unknown: 400,
+  // Q12: approving a driver cash settlement that isn't waiting for approval
+  trip_cash_not_pending: 409,
+  // Q20: disputes on approved transporter settlements (one open at a time; decided ones are final)
+  settlement_dispute_open: 409,
+  settlement_dispute_closed: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

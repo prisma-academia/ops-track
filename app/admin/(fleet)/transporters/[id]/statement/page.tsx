@@ -40,7 +40,7 @@ export default async function TransporterStatementPage({ params, searchParams }:
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{new Date(r.from).toLocaleDateString("en-NG", { month: "long", year: "numeric", timeZone: "UTC" })}</CardTitle>
-          <CardDescription>Approved trip settlements add to what is owed; payments reduce it.</CardDescription>
+          <CardDescription>Approved trip settlements add to what is owed; payments reduce it; accepted disputes on approved settlements are adjustments, dated when accepted.</CardDescription>
         </CardHeader>
         <CardContent>
           <table className="w-full text-sm">

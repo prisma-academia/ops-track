@@ -25,6 +25,8 @@ const formSchema = z.object({
   accountNumber: z.string().min(2, "Account Number is required"),
   bankName: z.string().min(2, "Bank Name is required"),
   isActive: z.boolean(),
+  /** Q10: listed on the client portal's Payments page (station accounts). */
+  showToClients: z.boolean(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -62,11 +64,14 @@ export function BankAccountFormModal({
       accountNumber: initialData?.accountNumber || "",
       bankName: initialData?.bankName || "",
       isActive: initialData?.isActive ?? true,
+      showToClients: initialData?.showToClients ?? false,
     },
   });
 
   const bankName = watch("bankName");
   const isActive = watch("isActive");
+  const showToClients = watch("showToClients");
+  const scope = watch("scope");
 
   useEffect(() => {
     if (isOpen) {
@@ -76,6 +81,7 @@ export function BankAccountFormModal({
         accountNumber: initialData?.accountNumber || "",
         bankName: initialData?.bankName || "",
         isActive: initialData?.isActive ?? true,
+        showToClients: initialData?.showToClients ?? false,
       });
       setSelectedBankCode(initialData?.bankCode || "");
       setSelectedBankSlug(initialData?.bankSlug || "");
@@ -100,6 +106,7 @@ export function BankAccountFormModal({
         ...data,
         bankSlug: selectedBankSlug || null,
         bankCode: selectedBankCode || null,
+        showToClients: data.scope === "STATION" ? data.showToClients : false,
         ...(initialData && hasTransactions ? { accountNumber: initialData.accountNumber } : {}),
       };
       if (initialData) {
@@ -283,6 +290,27 @@ export function BankAccountFormModal({
               onCheckedChange={(checked) => setValue("isActive", checked, { shouldValidate: true })}
             />
           </div>
+
+          {/* 5. Q10: show to clients for payments (station accounts only) */}
+          {scope === "STATION" && (
+            <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3.5">
+              <div className="space-y-0.5">
+                <Label htmlFor="showToClients" className="text-sm font-medium cursor-pointer">
+                  Show to clients
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {showToClients
+                    ? "Clients of the stations this account is assigned to see it on their Payments page."
+                    : "Clients don't see this account. Turn on to list it as a transfer account on their Payments page."}
+                </p>
+              </div>
+              <Switch
+                id="showToClients"
+                checked={showToClients}
+                onCheckedChange={(checked) => setValue("showToClients", checked, { shouldValidate: true })}
+              />
+            </div>
+          )}
 
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>

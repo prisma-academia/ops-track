@@ -212,7 +212,12 @@ async function fleetSummary(tenantId: string, yesterday: BusinessDate, timeZone:
   const [inTransit, completed, settlementsToApprove, signals] = await Promise.all([
     prisma.transport.count({ where: { tenantId, status: "IN_TRANSIT" } }),
     prisma.transport.findMany({ where: { tenantId, status: "COMPLETED", completedAt: { gte: new Date(start.getTime() - 86_400_000), lt: new Date(end.getTime() + 86_400_000) } }, select: { completedAt: true, litersDelivered: true } }),
-    prisma.tripSettlement.count({ where: { tenantId, status: "COMPUTED" } }),
+    // Q12 / Q20: driver cash settlements waiting for a second person and open disputes on approved settlements count too.
+    Promise.all([
+      prisma.tripSettlement.count({ where: { tenantId, status: "COMPUTED" } }),
+      prisma.tripCashSettlement.count({ where: { tenantId, status: "PENDING_APPROVAL" } }),
+      prisma.settlementDispute.count({ where: { tenantId, status: "OPEN" } }),
+    ]).then((n) => n[0] + n[1] + n[2]),
     fleetExceptions(tenantId, now),
   ]);
   const done = completed.filter((t) => t.completedAt && businessDateOf(t.completedAt, timeZone) === yesterday);

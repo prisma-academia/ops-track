@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-/** FLT-012: dispute a settlement that is waiting for approval, with the reason. */
-export function DisputeButton({ settlementId, trip }: { settlementId: string; trip: string }) {
+/** FLT-012: dispute a settlement that is waiting for approval, with the reason. Q20: also an approved one (fixes go on the next statement). */
+export function DisputeButton({ settlementId, trip, approved = false }: { settlementId: string; trip: string; approved?: boolean }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
   const [open, setOpen] = useState(false);
@@ -19,7 +19,13 @@ export function DisputeButton({ settlementId, trip }: { settlementId: string; tr
 
   async function send() {
     if (reason.trim().length < 5) return void toast.error("Say what is wrong (at least 5 characters).");
-    const ok = await confirm({ title: `Dispute the settlement for ${trip}?`, description: "The company is told and works the figures out again. It can't be approved until then.", confirmLabel: "Send dispute" });
+    const ok = await confirm({
+      title: `Dispute the settlement for ${trip}?`,
+      description: approved
+        ? "The settlement stays approved. The company is told and decides; if they agree, the correction is added to your next statement."
+        : "The company is told and works the figures out again. It can't be approved until then.",
+      confirmLabel: "Send dispute",
+    });
     if (!ok) return;
     setBusy(true);
     const res = await apiPost(`/api/partner/settlements/${settlementId}/dispute`, { reason: reason.trim() });

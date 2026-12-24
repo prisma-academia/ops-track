@@ -10,7 +10,7 @@ import { apiGet } from "@/lib/client/api";
  * behind them (cm, water, temperature, litres at 15 °C) one click away.
  */
 
-type Reading = { id: string; kind: "OPENING" | "INTERIM" | "CLOSING" | "ROUTINE"; liters: number; dipCm: number | null; waterCm: number | null; waterLiters: number | null; temperatureC: number | null; liters15: number | null; recordedAt: string };
+type Reading = { id: string; kind: "OPENING" | "INTERIM" | "CLOSING" | "ROUTINE" | "DISCHARGE_BEFORE" | "DISCHARGE_AFTER"; waybillNumber?: string | null; liters: number; dipCm: number | null; waterCm: number | null; waterLiters: number | null; temperatureC: number | null; liters15: number | null; recordedAt: string };
 type Line = {
   tankId: string;
   name: string;
@@ -18,6 +18,7 @@ type Line = {
   opening: number | null;
   openingCarried: boolean;
   receipts: number;
+  transfers?: number;
   closing: number | null;
   closingFinal: boolean;
   closing15: number | null;
@@ -33,7 +34,8 @@ type Line = {
 type Sheet = { businessDate: string; mode: "DIP" | "HYBRID" | "METER"; tanks: Line[] };
 
 const L = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })} L`);
-const KIND: Record<Reading["kind"], string> = { OPENING: "Opening", INTERIM: "Interim", CLOSING: "End of day", ROUTINE: "Routine" };
+const KIND: Record<Reading["kind"], string> = { OPENING: "Opening", INTERIM: "Interim", CLOSING: "End of day", ROUTINE: "Routine", DISCHARGE_BEFORE: "Before discharge", DISCHARGE_AFTER: "After discharge" };
+const isDischarge = (k: Reading["kind"]) => k === "DISCHARGE_BEFORE" || k === "DISCHARGE_AFTER";
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
 
 export function DayTankSheet({ base, dayId, refreshKey }: { base: string; dayId: string; refreshKey?: number }) {
@@ -61,7 +63,7 @@ export function DayTankSheet({ base, dayId, refreshKey }: { base: string; dayId:
     <section className="flex flex-col gap-2" aria-label="Tank sheet">
       <h4 className="font-medium">Tank sheet</h4>
       <p className="text-xs text-muted-foreground">
-        Book = opening + receipts − meter sales; variance = closing dip − book.
+        Book = opening + receipts ± transfers − meter sales; variance = closing dip − book. Discharge dips are listed with the readings.
         {meters ? "" : " No meter readings yet for this day, so only dip sales are shown."}
       </p>
       <div className="overflow-x-auto">
@@ -88,7 +90,10 @@ export function DayTankSheet({ base, dayId, refreshKey }: { base: string; dayId:
                     {L(t.opening)}
                     {t.openingCarried ? <span className="block text-xs font-sans text-muted-foreground">carried from last dip</span> : null}
                   </td>
-                  <td className="py-2 pr-3 font-mono">{t.receipts ? L(t.receipts) : "—"}</td>
+                  <td className="py-2 pr-3 font-mono">
+                    {t.receipts ? L(t.receipts) : "—"}
+                    {t.transfers ? <span className="block text-xs font-sans text-muted-foreground">{t.transfers > 0 ? "+" : "−"}{L(Math.abs(t.transfers))} transfers</span> : null}
+                  </td>
                   <td className="py-2 pr-3 font-mono">
                     {L(t.closing)}
                     {t.closing !== null && !t.closingFinal ? <span className="block text-xs font-sans text-amber-700 dark:text-amber-400">not the end-of-day dip</span> : null}
@@ -123,9 +128,11 @@ export function DayTankSheet({ base, dayId, refreshKey }: { base: string; dayId:
                         {t.readings.map((r) => (
                           <li key={r.id} className="flex flex-wrap gap-x-3">
                             <span className="w-14 text-muted-foreground">{time(r.recordedAt)}</span>
-                            <span className="w-20 font-medium">{KIND[r.kind]}</span>
+                            <span className="w-28 font-medium">{KIND[r.kind]}</span>
                             <span className="font-mono">{L(r.liters)}</span>
-                            {r.dipCm !== null ? <span className="text-muted-foreground">dip {r.dipCm} cm</span> : <span className="text-muted-foreground">entered in litres</span>}
+                            {isDischarge(r.kind) ? (
+                              <span className="text-muted-foreground">{r.waybillNumber ? `waybill ${r.waybillNumber}` : "waybill receipt"}</span>
+                            ) : r.dipCm !== null ? <span className="text-muted-foreground">dip {r.dipCm} cm</span> : <span className="text-muted-foreground">entered in litres</span>}
                             {r.waterCm ? <span className="text-muted-foreground">water {r.waterCm} cm ({L(r.waterLiters)})</span> : null}
                             {r.temperatureC !== null ? <span className="text-muted-foreground">{r.temperatureC} °C</span> : null}
                             {r.liters15 !== null ? <span className="text-muted-foreground">{L(r.liters15)} at 15 °C</span> : null}

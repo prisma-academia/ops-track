@@ -2011,7 +2011,12 @@ model TripCashLine {
   voidedById   String?
   voidReason   String?
   createdAt    DateTime  @default(now())
+  /// FLT-010 follow-up: STAFF, or DRIVER_LINK when the driver recorded it from the trip link.
+  source       String    @default("STAFF")
+  /// FLT-010 follow-up: the phone's reference for a line sent from the driver link, so a resend records once.
+  clientRef    String?
 
+  @@unique([transportId, clientRef])
   @@index([tenantId])
   @@index([transportId])
   @@map("fleet_trip_cash_lines")
@@ -2119,6 +2124,8 @@ model TripProofOfDelivery {
   receiverCopy   String?
   receiverCopyAt DateTime?
   createdAt      DateTime  @default(now())
+  /// FLT-011 follow-up: photos the driver took (delivery note, meter, seals): [{ label, url }] with file references.
+  photos         Json?
 
   @@unique([transportId, clientRef])
   @@index([tenantId])

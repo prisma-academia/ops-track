@@ -441,6 +441,8 @@ export const ERROR_CATALOGUE = {
   webhook_not_configured: 503,
   // EXC-001 (US-4.4): a STAFF_RECEIVABLE resolution without a staff member or amount
   staff_charge_required: 400,
+  // FLT-001 follow-up: a supplier payment above what the order owes needs the prepayment flag.
+  order_overpaid: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

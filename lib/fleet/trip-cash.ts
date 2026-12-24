@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { Prisma } from "@/lib/generated/prisma/client";
 import type { TenantActor } from "@/lib/auth/permissions";
 import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server";
+import { postTripCashQuietly } from "@/lib/fleet/fleet-ledger";
 
 /**
  * FLT-010 (US-9.4, `13` D2): driver cash on a trip.
@@ -16,6 +17,10 @@ import { zWorkspaceUpload as zUploadedFile } from "@/lib/storage/file-ref-server
  *              explicitly. A settled trip's lines are frozen until it is reopened.
  *
  * Lines are voided with a reason, never deleted. Money is held to the kobo.
+ *
+ * Follow-up: every line, void, settlement and reopen is posted to the ledger
+ * after it commits (lib/fleet/fleet-ledger.ts), best effort. Drivers can
+ * record expenses from the trip link (`source` DRIVER_LINK, lib/fleet/driver-trip.ts).
  */
 
 export const CASH_CATEGORIES = ["DIESEL", "TOLLS", "FEEDING", "UNION_LEVY", "POLICE", "REPAIRS", "PARKING", "OTHER"] as const;
@@ -69,7 +74,7 @@ function assertOpen(trip: { cashSettlement: { id: string } | null }) {
   if (trip.cashSettlement) throw new DomainError(409, "trip_cash_settled", "The driver's cash on this trip is settled. Reopen the settlement to change it.");
 }
 
-const view = (l: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: Prisma.Decimal; occurredAt: Date; receiptRef: string | null; note: string | null; voidedAt: Date | null; voidReason: string | null; recordedById: string }) => ({
+const view = (l: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: Prisma.Decimal; occurredAt: Date; receiptRef: string | null; note: string | null; voidedAt: Date | null; voidReason: string | null; recordedById: string; source: string }) => ({
   id: l.id,
   kind: l.kind,
   category: l.category,
@@ -80,6 +85,8 @@ const view = (l: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; am
   voidedAt: l.voidedAt?.toISOString() ?? null,
   voidReason: l.voidReason,
   recordedById: l.recordedById,
+  /** STAFF, or DRIVER_LINK when the driver recorded it from the trip link. */
+  source: l.source,
 });
 export type CashLineView = ReturnType<typeof view>;
 
@@ -121,6 +128,7 @@ export async function addCashLine(actor: TenantActor, transportId: string, input
       recordedById: actor.userId,
     },
   });
+  await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
   return view(line);
 }
 
@@ -131,6 +139,7 @@ export async function voidCashLine(actor: TenantActor, transportId: string, line
   if (!line) throw new DomainError(404, "not_found", "Cash line not found.");
   if (line.voidedAt) throw new DomainError(409, "invalid_transition", "This line is already voided.");
   const updated = await prisma.tripCashLine.update({ where: { id: line.id, tenantId: actor.tenantId }, data: { voidedAt: now, voidedById: actor.userId, voidReason: reason } });
+  await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
   return view(updated);
 }
 
@@ -147,7 +156,7 @@ export async function settleTripCash(actor: TenantActor, transportId: string, in
   }
   if (input.method === "WRITE_OFF" && !input.note) throw new DomainError(400, "validation_error", "Say why the balance is written off.");
   try {
-    return await prisma.tripCashSettlement.create({
+    const settled = await prisma.tripCashSettlement.create({
       data: {
         tenantId: actor.tenantId,
         transportId,
@@ -161,6 +170,8 @@ export async function settleTripCash(actor: TenantActor, transportId: string, in
         settledById: actor.userId,
       },
     });
+    await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
+    return settled;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new DomainError(409, "trip_cash_settled", "The driver's cash on this trip is already settled.");
     throw e;
@@ -173,5 +184,6 @@ export async function reopenTripCash(actor: TenantActor, transportId: string) {
   const existing = await prisma.tripCashSettlement.findUnique({ where: { transportId } });
   if (!existing || existing.tenantId !== actor.tenantId) throw new DomainError(404, "not_found", "This trip's cash is not settled.");
   await prisma.tripCashSettlement.delete({ where: { transportId } });
+  await postTripCashQuietly(actor.tenantId, transportId, actor.userId);
   return existing;
 }

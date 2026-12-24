@@ -39,6 +39,13 @@ const OutflowSupplierSchema = z.object({
   bankAccountId: z.string().optional(),
   /** FIN-011: withhold tax under this WHT rule (purchases); the amount above is the gross settled. */
   whtRuleId: z.string().optional().nullable(),
+  /**
+   * FLT-001 follow-up (`06` L7): paying an order more than it owes is a
+   * prepayment and must be asked for explicitly; without this flag the
+   * payment is refused with 409 `order_overpaid`. Every supplier payment is
+   * already posted to supplier prepayments and deposits (1400) in the ledger.
+   */
+  prepayment: z.boolean().optional(),
 });
 
 function orderMatchesSupplier(
@@ -105,6 +112,7 @@ async function postHandler(request: Request) {
     }
     const cashPaid = Math.round((body.amount - wht) * 100) / 100;
     let taxEntryId: string | null = null;
+    let prepaidAbovePayable = 0;
 
     const transaction = await prisma.$transaction(async (tx) => {
       const supplier = await tx.supplier.findFirst({
@@ -206,6 +214,15 @@ async function postHandler(request: Request) {
         const totalPayable = orderTotalPayable(
           buildOrderPayableInput(order, supplier.supplierType),
         );
+        const over = Math.round((newPaymentPaid - totalPayable) * 100) / 100;
+        if (over > 0.01 && !body.prepayment) {
+          throw new DomainError(
+            409,
+            "order_overpaid",
+            `This pays ₦${over.toLocaleString("en-NG")} more than order ${order.reference || order.id} owes (₦${Math.max(0, totalPayable - Number(order.paymentPaid)).toLocaleString("en-NG")} left). Pay less, or send it as a prepayment.`,
+          );
+        }
+        prepaidAbovePayable = Math.max(0, over);
         const paymentStatus = orderPaymentStatusFromPaid(
           totalPayable,
           newPaymentPaid,
@@ -238,6 +255,7 @@ async function postHandler(request: Request) {
         supplierId: body.supplierId,
         whtWithheld: wht,
         cashPaid,
+        ...(prepaidAbovePayable > 0 ? { prepaidAbovePayable } : {}),
       } as object,
       ip: meta.ip,
       userAgent: meta.userAgent,

@@ -20,7 +20,7 @@ import { uploadThroughServer } from "@/lib/client-upload";
 export type TripCashProps = {
   transportId: string;
   tripStatus: "IN_TRANSIT" | "COMPLETED" | "CANCELLED" | "LOSS";
-  lines: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: number; occurredAt: string; receiptRef: string | null; note: string | null; voidedAt: string | null; voidReason: string | null }[];
+  lines: { id: string; kind: "ADVANCE" | "EXPENSE"; category: string; amount: number; occurredAt: string; receiptRef: string | null; note: string | null; voidedAt: string | null; voidReason: string | null; source?: string }[];
   totals: { advanced: number; spent: number; balance: number; missingReceipts: number; lines: number };
   settlement: { id: string; advanced: number; spent: number; balance: number; missingReceipts: number; method: string; note: string | null; settledAt: string } | null;
   canSettle: boolean;
@@ -152,6 +152,7 @@ export function TripCash(p: TripCashProps) {
                 <div>
                   <Badge variant={l.kind === "ADVANCE" ? "secondary" : "outline"}>{l.kind === "ADVANCE" ? "Advance" : "Expense"}</Badge>{" "}
                   <span className="font-medium">{CAT[l.category] ?? l.category}</span> <span className="text-muted-foreground">· {when(l.occurredAt)}</span>
+                  {l.source === "DRIVER_LINK" && <> <Badge variant="outline">From the driver</Badge></>}
                   {l.note && <div className="text-muted-foreground">{l.note}</div>}
                   {l.voidedAt && <div className="text-muted-foreground">Voided: {l.voidReason}</div>}
                 </div>

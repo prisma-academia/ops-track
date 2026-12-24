@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost, newIdempotencyKey } from "@/lib/client/api";
+import { DRIVER_LANGS, DRIVER_TEXT, fill, type DriverLang, type DriverText } from "./driver-trip-i18n";
 
 type Stage = "AT_DEPOT" | "LOADED" | "DEPARTED" | "ARRIVED";
 type Card = {
@@ -21,22 +22,21 @@ type Card = {
   stages: { stage: Stage; at: string | null }[];
   drops: { id: string; to: string; litres: number }[];
   pods: { receiverName: string; litres: number | null; at: string; deliveryId: string | null }[];
+  /** FLT-010 follow-up: the driver's cash on this trip. */
+  cash?: { advanced: number; spent: number; balance: number; settled: boolean; mine: { category: string; amount: number; at: string; receipt: boolean; voided: boolean }[] };
 };
-type Queued = { id: string; kind: "check-ins" | "pod" | "incidents"; label: string; body: Record<string, unknown>; error?: string };
+type Purpose = "LOADING_TICKET" | "SEAL" | "POD" | "RECEIPT" | "OTHER";
+/** A photo waiting to go with a queued item: uploaded first, then its reference goes in the body. */
+type PendingPhoto = { purpose: Purpose; label: string; field: "photos" | "receiptRef"; dataUrl?: string; url?: string };
+type Queued = { id: string; kind: "check-ins" | "pod" | "incidents" | "expenses"; label: string; body: Record<string, unknown>; photos?: PendingPhoto[]; error?: string };
 
-/** FLT-011 follow-up: problems the driver can report from the link. */
-const PROBLEMS = [
-  ["BREAKDOWN", "Breakdown"],
-  ["ACCIDENT", "Accident"],
-  ["ROBBERY", "Robbery or theft"],
-  ["DIVERSION", "Stopped or diverted"],
-  ["SPILL", "Spill or leak"],
-  ["OTHER", "Other problem"],
-] as const;
+const PROBLEMS = ["BREAKDOWN", "ACCIDENT", "ROBBERY", "DIVERSION", "SPILL", "OTHER"] as const;
+const CATEGORIES = ["DIESEL", "TOLLS", "FEEDING", "UNION_LEVY", "POLICE", "REPAIRS", "PARKING", "OTHER"] as const;
+const MAX_PHOTOS_PER_ITEM = 3;
+const LANG_KEY = "opstrack-driver-lang";
 
-const STAGE_LABEL: Record<Stage, string> = { AT_DEPOT: "I am at the depot", LOADED: "Loaded", DEPARTED: "Departed", ARRIVED: "Arrived" };
-const DONE_LABEL: Record<Stage, string> = { AT_DEPOT: "At the depot", LOADED: "Loaded", DEPARTED: "Departed", ARRIVED: "Arrived" };
 const when = (s: string) => new Date(s).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" });
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const ref = () => newIdempotencyKey().replace(/[^A-Za-z0-9_-]/g, "");
 
 /** Best-effort location: a few seconds, then go on without it. */
@@ -51,8 +51,77 @@ function locate(): Promise<{ latitude: number; longitude: number; accuracyM: num
   });
 }
 
+/**
+ * Shrink a phone photo to a JPEG of at most 1280 px (a few hundred KB), so it
+ * fits the phone's offline queue and goes up on a weak signal.
+ */
+function shrinkPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("decode"));
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("canvas"));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.7));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Take photos with the phone camera (or pick from the gallery). */
+function PhotoPicker({ t, label, photos, onChange, max = MAX_PHOTOS_PER_ITEM }: { t: DriverText; label: string; photos: string[]; onChange: (p: string[]) => void; max?: number }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="grid gap-1">
+      <Label>{label}</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        {photos.map((p, i) => (
+          <div key={i} className="flex items-center gap-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p} alt={`${t.photoAdded} ${i + 1}`} className="h-14 w-14 rounded border object-cover" />
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(photos.filter((_, j) => j !== i))}>{t.removePhoto}</Button>
+          </div>
+        ))}
+        {photos.length < max && (
+          <Button type="button" variant="outline" onClick={() => input.current?.click()}>{t.takePhoto}</Button>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          try {
+            setFailed(false);
+            onChange([...photos, await shrinkPhoto(file)].slice(0, max));
+          } catch {
+            setFailed(true);
+          }
+        }}
+      />
+      {failed && <p className="text-sm text-destructive">{t.photoFailed}</p>}
+    </div>
+  );
+}
+
 /** Signature pad on a canvas (finger or mouse). */
-function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+function SignaturePad({ t, onChange }: { t: DriverText; onChange: (dataUrl: string | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const drawn = useRef(false);
@@ -98,14 +167,14 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
         ref={canvas}
         width={600}
         height={200}
-        aria-label="Receiver's signature"
+        aria-label={t.signatureLabel}
         className="h-32 w-full touch-none rounded-md border bg-white"
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
         onPointerLeave={end}
       />
-      <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={clear}>Clear signature</Button>
+      <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={clear}>{t.clearSignature}</Button>
     </div>
   );
 }
@@ -114,21 +183,47 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
  * FLT-011: the driver's trip page. Big buttons, one screen, works offline:
  * every tap goes into a queue on the phone and is sent when there is signal
  * (each with its own reference, so a resend records once).
+ *
+ * Follow-ups: English, Pidgin or Hausa (kept on the phone); photos of the
+ * loading ticket, seals and signed delivery note; the driver's trip money
+ * (advanced, spent, balance) and expenses with a receipt photo. Photos wait
+ * in the queue like any tap and are uploaded first when the item is sent.
  */
 export function DriverTripApp({ token, initial }: { token: string; initial: Card }) {
   const base = `/api/tenant/driver-trip/${encodeURIComponent(token)}`;
   const storeKey = `opstrack-driver-queue:${token.slice(-24)}`;
+  const [lang, setLang] = useState<DriverLang>("en");
+  const t = DRIVER_TEXT[lang];
   const [card, setCard] = useState<Card>(initial);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [online, setOnline] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [loading, setLoading] = useState<{ ticket: string; seals: string } | null>(null);
-  const [pod, setPod] = useState<{ deliveryId: string; receiverName: string; receiverPhone: string; litres: string; note: string; signature: string | null } | null>(null);
+  const [loading, setLoading] = useState<{ ticket: string; seals: string; ticketPhotos: string[]; sealPhotos: string[] } | null>(null);
+  const [pod, setPod] = useState<{ deliveryId: string; receiverName: string; receiverPhone: string; litres: string; note: string; signature: string | null; photos: string[] } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ type: string; location: string; description: string } | null>(null);
+  const [expense, setExpense] = useState<{ category: string; amount: string; note: string; photos: string[] } | null>(null);
   const flushing = useRef(false);
   /** The queue itself; state only mirrors it for the screen. Loaded from the phone on first use. */
   const queueRef = useRef<Queued[] | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the phone's saved choice is only readable after mount
+      if (saved === "en" || saved === "pcm" || saved === "ha") setLang(saved);
+    } catch {
+      /* private mode: English */
+    }
+  }, []);
+  const chooseLang = (l: DriverLang) => {
+    setLang(l);
+    try {
+      localStorage.setItem(LANG_KEY, l);
+    } catch {
+      /* private mode */
+    }
+  };
 
   const current = useCallback((): Queued[] => {
     if (queueRef.current === null) {
@@ -160,20 +255,43 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
     if (flushing.current) return;
     flushing.current = true;
     let sent = 0;
+    const retryable = (st: number | undefined) => st === undefined || st >= 500 || st === 429 || st === 408;
     try {
       save(current());
       // Items added while sending go out in the same run.
       const tried = new Set<string>();
       let next: Queued | undefined;
-      while ((next = current().find((x) => !x.error && !tried.has(x.id)))) {
-        const item = next;
+      outer: while ((next = current().find((x) => !x.error && !tried.has(x.id)))) {
+        let item = next;
         tried.add(item.id);
-        const res = await apiPost(`${base}/${item.kind}`, item.body, { idempotencyKey: false });
+        // Photos first; each uploaded photo is saved on the item, so a retry never uploads it twice.
+        for (let i = 0; i < (item.photos?.length ?? 0); i++) {
+          const ph = item.photos![i];
+          if (ph.url || !ph.dataUrl) continue;
+          const up = await apiPost<{ url: string }>(`${base}/photos`, { purpose: ph.purpose, dataUrl: ph.dataUrl }, { idempotencyKey: false });
+          if (up.error || !up.data?.url) {
+            if (retryable(up.error?.status)) break outer;
+            const message = up.error?.message ?? t.photoFailed;
+            save(current().map((x) => (x.id === item.id ? { ...x, error: message } : x)));
+            continue outer;
+          }
+          const photos = item.photos!.map((p, j) => (j === i ? { purpose: p.purpose, label: p.label, field: p.field, url: up.data!.url } : p));
+          item = { ...item, photos };
+          const updated = item;
+          save(current().map((x) => (x.id === updated.id ? updated : x)));
+        }
+        const done = (item.photos ?? []).filter((p) => p.url);
+        const body: Record<string, unknown> = { ...item.body };
+        const list = done.filter((p) => p.field === "photos").map((p) => ({ label: p.label, url: p.url! }));
+        if (list.length) body.photos = list;
+        const receipt = done.find((p) => p.field === "receiptRef");
+        if (receipt) body.receiptRef = receipt.url;
+        const res = await apiPost(`${base}/${item.kind}`, body, { idempotencyKey: false });
         const st = res.error?.status;
         if (!res.error) {
           save(current().filter((x) => x.id !== item.id));
           sent++;
-        } else if (st === undefined || st >= 500 || st === 429 || st === 408) {
+        } else if (retryable(st)) {
           break; // no signal or server busy: try again later, in order
         } else {
           save(current().map((x) => (x.id === item.id ? { ...x, error: res.error!.message } : x)));
@@ -183,10 +301,10 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
       flushing.current = false;
     }
     if (sent) {
-      setNotice(`${sent} update${sent === 1 ? "" : "s"} sent to dispatch.`);
+      setNotice(fill(t.sent, { n: sent }));
       await refresh();
     }
-  }, [base, current, refresh, save]);
+  }, [base, current, refresh, save, t]);
 
   useEffect(() => {
     // flush() loads the queue saved on the phone (taps from an earlier visit) and sends it.
@@ -208,14 +326,17 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
 
   const enqueue = async (item: Omit<Queued, "id">) => {
     save([...current(), { ...item, id: ref() }]);
-    setNotice(navigator.onLine ? "Sending…" : "Saved on the phone. It will be sent when you have signal.");
+    setNotice(navigator.onLine ? t.sending : t.savedOffline);
     await flush();
   };
 
-  const checkIn = async (stage: Stage, extra: Record<string, unknown> = {}) => {
+  const photoList = (dataUrls: string[], purpose: Purpose, label: string, field: PendingPhoto["field"] = "photos"): PendingPhoto[] =>
+    dataUrls.map((dataUrl, i) => ({ purpose, label: dataUrls.length > 1 ? `${label} ${i + 1}` : label, field, dataUrl }));
+
+  const checkIn = async (stage: Stage, extra: Record<string, unknown> = {}, photos: PendingPhoto[] = []) => {
     setBusy(stage);
     const where = await locate();
-    await enqueue({ kind: "check-ins", label: DONE_LABEL[stage], body: { stage, at: new Date().toISOString(), clientRef: ref(), ...(where ?? {}), ...extra } });
+    await enqueue({ kind: "check-ins", label: t[`done_${stage}`], body: { stage, at: new Date().toISOString(), clientRef: ref(), ...(where ?? {}), ...extra }, ...(photos.length ? { photos } : {}) });
     // Show it at once, even before it reaches dispatch.
     setCard((c) => ({ ...c, stages: c.stages.map((s) => (s.stage === stage && !s.at ? { ...s, at: new Date().toISOString() } : s)) }));
     setBusy(null);
@@ -227,7 +348,7 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
     const where = await locate();
     await enqueue({
       kind: "pod",
-      label: `Delivery to ${pod.receiverName}`,
+      label: fill(t.deliveryTo, { name: pod.receiverName }),
       body: {
         clientRef: ref(),
         at: new Date().toISOString(),
@@ -239,6 +360,7 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
         note: pod.note || null,
         ...(where ? { latitude: where.latitude, longitude: where.longitude } : {}),
       },
+      ...(pod.photos.length ? { photos: photoList(pod.photos, "POD", "Delivery note") } : {}),
     });
     setPod(null);
     setBusy(null);
@@ -250,19 +372,45 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
     const where = await locate();
     await enqueue({
       kind: "incidents",
-      label: PROBLEMS.find(([v]) => v === problem.type)?.[1] ?? "Problem",
+      label: t[`problem_${problem.type as (typeof PROBLEMS)[number]}`] ?? t.reportProblem,
       body: { clientRef: ref(), at: new Date().toISOString(), type: problem.type, location: problem.location || null, description: problem.description, ...(where ? { latitude: where.latitude, longitude: where.longitude } : {}) },
     });
     setProblem(null);
     setBusy(null);
   };
 
+  const submitExpense = async () => {
+    if (!expense) return;
+    const amount = Number(expense.amount);
+    if (!(amount > 0)) return;
+    setBusy("EXPENSE");
+    const what = t[`cat_${expense.category as (typeof CATEGORIES)[number]}`];
+    await enqueue({
+      kind: "expenses",
+      label: `${fill(t.expenseLabel, { what })} ${naira(amount)}`,
+      body: { clientRef: ref(), at: new Date().toISOString(), category: expense.category, amount, note: expense.note || null },
+      ...(expense.photos.length ? { photos: photoList(expense.photos.slice(0, 1), "RECEIPT", "Receipt", "receiptRef") } : {}),
+    });
+    setExpense(null);
+    setBusy(null);
+  };
+
   const closed = card.status !== "IN_TRANSIT";
   const pending = queue.filter((q) => !q.error);
   const failed = queue.filter((q) => q.error);
+  const cash = card.cash;
+  const canSpend = card.status !== "CANCELLED" && !!cash && !cash.settled;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-4">
+      <nav aria-label={t.language} className="flex justify-end gap-1 text-sm">
+        {DRIVER_LANGS.map(([code, name]) => (
+          <Button key={code} type="button" size="sm" variant={lang === code ? "secondary" : "ghost"} aria-pressed={lang === code} lang={code === "pcm" ? "pcm" : code} onClick={() => chooseLang(code)}>
+            {name}
+          </Button>
+        ))}
+      </nav>
+
       <header className="space-y-1">
         <p className="text-sm text-muted-foreground">{card.company}{card.reference ? ` · ${card.reference}` : ""}</p>
         <h1 className="text-2xl font-semibold">{card.product} {card.litres.toLocaleString("en-NG")} L</h1>
@@ -271,8 +419,8 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
       </header>
 
       <div role="status" aria-live="polite" className="text-sm">
-        {!online && <p className="rounded-md bg-muted p-2">No signal. Your taps are saved on the phone and sent later.</p>}
-        {pending.length > 0 && <p className="rounded-md bg-muted p-2">{pending.length} waiting to send: {pending.map((q) => q.label).join(", ")}</p>}
+        {!online && <p className="rounded-md bg-muted p-2">{t.noSignal}</p>}
+        {pending.length > 0 && <p className="rounded-md bg-muted p-2">{fill(t.waiting, { n: pending.length })} {pending.map((q) => q.label).join(", ")}</p>}
         {notice && <p className="p-1 text-muted-foreground">{notice}</p>}
         {failed.map((f) => (
           <p key={f.id} className="rounded-md border border-destructive p-2">{f.label}: {f.error}</p>
@@ -280,9 +428,9 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
       </div>
 
       {closed ? (
-        <p className="rounded-md border p-3">This trip is closed. Thank you.</p>
+        <p className="rounded-md border p-3">{t.closed}</p>
       ) : (
-        <section aria-label="Check in" className="grid gap-3">
+        <section aria-label={t.stage_AT_DEPOT} className="grid gap-3">
           {card.stages.map((s) => (
             <Button
               key={s.stage}
@@ -290,118 +438,174 @@ export function DriverTripApp({ token, initial }: { token: string; initial: Card
               className="h-14 justify-between text-base"
               variant={s.at ? "outline" : "default"}
               disabled={busy !== null || !!s.at}
-              onClick={() => (s.stage === "LOADED" ? setLoading({ ticket: "", seals: "" }) : checkIn(s.stage))}
+              onClick={() => (s.stage === "LOADED" ? setLoading({ ticket: "", seals: "", ticketPhotos: [], sealPhotos: [] }) : checkIn(s.stage))}
             >
-              <span>{s.at ? `${DONE_LABEL[s.stage]} ✓` : STAGE_LABEL[s.stage]}</span>
-              <span className="text-sm font-normal">{s.at ? when(s.at) : busy === s.stage ? "Getting location…" : ""}</span>
+              <span>{s.at ? `${t[`done_${s.stage}`]} ✓` : t[`stage_${s.stage}`]}</span>
+              <span className="text-sm font-normal">{s.at ? when(s.at) : busy === s.stage ? t.gettingLocation : ""}</span>
             </Button>
           ))}
         </section>
       )}
 
       {loading && (
-        <section aria-label="Loading details" className="grid gap-3 rounded-md border p-3">
+        <section aria-label={t.done_LOADED} className="grid gap-3 rounded-md border p-3">
           <div className="grid gap-1">
-            <Label htmlFor="dt-ticket">Loading ticket number</Label>
+            <Label htmlFor="dt-ticket">{t.ticket}</Label>
             <Input id="dt-ticket" value={loading.ticket} onChange={(e) => setLoading({ ...loading, ticket: e.target.value })} />
           </div>
+          <PhotoPicker t={t} label={t.photoTicket} photos={loading.ticketPhotos} max={1} onChange={(ticketPhotos) => setLoading((l) => (l ? { ...l, ticketPhotos } : l))} />
           <div className="grid gap-1">
-            <Label htmlFor="dt-seals">Seal numbers (comma between them)</Label>
+            <Label htmlFor="dt-seals">{t.seals}</Label>
             <Input id="dt-seals" value={loading.seals} onChange={(e) => setLoading({ ...loading, seals: e.target.value })} />
           </div>
+          <PhotoPicker t={t} label={t.photoSeals} photos={loading.sealPhotos} max={2} onChange={(sealPhotos) => setLoading((l) => (l ? { ...l, sealPhotos } : l))} />
           <div className="flex gap-2">
             <Button
               className="flex-1"
               onClick={async () => {
                 const seals = loading.seals.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
+                const photos = [...photoList(loading.ticketPhotos, "LOADING_TICKET", "Loading ticket"), ...photoList(loading.sealPhotos, "SEAL", "Seals")];
                 setLoading(null);
-                await checkIn("LOADED", { loadingTicket: loading.ticket.trim() || null, seals });
+                await checkIn("LOADED", { loadingTicket: loading.ticket.trim() || null, seals }, photos);
               }}
             >
-              Send loaded
+              {t.sendLoaded}
             </Button>
-            <Button variant="outline" onClick={() => setLoading(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setLoading(null)}>{t.cancel}</Button>
           </div>
         </section>
       )}
 
       {card.status !== "CANCELLED" && !pod && (
-        <Button size="lg" variant="secondary" className="h-14 text-base" onClick={() => setPod({ deliveryId: card.drops.length === 1 ? card.drops[0].id : "", receiverName: "", receiverPhone: "", litres: "", note: "", signature: null })}>
-          Proof of delivery
+        <Button size="lg" variant="secondary" className="h-14 text-base" onClick={() => setPod({ deliveryId: card.drops.length === 1 ? card.drops[0].id : "", receiverName: "", receiverPhone: "", litres: "", note: "", signature: null, photos: [] })}>
+          {t.pod}
         </Button>
       )}
 
       {pod && (
-        <section aria-label="Proof of delivery" className="grid gap-3 rounded-md border p-3">
+        <section aria-label={t.pod} className="grid gap-3 rounded-md border p-3">
           {card.drops.length > 1 && (
             <div className="grid gap-1">
-              <Label htmlFor="dt-drop">Which drop</Label>
+              <Label htmlFor="dt-drop">{t.whichDrop}</Label>
               <select id="dt-drop" className="h-10 rounded-md border bg-background px-2" value={pod.deliveryId} onChange={(e) => setPod({ ...pod, deliveryId: e.target.value })}>
-                <option value="">Not sure</option>
+                <option value="">{t.notSure}</option>
                 {card.drops.map((d) => <option key={d.id} value={d.id}>{d.to} · {d.litres.toLocaleString("en-NG")} L</option>)}
               </select>
             </div>
           )}
           <div className="grid gap-1">
-            <Label htmlFor="dt-rname">Receiver&apos;s name</Label>
+            <Label htmlFor="dt-rname">{t.receiverName}</Label>
             <Input id="dt-rname" autoComplete="name" value={pod.receiverName} onChange={(e) => setPod({ ...pod, receiverName: e.target.value })} />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="dt-rphone">Receiver&apos;s phone (gets a WhatsApp copy)</Label>
+            <Label htmlFor="dt-rphone">{t.receiverPhone}</Label>
             <Input id="dt-rphone" type="tel" inputMode="tel" value={pod.receiverPhone} onChange={(e) => setPod({ ...pod, receiverPhone: e.target.value })} />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="dt-litres">Litres received</Label>
+            <Label htmlFor="dt-litres">{t.litresReceived}</Label>
             <Input id="dt-litres" inputMode="decimal" value={pod.litres} onChange={(e) => setPod({ ...pod, litres: e.target.value })} />
           </div>
           <div className="grid gap-1">
-            <Label>Receiver signs here</Label>
-            <SignaturePad onChange={(signature) => setPod((p) => (p ? { ...p, signature } : p))} />
+            <Label>{t.signHere}</Label>
+            <SignaturePad t={t} onChange={(signature) => setPod((p) => (p ? { ...p, signature } : p))} />
           </div>
+          <PhotoPicker t={t} label={t.photoPod} photos={pod.photos} onChange={(photos) => setPod((p) => (p ? { ...p, photos } : p))} />
           <div className="grid gap-1">
-            <Label htmlFor="dt-note">Note</Label>
+            <Label htmlFor="dt-note">{t.note}</Label>
             <Textarea id="dt-note" value={pod.note} onChange={(e) => setPod({ ...pod, note: e.target.value })} />
           </div>
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={busy !== null || pod.receiverName.trim().length < 2} onClick={submitPod}>Send proof of delivery</Button>
-            <Button variant="outline" onClick={() => setPod(null)}>Cancel</Button>
+            <Button className="flex-1" disabled={busy !== null || pod.receiverName.trim().length < 2} onClick={submitPod}>{t.sendPod}</Button>
+            <Button variant="outline" onClick={() => setPod(null)}>{t.cancel}</Button>
           </div>
         </section>
       )}
 
       {!closed && !problem && (
         <Button size="lg" variant="outline" className="h-12 text-base" onClick={() => setProblem({ type: "BREAKDOWN", location: "", description: "" })}>
-          Report a problem
+          {t.reportProblem}
         </Button>
       )}
 
       {problem && (
-        <section aria-label="Report a problem" className="grid gap-3 rounded-md border p-3">
+        <section aria-label={t.reportProblem} className="grid gap-3 rounded-md border p-3">
           <div className="grid gap-1">
-            <Label htmlFor="dt-ptype">What happened</Label>
+            <Label htmlFor="dt-ptype">{t.whatHappened}</Label>
             <select id="dt-ptype" className="h-10 rounded-md border bg-background px-2" value={problem.type} onChange={(e) => setProblem({ ...problem, type: e.target.value })}>
-              {PROBLEMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {PROBLEMS.map((v) => <option key={v} value={v}>{t[`problem_${v}`]}</option>)}
             </select>
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="dt-pwhere">Where (road, town)</Label>
+            <Label htmlFor="dt-pwhere">{t.where}</Label>
             <Input id="dt-pwhere" value={problem.location} onChange={(e) => setProblem({ ...problem, location: e.target.value })} />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="dt-pdesc">Tell dispatch what happened</Label>
+            <Label htmlFor="dt-pdesc">{t.tellDispatch}</Label>
             <Textarea id="dt-pdesc" value={problem.description} onChange={(e) => setProblem({ ...problem, description: e.target.value })} />
           </div>
-          <p className="text-xs text-muted-foreground">Your location is sent with it. If anyone is hurt or in danger, call for help first.</p>
+          <p className="text-xs text-muted-foreground">{t.locationNote}</p>
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={busy !== null || problem.description.trim().length < 5} onClick={submitProblem}>Send to dispatch</Button>
-            <Button variant="outline" onClick={() => setProblem(null)}>Cancel</Button>
+            <Button className="flex-1" disabled={busy !== null || problem.description.trim().length < 5} onClick={submitProblem}>{t.sendToDispatch}</Button>
+            <Button variant="outline" onClick={() => setProblem(null)}>{t.cancel}</Button>
           </div>
         </section>
       )}
 
+      {cash && (cash.advanced > 0 || cash.spent > 0 || canSpend) && (
+        <section aria-label={t.money} className="grid gap-2 rounded-md border p-3 text-sm">
+          <h2 className="font-medium">{t.money}</h2>
+          <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
+            <dt className="text-muted-foreground">{t.advanced}</dt>
+            <dd className="text-right tabular-nums">{naira(cash.advanced)}</dd>
+            <dt className="text-muted-foreground">{t.spent}</dt>
+            <dd className="text-right tabular-nums">{naira(cash.spent)}</dd>
+            <dt className="font-medium">{cash.balance >= 0 ? t.youHandBack : t.owedToYou}</dt>
+            <dd className="text-right font-medium tabular-nums">{naira(Math.abs(cash.balance))}</dd>
+          </dl>
+          {cash.mine.length > 0 && (
+            <ul className="text-muted-foreground">
+              {cash.mine.map((m, i) => (
+                <li key={i} className={m.voided ? "line-through" : undefined}>
+                  {t[`cat_${m.category as (typeof CATEGORIES)[number]}`] ?? m.category} · {naira(m.amount)} · {when(m.at)}
+                  {!m.receipt ? ` · ${t.noReceipt}` : ""}
+                  {m.voided ? ` · ${t.removedByDispatch}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+          {cash.settled && <p>{t.moneySettled}</p>}
+          {canSpend && !expense && (
+            <Button variant="outline" onClick={() => setExpense({ category: "DIESEL", amount: "", note: "", photos: [] })}>{t.addExpense}</Button>
+          )}
+          {expense && (
+            <div className="grid gap-3">
+              <div className="grid gap-1">
+                <Label htmlFor="dt-ecat">{t.whatFor}</Label>
+                <select id="dt-ecat" className="h-10 rounded-md border bg-background px-2" value={expense.category} onChange={(e) => setExpense({ ...expense, category: e.target.value })}>
+                  {CATEGORIES.map((c) => <option key={c} value={c}>{t[`cat_${c}`]}</option>)}
+                </select>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="dt-eamount">{t.amount}</Label>
+                <Input id="dt-eamount" inputMode="decimal" value={expense.amount} onChange={(e) => setExpense({ ...expense, amount: e.target.value })} />
+              </div>
+              <PhotoPicker t={t} label={t.photoReceipt} photos={expense.photos} max={1} onChange={(photos) => setExpense((x) => (x ? { ...x, photos } : x))} />
+              <div className="grid gap-1">
+                <Label htmlFor="dt-enote">{t.note}</Label>
+                <Input id="dt-enote" value={expense.note} onChange={(e) => setExpense({ ...expense, note: e.target.value })} />
+              </div>
+              <div className="flex gap-2">
+                <Button className="flex-1" disabled={busy !== null || !(Number(expense.amount) > 0)} onClick={submitExpense}>{t.send}</Button>
+                <Button variant="outline" onClick={() => setExpense(null)}>{t.cancel}</Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {card.pods.length > 0 && (
-        <section aria-label="Delivered" className="text-sm">
-          <h2 className="font-medium">Delivered</h2>
+        <section aria-label={t.delivered} className="text-sm">
+          <h2 className="font-medium">{t.delivered}</h2>
           <ul className="text-muted-foreground">
             {card.pods.map((p, i) => <li key={i}>{p.receiverName}{p.litres !== null ? ` · ${p.litres.toLocaleString("en-NG")} L` : ""} · {when(p.at)}</li>)}
           </ul>

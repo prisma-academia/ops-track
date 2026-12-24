@@ -7,6 +7,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { PERMISSIONS, type TenantActor } from "@/lib/auth/permissions";
 import { tenantHttpOrigin } from "@/lib/url/tenant";
 import { toWhatsAppNumber, whatsappAdapter, WhatsAppSendError, type WhatsAppAdapter } from "@/lib/comms/whatsapp";
+import { smsAdapter, smsText, type SmsAdapter } from "@/lib/comms/sms";
 import { milestoneUpdate, type Milestone } from "@/lib/fleet/trip";
 import { loadTenantGate } from "@/lib/tenant/gate-cache";
 import { assertTenantOpen } from "@/lib/tenant/gate";
@@ -14,6 +15,11 @@ import { globalMaintenance } from "@/lib/ops/flags";
 import { tenantAccess, writePolicyFor } from "@/lib/billing/access";
 import { notifyInApp } from "@/lib/notifications/in-app";
 import { recordTransition } from "@/lib/state/machine";
+import { keyIsFor, keyOfFileRef } from "@/lib/storage/file-ref";
+import { storeUpload, storageConfigured } from "@/lib/storage/store";
+import { sniffReceiptType } from "@/lib/storage/upload-guard";
+import { CASH_CATEGORIES, cashTotals } from "@/lib/fleet/trip-cash";
+import { postTripCashQuietly } from "@/lib/fleet/fleet-ledger";
 
 /**
  * FLT-011 (US-9.1–9.3, `13` D1): the driver's trip without an app or an account.
@@ -68,7 +74,7 @@ export function parseDriverToken(token: string, now = Date.now()): { tenantId: s
 
 const INVALID = () => new DomainError(410, "driver_link_invalid", "This trip link has expired or was replaced. Ask dispatch for a new one.");
 
-type OpenLink = { tenantId: string; linkId: string; transportId: string };
+export type OpenLink = { tenantId: string; linkId: string; transportId: string };
 
 /** Run `fn` bound to the link's workspace, once the link is valid and live. */
 export async function withDriverLink<T>(token: string, fn: (link: OpenLink) => Promise<T>, now = new Date()): Promise<T> {
@@ -147,6 +153,9 @@ export async function createDriverLink(actor: TenantActor, transportId: string, 
         "",
         "Tap to check in at the depot, when loaded, on departure and on arrival, and to collect the proof of delivery:",
         url,
+        "",
+        // FLT-011 follow-up: check-ins by WhatsApp reply (lib/fleet/driver-whatsapp.ts).
+        "No data? Reply to this chat with AT DEPOT, LOADED, DEPARTED or ARRIVED.",
       ].join("\n");
       try {
         await adapter.sendText(to, text);
@@ -170,7 +179,7 @@ export async function driverActivity(tenantId: string, transportId: string, now 
   const [links, checkIns, pods] = await Promise.all([
     prisma.driverTripLink.findMany({ where: { tenantId, transportId }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, expiresAt: true, revokedAt: true, sentVia: true, sentAt: true, lastUsedAt: true, createdAt: true } }),
     prisma.driverCheckIn.findMany({ where: { tenantId, transportId }, orderBy: { at: "asc" } }),
-    prisma.tripProofOfDelivery.findMany({ where: { tenantId, transportId }, orderBy: { at: "asc" }, select: { id: true, receiverName: true, receiverPhone: true, litresReceived: true, note: true, at: true, latitude: true, longitude: true, receiverCopy: true, deliveryId: true, signature: true } }),
+    prisma.tripProofOfDelivery.findMany({ where: { tenantId, transportId }, orderBy: { at: "asc" }, select: { id: true, receiverName: true, receiverPhone: true, litresReceived: true, note: true, at: true, latitude: true, longitude: true, receiverCopy: true, deliveryId: true, signature: true, photos: true } }),
   ]);
   const live = links.find((l) => !l.revokedAt && l.expiresAt > now) ?? null;
   return {
@@ -178,12 +187,13 @@ export async function driverActivity(tenantId: string, transportId: string, now 
     checkIns: checkIns.map((c) => ({
       id: c.id, stage: c.stage, at: c.at.toISOString(), receivedAt: c.receivedAt.toISOString(), source: c.source,
       latitude: c.latitude === null ? null : Number(c.latitude), longitude: c.longitude === null ? null : Number(c.longitude),
-      details: (c.details ?? null) as { loadingTicket?: string; seals?: string[]; note?: string; milestone?: string } | null,
+      details: (c.details ?? null) as { loadingTicket?: string; seals?: string[]; note?: string; milestone?: string; photos?: DriverPhoto[] } | null,
     })),
     pods: pods.map((p) => ({
       id: p.id, receiverName: p.receiverName, receiverPhone: p.receiverPhone, litresReceived: p.litresReceived === null ? null : Number(p.litresReceived), note: p.note,
       at: p.at.toISOString(), latitude: p.latitude === null ? null : Number(p.latitude), longitude: p.longitude === null ? null : Number(p.longitude),
       receiverCopy: p.receiverCopy, deliveryId: p.deliveryId, signature: p.signature,
+      photos: Array.isArray(p.photos) ? (p.photos as DriverPhoto[]) : [],
     })),
   };
 }
@@ -195,9 +205,10 @@ export type DriverActivity = Awaited<ReturnType<typeof driverActivity>>;
 export async function driverTripCard(link: OpenLink) {
   const trip = await tripForLink(link.tenantId, link.transportId);
   const tenant = await prisma.tenant.findUnique({ where: { id: link.tenantId }, select: { name: true } });
-  const [checkIns, pods] = await Promise.all([
+  const [checkIns, pods, cash] = await Promise.all([
     prisma.driverCheckIn.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { at: "asc" }, select: { stage: true, at: true } }),
     prisma.tripProofOfDelivery.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { at: "asc" }, select: { receiverName: true, litresReceived: true, at: true, deliveryId: true } }),
+    driverCashCard(link),
   ]);
   const last = new Map(checkIns.map((c) => [c.stage, c.at.toISOString()]));
   return {
@@ -216,6 +227,7 @@ export async function driverTripCard(link: OpenLink) {
     }),
     drops: trip.deliveries.map((d) => ({ id: d.id, to: d.station?.name ?? d.customer?.name ?? "Drop", litres: Number(d.litersDespatched) })),
     pods: pods.map((p) => ({ receiverName: p.receiverName, litres: p.litresReceived === null ? null : Number(p.litresReceived), at: p.at.toISOString(), deliveryId: p.deliveryId })),
+    cash,
   };
 }
 export type DriverTripCard = Awaited<ReturnType<typeof driverTripCard>>;
@@ -224,6 +236,9 @@ const zLat = z.coerce.number().min(-90).max(90).nullish();
 const zLng = z.coerce.number().min(-180).max(180).nullish();
 const zAt = z.string().datetime({ offset: true });
 const zClientRef = z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
+/** FLT-011 follow-up: a photo the driver took, uploaded first through the link (`storeDriverPhoto`). */
+const zPhoto = z.object({ label: z.string().trim().min(1).max(60), url: z.string().trim().max(300).refine((v) => keyOfFileRef(v) !== null, { message: "Take the photo again." }) });
+export const MAX_PHOTOS = 6;
 
 export const CheckInBody = z.object({
   stage: z.enum(CHECK_IN_STAGES),
@@ -235,6 +250,8 @@ export const CheckInBody = z.object({
   loadingTicket: z.string().trim().max(60).nullish(),
   seals: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   note: z.string().trim().max(500).nullish(),
+  /** FLT-011 follow-up: loading ticket and seal photos (LOADED), or any check-in photo. */
+  photos: z.array(zPhoto).max(MAX_PHOTOS).optional(),
 });
 export type CheckInInput = z.infer<typeof CheckInBody>;
 
@@ -248,7 +265,7 @@ function checkedTime(raw: string, now: Date): Date {
 
 const dec = (n: number | null | undefined, places: number) => (n === null || n === undefined ? null : new Prisma.Decimal(n.toFixed(places)));
 
-export async function recordCheckIn(link: OpenLink, input: CheckInInput, now = new Date()) {
+export async function recordCheckIn(link: OpenLink, input: CheckInInput, now = new Date(), source: "PWA" | "WHATSAPP" = "PWA") {
   const existing = await prisma.driverCheckIn.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, stage: true } });
   if (existing) return { checkIn: existing, milestone: null as string | null, replay: true };
 
@@ -278,6 +295,7 @@ export async function recordCheckIn(link: OpenLink, input: CheckInInput, now = n
   if (input.seals?.length) details.seals = input.seals;
   if (input.note) details.note = input.note;
   if (milestone) details.milestone = milestone;
+  if (input.photos?.length) details.photos = checkedPhotos(link.tenantId, input.photos);
 
   try {
     const checkIn = await prisma.$transaction(async (tx) => {
@@ -285,7 +303,7 @@ export async function recordCheckIn(link: OpenLink, input: CheckInInput, now = n
         data: {
           tenantId: link.tenantId, transportId: link.transportId, linkId: link.linkId, stage: input.stage, at,
           latitude: dec(input.latitude, 6), longitude: dec(input.longitude, 6), accuracyM: dec(input.accuracyM, 1),
-          source: "PWA", clientRef: input.clientRef, details: Object.keys(details).length ? (details as Prisma.InputJsonValue) : undefined,
+          source, clientRef: input.clientRef, details: Object.keys(details).length ? (details as Prisma.InputJsonValue) : undefined,
         },
         select: { id: true, stage: true },
       });
@@ -313,10 +331,12 @@ export const PodBody = z.object({
   note: z.string().trim().max(1000).nullish(),
   latitude: zLat,
   longitude: zLng,
+  /** FLT-011 follow-up: the signed delivery note, the meter, the seals at discharge. */
+  photos: z.array(zPhoto).max(MAX_PHOTOS).optional(),
 });
 export type PodInput = z.infer<typeof PodBody>;
 
-export async function recordProofOfDelivery(link: OpenLink, input: PodInput, deps: { adapter?: WhatsAppAdapter | null; now?: Date } = {}) {
+export async function recordProofOfDelivery(link: OpenLink, input: PodInput, deps: { adapter?: WhatsAppAdapter | null; sms?: SmsAdapter | null; now?: Date } = {}) {
   const now = deps.now ?? new Date();
   const existing = await prisma.tripProofOfDelivery.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true, receiverCopy: true } });
   if (existing) return { pod: existing, replay: true };
@@ -325,6 +345,7 @@ export async function recordProofOfDelivery(link: OpenLink, input: PodInput, dep
   if (trip.status === "CANCELLED") throw new DomainError(409, "invalid_transition", "This trip was cancelled.");
   if (input.deliveryId && !trip.deliveries.some((d) => d.id === input.deliveryId)) throw new DomainError(404, "not_found", "That drop is not on this trip.");
   const at = checkedTime(input.at, now);
+  const photos = input.photos?.length ? checkedPhotos(link.tenantId, input.photos) : null;
 
   let pod: { id: string; receiverCopy: string | null };
   try {
@@ -333,7 +354,7 @@ export async function recordProofOfDelivery(link: OpenLink, input: PodInput, dep
         tenantId: link.tenantId, transportId: link.transportId, deliveryId: input.deliveryId ?? null,
         receiverName: input.receiverName, receiverPhone: input.receiverPhone ?? null, litresReceived: dec(input.litresReceived, 2),
         signature: input.signature ?? null, note: input.note ?? null, latitude: dec(input.latitude, 6), longitude: dec(input.longitude, 6),
-        at, clientRef: input.clientRef,
+        at, clientRef: input.clientRef, ...(photos ? { photos: photos as Prisma.InputJsonValue } : {}),
       },
       select: { id: true, receiverCopy: true },
     });
@@ -345,12 +366,13 @@ export async function recordProofOfDelivery(link: OpenLink, input: PodInput, dep
     throw e;
   }
 
-  // US-9.3: the receiver gets a WhatsApp copy.
+  // US-9.3: the receiver gets a WhatsApp copy; FLT-011 follow-up: by SMS when WhatsApp is not set up or does not take it.
   const to = toWhatsAppNumber(input.receiverPhone);
   const adapter = deps.adapter === undefined ? whatsappAdapter() : deps.adapter;
+  const sms = deps.sms === undefined ? smsAdapter() : deps.sms;
   let copy: string;
   if (!to) copy = "SKIPPED: no receiver number";
-  else if (!adapter) copy = "SKIPPED: WhatsApp is not set up";
+  else if (!adapter && !sms) copy = "SKIPPED: WhatsApp and SMS are not set up";
   else {
     const tenant = await prisma.tenant.findUnique({ where: { id: link.tenantId }, select: { name: true } });
     const drop = input.deliveryId ? trip.deliveries.find((d) => d.id === input.deliveryId) : null;
@@ -362,12 +384,25 @@ export async function recordProofOfDelivery(link: OpenLink, input: PodInput, dep
       trip.order?.reference ? `Ref: ${trip.order.reference}` : "",
       "Reply to this message if anything is wrong.",
     ].filter(Boolean).join("\n");
-    try {
-      await adapter.sendText(to, text);
-      copy = "SENT";
-    } catch (e) {
-      copy = `FAILED: ${e instanceof Error ? e.message.slice(0, 160) : "not sent"}`;
+    let failure: string | null = null;
+    copy = "";
+    if (adapter) {
+      try {
+        await adapter.sendText(to, text);
+        copy = "SENT";
+      } catch (e) {
+        failure = e instanceof Error ? e.message.slice(0, 160) : "not sent";
+      }
     }
+    if (!copy && sms) {
+      try {
+        await sms.sendText(to, smsText(`${tenant?.name ?? "Delivery"}: proof of delivery`, text.split("\n").slice(1, -1).join(". ")));
+        copy = "SENT_SMS";
+      } catch (e) {
+        failure = [failure, e instanceof Error ? e.message.slice(0, 120) : "SMS not sent"].filter(Boolean).join("; ");
+      }
+    }
+    if (!copy) copy = `FAILED: ${(failure ?? "not sent").slice(0, 200)}`;
   }
   await prisma.tripProofOfDelivery.update({ where: { id: pod.id, tenantId: link.tenantId }, data: { receiverCopy: copy, receiverCopyAt: new Date() } });
   return { pod: { id: pod.id, receiverCopy: copy }, replay: false };
@@ -439,4 +474,113 @@ export async function recordDriverIncident(link: OpenLink, input: DriverIncident
     /* best effort: the incident is saved */
   }
   return { incident, replay: false };
+}
+
+// ------------------------------------- FLT-011 / FLT-010 follow-ups: photos and expenses
+
+export type DriverPhoto = { label: string; url: string };
+
+/** Photo references on a driver request must be uploads made for this workspace (never another workspace's or an outside URL). */
+function checkedPhotos(tenantId: string, photos: DriverPhoto[]): DriverPhoto[] {
+  for (const p of photos) {
+    const key = keyOfFileRef(p.url);
+    if (!key || !keyIsFor(key, tenantId, "receipt")) throw new DomainError(400, "validation_error", "A photo did not upload properly. Take it again.");
+  }
+  return photos.map((p) => ({ label: p.label, url: p.url }));
+}
+
+/** A phone photo, shrunk on the phone to a JPEG of a few hundred KB; the cap leaves room for an uncompressed fallback. */
+export const MAX_DRIVER_PHOTO_BYTES = 4 * 1024 * 1024;
+export const DRIVER_PHOTO_PURPOSES = ["LOADING_TICKET", "SEAL", "POD", "RECEIPT", "OTHER"] as const;
+
+export const DriverPhotoBody = z.object({
+  purpose: z.enum(DRIVER_PHOTO_PURPOSES),
+  dataUrl: z.string().max(Math.ceil((MAX_DRIVER_PHOTO_BYTES * 4) / 3) + 64).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "That isn't a photo."),
+});
+export type DriverPhotoInput = z.infer<typeof DriverPhotoBody>;
+
+/**
+ * Store a photo taken on the driver's phone (loading ticket, seals, delivery
+ * note, a receipt) in the workspace's private bucket, and return the file
+ * reference to attach to a check-in, proof of delivery or expense. The type
+ * comes from the bytes. Staff open it through /api/tenant/files like any receipt.
+ */
+export async function storeDriverPhoto(link: OpenLink, input: DriverPhotoInput) {
+  const trip = await prisma.transport.findFirst({ where: { id: link.transportId, tenantId: link.tenantId }, select: { status: true } });
+  if (!trip) throw INVALID();
+  if (trip.status === "CANCELLED") throw new DomainError(409, "invalid_transition", "This trip was cancelled.");
+  if (!storageConfigured()) throw new DomainError(503, "storage_unconfigured", "Photos can't be saved right now. Tell dispatch instead.");
+  const body = Buffer.from(input.dataUrl.slice(input.dataUrl.indexOf(",") + 1), "base64");
+  if (!body.length) throw new DomainError(400, "invalid_file", "The photo is empty. Take it again.");
+  if (body.length > MAX_DRIVER_PHOTO_BYTES) throw new DomainError(413, "file_too_large", "The photo is too big. Take it again.");
+  const contentType = sniffReceiptType(body.subarray(0, 16));
+  if (!contentType || !contentType.startsWith("image/")) throw new DomainError(400, "invalid_type", "That isn't a photo.");
+  const { publicUrl, key } = await storeUpload({ tenantId: link.tenantId, kind: "receipt", contentType, body });
+  return { url: publicUrl, key, bytes: body.length, contentType };
+}
+
+/** What the driver sees of their cash on this trip: totals and the lines they sent from the link. */
+async function driverCashCard(link: OpenLink) {
+  const [lines, settlement] = await Promise.all([
+    prisma.tripCashLine.findMany({ where: { tenantId: link.tenantId, transportId: link.transportId }, orderBy: { occurredAt: "asc" }, select: { kind: true, category: true, amount: true, occurredAt: true, receiptRef: true, voidedAt: true, source: true } }),
+    prisma.tripCashSettlement.findFirst({ where: { tenantId: link.tenantId, transportId: link.transportId }, select: { settledAt: true } }),
+  ]);
+  const totals = cashTotals(lines.map((l) => ({ kind: l.kind, amount: Number(l.amount), receiptRef: l.receiptRef, voidedAt: l.voidedAt })));
+  return {
+    advanced: totals.advanced,
+    spent: totals.spent,
+    balance: totals.balance,
+    settled: !!settlement,
+    mine: lines
+      .filter((l) => l.source === "DRIVER_LINK" && l.kind === "EXPENSE")
+      .map((l) => ({ category: l.category, amount: Number(l.amount), at: l.occurredAt.toISOString(), receipt: !!l.receiptRef, voided: !!l.voidedAt })),
+  };
+}
+
+export const DriverExpenseBody = z.object({
+  clientRef: zClientRef,
+  at: zAt,
+  category: z.enum(CASH_CATEGORIES),
+  amount: z.coerce.number().positive().max(10_000_000),
+  receiptRef: z.string().trim().max(300).nullish(),
+  note: z.string().trim().max(500).nullish(),
+});
+export type DriverExpenseInput = z.infer<typeof DriverExpenseBody>;
+
+/**
+ * FLT-010 follow-up: the driver records what they spent on the trip (diesel,
+ * tolls, police…) with a photo of the receipt, from the trip link. It is an
+ * EXPENSE cash line like one staff enter, marked DRIVER_LINK, so staff see who
+ * sent it and can void it. Allowed until the trip's cash is settled, also after
+ * arrival (receipts often come in at the end). A resend records once.
+ */
+export async function recordDriverExpense(link: OpenLink, input: DriverExpenseInput, now = new Date()) {
+  const existing = await prisma.tripCashLine.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true } });
+  if (existing) return { line: existing, replay: true };
+
+  const trip = await prisma.transport.findFirst({ where: { id: link.transportId, tenantId: link.tenantId }, select: { id: true, status: true, cashSettlement: { select: { id: true } } } });
+  if (!trip) throw INVALID();
+  if (trip.status === "CANCELLED") throw new DomainError(409, "invalid_transition", "This trip was cancelled. Give your receipts to dispatch.");
+  if (trip.cashSettlement) throw new DomainError(409, "trip_cash_settled", "Your cash on this trip is already settled. Give the receipt to dispatch.");
+  const at = checkedTime(input.at, now);
+  const receiptRef = input.receiptRef ? checkedPhotos(link.tenantId, [{ label: "Receipt", url: input.receiptRef }])[0].url : null;
+
+  let line: { id: string };
+  try {
+    line = await prisma.tripCashLine.create({
+      data: {
+        tenantId: link.tenantId, transportId: link.transportId, kind: "EXPENSE", category: input.category, amount: new Prisma.Decimal(input.amount.toFixed(2)),
+        occurredAt: at, receiptRef, note: input.note ?? null, recordedById: `driver-link:${link.linkId}`, source: "DRIVER_LINK", clientRef: input.clientRef,
+      },
+      select: { id: true },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await prisma.tripCashLine.findUnique({ where: { transportId_clientRef: { transportId: link.transportId, clientRef: input.clientRef } }, select: { id: true } });
+      if (again) return { line: again, replay: true };
+    }
+    throw e;
+  }
+  await postTripCashQuietly(link.tenantId, link.transportId);
+  return { line, replay: false };
 }

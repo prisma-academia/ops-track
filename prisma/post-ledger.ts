@@ -21,6 +21,7 @@ import { reverseTaxJournalsQuietly, syncTaxEntry } from "../lib/tax/entries";
 import { syncLodgement } from "../lib/ledger/cash-custody";
 import { syncPosSettlement } from "../lib/ledger/pos-settlement";
 import { syncFleetPayment } from "../lib/ledger/fleet-payments";
+import { syncIncidentRecovery, syncTripCash } from "../lib/fleet/fleet-ledger";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -168,6 +169,29 @@ async function main() {
     }
     console.log(`Checked ${lodgements.length} lodgement(s), ${posTodo.length} POS settlement line(s) and ${payments2.length} fleet payment(s), ${cashFailed} failed.`);
     failed += cashFailed;
+
+    // FLT-010 / FLT-006 follow-ups: driver cash on trips, and insurance recovered on incidents.
+    const cashTrips = await prisma.tripCashLine.findMany({ where: { ...(tenantId ? { tenantId } : {}), ...range }, select: { tenantId: true, transportId: true }, distinct: ["transportId"] });
+    const recoveries = await prisma.tripIncident.findMany({ where: { claimStatus: { not: "NONE" }, ...(tenantId ? { tenantId } : {}) }, select: { id: true, tenantId: true } });
+    let fleetFailed = 0;
+    for (const t of cashTrips) {
+      try {
+        await syncTripCash(t.tenantId, t.transportId);
+      } catch (err) {
+        fleetFailed++;
+        console.error(`Trip cash ${t.transportId}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    for (const r of recoveries) {
+      try {
+        await syncIncidentRecovery(r.tenantId, r.id);
+      } catch (err) {
+        fleetFailed++;
+        console.error(`Incident recovery ${r.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked driver cash on ${cashTrips.length} trip(s) and ${recoveries.length} incident claim(s), ${fleetFailed} failed.`);
+    failed += fleetFailed;
     if (failed) process.exitCode = 1;
   });
 }

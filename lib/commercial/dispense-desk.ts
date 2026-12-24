@@ -74,6 +74,9 @@ export async function lookupClientVehicles(tenantId: string, stationId: string |
               licenseNumber: true,
               driverPhotoUrl: true,
               idCardPhotoUrl: true,
+              // Q3 (UX-012): only whether a PIN / code is set; the secrets never leave the server.
+              pinCodeHash: true,
+              authSecretEnc: true,
             },
           },
         },
@@ -109,7 +112,9 @@ export async function lookupClientVehicles(tenantId: string, stationId: string |
         creditLimit: Number(client.creditLimit),
         availableHeadroom: Math.max(0, availableBalance),
         approvalRequirement: client.approvalRequirement,
-        drivers: client.drivers,
+        // Q3 (UX-012): `needsProof` = a fill for this driver needs their PIN or one-time code,
+        // so the terminal never queues it offline (the code would wait on the phone and may expire).
+        drivers: client.drivers.map(({ pinCodeHash, authSecretEnc, ...d }) => ({ ...d, needsProof: !!pinCodeHash || !!authSecretEnc })),
       },
     };
   });

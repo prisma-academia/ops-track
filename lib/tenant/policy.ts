@@ -57,6 +57,24 @@ export const PolicySchema = z.object({
     /** STN-001 / D-46: an owner may approve a day they submitted themselves (small stations). */
     ownerMaySelfApprove: z.boolean(),
   }),
+  /** Q8 (COM-002): client fuel-fill voids. */
+  fills: z.object({
+    /** A non-owner's void above this amount (₦) needs a second person (0 = never). */
+    voidSecondPersonAmount: z.number().min(0).max(1_000_000_000),
+  }).default({ voidSecondPersonAmount: 200_000 }),
+  /**
+   * Q27 (STN-011): pump litre tests and calibration. The defaults are the values
+   * built in (±0.5%, 30 days, 365 days); each business confirms them against the
+   * current NMDPRA / Weights and Measures rules for its stations.
+   */
+  litreTests: z.object({
+    /** A deviation beyond ± this % fails the test. */
+    tolerancePct: z.number().min(0.05).max(5),
+    /** The next litre test is due this many days after one. */
+    testIntervalDays: z.number().int().min(1).max(365),
+    /** The next calibration is due this many days after one. */
+    calibrationIntervalDays: z.number().int().min(1).max(1825),
+  }).default({ tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 }),
 });
 export type TenantPolicyDoc = z.infer<typeof PolicySchema>;
 
@@ -75,6 +93,8 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   pricing: { autoApprovePct: 10, backdateHours: 2 },
   cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
+  fills: { voidSecondPersonAmount: 200_000 },
+  litreTests: { tolerancePct: 0.5, testIntervalDays: 30, calibrationIntervalDays: 365 },
 };
 
 type Plain = Record<string, unknown>;

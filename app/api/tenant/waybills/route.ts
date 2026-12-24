@@ -22,6 +22,9 @@ const CreateWaybillSchema = z.object({
   supplier: z.string().min(1, "Supplier is required"),
   depot: z.string().optional().nullable(),
   transportCompany: z.string().optional().nullable(),
+  // Q24: from the loading ticket, optional (litres loaded are at 15 °C).
+  loadingTemperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
   allocations: z.array(z.object({
     stationId: z.string().min(1),
     stationRequestId: z.string().optional(),
@@ -252,6 +255,8 @@ export async function POST(request: Request) {
           supplier: body.supplier ?? null,
           depot: body.depot ?? null,
           transportCompany: body.transportCompany ?? null,
+          loadingTemperatureC: body.loadingTemperatureC ?? null,
+          density15: body.density15 ?? null,
           recordedById: actor.userId,
           allocations: {
             create: body.allocations.map(a => ({

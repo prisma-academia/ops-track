@@ -46,7 +46,7 @@ export default async function ClientDispensePage() {
         backHref="/admin/station/clients"
       />
       {/* COM-002: only supervisors who manage client accounts can void a fill. */}
-      <ClientDispenseTerminal stations={serializedStations} canVoid={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} />
+      <ClientDispenseTerminal stations={serializedStations} canVoid={hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key)} userId={actor.userId} />
     </div>
   );
 }

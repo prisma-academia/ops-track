@@ -73,7 +73,23 @@ export async function listOutbox(): Promise<OutboxItem[]> {
   return all.sort((a, b) => a.createdAt - b.createdAt);
 }
 
+/**
+ * Q3 (UX-012, owner decision 2026-12-24): a fill that needs the driver's PIN or
+ * one-time code is never queued offline. The code would be stored on this
+ * device until sent, and a rotating code expires long before it is replayed.
+ */
+export function carriesDriverProof(body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  const b = body as Record<string, unknown>;
+  return (typeof b.driverPin === "string" && b.driverPin !== "") || (typeof b.driverCode === "string" && b.driverCode !== "");
+}
+
+export class OutboxRefusedError extends Error {}
+
 export async function enqueueOutbox(input: { url: string; body: unknown; idempotencyKey: string; label: string }): Promise<OutboxItem> {
+  if (carriesDriverProof(input.body)) {
+    throw new OutboxRefusedError("A fill that needs the driver's PIN or code can't be queued offline. Wait for signal and send it again.");
+  }
   const item: OutboxItem = { id: input.idempotencyKey, ...input, createdAt: Date.now(), attempts: 0, state: "queued", lastError: null };
   await tx("readwrite", (s) => s.put(item));
   announce();

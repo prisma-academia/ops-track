@@ -3,6 +3,9 @@ import { DomainError } from "@/lib/api/domain-error";
 import { recordTransition } from "@/lib/state/machine";
 import { enqueue } from "@/lib/outbox";
 import { FILL_VOIDED_EVENT } from "./fill-receipt";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+import { businessDateOf } from "@/lib/shared/time";
+import { FROZEN, asDate } from "@/lib/station/day";
 
 /**
  * COM-002 (L14 FuelAuthorisation: Dispensed → Voided): a supervisor reverses a
@@ -12,7 +15,7 @@ import { FILL_VOIDED_EVENT } from "./fill-receipt";
  * line pointing at the fill. A fill already on an issued invoice can't be
  * voided here: that needs a credit note on the invoice. Worker-safe.
  */
-export async function voidFill(input: { tenantId: string; orderId: string; actorId: string; reason?: string; now?: Date }) {
+export async function voidFill(input: { tenantId: string; orderId: string; actorId: string; reason?: string; now?: Date; /** Q8: the void approves another user's request. */ approvesRequestBy?: string | null }) {
   const reason = input.reason?.trim();
   if (!reason) throw new DomainError(400, "remark_required", "Say why the fill is voided; the client sees it.");
   const now = input.now ?? new Date();
@@ -57,9 +60,101 @@ export async function voidFill(input: { tenantId: string; orderId: string; actor
       await tx.client.update({ where: { id: o.clientId }, data: { outstandingDebt: { decrement: reduce } } });
       await tx.clientWalletLedger.create({ data: { tenantId: input.tenantId, clientId: o.clientId, type: "MANUAL_ADJUSTMENT", amount: reduce, balanceBefore: before, balanceAfter, reference: o.id, description } });
     }
-    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "void", fromState: "DISPENSED", toState: "VOIDED", actorId: input.actorId, reason });
+    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: input.approvesRequestBy ? "approve_void" : "void", fromState: "DISPENSED", toState: "VOIDED", actorId: input.actorId, reason: input.approvesRequestBy ? `${reason} (requested by another user, approved by a second person)` : reason });
     // The client is told by the outbox once this commits.
     await enqueue(tx, { type: FILL_VOIDED_EVENT, tenantId: input.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, payload: { orderId: o.id }, dedupeKey: `fill-voided:${o.id}` });
     return { id: o.id, status: "VOIDED" as const, balanceAfter, amount };
+  });
+}
+
+/**
+ * Q8 (COM-002, owner decision 2026-12-24): who may void a client's fill, and
+ * until when.
+ *
+ *  - Non-owners can void a fill only while its station day is still open (not
+ *    yet submitted, under review, approved or locked); afterwards only the
+ *    owner can (409 `void_window_closed`).
+ *  - A non-owner's void above the policy amount (`fills.voidSecondPersonAmount`,
+ *    default ₦200,000; 0 = never) is recorded as a request and waits for a
+ *    second person with client rights, or the owner. The requester can't
+ *    approve their own request (403 `void_needs_second_person`). The request
+ *    shows under "Today's client fills" and in the approvals list (Today).
+ *  - Owners void at once.
+ *
+ * Money moves only when the void itself happens (`voidFill`).
+ */
+export type VoidActor = { tenantId: string; userId: string; isOwner: boolean };
+
+async function loadForVoid(tenantId: string, orderId: string) {
+  const o = await prisma.clientFuelOrder.findFirst({
+    where: { id: orderId, tenantId },
+    select: { id: true, status: true, stationId: true, totalAmount: true, dispensedAt: true, createdAt: true, voidRequestedById: true, voidRequestReason: true, invoiceLine: { select: { id: true } } },
+  });
+  if (!o) throw new DomainError(404, "not_found", "Fuel order not found.");
+  if (o.status !== "DISPENSED") throw new DomainError(409, "invalid_transition", "Only a dispensed fill can be voided. Cancel a fill that hasn't been pumped instead.");
+  if (o.invoiceLine) throw new DomainError(409, "fill_invoiced", "This fill is already on an invoice. Raise a credit note on the invoice instead of voiding it.");
+  return o;
+}
+
+/** The fill's station day has been submitted (or later): only the owner may void it now. */
+export async function fillDayClosed(tenantId: string, o: { stationId: string; dispensedAt: Date | null; createdAt: Date }) {
+  const policy = await getTenantPolicy(tenantId);
+  const day = businessDateOf(o.dispensedAt ?? o.createdAt, policy.timezone);
+  const row = await prisma.stationDay.findFirst({ where: { tenantId, stationId: o.stationId, businessDate: asDate(day) }, select: { status: true } });
+  return { day, closed: !!row && FROZEN.has(row.status), status: row?.status ?? null, policy };
+}
+
+export async function requestOrVoidFill(actor: VoidActor, orderId: string, reasonIn?: string, now = new Date()) {
+  const reason = reasonIn?.trim();
+  const o = await loadForVoid(actor.tenantId, orderId);
+  const { day, closed, status, policy } = await fillDayClosed(actor.tenantId, o);
+  if (!actor.isOwner && closed) {
+    throw new DomainError(409, "void_window_closed", `The station day for ${day} is ${String(status).toLowerCase().replace(/_/g, " ")}, so only the owner can void this fill now.`);
+  }
+
+  // A request is waiting: a different person (or the owner) approves it by voiding.
+  if (o.voidRequestedById) {
+    if (o.voidRequestedById === actor.userId) {
+      throw new DomainError(403, "void_needs_second_person", "You asked for this void. Someone else with client rights, or the owner, has to approve it.");
+    }
+    const requestReason = o.voidRequestReason ?? reason ?? "";
+    const finalReason = reason && reason !== requestReason ? `${requestReason} (approved: ${reason})` : requestReason;
+    const result = await voidFill({ tenantId: actor.tenantId, orderId: o.id, actorId: actor.userId, reason: finalReason, now, approvesRequestBy: o.voidRequestedById });
+    return { ...result, requestedById: o.voidRequestedById };
+  }
+
+  const threshold = policy.fills.voidSecondPersonAmount;
+  const amount = Number(o.totalAmount);
+  if (!actor.isOwner && threshold > 0 && amount > threshold) {
+    if (!reason) throw new DomainError(400, "remark_required", "Say why the fill is voided; the client sees it.");
+    return prisma.$transaction(async (tx) => {
+      const n = await tx.clientFuelOrder.updateMany({
+        where: { id: o.id, tenantId: actor.tenantId, status: "DISPENSED", voidRequestedById: null },
+        data: { voidRequestedAt: now, voidRequestedById: actor.userId, voidRequestReason: reason },
+      });
+      if (!n.count) throw new DomainError(409, "invalid_transition", "Someone else has just acted on this fill. Refresh and try again.");
+      await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: "request_void", fromState: "DISPENSED", toState: "DISPENSED", actorId: actor.userId, reason });
+      return { id: o.id, status: "VOID_REQUESTED" as const, amount, threshold };
+    });
+  }
+
+  return voidFill({ tenantId: actor.tenantId, orderId: o.id, actorId: actor.userId, reason, now });
+}
+
+/** Decline a waiting void request (or the requester withdraws it). The fill stays dispensed; nothing moves. */
+export async function declineVoidRequest(actor: VoidActor, orderId: string, noteIn?: string) {
+  const note = noteIn?.trim() || null;
+  const o = await loadForVoid(actor.tenantId, orderId);
+  if (!o.voidRequestedById) throw new DomainError(409, "void_request_missing", "There is no void request waiting on this fill.");
+  const withdraw = o.voidRequestedById === actor.userId;
+  if (!withdraw && !note) throw new DomainError(400, "remark_required", "Say why the void is declined; the person who asked sees it.");
+  return prisma.$transaction(async (tx) => {
+    const n = await tx.clientFuelOrder.updateMany({
+      where: { id: o.id, tenantId: actor.tenantId, status: "DISPENSED", voidRequestedById: o.voidRequestedById },
+      data: { voidRequestedAt: null, voidRequestedById: null, voidRequestReason: null },
+    });
+    if (!n.count) throw new DomainError(409, "invalid_transition", "Someone else has just acted on this fill. Refresh and try again.");
+    await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "ClientFuelOrder", aggregateId: o.id, action: withdraw ? "withdraw_void" : "decline_void", fromState: "DISPENSED", toState: "DISPENSED", actorId: actor.userId, reason: note ?? `Withdrawn: ${o.voidRequestReason ?? ""}` });
+    return { id: o.id, status: "DISPENSED" as const, declined: !withdraw, withdrawn: withdraw, requestedById: o.voidRequestedById, requestReason: o.voidRequestReason };
   });
 }

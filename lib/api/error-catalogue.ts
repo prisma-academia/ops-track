@@ -457,6 +457,10 @@ export const ERROR_CATALOGUE = {
   // OPS-008: tenant-level restore from a restored backup copy
   restore_source_unconfigured: 409,
   restore_table_unknown: 400,
+  // Q8 (COM-002): client fill voids: non-owners only before the station day closes; big voids need a second person
+  void_window_closed: 409,
+  void_needs_second_person: 403,
+  void_request_missing: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

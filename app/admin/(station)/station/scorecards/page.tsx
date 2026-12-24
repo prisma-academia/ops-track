@@ -21,7 +21,7 @@ const STANDING = {
 
 /** STN-012 (`todov1/13` S4): per-attendant short/over, variance share and speed, with the reasons. */
 export default async function ScorecardsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; stationId?: string }> }) {
-  const actor = await requireTenantPage(PERMISSIONS.TENANT_SHIFTS_READ.key, "STATION");
+  const actor = await requireTenantPage(PERMISSIONS.TENANT_STATION_DAY_APPROVE.key, "STATION"); // Q26: day approvers and owners only
   const sp = await searchParams;
   const orgId = await resolveActiveOrgId(actor);
 

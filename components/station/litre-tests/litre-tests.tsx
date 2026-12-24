@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 type NozzleRow = { nozzleId: string; label: string; tank: string; product: string; status: "OK" | "DUE_SOON" | "OVERDUE" | "FAILED" | "NEVER_TESTED"; lastTestedAt: string | null; lastDeviationPct: number | null; nextDueAt: string | null; daysLeft: number | null };
 type Test = { id: string; nozzle: string; kind: "LITRE_TEST" | "CALIBRATION"; testedAt: string; pumpLitres: number; measuredLitres: number; deviationPct: number; withinTolerance: boolean; testedBy: string | null; certificateNumber: string | null; certificateUrl: string | null; nextDueAt: string | null; recordedBy: string; ticketId: string | null };
-type Board = { tolerancePct: number; nozzles: NozzleRow[]; summary: { nozzles: number; overdue: number; failed: number; neverTested: number; dueSoon: number }; tests: Test[] };
+type Board = { tolerancePct: number; testIntervalDays?: number; calibrationIntervalDays?: number; nozzles: NozzleRow[]; summary: { nozzles: number; overdue: number; failed: number; neverTested: number; dueSoon: number }; tests: Test[] };
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric" });
 const date = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -107,7 +107,7 @@ export function LitreTests({ stationId, canRecord }: { stationId: string; canRec
         <div className="flex flex-col gap-1.5">
           <CardTitle>Litre tests &amp; calibration</CardTitle>
           <CardDescription>
-            Fill a calibrated measure from each nozzle and record what it holds. Beyond ±{board.tolerancePct}% the nozzle fails.
+            Fill a calibrated measure from each nozzle and record what it holds. Beyond ±{board.tolerancePct}% the nozzle fails. Tests are due every {board.testIntervalDays ?? 30} days and calibration every {board.calibrationIntervalDays ?? 365} days (Settings → Policies).
             {s.nozzles ? ` ${s.nozzles} nozzle${s.nozzles === 1 ? "" : "s"}: ${s.overdue} overdue, ${s.failed} failed, ${s.dueSoon} due soon, ${s.neverTested} never tested.` : ""}
           </CardDescription>
         </div>
@@ -188,7 +188,7 @@ export function LitreTests({ stationId, canRecord }: { stationId: string; canRec
               <Input id={`lt-file-${stationId}`} type="file" accept="image/*,application/pdf" className="w-52" onChange={(e) => setForm((f) => ({ ...f, file: e.target.files?.[0] ?? null }))} />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor={`lt-due-${stationId}`} className="text-xs">Next due (optional)</Label>
+              <Label htmlFor={`lt-due-${stationId}`} className="text-xs">Next due (optional; default {form.kind === "CALIBRATION" ? (board.calibrationIntervalDays ?? 365) : (board.testIntervalDays ?? 30)} days)</Label>
               <Input id={`lt-due-${stationId}`} type="date" className="w-40" value={form.nextDueAt} onChange={(e) => setForm((f) => ({ ...f, nextDueAt: e.target.value }))} />
             </div>
             <Button type="submit" size="sm" disabled={busy || !form.nozzleId || form.measured === "" || !(Number(form.pump) > 0)}>Save</Button>

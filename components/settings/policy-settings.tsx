@@ -22,6 +22,8 @@ type Policy = {
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
+  fills: { voidSecondPersonAmount: number };
+  litreTests: { tolerancePct: number; testIntervalDays: number; calibrationIntervalDays: number };
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -161,6 +163,11 @@ export function PolicySettings() {
             onChange={(v) => setPolicy({ ...policy, pricing: { ...policy.pricing, backdateHours: v } })} />
           <Num id="lodge-days" label="Bank lodgements not confirmed after this many days are flagged" step="1" suffix="days" value={policy.cash.lodgementConfirmDays}
             onChange={(v) => setPolicy({ ...policy, cash: { lodgementConfirmDays: v } })} />
+          <div className="flex flex-col gap-1">
+            <Num id="fill-void" label="Client fill voids above this amount need a second person (owners excepted; 0 = never)" step="10000" suffix="₦" value={policy.fills.voidSecondPersonAmount}
+              onChange={(v) => setPolicy({ ...policy, fills: { voidSecondPersonAmount: v } })} />
+            <p className="text-xs text-muted-foreground">Only the owner can void a fill once its station day has been submitted.</p>
+          </div>
           <div className="flex items-start gap-3">
             <Switch id="doc-block" checked={policy.documents.blockDispatchOnExpired}
               onCheckedChange={(v) => setPolicy({ ...policy, documents: { blockDispatchOnExpired: v } })} />
@@ -177,6 +184,23 @@ export function PolicySettings() {
               <p className="text-xs text-muted-foreground">Turn off once someone else can approve, so every entry is checked by a second person. Per-user approval limits are set on each user&apos;s page.</p>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Pump litre tests</CardTitle>
+          <CardDescription>
+            Check these against the current NMDPRA and Weights and Measures rules for your stations. A change applies to tests recorded from now; past results keep the limits they were judged by.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-4">
+          <Num id="lt-tol" label="Allowed deviation (±)" step="0.05" suffix="%" value={policy.litreTests.tolerancePct}
+            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, tolerancePct: v } })} />
+          <Num id="lt-test" label="Litre test every" step="1" suffix="days" value={policy.litreTests.testIntervalDays}
+            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, testIntervalDays: v } })} />
+          <Num id="lt-cal" label="Calibration every" step="1" suffix="days" value={policy.litreTests.calibrationIntervalDays}
+            onChange={(v) => setPolicy({ ...policy, litreTests: { ...policy.litreTests, calibrationIntervalDays: v } })} />
         </CardContent>
       </Card>
 

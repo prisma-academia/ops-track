@@ -15,6 +15,9 @@ const UpdateWaybillDippingSchema = z.object({
   tankId: z.string().min(1).optional(),
   beforeLiters: z.coerce.number().nonnegative("Before liters must be a positive number or zero."),
   afterLiters: z.coerce.number().nonnegative("After liters must be a positive number or zero."),
+  // Q24: optional; leaving them out keeps what was recorded, null clears them.
+  temperatureC: z.coerce.number().min(-10).max(60).optional().nullable(),
+  density15: z.coerce.number().min(653).max(1075).optional().nullable(),
   reason: z.string().trim().min(3, "Please provide a reason for editing this dipping record (at least 3 characters)."),
 });
 
@@ -120,6 +123,8 @@ export async function PATCH(
           tankId: targetTankId,
           beforeLiters: body.beforeLiters,
           afterLiters: body.afterLiters,
+          ...(body.temperatureC !== undefined ? { temperatureC: body.temperatureC } : {}),
+          ...(body.density15 !== undefined ? { density15: body.density15 } : {}),
           ...(dipping.dischargedAt ? {} : { dischargedAt: new Date(), sessionId: openSession?.id ?? null }),
         },
       });

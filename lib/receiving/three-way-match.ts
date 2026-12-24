@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { getTenantPolicy } from "@/lib/tenant/policy";
+import { correctTo15, type Correction } from "@/lib/inventory/astm54b";
 
 /**
  * INV-001 (US-5.2): three-way match on a receipt.
@@ -13,6 +14,12 @@ import { getTenantPolicy } from "@/lib/tenant/policy";
  * is DISPUTED. Who bears it follows the supplier type: a DEPOT lifting means
  * the transporter carried the risk; a LOCAL supplier delivered, so the
  * supplier owes the credit. The rule and numbers are snapshotted.
+ *
+ * Q24 (owner decision 2026-12-24): "correct, then judge". The loading ticket is
+ * at 15 °C; a discharge dip with a temperature is corrected to 15 °C with ASTM
+ * Table 54B (lib/inventory/astm54b.ts, density from the dip, else the ticket,
+ * else the product's typical figure) and the tolerance is applied to the
+ * corrected litres. Dips without a temperature are judged as dipped.
  */
 export type Attribution = "TRANSPORTER" | "SUPPLIER" | "UNASSIGNED" | "NONE";
 
@@ -67,8 +74,8 @@ export async function matchReceipt(tenantId: string, allocationId: string) {
       sealIntact: true,
       sealNumbers: true,
       arrivalNotes: true,
-      waybill: { select: { id: true, number: true, productType: true, litersLoaded: true, supplier: true, transportCompany: true, allocations: { where: { status: { not: "CANCELLED" } }, select: { litersToDispense: true } } } },
-      dippings: { where: { afterLiters: { not: null } }, select: { beforeLiters: true, afterLiters: true } },
+      waybill: { select: { id: true, number: true, productType: true, litersLoaded: true, density15: true, loadingTemperatureC: true, supplier: true, transportCompany: true, allocations: { where: { status: { not: "CANCELLED" } }, select: { litersToDispense: true } } } },
+      dippings: { where: { afterLiters: { not: null } }, select: { beforeLiters: true, afterLiters: true, temperatureC: true, density15: true } },
       delivery: { select: { transport: { select: { transporter: { select: { name: true } }, oneTimeTransporterName: true, order: { select: { supplierRecord: { select: { name: true, supplierType: true } } } } } } } },
     },
   });
@@ -77,11 +84,23 @@ export async function matchReceipt(tenantId: string, allocationId: string) {
   const product = a.waybill.productType as keyof typeof policy.tolerances.transitLossPct;
   const tolerancePct = policy.tolerances.transitLossPct[product] ?? 0;
   const supplierRecord = a.delivery?.transport?.order?.supplierRecord ?? null;
+  const ticketDensity15 = a.waybill.density15 === null ? null : Number(a.waybill.density15);
+  const corrections: Correction[] = a.dippings.map((d) =>
+    correctTo15({
+      observedLitres: Number(d.afterLiters) - Number(d.beforeLiters),
+      product,
+      temperatureC: d.temperatureC === null ? null : Number(d.temperatureC),
+      dipDensity15: d.density15 === null ? null : Number(d.density15),
+      ticketDensity15,
+    }),
+  );
+  const observedLitres = Math.round(corrections.reduce((s, c) => s + c.observedLitres, 0) * 100) / 100;
   const input: MatchInput = {
     ticketLitres: Number(a.waybill.litersLoaded),
     allocatedLitres: Number(a.litersToDispense),
     allocatedTotal: a.waybill.allocations.reduce((s, x) => s + Number(x.litersToDispense), 0),
-    receivedLitres: a.dippings.reduce((s, d) => s + Number(d.afterLiters) - Number(d.beforeLiters), 0),
+    // Q24: at 15 °C where the dip has a temperature; tolerance is applied after correction.
+    receivedLitres: Math.round(corrections.reduce((s, c) => s + c.litres15, 0) * 100) / 100,
     tolerancePct,
     supplierType: supplierRecord?.supplierType ?? null,
   };
@@ -94,6 +113,16 @@ export async function matchReceipt(tenantId: string, allocationId: string) {
     transporter: a.delivery?.transport?.transporter?.name ?? a.delivery?.transport?.oneTimeTransporterName ?? a.waybill.transportCompany ?? null,
     // INV-001 (US-5.1): what the station found on arrival, kept as evidence for the attribution.
     arrival: { truckPlate: a.truckNumberVerified, driver: a.driverVerified, waybillDocument: a.waybillVerified, sealIntact: a.sealIntact, sealNumbers: a.sealNumbers, notes: a.arrivalNotes },
+    // Q24: how the discharge was brought to 15 °C (ASTM 54B), per dip.
+    temperature: {
+      corrected: corrections.some((c) => c.corrected),
+      observedLitres,
+      litres15: input.receivedLitres,
+      loadingTemperatureC: a.waybill.loadingTemperatureC === null ? null : Number(a.waybill.loadingTemperatureC),
+      ticketDensity15,
+      dips: corrections.map((c) => ({ observedLitres: c.observedLitres, litres15: c.litres15, temperatureC: c.temperatureC, density15: c.density15, densitySource: c.densitySource, vcf: c.vcf, note: c.note })),
+      method: "ASTM D1250 Table 54B, to 15 °C",
+    },
     rule: "Shortage beyond the product's transit-loss tolerance is chargeable: DEPOT → transporter, LOCAL → supplier.",
   };
   await prisma.waybillAllocation.update({ where: { id: a.id }, data: { matchStatus: result.status, matchSnapshot: snapshot as object, matchedAt: new Date() } });

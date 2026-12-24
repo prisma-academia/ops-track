@@ -96,8 +96,10 @@ export default async function WaybillDetailsPage({
     litersReceived: a.litersReceived != null ? Number(a.litersReceived) : null,
     matchStatus: a.matchStatus ?? null,
     match: a.matchSnapshot ? (() => {
-      const m = a.matchSnapshot as { shortage?: number; allowance?: number; chargeable?: number; attribution?: string; reasons?: string[]; transporter?: string | null; supplier?: string | null };
-      return { shortage: m.shortage ?? 0, allowance: m.allowance ?? 0, chargeable: m.chargeable ?? 0, attribution: m.attribution ?? "NONE", reasons: m.reasons ?? [], party: m.attribution === "TRANSPORTER" ? (m.transporter ?? null) : m.attribution === "SUPPLIER" ? (m.supplier ?? null) : null };
+      const m = a.matchSnapshot as { shortage?: number; allowance?: number; chargeable?: number; attribution?: string; reasons?: string[]; transporter?: string | null; supplier?: string | null; temperature?: { corrected?: boolean; observedLitres?: number; litres15?: number } };
+      // Q24: older snapshots have no temperature block (judged as dipped).
+      const t = m.temperature;
+      return { shortage: m.shortage ?? 0, allowance: m.allowance ?? 0, chargeable: m.chargeable ?? 0, attribution: m.attribution ?? "NONE", reasons: m.reasons ?? [], party: m.attribution === "TRANSPORTER" ? (m.transporter ?? null) : m.attribution === "SUPPLIER" ? (m.supplier ?? null) : null, temperature: t ? { corrected: !!t.corrected, observedLitres: t.observedLitres ?? 0, litres15: t.litres15 ?? 0 } : null };
     })() : null,
     costPerLiter: Number(a.costPerLiter),
     transportationCost: Number(a.transportationCost),

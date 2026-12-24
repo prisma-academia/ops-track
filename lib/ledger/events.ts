@@ -1,15 +1,22 @@
 import { prisma } from "@/lib/db/client";
 import { DomainError } from "@/lib/api/domain-error";
-import { DEFAULT_CHART } from "./chart";
+import { DEFAULT_CHART, LEGACY_DEFAULT_NAMES, chartEntry } from "./chart";
 import { postJournal, type PostedJournal, type Tx } from "./post";
 import type { RuleOutput } from "./posting-rules";
 
 /**
  * DM-003: seed the default chart for a tenant (idempotent: existing codes,
- * including renamed ones, are left alone) and post a rule's output.
+ * including renamed ones, are left alone) and post a rule's output. Q18: an
+ * account still on a retired default name gets the current default name.
  */
 export async function ensureChart(tx: Tx, tenantId: string): Promise<Map<string, string>> {
-  const existing = await tx.ledgerAccount.findMany({ where: { tenantId }, select: { id: true, code: true } });
+  const existing = await tx.ledgerAccount.findMany({ where: { tenantId }, select: { id: true, code: true, name: true } });
+  for (const a of existing) {
+    const current = chartEntry(a.code)?.name;
+    if (current && a.name !== current && LEGACY_DEFAULT_NAMES[a.code]?.includes(a.name)) {
+      await tx.ledgerAccount.updateMany({ where: { tenantId, id: a.id, name: a.name }, data: { name: current } });
+    }
+  }
   const have = new Set(existing.map((a) => a.code));
   const missing = DEFAULT_CHART.filter((a) => !have.has(a.code));
   if (missing.length) {

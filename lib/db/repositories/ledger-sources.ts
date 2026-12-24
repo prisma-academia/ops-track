@@ -74,6 +74,14 @@ export function ledgerSourcesRepo(db: Db = prisma) {
       return db.taxEntry.findUnique({ where: { id } });
     },
 
+    /** Q1/Q2 (FIN-001/FIN-002): a credit note or write-off on a client invoice, with its invoice number. */
+    clientInvoiceAdjustment(id: string) {
+      return db.clientInvoiceAdjustment.findUnique({
+        where: { id },
+        select: { id: true, tenantId: true, invoiceId: true, clientId: true, kind: true, number: true, amount: true, vatAmount: true, vatReversed: true, reason: true, createdById: true, createdAt: true, journalId: true, invoice: { select: { invoiceNumber: true } } },
+      });
+    },
+
     /** DM-009: who signed a cut-over report, for the sign-off card. */
     signer(id: string) {
       return db.tenantUser.findUnique({ where: { id }, select: { firstName: true, lastName: true, email: true } });

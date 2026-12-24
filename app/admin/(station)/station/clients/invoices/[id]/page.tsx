@@ -25,7 +25,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const [inv, tenant] = await Promise.all([
     prisma.clientInvoice.findFirst({
       where: { id, tenantId: actor.tenantId },
-      include: { client: { select: { id: true, billingModel: true, companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } } },
+      include: { client: { select: { id: true, billingModel: true, companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, allocations: { orderBy: { createdAt: "asc" } }, adjustments: { orderBy: { createdAt: "asc" } } },
     }),
     prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, companyEmail: true } }),
   ]);
@@ -35,7 +35,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const [taxProfile, eInvoice, whtRules, pay] = await Promise.all([getTaxProfile(actor.tenantId), eInvoiceFor(actor.tenantId, inv.id), loadRules(actor.tenantId, "WHT", "SALES"), paymentInstructions(actor.tenantId, inv.client.id)]);
   const whtRule = pickRule(whtRules, { kind: "WHT", appliesTo: "SALES", day: businessDateOf(new Date()) });
   const qrSvg = eInvoice?.qrData ? await QRCode.toString(eInvoice.qrData, { type: "svg", errorCorrectionLevel: "M", margin: 0, width: 112 }) : null;
-  const balance = Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
+  const balance = inv.status === "WRITTEN_OFF" ? 0 : Math.round((Number(inv.totalAmount) - Number(inv.amountPaid)) * 100) / 100;
+  // Q1: amountPaid counts payments and credit notes; show them apart.
+  const credited = Number(inv.creditedAmount);
+  const paidOnly = Math.round((Number(inv.amountPaid) - credited) * 100) / 100;
   const canWrite = hasPermission(actor, PERMISSIONS.TENANT_CLIENTS_WRITE.key);
   const payable = PAYABLE_INVOICE_STATUSES.includes(inv.status) && balance > 0;
 
@@ -45,7 +48,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       {inv.status !== "DRAFT" ? <DocumentActions kind="invoice" id={inv.id} label="Download PDF" /> : null}
       {canWrite ? (
         <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-          <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} />
+          <InvoiceActions id={inv.id} status={inv.status} isOwner={actor.isOwner} balance={balance} />
           {payable ? (
             <RecordPayment
               clientId={inv.client.id}
@@ -100,7 +103,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <dt className="text-muted-foreground">Subtotal</dt><dd className="text-right tabular-nums">{formatMoney(inv.subtotal.toString())}</dd>
           <dt className="text-muted-foreground">VAT</dt><dd className="text-right tabular-nums">{formatMoney(inv.vatAmount.toString())}</dd>
           <dt className="font-medium">Total</dt><dd className="text-right font-medium tabular-nums">{formatMoney(inv.totalAmount.toString())}</dd>
-          <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(inv.amountPaid.toString())}</dd>
+          <dt className="text-muted-foreground">Paid</dt><dd className="text-right tabular-nums">{formatMoney(paidOnly)}</dd>
+          {credited > 0 ? <><dt className="text-muted-foreground">Credit notes</dt><dd className="text-right tabular-nums">{formatMoney(credited)}</dd></> : null}
+          {Number(inv.writtenOffAmount) > 0 ? <><dt className="text-muted-foreground">Written off</dt><dd className="text-right tabular-nums">{formatMoney(inv.writtenOffAmount.toString())}</dd></> : null}
           <dt className="font-semibold">Balance due</dt><dd className="text-right font-semibold tabular-nums">{formatMoney(balance)}</dd>
         </dl>
         {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && balance > 0 && (pay.accounts.length || pay.paymentCode) ? (
@@ -134,6 +139,25 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {canWrite && eInvoice?.status !== "SUBMITTED" ? <EInvoiceRetry invoiceId={inv.id} /> : null}
             </div>
             {qrSvg ? <div className="size-28 shrink-0" aria-label="E-invoice QR code" dangerouslySetInnerHTML={{ __html: qrSvg }} /> : null}
+          </section>
+        ) : null}
+        {inv.status === "CANCELLED" && inv.issuedAt && !inv.lines.length ? (
+          <p className="mt-4 text-sm text-muted-foreground print:hidden">Cancelled after issue: its fills were freed and go on the client&apos;s next invoice.</p>
+        ) : null}
+        {inv.adjustments.length ? (
+          <section className="mt-6 border-t border-border pt-4 text-sm">
+            <h2 className="mb-2 text-xs font-medium text-muted-foreground">Credit notes and write-offs</h2>
+            <ul className="flex flex-col gap-1">
+              {inv.adjustments.map((a) => (
+                <li key={a.id} className="flex justify-between gap-4">
+                  <span>
+                    {formatDate(a.createdAt)} · {a.kind === "CREDIT_NOTE" ? `Credit note ${a.number}` : "Written off"} · <span className="text-muted-foreground">{a.reason}</span>
+                    {Number(a.vatAmount) > 0 ? <span className="text-xs text-muted-foreground"> (VAT {formatMoney(a.vatAmount.toString())}{a.vatReversed ? " taken off VAT output" : " still owed to NRS"})</span> : null}
+                  </span>
+                  <span className="tabular-nums">{formatMoney(a.amount.toString())}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
         {inv.allocations.length ? (

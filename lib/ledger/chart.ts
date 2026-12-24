@@ -21,7 +21,8 @@ export const DEFAULT_CHART: readonly ChartEntry[] = [
   { code: "1230", name: "WHT credits receivable", type: "ASSET", subtype: "tax" },
   { code: "1300", name: "Inventory: station tanks", type: "ASSET", subtype: "inventory" },
   { code: "1310", name: "Inventory: in transit", type: "ASSET", subtype: "inventory" },
-  { code: "1320", name: "Inventory: depot (paid, not lifted)", type: "ASSET", subtype: "inventory" },
+  // Q18 (DM-007/DM-008/DM-009): every litre ordered and not yet lifted, paid or not, at order cost.
+  { code: "1320", name: "Inventory at depot (ordered, not lifted)", type: "ASSET", subtype: "inventory" },
   { code: "1400", name: "Supplier prepayments and deposits", type: "ASSET", subtype: "prepayment" },
   { code: "2000", name: "Accounts payable: suppliers", type: "LIABILITY", subtype: "payable", isControl: true },
   { code: "2010", name: "Transporter payables", type: "LIABILITY", subtype: "payable" },
@@ -46,7 +47,18 @@ export const DEFAULT_CHART: readonly ChartEntry[] = [
   { code: "6010", name: "Bank and card charges", type: "EXPENSE", subtype: "opex" },
   // FIN-007: interest the bank charges (overdrafts, loans), from explained statement lines.
   { code: "6020", name: "Interest and finance costs", type: "EXPENSE" },
+  // Q2 (FIN-002): unpaid client invoices written off (and VAT absorbed when VAT is not reversed).
+  { code: "6100", name: "Bad debts", type: "EXPENSE", subtype: "opex" },
 ];
+
+/**
+ * Q18: default names that were retired. A tenant account still carrying an
+ * old default name is renamed by ensureChart; a name the tenant chose itself
+ * is left alone.
+ */
+export const LEGACY_DEFAULT_NAMES: Readonly<Record<string, readonly string[]>> = {
+  "1320": ["Inventory: depot (paid, not lifted)"],
+};
 
 export type AccountCode = (typeof DEFAULT_CHART)[number]["code"];
 

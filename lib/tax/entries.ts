@@ -18,8 +18,11 @@ import { moneyString, type DecimalInput } from "@/lib/shared/money";
  *   ClientInvoice   · VAT · OUTPUT       Dr 1200 / Cr 2200
  *   ClientPayment   · WHT · WHT_CREDIT   Dr 1230 / Cr 1100
  *   SupplierPayment · WHT · WHT_PAYABLE  Dr 1400 / Cr 2210
+ *   ClientInvoiceAdjustment · VAT · OUTPUT (negative): Q2 VAT taken back on
+ *     a write-off or credit note when the tenant policy reverses VAT. It has
+ *     no journal of its own: the adjustment's journal carries Dr 2200.
  */
-export type TaxSource = "ClientInvoice" | "ClientPayment" | "SupplierPayment";
+export type TaxSource = "ClientInvoice" | "ClientPayment" | "SupplierPayment" | "ClientInvoiceAdjustment";
 
 export type TaxEntryInput = {
   tenantId: string;

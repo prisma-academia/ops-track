@@ -155,6 +155,8 @@ export const STRICT_SCOPED: ReadonlySet<string> = new Set([
   "CollectionNote",
   "TaxRemittance",
   "AccountingExportSchedule",
+  // Q1/Q2 (FIN-001/FIN-002): credit notes and write-offs on client invoices
+  "ClientInvoiceAdjustment",
 ]);
 
 export const NULLABLE_SCOPED: ReadonlySet<string> = new Set([

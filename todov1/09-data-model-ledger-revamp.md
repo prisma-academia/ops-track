@@ -114,7 +114,7 @@ erDiagram
 | 1220 | Transporter receivables (deductions > fee) | |
 | 1300 | Inventory — station tanks (per station/product) | litres as quantity dimension |
 | 1310 | Inventory — in transit | |
-| 1320 | Inventory — depot (paid, not lifted) | |
+| 1320 | Inventory at depot (ordered, not lifted) | Q18: every unlifted litre at order cost, paid or not |
 | 1400 | Supplier prepayments / deposits | |
 | 2000 | Accounts payable — suppliers (control) | |
 | 2010 | Transporter payables | |

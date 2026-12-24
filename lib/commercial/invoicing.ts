@@ -9,6 +9,9 @@ import { businessDateOf } from "@/lib/shared/time";
 import { loadRules, pickRule, taxOn } from "@/lib/tax/rules";
 import { postTaxEntryQuietly, recordTaxEntry, reverseTaxJournalsQuietly, voidTaxEntries } from "@/lib/tax/entries";
 import { submitEInvoiceQuietly } from "@/lib/tax/einvoice/service";
+import { getTenantPolicy } from "@/lib/tenant/policy";
+import { postInvoiceAdjustmentQuietly } from "@/lib/ledger/client-invoice-adjustments";
+import { writeOffInTx } from "./invoice-adjustments";
 
 /**
  * FIN-001 (L15): postpaid client invoices. A cycle job drafts one invoice per
@@ -16,6 +19,13 @@ import { submitEInvoiceQuietly } from "@/lib/tax/einvoice/service";
  * invoiced; the tenant reviews and issues it (number assigned then), and
  * unpaid issued invoices go overdue after their due date. Balances are not
  * touched here: dispenses already added to the client's debt.
+ *
+ * Q1 (FIN-001): cancelling a draft or an unpaid issued invoice frees its
+ * fills, so the next cycle invoices them again (correct and reissue); the
+ * debt stays, because the fuel is still owed. Real forgiveness is an owner
+ * credit note (./invoice-adjustments). Q2 (FIN-002): writing off an overdue
+ * invoice takes the unpaid balance off the client's debt and posts it to
+ * bad debts 6100.
  * Worker-safe: no next/* imports.
  */
 const DAY = 86_400_000;
@@ -133,12 +143,16 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
   const reason = input.reason?.trim() || null;
   if (input.action !== "issue" && !reason) throw new DomainError(400, "remark_required", "Give a reason.");
   if (input.action === "cancel" && toDecimal(inv.amountPaid.toString()).gt(0)) {
-    throw new DomainError(409, "invalid_transition", "This invoice has payments against it; issue a credit note instead.");
+    throw new DomainError(409, "invalid_transition", "This invoice has payments or credit notes against it; raise a credit note for the rest instead.");
   }
   let taxEntryId: string | null = null;
   let voidedTax: { id: string; journalId: string | null }[] = [];
+  let adjustmentId: string | null = null;
+  // Q2: VAT reversal on write-off follows the tenant policy (off by default).
+  const policy = input.action === "write_off" ? await getTenantPolicy(input.tenantId) : null;
   const updated = await prisma.$transaction(async (tx) => {
     let data: Record<string, unknown> = { status: to };
+    let transitionReason = reason;
     if (input.action === "issue") {
       const counter = await tx.clientInvoiceCounter.upsert({
         where: { tenantId: input.tenantId },
@@ -169,15 +183,23 @@ export async function actOnInvoice(input: { tenantId: string; invoiceId: string;
       if (vatBack.gt(0)) await tx.client.update({ where: { id: inv.clientId }, data: { outstandingDebt: { decrement: vatBack.toFixed(2) } } });
       voidedTax = voided;
     }
-    if (input.action === "cancel" && inv.status === "DRAFT") {
-      // Free the dispenses so the next cycle can invoice them.
-      await tx.clientInvoiceLine.deleteMany({ where: { tenantId: input.tenantId, invoiceId: inv.id } });
+    if (input.action === "cancel") {
+      // Q1: free the dispenses (draft or issued) so the next cycle invoices them again.
+      const freed = await tx.clientInvoiceLine.deleteMany({ where: { tenantId: input.tenantId, invoiceId: inv.id } });
+      if (inv.status !== "DRAFT" && freed.count) transitionReason = `${reason} · ${freed.count} fill(s) freed for the next invoice`;
+    }
+    if (input.action === "write_off") {
+      const w = await writeOffInTx(tx, { tenantId: input.tenantId, invoiceId: inv.id, clientId: inv.clientId, reason: reason!, actorId: input.actorId, now, reverseVat: policy?.invoicing.reverseVatOnCredit ?? false, timezone: policy?.timezone });
+      adjustmentId = w.adjustmentId;
+      data = { ...data, writtenOffAmount: w.amount.toFixed(2), writtenOffAt: now };
+      transitionReason = `${reason} · ${w.amount.toFixed(2)} written off`;
     }
     const updated = await tx.clientInvoice.update({ where: { id: inv.id }, data });
-    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientInvoice", aggregateId: inv.id, action: input.action, fromState: inv.status, toState: to, actorId: input.actorId, reason });
+    await recordTransition(tx, { tenantId: input.tenantId, aggregateType: "ClientInvoice", aggregateId: inv.id, action: input.action, fromState: inv.status, toState: to, actorId: input.actorId, reason: transitionReason });
     return updated;
   });
   if (voidedTax.length) await reverseTaxJournalsQuietly(input.tenantId, voidedTax, `Invoice cancelled: ${reason ?? "no reason recorded"}`, input.actorId);
+  await postInvoiceAdjustmentQuietly(adjustmentId);
   if (input.action !== "issue") return updated;
   await postTaxEntryQuietly(taxEntryId);
   // FIN-011: NRS e-invoice (IRN and QR) when the workspace has it on; a failure waits in the retry queue.

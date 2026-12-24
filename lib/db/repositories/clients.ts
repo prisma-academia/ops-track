@@ -371,7 +371,8 @@ export function clientsRepo(scope: TenantScope) {
     async invoice(id: string) {
       const invoice = await db.clientInvoice.findFirst({
         where: { id, tenantId },
-        include: { client: { select: { id: true, companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } } },
+        // Q1/Q2: credit notes and the write-off come with the invoice.
+        include: { client: { select: { id: true, companyName: true, firstName: true, lastName: true, email: true, address: true, rcNumber: true } }, lines: { orderBy: { dispensedAt: "asc" } }, adjustments: { orderBy: { createdAt: "asc" } } },
       });
       if (!invoice) throw new DomainError(404, "not_found", "Invoice not found.");
       return invoice;

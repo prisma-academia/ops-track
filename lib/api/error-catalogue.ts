@@ -457,6 +457,8 @@ export const ERROR_CATALOGUE = {
   // OPS-008: tenant-level restore from a restored backup copy
   restore_source_unconfigured: 409,
   restore_table_unknown: 400,
+  /** Q1 (FIN-001): a credit note larger than what is still owed on the invoice. */
+  credit_exceeds_balance: 409,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

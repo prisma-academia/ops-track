@@ -22,6 +22,8 @@ type Policy = {
   documents: { blockDispatchOnExpired: boolean };
   pricing: { autoApprovePct: number; backdateHours: number };
   cash: { lodgementConfirmDays: number };
+  /** Q2: VAT reversal on write-offs and credit notes (off by default). */
+  invoicing?: { reverseVatOnCredit: boolean };
 };
 type Version = { version: number; effectiveFrom: string; note: string | null; by: string };
 
@@ -175,6 +177,14 @@ export function PolicySettings() {
             <div>
               <Label htmlFor="owner-self">The owner may approve expenses and payments they recorded</Label>
               <p className="text-xs text-muted-foreground">Turn off once someone else can approve, so every entry is checked by a second person. Per-user approval limits are set on each user&apos;s page.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <Switch id="vat-credit" checked={policy.invoicing?.reverseVatOnCredit ?? false}
+              onCheckedChange={(v) => setPolicy({ ...policy, invoicing: { reverseVatOnCredit: v } })} />
+            <div>
+              <Label htmlFor="vat-credit">Take VAT off VAT output when a client invoice is written off or credited</Label>
+              <p className="text-xs text-muted-foreground">Leave off until your accountant confirms bad-debt VAT relief applies. When off, the VAT share stays owed to NRS and is booked to bad debts.</p>
             </div>
           </div>
         </CardContent>

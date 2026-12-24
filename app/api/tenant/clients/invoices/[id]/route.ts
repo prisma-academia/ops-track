@@ -14,7 +14,10 @@ export const GET = defineRoute({
 
 const Body = z.object({ action: z.enum(["issue", "cancel", "write_off"]), reason: z.string().trim().max(500).optional() });
 
-/** FIN-001: issue a draft (assigns the number and due date), cancel, or write off an overdue invoice. */
+/**
+ * FIN-001: issue a draft (assigns the number and due date), cancel, or write off an overdue invoice.
+ * Q1: cancel frees the fills for the next invoice. Q2: write-off (owner) lowers the debt and posts bad debt 6100.
+ */
 export const POST = defineRoute({
   auth: { kind: "tenant", permission: PERMISSIONS.TENANT_CLIENTS_WRITE.key, module: "STATION" },
   body: Body,
@@ -25,7 +28,12 @@ export const POST = defineRoute({
     await audit({
       actorType: "TENANT_USER", actorId: actor.userId, tenantId: actor.tenantId,
       action: `client_invoice.${body.action}`, targetType: "ClientInvoice", targetId: id,
-      after: { status: invoice.status, invoiceNumber: invoice.invoiceNumber }, ip: meta.ip, userAgent: meta.userAgent,
+      after: {
+        status: invoice.status, invoiceNumber: invoice.invoiceNumber, reason: body.reason ?? null,
+        // Q2: the unpaid balance taken off the client's debt and posted to bad debts.
+        ...(body.action === "write_off" ? { writtenOffAmount: invoice.writtenOffAmount.toString() } : {}),
+      },
+      ip: meta.ip, userAgent: meta.userAgent,
     });
     return { invoice };
   },

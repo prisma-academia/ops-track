@@ -314,6 +314,7 @@ model Tenant {
   clientInvoiceLines       ClientInvoiceLine[]
   clientInvoiceCounter     ClientInvoiceCounter?
   clientInvoicePayments    ClientInvoicePayment[]
+  clientInvoiceAdjustments ClientInvoiceAdjustment[]
   clientKycDocuments       ClientKycDocument[]
   clientMembers            ClientMember[]
   tankStrappingCharts      TankStrappingChart[]
@@ -769,37 +770,44 @@ model ClientWalletLedger {
 }
 
 model ClientInvoice {
-  id              String                 @id @default(cuid())
-  tenantId        String
-  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  clientId        String
-  client          Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id               String                    @id @default(cuid())
+  tenantId         String
+  tenant           Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId         String
+  client           Client                    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   /// FIN-001: per-tenant sequence (INV-000001), assigned when issued; drafts carry DRAFT-<id>.
-  invoiceNumber   String
-  periodStart     DateTime
-  periodEnd       DateTime
+  invoiceNumber    String
+  periodStart      DateTime
+  periodEnd        DateTime
   /// FIN-001: subtotal + VAT = total.
-  subtotal        Decimal                @default(0) @db.Decimal(18, 2)
-  vatAmount       Decimal                @default(0) @db.Decimal(18, 2)
-  totalAmount     Decimal                @db.Decimal(18, 2)
-  amountPaid      Decimal                @default(0) @db.Decimal(18, 2)
-  status          ClientInvoiceStatus    @default(UNPAID)
-  issuedAt        DateTime?
-  issuedById      String?
-  dueAt           DateTime?
+  subtotal         Decimal                   @default(0) @db.Decimal(18, 2)
+  vatAmount        Decimal                   @default(0) @db.Decimal(18, 2)
+  totalAmount      Decimal                   @db.Decimal(18, 2)
+  amountPaid       Decimal                   @default(0) @db.Decimal(18, 2)
+  status           ClientInvoiceStatus       @default(UNPAID)
+  issuedAt         DateTime?
+  issuedById       String?
+  dueAt            DateTime?
   /// Reference of the payment that settled it.
-  paymentRef      String?
-  paidAt          DateTime?
-  lines           ClientInvoiceLine[]
-  allocations     ClientInvoicePayment[]
+  paymentRef       String?
+  paidAt           DateTime?
+  lines            ClientInvoiceLine[]
+  allocations      ClientInvoicePayment[]
   /// FIN-011: the NRS e-invoice submission (IRN and QR) when the tenant has e-invoicing on.
-  eInvoice        EInvoiceSubmission?
+  eInvoice         EInvoiceSubmission?
   /// FIN-003: reminders sent so far (at 1, 7 and 14 days past due).
-  remindersSent   Int                    @default(0)
-  lastReminderAt  DateTime?
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
-  collectionNotes CollectionNote[]
+  remindersSent    Int                       @default(0)
+  lastReminderAt   DateTime?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+  collectionNotes  CollectionNote[]
+  /// Q1/Q2 (FIN-001/FIN-002): credit notes and the write-off against this invoice.
+  adjustments      ClientInvoiceAdjustment[]
+  /// Q1 (FIN-001): total of owner credit notes; already counted in amountPaid (settled = payments + credit notes).
+  creditedAmount   Decimal                   @default(0) @db.Decimal(18, 2)
+  /// Q2 (FIN-002): unpaid balance written off (taken off the client's debt, posted to bad debts 6100).
+  writtenOffAmount Decimal                   @default(0) @db.Decimal(18, 2)
+  writtenOffAt     DateTime?
 
   @@unique([tenantId, invoiceNumber])
   /// ARCH-012: target of composite (tenantId, id) foreign keys.
@@ -4061,11 +4069,48 @@ model ClientInvoiceLine {
 
 /// FIN-001: invoice number sequence per tenant.
 model ClientInvoiceCounter {
-  tenantId String @id
-  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  last     Int    @default(0)
+  tenantId       String @id
+  tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  last           Int    @default(0)
+  /// Q1 (FIN-001): credit note sequence (CN-000001).
+  lastCreditNote Int    @default(0)
 
   @@map("client_invoice_counters")
+}
+
+enum ClientInvoiceAdjustmentKind {
+  /// Owner forgives part or all of an issued invoice (Dr sales / Cr 1200).
+  CREDIT_NOTE
+  /// Overdue unpaid balance written off (Dr bad debts 6100 / Cr 1200).
+  WRITE_OFF
+}
+
+/// Q1/Q2 (FIN-001/FIN-002): a credit note or a write-off on a client invoice. Lowers the client's debt and posts a journal after commit (idempotent per row; ledger:sync catches up).
+model ClientInvoiceAdjustment {
+  id          String                      @id @default(uuid())
+  tenantId    String
+  tenant      Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  invoice     ClientInvoice               @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  clientId    String
+  kind        ClientInvoiceAdjustmentKind
+  /// CN-000001 for credit notes; null for write-offs.
+  number      String?
+  /// Taken off the debt, VAT included.
+  amount      Decimal                     @db.Decimal(18, 2)
+  /// The VAT share of amount (pro rata to the invoice's VAT).
+  vatAmount   Decimal                     @default(0) @db.Decimal(18, 2)
+  /// The VAT share was taken off VAT output (tenant policy invoicing.reverseVatOnCredit); otherwise it is absorbed in 6100.
+  vatReversed Boolean                     @default(false)
+  reason      String
+  createdById String
+  journalId   String?
+  createdAt   DateTime                    @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, createdAt])
+  @@map("client_invoice_adjustments")
 }
 
 /// FIN-002: how much of a payment (by provider reference) went to an invoice.

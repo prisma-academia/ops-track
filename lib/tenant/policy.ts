@@ -57,6 +57,13 @@ export const PolicySchema = z.object({
     /** STN-001 / D-46: an owner may approve a day they submitted themselves (small stations). */
     ownerMaySelfApprove: z.boolean(),
   }),
+  /**
+   * Q2 (FIN-002/FIN-011): when an invoice is written off or credited, also
+   * take its VAT share off VAT output (bad-debt VAT relief). Off until the
+   * accountant confirms the treatment; when off, the VAT share is absorbed in
+   * bad debts 6100 and stays owed to NRS.
+   */
+  invoicing: z.object({ reverseVatOnCredit: z.boolean() }).default({ reverseVatOnCredit: false }),
 });
 export type TenantPolicyDoc = z.infer<typeof PolicySchema>;
 
@@ -75,6 +82,7 @@ export const DEFAULT_POLICY: TenantPolicyDoc = {
   pricing: { autoApprovePct: 10, backdateHours: 2 },
   cash: { lodgementConfirmDays: 3 },
   stationDay: { lockAfterDays: 7, ownerMaySelfApprove: true },
+  invoicing: { reverseVatOnCredit: false },
 };
 
 type Plain = Record<string, unknown>;

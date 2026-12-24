@@ -24,6 +24,7 @@ import { syncFleetPayment } from "../lib/ledger/fleet-payments";
 import { syncIncidentRecovery, syncTripCash } from "../lib/fleet/fleet-ledger";
 import { syncExplainedBankLine } from "../lib/ledger/bank-lines";
 import { syncRemittance } from "../lib/tax/remittances";
+import { syncInvoiceAdjustment } from "../lib/ledger/client-invoice-adjustments";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -153,6 +154,20 @@ async function main() {
     }
     console.log(`Checked ${remittances.length} unposted tax remittance(s), ${remFailed} failed.`);
     failed += remFailed;
+
+    // Q1/Q2 (FIN-001/FIN-002): credit notes and write-offs on client invoices not yet in the books.
+    const adjustments = await prisma.clientInvoiceAdjustment.findMany({ where: { journalId: null, ...(tenantId ? { tenantId } : {}), ...(from || to ? { createdAt: range.createdAt } : {}) }, select: { id: true } });
+    let adjFailed = 0;
+    for (const a of adjustments) {
+      try {
+        await syncInvoiceAdjustment(a.id);
+      } catch (err) {
+        adjFailed++;
+        console.error(`Invoice adjustment ${a.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    console.log(`Checked ${adjustments.length} unposted credit note(s) and write-off(s), ${adjFailed} failed.`);
+    failed += adjFailed;
 
     // FIN-007: lodgements, POS settlements; FIN-011: the cash part of fleet payments.
     const atRange = from || to ? { gte: from ? new Date(`${from}T00:00:00Z`) : undefined, lt: to ? new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) : undefined } : undefined;

@@ -232,6 +232,26 @@ export const invoicePayment = (i: { amount: DecimalInput; clientId: string }): R
 export const clientCreditApplied = (i: { amount: DecimalInput; clientId: string }): RuleOutput =>
   out("ClientCreditApplied", "Wallet credit applied to invoices", [dr("2100", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId }), cr("1200", amt(i.amount, "Amount"), { partyType: "Client", partyId: i.clientId })]);
 
+/**
+ * Q1/Q2 (FIN-001/FIN-002): part or all of a client invoice is no longer
+ * owed. Cr receivables 1200 by the gross. The net share is Dr retail sales
+ * 4000 (a credit note gives back revenue) or Dr bad debts 6100 (a write-off).
+ * The VAT share is Dr VAT output 2200 when the tenant reverses VAT, else Dr
+ * 6100 (the VAT stays owed to NRS and the business absorbs it).
+ */
+export function invoiceAdjusted(i: { kind: "CREDIT_NOTE" | "WRITE_OFF"; amount: DecimalInput; vatAmount: DecimalInput; vatReversed: boolean; clientId: string; memo?: string | null }): RuleOutput {
+  const gross = amt(i.amount, "Amount");
+  const vat = amt(i.vatAmount, "VAT");
+  if (vat.gt(gross)) throw new DomainError(400, "validation_error", "VAT can't be more than the amount.");
+  const party = { partyType: "Client", partyId: i.clientId, memo: i.memo ?? null };
+  const credit = i.kind === "CREDIT_NOTE";
+  return out(credit ? "ClientCreditNote" : "ClientInvoiceWriteOff", credit ? "Credit note on client invoice" : "Client invoice written off", [
+    dr(credit ? "4000" : "6100", gross.minus(vat), party),
+    dr(i.vatReversed ? "2200" : "6100", vat, party),
+    cr("1200", gross, party),
+  ]);
+}
+
 // ── Tax (FIN-011) ───────────────────────────────────────────────────────────
 
 /** VAT charged on an issued client invoice: Dr receivables 1200 / Cr VAT output 2200. */

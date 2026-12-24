@@ -38,6 +38,20 @@ export type RequestContext = {
 
 const storage = new AsyncLocalStorage<RequestContext>();
 
+/**
+ * One mutable slot per request (defineRoute / defineAction open it). Under
+ * Node 24 (AsyncContextFrame) `enterWith` inside an awaited guard does not
+ * reach the caller after the `await`, so a handler that reads the context
+ * through `tenantScope()` found none. `enterContext` also writes the slot,
+ * whose object the whole request shares, and `getContext` falls back to it.
+ */
+const slots = new AsyncLocalStorage<{ ctx?: RequestContext }>();
+
+/** Open a request slot so a context bound by the auth guards is seen by the rest of the request. */
+export function withContextSlot<T>(fn: () => Promise<T>): Promise<T> {
+  return slots.run({}, fn);
+}
+
 export function runWithContext<T>(ctx: RequestContext, fn: () => Promise<T> | T): Promise<T> | T {
   return storage.run(ctx, () => {
     const out = fn();
@@ -58,14 +72,16 @@ export function runWithContext<T>(ctx: RequestContext, fn: () => Promise<T> | T)
  */
 export function enterContext(ctx: RequestContext): void {
   storage.enterWith(ctx);
+  const slot = slots.getStore();
+  if (slot) slot.ctx = ctx;
 }
 
 export function getContext(): RequestContext | undefined {
-  return storage.getStore();
+  return storage.getStore() ?? slots.getStore()?.ctx;
 }
 
 export function requireContext(): RequestContext {
-  const ctx = storage.getStore();
+  const ctx = getContext();
   if (!ctx) throw new Error("No request context. Wrap with runWithContext().");
   return ctx;
 }

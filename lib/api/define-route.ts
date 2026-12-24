@@ -7,7 +7,7 @@ import { enforceRateLimit, type RateLimitPreset } from "@/lib/auth/rate-limit";
 import { requestMeta } from "@/lib/auth/audit";
 import { requireCsrf } from "./csrf-guard";
 import { isAuthorizedCronRequest } from "./cron-auth";
-import { enterContext } from "@/lib/db/tenant-context";
+import { enterContext, withContextSlot } from "@/lib/db/tenant-context";
 import { DomainError } from "./domain-error";
 import { handleError } from "./errors";
 import { idempotent } from "./idempotency";
@@ -131,7 +131,7 @@ function parseJson(text: string): unknown {
 export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined = undefined, Q extends z.ZodType | undefined = undefined, P extends Record<string, string> = Record<string, string>>(
   opts: RouteOptions<A, B, Q, P>,
 ) {
-  const run = async (request: Request, ctx?: { params: Promise<P> }): Promise<Response> => {
+  const run = (request: Request, ctx?: { params: Promise<P> }): Promise<Response> => withContextSlot(async () => {
     try {
       const mutation = !SAFE.has(request.method);
       const machine = opts.auth.kind === "cron" || opts.auth.kind === "webhook";
@@ -163,7 +163,7 @@ export function defineRoute<A extends RouteAuth, B extends z.ZodType | undefined
     } catch (err) {
       return handleError(err, request.headers.get("x-request-id"));
     }
-  };
+  });
   const useKey = opts.idempotent ?? !(opts.auth.kind === "cron" || opts.auth.kind === "webhook");
   const handler = useKey ? idempotentForMutations(run) : run;
   // ARCH-008: what the OpenAPI document is generated from.

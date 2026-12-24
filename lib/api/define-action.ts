@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { enforceRateLimit, type RateLimitPreset } from "@/lib/auth/rate-limit";
 import { clientIpFrom } from "@/lib/net/client-ip";
 import { authenticate, type ActorOf, type RouteAuth } from "./define-route";
+import { withContextSlot } from "@/lib/db/tenant-context";
 import { describeError } from "./errors";
 
 /**
@@ -56,7 +57,7 @@ function plain(raw: unknown): unknown {
 }
 
 export function defineAction<A extends RouteAuth, S extends z.ZodType, T>(opts: ActionOptions<A, S, T>) {
-  return async (raw: z.input<S> | FormData): Promise<ActionResult<T>> => {
+  return (raw: z.input<S> | FormData): Promise<ActionResult<T>> => withContextSlot(async () => {
     try {
       // ID-008: a server action is always a mutation, and it carries no x-opstrack-method header.
       const actor = await authenticate(opts.auth, { mutation: true });
@@ -74,5 +75,5 @@ export function defineAction<A extends RouteAuth, S extends z.ZodType, T>(opts: 
       const e = describeError(err, (await headers().catch(() => null))?.get("x-request-id"));
       return { ok: false, error: { code: e.code, message: e.message } };
     }
-  };
+  });
 }

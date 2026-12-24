@@ -74,6 +74,24 @@ export const MERGED_PAGES = {
 
 export type MergedPage = keyof typeof MERGED_PAGES;
 
+/**
+ * UX-003 follow-up: Command pages that serve both modules. The gates mirror
+ * each page's own guard (app/admin/(workspace)/command/*), so fleet-only
+ * staff with fleet grants see the items their pages already let them open.
+ */
+export const COMMAND_PAGES = {
+  center: [
+    { module: "FLEET", permission: P.TENANT_FLEET_TRANSPORTS_READ.key },
+    { module: "FLEET", permission: P.TENANT_FLEET_REPORTS_READ.key },
+    { module: "STATION", permission: P.TENANT_STATION_DAY_APPROVE.key },
+  ],
+  exceptions: [
+    { module: "FLEET", permission: P.TENANT_FLEET_TRANSPORTS_READ.key },
+    { module: "FLEET", permission: P.TENANT_FLEET_TRUCKS_READ.key },
+    { module: "STATION", permission: P.TENANT_TICKETS_READ.key },
+  ],
+} as const satisfies Record<string, readonly NavGate[]>;
+
 export const LENS_CATALOGUE: readonly LensDef[] = [
   {
     id: "command",
@@ -82,8 +100,8 @@ export const LENS_CATALOGUE: readonly LensDef[] = [
       // UX-004: Today, Command Center and Exceptions live under (workspace), so
       // fleet-only tenants have them too; each page shows what the tenant runs.
       { key: "today", title: "Today", href: "/admin/command/today", icon: "InboxIcon", module: "ANY" },
-      { key: "commandCenter", title: "Command Center", href: "/admin/command/center", icon: "Activity01Icon", module: "ANY", permission: P.TENANT_STATION_DAY_APPROVE.key },
-      { key: "exceptions", title: "Exceptions", href: "/admin/command/exceptions", icon: "Ticket01Icon", module: "ANY", permission: P.TENANT_TICKETS_READ.key },
+      { key: "commandCenter", title: "Command Center", href: "/admin/command/center", icon: "Activity01Icon", module: "ANY", anyOf: COMMAND_PAGES.center },
+      { key: "exceptions", title: "Exceptions", href: "/admin/command/exceptions", icon: "Ticket01Icon", module: "ANY", anyOf: COMMAND_PAGES.exceptions },
       { key: "approvals", title: "Approvals", href: "/admin/command/approvals", icon: "InboxIcon", module: "STATION", feature: "operations", permission: P.TENANT_STATION_DAY_APPROVE.key },
     ],
   },

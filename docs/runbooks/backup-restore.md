@@ -44,6 +44,31 @@ missing, too old or too small, it sends a P1 alert and the job shows as
 failed in **Console → Operations**. **Console → Backups** shows the same check
 live. Use **Run now** on the job after changing the settings.
 
+### Queue Redis and Dokploy self-backup checks (`15` §12 rows 2 and 4)
+
+Two more daily worker jobs watch the rest of the backup set:
+
+| Job | When | Needs | Alerts |
+|---|---|---|---|
+| `redis-persistence` | 09:05 | `QUEUE_REDIS_URL` (else `REDIS_URL`) | P2 when neither AOF nor snapshots are on, the last disk write failed, or AOF is off and the last snapshot is over 26 h old |
+| `dokploy-backup-freshness` | 09:10 | the `BACKUP_S3_*` settings above plus `BACKUP_DOKPLOY_S3_PREFIX` | P2 when Dokploy's own backup (its database and `/etc/dokploy`) is missing, old or tiny |
+
+The Redis check only reads `INFO persistence` (and `CONFIG GET save` when the
+server allows it); it never changes the Redis config. To fix a failure, turn
+on `appendonly yes` on the queue Redis and keep the Dokploy volume backup for
+its data volume. For Dokploy, open **Settings → Backups** in Dokploy and point
+it at the same bucket under the prefix you set in `BACKUP_DOKPLOY_S3_PREFIX`
+(for example `dokploy/`).
+
+### Alerts that could not be sent
+
+An alert that passes the dedupe and rate limit but cannot reach ntfy (ntfy
+down, a network error) is queued in Redis (`ops-alert:queue`, at most 200;
+in process memory without Redis). The `ops-alert-retry` job (every 5 min)
+sends the waiting ones again with a "Delayed" note, oldest first. An alert
+that still fails after 6 attempts, or is a day old, is dropped and logged as
+`ops_alert_dropped`: search the logs for it after an ntfy outage.
+
 ## 3. Restore drill (quarterly, and after any change to the backup set-up)
 
 Record the start time when you begin step 1 and the finish time when step 6
@@ -99,5 +124,37 @@ before the next drill.
 
 Same steps as the drill, restoring into a new database, then point
 `DATABASE_URL` of the web and worker apps at it and redeploy. Keep the broken
-database until the incident review is done. A single-tenant restore (copying
-one tenant's rows back from a restored copy) is not automated yet.
+database until the incident review is done. For one workspace only, use the
+tenant-level restore below instead.
+
+## 5. Tenant-level restore (one workspace, e.g. a station deleted by mistake)
+
+1. Restore the newest backup from before the mistake into a scratch database,
+   as in drill steps 1 to 4 (same migrations as live).
+2. Set `RESTORE_DRILL_DATABASE_URL` to the scratch database on the **web** app
+   (read only is enough for the preview; the copy reads only from it).
+3. **Preview** (console staff with `platform.settings:write`):
+   `POST /api/platform/operations/tenant-restore/preview` with
+   `{ "tenantId": "<id>", "tables": ["stations", "tanks"] }` (leave `tables`
+   out to scan every table with a `tenantId` column). For each table it shows
+   the workspace's rows in the backup and in live, and up to 50 ids that are
+   only in the backup. Tables over 20,000 rows are marked `truncated`: name
+   them alone, or work in smaller id batches.
+4. **Copy back**, parents first (for a station: `stations`, then `tanks`,
+   `pumps`, `nozzles`, then the day and stock tables):
+   `POST /api/platform/operations/tenant-restore/copy` with
+   `{ "tenantId": "<id>", "table": "stations", "ids": ["…"], "reason": "…" }`,
+   at most 500 ids per call. Only rows whose `tenantId` is that workspace's
+   are read; rows live still has are left alone, so a repeat changes
+   nothing. A foreign key error means a parent row is still missing: copy it
+   first.
+5. Child tables without a `tenantId` column (see `UNSCOPED_CHILDREN` in
+   `lib/db/scoped-models.ts`) are not covered; copy them with SQL against the
+   two databases, filtered by the parent ids you restored.
+6. Check the workspace's screens, then unset `RESTORE_DRILL_DATABASE_URL` and
+   drop the scratch database. Both calls are in the platform audit log
+   (`ops.tenant_restore.preview` / `ops.tenant_restore.copy`, with the ids).
+
+Ledger rows (`journals`, `journal_lines`) can be copied back like any other,
+but prefer re-running the source sync (station day, payment) when one
+exists: it posts with today's rules and keeps the trail.

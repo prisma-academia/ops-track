@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useConfirm } from "@/components/ds";
+import { toast } from "sonner";
 
 interface ClientDetailProps {
   client: any;
@@ -142,7 +143,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
     if (!(await confirm({ title: "Remove this vehicle?", description: "If it has history it is deactivated instead of deleted.", confirmLabel: "Remove vehicle", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/vehicles/${vehicleId}`);
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
     setClient((prev: any) => ({
@@ -183,7 +184,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
     if (!(await confirm({ title: "Remove this driver?", description: "If they have history they are deactivated instead of deleted.", confirmLabel: "Remove driver", destructive: true }))) return;
     const res = await apiDelete(`/api/tenant/clients/${client.id}/drivers/${driverId}`);
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
     setClient((prev: any) => ({
@@ -202,7 +203,7 @@ export function ClientDetailManager({ client: initialClient, allStations }: Clie
     setSavingStations(false);
 
     if (res.error) {
-      alert(res.error.message);
+      toast.error(res.error.message);
       return;
     }
 

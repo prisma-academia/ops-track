@@ -47,9 +47,9 @@ export async function periodChecklist(tenantId: string, period: string, timeZone
     prisma.bankStatementLine.count({ where: { tenantId, status: "UNMATCHED", valueDate: monthDates } }),
   ]);
   return [
-    { key: "station_days", label: "Station days approved", open: days, href: "/admin/station/day-review" },
-    { key: "trips", label: "Trips settled (none still in transit)", open: trips, href: "/admin/transports" },
-    { key: "expenses", label: "Expenses decided", open: expenses, href: "/admin/station/expenses" },
+    { key: "station_days", label: "Station days approved", open: days, href: "/admin/command/approvals" },
+    { key: "trips", label: "Trips settled (none still in transit)", open: trips, href: "/admin/fleet/transports" },
+    { key: "expenses", label: "Expenses decided", open: expenses, href: "/admin/finance/expenses" },
     { key: "cash", label: "Cash drops and lodgements confirmed", open: cash, href: "/admin/station" },
     { key: "bank", label: "Bank statements reconciled", open: bank, href: "/admin/finance/bank-reconciliation" },
   ];

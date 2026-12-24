@@ -170,6 +170,6 @@ export async function POST(request: Request) {
     }).catch(() => null);
     return ok({ redirectUrl: code ? `${urls.tenant(body.slug, "/admin/auth/handoff")}#code=${code}` : loginUrl });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

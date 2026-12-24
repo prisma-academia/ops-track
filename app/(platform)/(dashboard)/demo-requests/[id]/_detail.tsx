@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { CalendarCheck, XCircle, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 
 const STATUS_OPTIONS = ["PENDING","CONTACTED","NEGOTIATING","CONVERTED","LOST"] as const;
 type DemoStatus = (typeof STATUS_OPTIONS)[number];
@@ -54,7 +55,7 @@ export function DemoRequestDetail(props: Props) {
     setSaving(true);
     const res = await apiPatch(`/api/platform/demo-requests/${props.id}`, patch);
     setSaving(false);
-    if (res.error) { alert(res.error.message); return; }
+    if (res.error) { toast.error(res.error.message); return; }
   }
 
   function handleStatusChange(s: DemoStatus) {

@@ -98,6 +98,6 @@ export async function POST(request: Request) {
 
     return ok({ step: "otp" as const });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

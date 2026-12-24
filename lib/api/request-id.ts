@@ -16,6 +16,15 @@ export function enterRequestId(id: string | null | undefined): void {
   if (id && VALID.test(id)) store.enterWith(id);
 }
 
+/**
+ * The id proxy.ts put on `req` (`x-request-id`), or null. For public
+ * handlers that run no auth guard, so nothing bound one (ARCH-002).
+ */
+export function requestIdOf(req: Request | null | undefined): string | null {
+  const id = req?.headers.get("x-request-id");
+  return id && VALID.test(id) ? id : null;
+}
+
 /** The bound request id, or null. */
 export function currentRequestId(): string | null {
   return store.getStore() ?? null;

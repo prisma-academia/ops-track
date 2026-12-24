@@ -220,6 +220,6 @@ export async function POST(request: Request) {
 
     throw new DomainError(400, "invalid_token", "This link is invalid.");
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

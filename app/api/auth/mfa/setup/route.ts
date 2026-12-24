@@ -13,6 +13,6 @@ export async function POST(request: Request) {
     const actor = await requirePlatformActor(undefined, { allowMfaEnrolment: true }); // CON-001
     return ok(await startMfaSetup(actor.userId));
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

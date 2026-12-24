@@ -40,6 +40,6 @@ export async function GET(request: Request) {
     }));
     return ok({ tenants });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

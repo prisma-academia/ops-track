@@ -19,7 +19,7 @@ import { draftCycleInvoices, markOverdueInvoices } from "@/lib/commercial/invoic
 import { runCollections } from "@/lib/commercial/collections";
 import { applyAllWalletCredit } from "@/lib/commercial/client-credit";
 import { retryFailedEInvoices } from "@/lib/tax/einvoice/service";
-import { backupCheckConfigured, runBackupFreshnessCheck } from "@/lib/ops/backups";
+import { backupCheckConfigured, dokployBackupCheckConfigured, runBackupFreshnessCheck, runDokployBackupCheck } from "@/lib/ops/backups";
 import { runBroadcasts } from "@/lib/comms/broadcast-sender";
 import { sendDeletionWarnings } from "@/lib/billing/follow-ups";
 import { runQueuedExports } from "@/lib/tenant/export";
@@ -37,6 +37,9 @@ import { expireStaleApprovals } from "@/lib/commercial/fill-approval";
 import { restoreDrillCheckConfigured, runRestoreDrillCheck } from "@/lib/ops/restore-drill";
 import { reviewPromises } from "@/lib/finance/collection-notes";
 import { sendDueAccountingExports } from "@/lib/finance/export-schedule";
+import { drainOpsAlertQueue, opsAlertsConfigured } from "@/lib/ops/alerts";
+import { checkOutboxLag } from "@/lib/ops/outbox";
+import { redisPersistenceCheckConfigured, runRedisPersistenceCheck } from "@/lib/ops/redis-persistence";
 
 /**
  * ARCH-006: scheduled jobs run by the worker (times in JOBS_TZ, default
@@ -108,4 +111,12 @@ export const JOBS: Job[] = [
   { name: "collection-promises", schedule: { kind: "daily", at: "05:20" }, run: (now) => reviewPromises(now) },
   // FIN-010: last month's books e-mailed to the accountant on each workspace's chosen day (once per month).
   { name: "accounting-export-email", schedule: { kind: "daily", at: "06:40" }, run: (now) => sendDueAccountingExports(now) },
+  // OPS-008 (15 §14): alerts that could not reach the alert channel are sent again (late, not lost).
+  { name: "ops-alert-retry", schedule: { kind: "every", minutes: 5 }, enabled: opsAlertsConfigured, run: () => drainOpsAlertQueue() },
+  // OPS-008 (15 §12 row 2): the queue Redis keeps its jobs on disk (AOF / snapshots); P2 alert otherwise.
+  { name: "redis-persistence", schedule: { kind: "daily", at: "09:05" }, enabled: redisPersistenceCheckConfigured, run: (now) => runRedisPersistenceCheck(now) },
+  // OPS-008 (15 §12 row 4): Dokploy's own backup is fresh (only when BACKUP_DOKPLOY_S3_PREFIX is set).
+  { name: "dokploy-backup-freshness", schedule: { kind: "daily", at: "09:10" }, enabled: dokployBackupCheckConfigured, run: (now) => runDokployBackupCheck(now) },
+  // PERF-002: outbox lag (oldest due event) as the job result; P2 alert past 10 min.
+  { name: "outbox-lag", schedule: { kind: "every", minutes: 5 }, run: (now) => checkOutboxLag(now) },
 ];

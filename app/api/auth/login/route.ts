@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     }
     throw new DomainError(404, "not_found", "Unknown context.");
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }
 

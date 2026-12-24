@@ -9,7 +9,7 @@ import { MoneyParseError } from "@/lib/shared/money";
 import { TemplateRenderError } from "@/lib/shared/message-template";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { DomainError } from "./domain-error";
-import { currentRequestId } from "./request-id";
+import { currentRequestId, requestIdOf } from "./request-id";
 import type { ErrorCode } from "./error-catalogue";
 
 type Mapped = { status: number; code: ErrorCode; message: string };
@@ -82,9 +82,11 @@ export function describeError(err: unknown, requestId?: string | null): { status
  * An error as the `{ data: null, error }` envelope. `defineRoute` passes the
  * request id, which goes into the body too. Callers that pass none (legacy
  * handlers) get the one bound for the request when an auth guard ran (ARCH-002).
+ * Public handlers with no guard pass their `Request`, so an error thrown
+ * before any guard ran still carries the id proxy.ts put on the request.
  */
-export function handleError(err: unknown, requestId?: string | null) {
-  const id = requestId ?? currentRequestId();
+export function handleError(err: unknown, requestId?: string | Request | null) {
+  const id = (typeof requestId === "string" ? requestId : requestIdOf(requestId)) ?? currentRequestId();
   const e = describeError(err, id);
   return fail(e.status, e.code, e.message, id);
 }

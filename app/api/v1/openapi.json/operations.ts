@@ -389,6 +389,8 @@ import * as consoleBillingInvoicePdf from "@/app/api/platform/billing/invoices/[
 import * as tenantBillingCoupon from "@/app/api/tenant/billing/coupon/route";
 import * as tenantUserOpenWork from "@/app/api/tenant/users/[id]/open-work/route";
 import * as consoleStaffRoleDrift from "@/app/api/platform/users/role-drift/route";
+import * as opsTenantRestorePreview from "@/app/api/platform/operations/tenant-restore/preview/route";
+import * as opsTenantRestoreCopy from "@/app/api/platform/operations/tenant-restore/copy/route";
 
 /**
  * ARCH-008: the operations published in /api/v1. A route joins when it is
@@ -892,4 +894,6 @@ export const V1_OPERATIONS: Operation[] = [
   { method: "POST", path: "/tenant/billing/coupon", tag: "Workspace", summary: "Owner applies a coupon code to the next plan invoice", spec: tenantBillingCoupon.POST.spec },
   { method: "GET", path: "/tenant/users/[id]/open-work", tag: "Workspace", summary: "Open exceptions, reviews and approval links a staff member holds, and who can take them over (ID-006)", spec: tenantUserOpenWork.GET.spec },
   { method: "GET", path: "/platform/users/role-drift", tag: "Console", summary: "Console staff whose permissions differ from the role or template they were given (ID-007)", spec: consoleStaffRoleDrift.GET.spec },
+  { method: "POST", path: "/platform/operations/tenant-restore/preview", tag: "Console", summary: "Tenant-level restore, step 1: a workspace's rows in the restored backup copy that live no longer has, per table (OPS-008)", spec: opsTenantRestorePreview.POST.spec },
+  { method: "POST", path: "/platform/operations/tenant-restore/copy", tag: "Console", summary: "Tenant-level restore, step 2: copy chosen rows of one table from the backup copy back into live (OPS-008)", spec: opsTenantRestoreCopy.POST.spec },
 ];

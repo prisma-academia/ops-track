@@ -7,6 +7,7 @@ import { apiDelete } from "@/lib/client/api";
 import { prependUnique } from "./client-dashboard-model";
 import { DriverModal, TopUpModal, VehicleModal } from "./client-dashboard-modals";
 import { useConfirm } from "@/components/ds";
+import { toast } from "sonner";
 
 export type FleetModal = "top-up" | "vehicle" | "driver";
 
@@ -62,14 +63,14 @@ export function FleetProvider({
       if (!(await confirm({ title: "Remove this vehicle from your fleet?", description: "Drivers can no longer fuel it on your account.", confirmLabel: "Remove vehicle", destructive: true }))) return;
       const res = await apiDelete(`/api/client/vehicles/${vehicleId}`);
       if (!res.error) setVehicles(vehicles.filter((v) => v.id !== vehicleId));
-      else alert(res.error.message);
+      else toast.error(res.error.message);
     },
     removeDriver: async (driverId) => {
       if (!canManage) return;
       if (!(await confirm({ title: "Remove this driver from your account?", description: "They can no longer fuel on your account.", confirmLabel: "Remove driver", destructive: true }))) return;
       const res = await apiDelete(`/api/client/drivers/${driverId}`);
       if (!res.error) setDrivers(drivers.filter((d) => d.id !== driverId));
-      else alert(res.error.message);
+      else toast.error(res.error.message);
     },
   };
 

@@ -454,6 +454,9 @@ export const ERROR_CATALOGUE = {
   // CON-004 (follow-up): owner enters a coupon code on Billing (unknown or archived; needs support to apply).
   coupon_not_found: 404,
   coupon_needs_support: 409,
+  // OPS-008: tenant-level restore from a restored backup copy
+  restore_source_unconfigured: 409,
+  restore_table_unknown: 400,
 } as const satisfies Record<string, number>;
 
 /** Reasons `verifyOtp` reports; surfaced as `otp_<reason>` (401). */

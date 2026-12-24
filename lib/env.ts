@@ -94,6 +94,12 @@ const schema = z.object({
   BACKUP_S3_REGION: z.string().min(1).optional(),
   BACKUP_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   BACKUP_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /**
+   * OPS-008 (`15` §12 row 4): folder of Dokploy's own self-backup (its
+   * database and /etc/dokploy) in the same bucket. When set, the worker checks
+   * it is fresh too (`dokploy-backup-freshness`).
+   */
+  BACKUP_DOKPLOY_S3_PREFIX: z.string().min(1).optional(),
   /** Alert when the newest backup is older than this (`15` §12: 26 h for a daily backup). */
   BACKUP_MAX_AGE_HOURS: z.coerce.number().positive().max(24 * 30).default(26),
   /** A backup smaller than this is treated as broken (an empty or failed dump). */

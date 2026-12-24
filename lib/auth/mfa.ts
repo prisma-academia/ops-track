@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/db/client";
+import { records } from "@/lib/db/repositories/records";
 import { DomainError } from "@/lib/api/errors";
 import { open, seal } from "@/lib/crypto/secret-box";
 import { matchTotp, newTotpSecret, otpauthUri } from "./totp";
@@ -27,7 +28,7 @@ async function read(who: MfaSubject): Promise<MfaRow> {
   const s = subject(who);
   const u = s.type === "PLATFORM"
     ? await prisma.platformUser.findUnique({ where: { id: s.id }, select: mfaSelect })
-    : await prisma.tenantUser.findUnique({ where: { id: s.id }, select: mfaSelect });
+    : await records.tenantUser(s.id, mfaSelect);
   if (!u) throw new DomainError(404, "not_found", "User not found.");
   return u;
 }

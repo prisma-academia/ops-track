@@ -13,3 +13,4 @@ export { TileBoundary } from "./tile-boundary";
 export { useDraft, type Draft } from "./use-draft";
 export { DraftNotice } from "./draft-notice";
 export { ChartFigure, type ChartColumn } from "./chart-figure";
+export { SearchSelect, type SearchSelectOption } from "./search-select";

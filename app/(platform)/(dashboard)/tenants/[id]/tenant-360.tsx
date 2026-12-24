@@ -16,7 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { useConfirm } from "@/components/ds";
+import { ReasonDialog, useConfirm } from "@/components/ds";
 import { TenantBillingActions } from "./billing-actions";
 
 /**
@@ -451,33 +451,40 @@ export function ApprovalsCard({ approvals, viewerId, canWrite, showTenant = fals
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, confirmDialog] = useConfirm();
+  // UX-002: the reject note comes from ReasonDialog, not window.prompt.
+  const [rejecting, setRejecting] = useState<Approval | null>(null);
 
-  async function decide(a: Approval, decision: "approve" | "reject" | "cancel") {
-    let note: string | undefined;
-    if (decision === "reject") {
-      const r = window.prompt("Why are you rejecting this request?");
-      if (r === null) return;
-      if (!r.trim()) {
-        toast.error("A note is required to reject.");
-        return;
-      }
-      note = r.trim();
+  async function decide(a: Approval, decision: "approve" | "reject" | "cancel", note?: string): Promise<boolean> {
+    if (decision === "reject" && !note) {
+      setRejecting(a);
+      return false;
     }
-    if (decision === "approve" && !(await confirm({ title: `Approve "${a.label}"${a.tenantName ? ` for ${a.tenantName}` : ""}?`, description: "It runs at once.", confirmLabel: "Approve" }))) return;
+    if (decision === "approve" && !(await confirm({ title: `Approve "${a.label}"${a.tenantName ? ` for ${a.tenantName}` : ""}?`, description: "It runs at once.", confirmLabel: "Approve" }))) return false;
     setBusy(a.id);
     const res = await apiPost(`/api/platform/approvals/${a.id}`, { decision, note });
     setBusy(null);
     if (res.error) {
       toast.error(res.error.message);
-      return;
+      return false;
     }
     toast.success(decision === "approve" ? "Approved and carried out." : decision === "reject" ? "Rejected." : "Withdrawn.");
     router.refresh();
+    return true;
   }
 
   return (
     <Card>
       {confirmDialog}
+      <ReasonDialog
+        open={rejecting !== null}
+        onOpenChange={(o) => {
+          if (!o) setRejecting(null);
+        }}
+        title={rejecting ? `Reject "${rejecting.label}"?` : "Reject request"}
+        description="The person who asked sees this note. It is audited."
+        confirmLabel="Reject"
+        onConfirm={async (reason) => (rejecting ? decide(rejecting, "reject", reason) : false)}
+      />
       <CardHeader className="border-b border-border/40 pb-3">
         <CardTitle className="text-sm font-semibold">Approval requests</CardTitle>
         <CardDescription className="text-xs">Destructive actions need a second staff member. Requests expire after 72 hours.</CardDescription>

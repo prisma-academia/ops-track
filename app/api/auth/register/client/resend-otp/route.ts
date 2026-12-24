@@ -47,6 +47,6 @@ export async function POST(request: Request) {
     }
     return ok({ sent: true });
   } catch (e) {
-    return handleError(e);
+    return handleError(e, request);
   }
 }

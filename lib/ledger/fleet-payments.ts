@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf } from "@/lib/shared/time";
@@ -22,10 +23,7 @@ import { supplierPrepayment, transporterPaid } from "./posting-rules";
 const key = (transactionId: string) => `fleet-payment:${transactionId}`;
 
 export async function syncFleetPayment(transactionId: string) {
-  const t = await prisma.transaction.findUnique({
-    where: { id: transactionId },
-    select: { id: true, tenantId: true, type: true, category: true, amount: true, paymentMethod: true, supplierId: true, transporterId: true, transportId: true, orderId: true, reference: true, createdAt: true },
-  });
+  const t = await ledgerSourcesRepo().transaction(transactionId);
   if (!t || t.type !== "OUTFLOW" || !money(String(t.amount)).gt(0)) return null;
   if (!t.paymentMethod || t.paymentMethod === "DEPOSIT") return null;
   const paidFrom = t.paymentMethod === "CASH" ? "cash" as const : "bank" as const;

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { buildCostBook, type StationPnlSaleInput } from "@/lib/station/pnl";
 import { money, moneyString, quantity, ZERO_MONEY, type Money } from "@/lib/shared/money";
@@ -65,7 +66,7 @@ export function salesInputFrom(stationId: string, summary: DaySummary, costs: Ma
  * reverses the old journal (if still live) and posts the new figures.
  */
 export async function syncStationDay(dayId: string) {
-  const day = await prisma.stationDay.findUnique({ where: { id: dayId }, select: { id: true, tenantId: true, stationId: true, businessDate: true, status: true, approvedAt: true, summary: true, approvedById: true } });
+  const day = await ledgerSourcesRepo().stationDay(dayId);
   if (!day) return { posted: null, reversed: 0 };
   const approved = (POSTED_STATUSES as readonly string[]).includes(day.status) && !!day.approvedAt && !!day.summary;
   const key = approved ? `station-day:${day.id}:${day.approvedAt!.toISOString()}` : null;

@@ -2,6 +2,7 @@ import { DomainError } from "@/lib/api/domain-error";
 import { assertPeriodOpen } from "@/lib/finance/periods";
 import { FinanceService } from "@/lib/finance/finance-service";
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import type { ExpenseStatus } from "@/lib/generated/prisma/client";
 import type { PermissionKey, TenantActor } from "@/lib/auth/permissions";
 import { assertApproval } from "@/lib/auth/approvals";
@@ -55,7 +56,7 @@ export async function applyExpenseStatus(
     bankAccountId?: string | null;
   },
 ) {
-  const expense = await db.expense.findUnique({ where: { id: params.expenseId } });
+  const expense = await ledgerSourcesRepo(db).expense(params.expenseId);
   if (!expense || expense.tenantId !== params.tenantId) {
     throw new DomainError(404, "not_found", "Expense record not found.");
   }
@@ -119,7 +120,7 @@ export async function voidExpense(
 ) {
   const reason = input.reason.trim();
   if (reason.length < 3) throw new DomainError(400, "validation_error", "Give a reason for voiding the expense.");
-  const expense = await prisma.expense.findUnique({ where: { id: input.expenseId } });
+  const expense = await ledgerSourcesRepo().expense(input.expenseId);
   if (!expense || expense.tenantId !== actor.tenantId || (input.context && expense.context !== input.context)) {
     throw new DomainError(404, "not_found", "Expense record not found.");
   }
@@ -154,7 +155,7 @@ export async function voidExpense(
       });
     }
     await recordTransition(tx, { tenantId: actor.tenantId, aggregateType: "Expense", aggregateId: expense.id, action: "void", fromState: "APPROVED", toState: "VOIDED", actorId: actor.userId, reason });
-    return tx.expense.findUniqueOrThrow({ where: { id: expense.id } });
+    return tx.expense.findUniqueOrThrow({ where: { id: expense.id, tenantId: actor.tenantId } });
   });
 
   // DM-003: reverse the journal (idempotent; the ledger sync catches up if this fails).

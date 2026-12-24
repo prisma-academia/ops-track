@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ledgerSourcesRepo } from "@/lib/db/repositories/ledger-sources";
 import { logger } from "@/lib/logger";
 import { getTenantPolicy } from "@/lib/tenant/policy";
 import { businessDateOf, fromDbDate } from "@/lib/shared/time";
@@ -19,10 +20,7 @@ import { posSettled } from "./posting-rules";
  * cut-over are not posted: the opening balances don't carry them in 1150.
  */
 export async function syncPosSettlement(lineId: string) {
-  const line = await prisma.bankStatementLine.findUnique({
-    where: { id: lineId },
-    select: { id: true, tenantId: true, status: true, matchKind: true, matchDetail: true, matchedAt: true, matchedById: true, amount: true, valueDate: true },
-  });
+  const line = await ledgerSourcesRepo().bankStatementLine(lineId);
   if (!line) return { posted: null as string | null, reversed: 0 };
   const live = await prisma.journal.findMany({
     where: { tenantId: line.tenantId, sourceType: "PosSettlement", sourceId: line.id, status: "POSTED", reversalOfId: null },

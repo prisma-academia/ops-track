@@ -217,9 +217,6 @@ export default function HeaderV2({
               </kbd>
             </button>
           )}
-          <div className="hidden min-w-0 xl:block">
-            <HeaderBreadcrumb />
-          </div>
         </div>
 
         <div className="ml-auto flex items-center gap-3">

@@ -21,16 +21,22 @@ import type { TimeOfDaySales } from "@/components/charts/time-of-day-sales"
 
 const BUSINESS_TZ = "Africa/Lagos"
 
-function bucketForHour(hour: number): keyof TimeOfDaySales {
-  if (hour >= 5 && hour < 12) return "morning"
-  if (hour >= 12 && hour < 17) return "afternoon"
-  if (hour >= 17 && hour < 21) return "evening"
-  return "night"
-}
-
-function hourInBusinessTz(date: Date): number {
-  const h = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: BUSINESS_TZ }).format(date)
-  return Number(h)
+function dayKeyInBusinessTz(date: Date): keyof TimeOfDaySales {
+  const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: BUSINESS_TZ })
+    .format(date)
+    .toLowerCase()
+  switch (weekday) {
+    case "mon":
+    case "tue":
+    case "wed":
+    case "thu":
+    case "fri":
+    case "sat":
+    case "sun":
+      return weekday
+    default:
+      return "mon"
+  }
 }
 
 function calcChange(curr: number, prev: number): number {
@@ -248,10 +254,10 @@ async function DashboardDataContent({ tenantId, organizationId, fromDate, toDate
   }
   const heatmapData = [...heatByDay.entries()].map(([date, value]) => ({ date, value: Math.round(value) }));
 
-  // Time of day: revenue by hour the sale was recorded.
-  const timeOfDay: TimeOfDaySales = { morning: 0, afternoon: 0, evening: 0, night: 0 };
+  // Peak sales day: revenue by day of the week using the sale's log date.
+  const timeOfDay: TimeOfDaySales = { mon: 0, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, sun: 0 };
   for (const log of salesData) {
-    timeOfDay[bucketForHour(hourInBusinessTz(log.createdAt))] += Number(log.litersSold) * Number(log.pricePerLiter);
+    timeOfDay[dayKeyInBusinessTz(log.logDate)] += Number(log.litersSold) * Number(log.pricePerLiter);
   }
 
   const currentPnl = aggregateStationPnl(salesData, expensesDataList, waybillAllocations);

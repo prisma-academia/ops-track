@@ -167,15 +167,7 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
           <SalesHeatmapCard data={heatmapData} from={heatmapFrom} to={heatmapTo} />
         </RevealItem>
         <RevealItem standalone delay={0.54} className="h-full">
-          <TimeOfDaySalesCard
-            data={timeOfDay}
-            avgPerActiveDay={(() => {
-              const active = heatmapData.filter((d) => d.value > 0)
-              return active.length > 0
-                ? active.reduce((sum, d) => sum + d.value, 0) / active.length
-                : 0
-            })()}
-          />
+          <TimeOfDaySalesCard data={timeOfDay} />
         </RevealItem>
       </div>
     </div>

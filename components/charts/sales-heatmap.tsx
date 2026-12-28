@@ -60,6 +60,7 @@ export function SalesHeatmapCard({
       value: best ? formatDay(best.date) : "-",
       sub: best ? formatShortCurrency(best.value) : undefined,
     },
+    { label: "Avg / active day", value: formatShortCurrency(avg) },
   ]
 
   return (
@@ -76,7 +77,7 @@ export function SalesHeatmapCard({
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-5 px-6">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {stats.map((s) => (
             <div key={s.label} className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <p className="text-xs text-muted-foreground">{s.label}</p>

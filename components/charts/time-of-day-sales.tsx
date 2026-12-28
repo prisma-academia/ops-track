@@ -24,11 +24,9 @@ const DAYS = [
 
 export function TimeOfDaySalesCard({
   data,
-  avgPerActiveDay,
   className,
 }: {
   data: TimeOfDaySales
-  avgPerActiveDay?: number
   className?: string
 }) {
   const reduce = useReducedMotion()
@@ -50,21 +48,6 @@ export function TimeOfDaySalesCard({
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4 px-6">
-        {avgPerActiveDay !== undefined && (
-          <div className="flex items-center justify-between rounded-xl border border-border/60 bg-muted/20 p-3.5">
-            <div>
-              <p className="text-xs text-muted-foreground">Avg / active day</p>
-              <p className="text-base font-semibold tracking-tight tabular-nums">
-                {formatShortCurrency(avgPerActiveDay)}
-              </p>
-            </div>
-            {peak && (
-              <Badge variant="secondary" className="tabular-nums">
-                {peak.short} peak · {((data[peak.key] / total) * 100).toFixed(0)}%
-              </Badge>
-            )}
-          </div>
-        )}
         <div className="flex flex-1 flex-col justify-between gap-3">
           {DAYS.map((d, i) => {
             const value = data[d.key]

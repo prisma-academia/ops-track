@@ -130,7 +130,7 @@ function initialsOf(name?: string | null, email?: string | null) {
 function HeaderAvatar({ name, email }: { name?: string | null; email?: string | null }) {
   const seed = avatarSeed((name || email || "user").toLowerCase())
   return (
-    <div className="relative size-10 overflow-hidden rounded-full border bg-muted">
+    <div className="relative size-[46px] shrink-0 overflow-hidden rounded-full bg-muted ring-1 ring-black/5">
       <img
         src={`https://api.dicebear.com/9.x/glass/svg?seed=${seed}`}
         alt=""
@@ -144,7 +144,7 @@ function HeaderAvatar({ name, email }: { name?: string | null; email?: string | 
 }
 
 const headerCircleButtonClass =
-  "size-10 shrink-0 rounded-full border border-border bg-transparent shadow-none hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent"
+  "size-[46px] shrink-0 rounded-full border-0 bg-card shadow-xs hover:bg-card/80 dark:bg-background/60 dark:hover:bg-background"
 
 interface HeaderV2Props {
   user?: {
@@ -199,28 +199,30 @@ export default function HeaderV2({
   }
 
   return (
-    <header className="bg-card/95 backdrop-blur sticky top-0 z-50 w-full">
-      <div className="relative flex h-18 items-center justify-between border-b gap-4 px-4 sm:px-8">
+    <header className="sticky top-0 z-50 w-full px-4 pt-3 sm:px-8 sm:pt-4">
+      <div className="relative flex h-[70px] items-center justify-between gap-3.5 rounded-[26px] bg-muted/80 px-3.5 backdrop-blur dark:bg-card/90 sm:px-4.5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <SidebarTrigger className="cursor-pointer shrink-0"/>
-          <HeaderBreadcrumb />
-        </div>
-
-        <div className="flex items-center gap-3">
+          <SidebarTrigger className="size-10 shrink-0 cursor-pointer rounded-full bg-card text-foreground shadow-xs hover:bg-card/80 dark:bg-background/60 dark:hover:bg-background" />
           {onSearchClick && (
             <button
               type="button"
               onClick={onSearchClick}
               aria-label="Search pages"
-              className="hidden h-9 w-56 items-center md:flex gap-2 rounded-full border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground lg:flex lg:w-72"
+              className="hidden h-[46px] w-full max-w-[380px] items-center gap-3 rounded-full bg-card px-4 text-sm text-muted-foreground shadow-xs transition-colors hover:text-foreground dark:bg-background/60 md:flex"
             >
-              <Search className="size-4 shrink-0" />
+              <Search className="size-[18px] shrink-0 text-muted-foreground" />
               <span className="flex-1 truncate text-left">Search pages...</span>
-              <kbd className="pointer-events-none hidden h-5 select-none items-center gap-1 rounded border bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline-flex">
+              <kbd className="pointer-events-none hidden select-none items-center rounded-[7px] bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground sm:inline-flex">
                 {modKey}K
               </kbd>
             </button>
           )}
+          <div className="hidden min-w-0 xl:block">
+            <HeaderBreadcrumb />
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center gap-3">
           {onSearchClick && (
             <Button
               type="button"
@@ -254,9 +256,8 @@ export default function HeaderV2({
               >
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 flex h-2 w-2">
+                  <span className="absolute top-2.5 right-2.5 flex h-2 w-2 rounded-full bg-rose-500 ring-2 ring-card">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
                   </span>
                 )}
                 <span className="sr-only">Notifications</span>
@@ -334,9 +335,21 @@ export default function HeaderV2({
             trigger={
               <div
                 id="profile-dropdown-trigger"
-                className="rounded-full cursor-pointer hover:ring-2 hover:ring-primary/20 transition-all"
+                className="flex cursor-pointer items-center gap-3 rounded-full py-0.5 pl-0.5 pr-1.5 transition-all hover:bg-card/60 hover:ring-2 hover:ring-primary/15 sm:pr-3"
               >
                 <HeaderAvatar name={user?.name} email={user?.email} />
+                {(user?.name || user?.email) && (
+                  <div className="hidden max-w-[140px] flex-col text-left leading-tight sm:flex">
+                    <span className="truncate text-sm font-semibold text-foreground">
+                      {user?.name || user?.email?.split("@")[0]}
+                    </span>
+                    {user?.email && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {user.email}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             }
           />

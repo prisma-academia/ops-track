@@ -28,6 +28,13 @@
   --popover-foreground: oklch(0.18 0.012 240);
   --primary: oklch(0.62 0.14 175);
   --primary-foreground: oklch(0.985 0.005 175);
+  --primary-from: oklch(0.62 0.14 175);
+  --primary-to: oklch(0.42 0.11 175);
+  --primary-from-hover: oklch(0.68 0.14 175);
+  --primary-to-hover: oklch(0.48 0.12 175);
+  --primary-gradient: linear-gradient(180deg, var(--primary-from), var(--primary-to));
+  --primary-gradient-hover: linear-gradient(180deg, var(--primary-from-hover), var(--primary-to-hover));
+  --primary-hero-gradient: linear-gradient(135deg, oklch(0.48 0.12 175) 0%, oklch(0.32 0.09 175) 100%);
   --secondary: oklch(0.96 0.004 240);
   --secondary-foreground: oklch(0.18 0.012 240);
   --muted: oklch(0.96 0.004 240);
@@ -89,6 +96,13 @@
   --popover-foreground: oklch(0.94 0.004 240);
   --primary: oklch(0.78 0.15 175);
   --primary-foreground: oklch(0.14 0.02 175);
+  --primary-from: oklch(0.78 0.15 175);
+  --primary-to: oklch(0.58 0.13 175);
+  --primary-from-hover: oklch(0.82 0.15 175);
+  --primary-to-hover: oklch(0.64 0.14 175);
+  --primary-gradient: linear-gradient(180deg, var(--primary-from), var(--primary-to));
+  --primary-gradient-hover: linear-gradient(180deg, var(--primary-from-hover), var(--primary-to-hover));
+  --primary-hero-gradient: linear-gradient(135deg, oklch(0.64 0.14 175) 0%, oklch(0.42 0.11 175) 100%);
   --secondary: oklch(0.26 0.012 240);
   --secondary-foreground: oklch(0.94 0.004 240);
   --muted: oklch(0.24 0.012 240);
@@ -137,6 +151,9 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --background-image-primary-gradient: var(--primary-gradient);
+  --background-image-primary-gradient-hover: var(--primary-gradient-hover);
+  --background-image-primary-hero-gradient: var(--primary-hero-gradient);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

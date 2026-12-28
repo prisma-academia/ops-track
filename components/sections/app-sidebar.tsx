@@ -85,7 +85,7 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
   return (
     <Sidebar
       variant="floating"
-      className="h-full p-3 pr-0 [&_[data-slot=sidebar-inner]]:h-full [&_[data-slot=sidebar-inner]]:rounded-[26px] [&_[data-slot=sidebar-inner]]:border-0 [&_[data-slot=sidebar-inner]]:shadow-sm"
+      className="h-full p-0 [&_[data-slot=sidebar-inner]]:h-full [&_[data-slot=sidebar-inner]]:rounded-none [&_[data-slot=sidebar-inner]]:rounded-r-[26px] [&_[data-slot=sidebar-inner]]:border-0 [&_[data-slot=sidebar-inner]]:shadow-sm"
     >
       <div className="flex flex-col gap-4">
         {/* ---------------- Header ---------------- */}

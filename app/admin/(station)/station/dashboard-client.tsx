@@ -161,13 +161,21 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
         </RevealItem>
       </div>
 
-      {/* Row 3: sales heatmap (left) + peak sales time (right) */}
+      {/* Row 3: sales heatmap (left) + peak sales day (right) */}
       <div className="grid gap-6 lg:grid-cols-3 items-stretch">
         <RevealItem standalone delay={0.46} className="lg:col-span-2 h-full">
           <SalesHeatmapCard data={heatmapData} from={heatmapFrom} to={heatmapTo} />
         </RevealItem>
         <RevealItem standalone delay={0.54} className="h-full">
-          <TimeOfDaySalesCard data={timeOfDay} />
+          <TimeOfDaySalesCard
+            data={timeOfDay}
+            avgPerActiveDay={(() => {
+              const active = heatmapData.filter((d) => d.value > 0)
+              return active.length > 0
+                ? active.reduce((sum, d) => sum + d.value, 0) / active.length
+                : 0
+            })()}
+          />
         </RevealItem>
       </div>
     </div>

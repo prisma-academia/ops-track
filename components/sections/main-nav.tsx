@@ -363,11 +363,11 @@ function NavIconBadge({
         isSubItem ? "size-6" : "size-9",
         isActive
           ? isSubItem
-            ? "bg-white text-primary dark:text-primary-foreground shadow-xs border border-black/5"
-            : "bg-white text-primary dark:text-primary-foreground shadow-sm"
+            ? "bg-transparent border border-foreground/30 text-foreground"
+            : "bg-transparent border border-white/40 text-white"
           : isSubItem
-            ? "bg-white/90 text-sidebar shadow-xs group-hover/menu-sub-item:bg-white"
-            : "bg-white/90 text-sidebar shadow-xs group-hover/menu-button:bg-white",
+            ? "bg-sidebar-accent/60 text-sidebar-foreground/70 border border-sidebar-border/50 group-hover/menu-sub-item:bg-sidebar-accent group-hover/menu-sub-item:text-sidebar-foreground"
+            : "bg-sidebar-accent/60 text-sidebar-foreground/75 border border-sidebar-border/60 group-hover/menu-button:bg-sidebar-accent group-hover/menu-button:text-sidebar-foreground",
         className
       )}
     >

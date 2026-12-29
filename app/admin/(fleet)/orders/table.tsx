@@ -20,10 +20,9 @@ import {
   ProEntityCell,
   ProLedgerTable,
   ProMetricCell,
-  ProProgressCell,
+  ProSignalProgress,
   ProStatusBadge,
   type ProBadgeTone,
-  type ProProgressSegment,
 } from "@/components/pro-table";
 import { cn } from "@/lib/utils";
 
@@ -366,18 +365,16 @@ const columns: ColumnDef<OrderRow>[] = [
   },
   {
     accessorKey: "litersOrdered",
-    header: "Volume & Lifted",
+    header: "Lifted",
     cell: ({ row }) => {
-      const { litersOrdered, litersLifted, litersRemaining, fulfillmentProgress, status } =
+      const { litersOrdered, litersLifted, litersRemaining, fulfillmentProgress } =
         row.original;
-      const liftNote =
-        litersRemaining > 0
-          ? `${formatLiters(litersRemaining)} left to lift`
-          : "Fully lifted";
       const barClass =
         fulfillmentProgress >= 100
           ? "bg-emerald-500"
-          : orderStatusMeta(status).bar;
+          : fulfillmentProgress >= 50
+            ? "bg-amber-500"
+            : "bg-orange-500";
 
       return (
         <OrderVolumeBarTooltip
@@ -393,11 +390,10 @@ const columns: ColumnDef<OrderRow>[] = [
             { label: "Lift progress", value: `${fulfillmentProgress}%`, tone: "muted" },
           ]}
         >
-          <ProProgressCell
-            value={formatLiters(litersOrdered)}
+          <ProSignalProgress
             percent={fulfillmentProgress}
-            barClassName={barClass}
-            footnote={liftNote}
+            valueLabel={formatLiters(litersOrdered)}
+            activeBarClassName={barClass}
           />
         </OrderVolumeBarTooltip>
       );
@@ -413,23 +409,13 @@ const columns: ColumnDef<OrderRow>[] = [
         litersLost,
         soldRemaining,
         soldProgress,
-        lossProgress,
-        remainingToSellProgress,
       } = row.original;
-      const footnote = soldVolumeFootnote(litersSold, litersLost, soldRemaining);
-      const segments: ProProgressSegment[] = [];
-      if (soldProgress > 0) {
-        segments.push({ percent: soldProgress, className: "bg-emerald-500" });
-      }
-      if (lossProgress > 0) {
-        segments.push({ percent: lossProgress, className: "bg-rose-600 dark:bg-rose-500" });
-      }
-      if (remainingToSellProgress > 0) {
-        segments.push({
-          percent: remainingToSellProgress,
-          className: "bg-stone-300/80 dark:bg-stone-600/80",
-        });
-      }
+      const barClass =
+        soldProgress >= 100
+          ? "bg-emerald-500"
+          : litersLost > 0
+            ? "bg-rose-500"
+            : "bg-teal-500";
 
       const soldTooltipLines: VolumeTooltipLine[] = [
         { label: "Ordered", value: formatLiters(litersOrdered) },
@@ -449,12 +435,10 @@ const columns: ColumnDef<OrderRow>[] = [
 
       return (
         <OrderVolumeBarTooltip title="Sales volume" lines={soldTooltipLines}>
-          <ProProgressCell
-            value={formatLiters(litersSold)}
+          <ProSignalProgress
             percent={soldProgress}
-            segments={segments}
-            footnote={footnote.text}
-            footnoteClassName={footnote.className}
+            valueLabel={formatLiters(litersSold)}
+            activeBarClassName={barClass}
           />
         </OrderVolumeBarTooltip>
       );

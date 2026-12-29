@@ -2,6 +2,7 @@ export {
   ProStatusBadge,
   ProEntityCell,
   ProProgressCell,
+  ProSignalProgress,
   ProMetricCell,
   ProCountPill,
   ProDateCell,
@@ -15,3 +16,7 @@ export {
   type ProLedgerTableProps,
   type ProLedgerServerPagination,
 } from "./pro-ledger-table";
+export {
+  ProStatsBreakdown,
+  type ProBreakdownSegment,
+} from "./pro-stats-breakdown";

@@ -179,6 +179,50 @@ export function ProProgressCell({
   );
 }
 
+export function ProSignalProgress({
+  percent,
+  valueLabel,
+  activeBarClassName = "bg-amber-500",
+  inactiveBarClassName = "bg-muted-foreground/20",
+  className,
+}: {
+  percent: number;
+  valueLabel?: string;
+  activeBarClassName?: string;
+  inactiveBarClassName?: string;
+  className?: string;
+}) {
+  const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+  const totalBars = 5;
+  const filledBars = clamped === 0 ? 0 : Math.min(totalBars, Math.ceil((clamped / 100) * totalBars));
+  const heights = [6, 8, 10, 12, 14];
+
+  return (
+    <div className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
+      <div className="flex items-end gap-[2.5px] h-[14px]" aria-hidden>
+        {heights.map((h, i) => (
+          <span
+            key={i}
+            className={cn(
+              "w-[3.5px] rounded-full transition-colors",
+              i < filledBars ? activeBarClassName : inactiveBarClassName
+            )}
+            style={{ height: h }}
+          />
+        ))}
+      </div>
+      <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+        {clamped}%
+      </span>
+      {valueLabel && (
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          {valueLabel}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ProMetricCell({
   value,
   sublabel,

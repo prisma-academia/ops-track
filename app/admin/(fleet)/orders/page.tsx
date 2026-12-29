@@ -5,8 +5,7 @@ import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { OrdersTable } from "./table";
 import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ProStatsGrid, type ProStatItem } from "@/components/pro-table";
-import { Droplet, Clock, CheckCircle2, Layers } from "lucide-react";
+import { ProStatsBreakdown, type ProBreakdownSegment } from "@/components/pro-table";
 import {
   soldVolumeBreakdown,
   sumLitersSoldFromTransports,
@@ -150,59 +149,43 @@ export default async function OrdersPage({
 
   const totalOrdersCount = allOrdersSummary.length;
   const totalLifted = Math.max(0, totalVolume - totalRemaining);
-  const liftedPct = totalVolume > 0 ? Math.round((totalLifted / totalVolume) * 100) : 0;
-  const remainingPct = totalVolume > 0 ? Math.round((totalRemaining / totalVolume) * 100) : 0;
-  const pendingPct = totalOrdersCount > 0 ? Math.round((pendingOrders / totalOrdersCount) * 100) : 0;
-  const activePct = totalOrdersCount > 0 ? Math.round((activeOrders / totalOrdersCount) * 100) : 0;
-  const completedPct = totalOrdersCount > 0 ? Math.round((completedOrders / totalOrdersCount) * 100) : 0;
+  const liftedPct = totalVolume > 0 ? (totalLifted / totalVolume) * 100 : 0;
+  const remainingPct = totalVolume > 0 ? (totalRemaining / totalVolume) * 100 : 0;
+  const pendingPct = totalOrdersCount > 0 ? (pendingOrders / totalOrdersCount) * 100 : 0;
+  const completedPct = totalOrdersCount > 0 ? (completedOrders / totalOrdersCount) * 100 : 0;
 
-  const statItems: ProStatItem[] = [
+  const breakdownSegments: ProBreakdownSegment[] = [
     {
-      title: "Total Volume",
-      value: `${totalVolume.toLocaleString()} L`,
-      subtext: `${liftedPct}% lifted · ${totalOrdersCount} orders`,
-      tooltip: `${totalVolume.toLocaleString()} Liters ordered (${totalLifted.toLocaleString()} L lifted)`,
-      icon: <Droplet className="size-4" />,
-      progress: liftedPct,
-      featured: true,
+      key: "lifted",
+      label: "Volume lifted",
+      percent: liftedPct,
+      valueLabel: `${totalLifted.toLocaleString()} L`,
+      colorClass: "bg-teal-600 dark:bg-teal-500",
+      tooltip: `${totalLifted.toLocaleString()} L lifted out of ${totalVolume.toLocaleString()} L ordered`,
     },
     {
-      title: "Remaining",
-      value: `${totalRemaining.toLocaleString()} L`,
-      subtext: `${remainingPct}% left to lift`,
-      tooltip: `${totalRemaining.toLocaleString()} Liters remaining to be lifted`,
-      icon: <Droplet className="size-4" />,
-      iconWrapClassName: "bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-400",
-      progress: remainingPct,
-      progressClassName: "bg-rose-500",
+      key: "remaining",
+      label: "Remaining to lift",
+      percent: remainingPct,
+      valueLabel: `${totalRemaining.toLocaleString()} L`,
+      colorClass: "bg-orange-500 dark:bg-orange-400",
+      tooltip: `${totalRemaining.toLocaleString()} L remaining to be lifted`,
     },
     {
-      title: "Pending",
-      value: pendingOrders.toString(),
-      subtext: `${pendingVolume.toLocaleString()} L awaiting`,
-      tooltip: `${pendingOrders} Pending Orders (${pendingVolume.toLocaleString()} L)`,
-      icon: <Clock className="size-4" />,
-      iconWrapClassName: "bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20 dark:text-amber-400",
-      progress: pendingPct,
-      progressClassName: "bg-amber-500",
+      key: "pending",
+      label: "Pending orders",
+      percent: pendingPct,
+      valueLabel: `${pendingOrders} (${pendingVolume.toLocaleString()} L)`,
+      colorClass: "bg-amber-400 dark:bg-amber-400",
+      tooltip: `${pendingOrders} pending orders totaling ${pendingVolume.toLocaleString()} L`,
     },
     {
-      title: "Active Orders",
-      value: activeOrders.toString(),
-      subtext: `${activePct}% of all orders`,
-      icon: <Layers className="size-4" />,
-      iconWrapClassName: "bg-indigo-500/10 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-400",
-      progress: activePct,
-      progressClassName: "bg-indigo-500",
-    },
-    {
-      title: "Completed",
-      value: completedOrders.toString(),
-      subtext: `${completedPct}% completion rate`,
-      icon: <CheckCircle2 className="size-4" />,
-      iconWrapClassName: "bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-400",
-      progress: completedPct,
-      progressClassName: "bg-emerald-500",
+      key: "completed",
+      label: "Completed orders",
+      percent: completedPct,
+      valueLabel: `${completedOrders} of ${totalOrdersCount}`,
+      colorClass: "bg-slate-800 dark:bg-slate-300",
+      tooltip: `${completedOrders} completed orders (${activeOrders} active)`,
     },
   ];
 
@@ -216,7 +199,12 @@ export default async function OrdersPage({
       />
 
       <TooltipProvider delayDuration={200}>
-        <ProStatsGrid items={statItems} />
+        <ProStatsBreakdown
+          title="Order volume breakdown"
+          totalValue={`${totalVolume.toLocaleString()} L`}
+          distributionLabel="Volume & order status distribution"
+          segments={breakdownSegments}
+        />
       </TooltipProvider>
 
       <OrdersTable

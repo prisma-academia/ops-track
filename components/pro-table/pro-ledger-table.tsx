@@ -49,7 +49,7 @@ export interface ProLedgerServerPagination {
 export interface ProLedgerTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
-  title: string;
+  title?: string;
   countLabel?: string;
   searchPlaceholder?: string;
   filterColumnId?: string;
@@ -61,7 +61,6 @@ export interface ProLedgerTableProps<TData, TValue> {
   empty?: string;
   enableRowSelection?: boolean;
   serverPagination?: ProLedgerServerPagination;
-  maxHeightClassName?: string;
   className?: string;
 }
 
@@ -80,7 +79,6 @@ export function ProLedgerTable<TData, TValue>({
   empty = "No records found.",
   enableRowSelection = false,
   serverPagination,
-  maxHeightClassName = "max-h-[640px]",
   className,
 }: ProLedgerTableProps<TData, TValue>) {
   const router = useRouter();
@@ -140,52 +138,46 @@ export function ProLedgerTable<TData, TValue>({
   const hideableColumns = table.getAllColumns().filter((c) => c.getCanHide());
 
   return (
-    <div
-      className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card text-card-foreground shadow-xs",
-        className
-      )}
-    >
-      {/* Top Toolbar (ReUI Ledger style) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <h2 className="truncate text-sm font-semibold text-foreground">{title}</h2>
-          <span className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
-            {countLabel ?? `${loadedCount} of ${totalCount.toLocaleString()} loaded`}
-          </span>
-          {selectedCount > 0 && (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
-              {selectedCount} selected
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <div className={cn("flex flex-col gap-3", className)}>
+      {/* Top Toolbar (DataTable Advanced 09 style) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {searchCol && (
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="search"
                 value={searchValue}
                 onChange={(e) => searchCol.setFilterValue(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="h-8 w-44 sm:w-56 rounded-[10px] border border-border/70 bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="h-9 w-56 sm:w-64 rounded-xl border border-border/70 bg-card pl-9 pr-3 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
               />
             </div>
           )}
+          {filterNode ? <div key="filter-node">{filterNode}</div> : null}
+          {title && (
+            <span className="hidden items-center rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums md:inline-flex">
+              {countLabel ?? `${loadedCount} of ${totalCount.toLocaleString()}`}
+            </span>
+          )}
+          {selectedCount > 0 && (
+            <span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+              {selectedCount} selected
+            </span>
+          )}
+        </div>
 
-          {filterNode}
-
+        <div className="flex items-center gap-2">
           {hideableColumns.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 rounded-[10px] border-border/70 px-2.5 text-xs font-medium"
+                  className="h-9 gap-1.5 rounded-xl border-border/70 bg-card px-3 text-xs font-medium shadow-xs"
                 >
                   <Columns3 className="size-3.5 text-muted-foreground" />
-                  View
+                  Customize
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
@@ -206,33 +198,35 @@ export function ProLedgerTable<TData, TValue>({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-
-          {headerActions}
+          {headerActions ? <div key="header-actions">{headerActions}</div> : null}
         </div>
       </div>
 
-      {/* Table Scroll Region */}
-      <div className={cn("overflow-auto", maxHeightClassName)}>
-        <table className="w-full caption-bottom text-sm border-collapse">
-          <thead className="sticky top-0 z-10 bg-background/90 backdrop-blur-xs border-b border-border/70">
+      {/* Card-Row Table (DataTable Advanced 09 style) */}
+      <div className="overflow-x-auto pb-1">
+        <table className="w-full min-w-[760px] border-separate border-spacing-y-2.5 text-sm">
+          <thead>
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
-                {headerGroup.headers.map((header, idx) => {
+                {headerGroup.headers.map((header, idx, arr) => {
                   const canSort = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
+                  const isFirst = idx === 0;
+                  const isLast = idx === arr.length - 1;
                   return (
                     <th
                       key={header.id}
                       className={cn(
-                        "h-9 whitespace-nowrap px-3 text-left align-middle text-xs font-medium text-foreground/80",
-                        idx === 0 && (enableRowSelection ? "w-10 ps-4 pr-2" : "ps-4")
+                        "h-10 whitespace-nowrap bg-muted/50 px-3 text-left align-middle text-xs font-medium text-muted-foreground border-y border-border/60",
+                        isFirst && (enableRowSelection ? "w-10 rounded-l-xl border-l ps-4 pr-2" : "rounded-l-xl border-l ps-4"),
+                        isLast && "rounded-r-xl border-r pe-4"
                       )}
                     >
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex h-6 items-center gap-1 rounded-[8px] px-1.5 -ml-1.5 text-xs font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+                          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 -ml-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
                         >
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {sorted === "asc" ? (
@@ -240,7 +234,7 @@ export function ProLedgerTable<TData, TValue>({
                           ) : sorted === "desc" ? (
                             <ArrowDown className="size-3 text-foreground" />
                           ) : (
-                            <ArrowUpDown className="size-3 text-muted-foreground/60" />
+                            <ArrowUpDown className="size-3 text-muted-foreground/50" />
                           )}
                         </button>
                       ) : (
@@ -258,7 +252,7 @@ export function ProLedgerTable<TData, TValue>({
               <tr>
                 <td
                   colSpan={mergedColumns.length}
-                  className="h-28 text-center text-sm text-muted-foreground"
+                  className="h-28 rounded-xl border border-border/70 bg-card text-center text-sm text-muted-foreground"
                 >
                   {empty}
                 </td>
@@ -266,27 +260,33 @@ export function ProLedgerTable<TData, TValue>({
             ) : (
               table.getRowModel().rows.map((row) => {
                 const href = rowHref?.(row.original);
+                const cells = row.getVisibleCells();
                 return (
                   <tr
                     key={row.id}
                     data-state={row.getIsSelected() ? "selected" : undefined}
                     onClick={href ? () => router.push(href) : undefined}
                     className={cn(
-                      "border-b border-border/60 last:border-b-0 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5",
+                      "group rounded-xl transition-colors",
                       href && "cursor-pointer"
                     )}
                   >
-                    {row.getVisibleCells().map((cell, idx) => (
-                      <td
-                        key={cell.id}
-                        className={cn(
-                          "px-3 py-2.5 align-middle text-left",
-                          idx === 0 && (enableRowSelection ? "w-10 ps-4 pr-2" : "ps-4")
-                        )}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
+                    {cells.map((cell, idx) => {
+                      const isFirst = idx === 0;
+                      const isLast = idx === cells.length - 1;
+                      return (
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            "bg-card px-3 py-3 align-middle text-left border-y border-border/70 transition-colors group-hover:bg-muted/40 group-data-[state=selected]:bg-primary/5",
+                            isFirst && (enableRowSelection ? "w-10 rounded-l-xl border-l ps-4 pr-2" : "rounded-l-xl border-l ps-4"),
+                            isLast && "rounded-r-xl border-r pe-4"
+                          )}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })
@@ -296,7 +296,7 @@ export function ProLedgerTable<TData, TValue>({
       </div>
 
       {/* Summary & Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-xs text-muted-foreground shadow-xs">
         <div className="flex items-center gap-2">
           {summaryLeft ?? (
             <span>

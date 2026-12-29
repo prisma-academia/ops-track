@@ -266,6 +266,52 @@ export function ProWaitlistProgress({
   );
 }
 
+export function ProRouteProgress({
+  origin,
+  destination,
+  percent,
+  statusIcon,
+  dotClassName = "bg-teal-500",
+  trackFillClassName = "bg-[image:var(--primary-gradient)]",
+  pinClassName = "text-emerald-600 dark:text-emerald-400",
+  className,
+}: {
+  origin: string;
+  destination: string;
+  percent: number;
+  statusIcon?: ReactNode;
+  dotClassName?: string;
+  trackFillClassName?: string;
+  pinClassName?: string;
+  className?: string;
+}) {
+  const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+  return (
+    <div className={cn("flex min-w-[180px] max-w-[240px] flex-col gap-1.5 py-0.5", className)}>
+      <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-foreground">
+        <span className="truncate" title={origin}>
+          {origin}
+        </span>
+        <span className="truncate text-right text-muted-foreground" title={destination}>
+          {destination}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className={cn("size-2 shrink-0 rounded-full ring-2 ring-background", dotClassName)} aria-hidden />
+        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn("h-full rounded-full transition-all duration-300", trackFillClassName)}
+            style={{ width: `${clamped}%` }}
+          />
+        </div>
+        <span className={cn("flex shrink-0 items-center", pinClassName)} aria-hidden>
+          {statusIcon}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function ProMetricCell({
   value,
   sublabel,

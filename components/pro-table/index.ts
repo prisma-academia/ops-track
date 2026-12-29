@@ -4,6 +4,7 @@ export {
   ProProgressCell,
   ProSignalProgress,
   ProWaitlistProgress,
+  ProRouteProgress,
   ProMetricCell,
   ProCountPill,
   ProDateCell,

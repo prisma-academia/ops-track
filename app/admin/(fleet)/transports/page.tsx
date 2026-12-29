@@ -4,15 +4,8 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { TransportsTable } from "./table";
 import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { Truck as TruckIcon, Navigation, CheckCircle2, Droplets } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ProRingStatsGrid, type ProRingStatItem } from "@/components/pro-table";
 import { buildTransportSalesLossMetrics } from "@/lib/fleet/transport-row-metrics";
 
 export default async function TransportsPage({
@@ -132,45 +125,84 @@ export default async function TransportsPage({
   const totalPages = Math.ceil(totalCount / take);
 
   const totalVolume = statsRaw.reduce((acc, curr) => acc + Number(curr._sum.litersCarried || 0), 0);
-  const inTransitCount = statsRaw.filter(s => s.status === "IN_TRANSIT").reduce((acc, curr) => acc + curr._count._all, 0);
-  const completedCount = statsRaw.filter(s => s.status === "COMPLETED").reduce((acc, curr) => acc + curr._count._all, 0);
+  const inTransitCount = statsRaw
+    .filter((s) => s.status === "IN_TRANSIT")
+    .reduce((acc, curr) => acc + curr._count._all, 0);
+  const completedCount = statsRaw
+    .filter((s) => s.status === "COMPLETED")
+    .reduce((acc, curr) => acc + curr._count._all, 0);
+  const cancelledCount = statsRaw
+    .filter((s) => s.status === "CANCELLED")
+    .reduce((acc, curr) => acc + curr._count._all, 0);
+  const completedVolume = statsRaw
+    .filter((s) => s.status === "COMPLETED")
+    .reduce((acc, curr) => acc + Number(curr._sum.litersCarried || 0), 0);
 
-  const statCards = [
+  const inTransitPct = totalCount > 0 ? (inTransitCount / totalCount) * 100 : 0;
+  const completedPct = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
+  const cancelledPct = totalCount > 0 ? (cancelledCount / totalCount) * 100 : 0;
+  const volumeDeliveredPct = totalVolume > 0 ? (completedVolume / totalVolume) * 100 : 0;
+
+  const badgeFor = (pct: number) =>
+    pct >= 80 ? "Excellent" : pct >= 50 ? "Good" : pct >= 25 ? "Fair" : "Low";
+
+  const ringStats: ProRingStatItem[] = [
     {
-      title: "Total Transports",
-      value: totalCount.toString(),
-      fullValue: null,
-      icon: TruckIcon,
-      iconColor: "text-teal-600",
+      key: "volume",
+      title: "Volume Delivered",
+      badge: badgeFor(volumeDeliveredPct),
+      percent: volumeDeliveredPct,
+      ringColor: "#0d9488",
+      barColorClass: "bg-teal-600",
+      primaryLabel: "Delivered",
+      primaryValue: `${volumeDeliveredPct.toFixed(1)}%`,
+      secondaryLabel: "Total",
+      secondaryValue: `${totalVolume.toLocaleString()} L`,
+      tooltip: `${completedVolume.toLocaleString()} L delivered out of ${totalVolume.toLocaleString()} L carried`,
     },
     {
+      key: "inTransit",
       title: "In Transit",
-      value: inTransitCount.toString(),
-      fullValue: null,
-      icon: Navigation,
-      iconColor: "text-amber-600",
-      valueColor: "text-amber-600",
+      badge: inTransitCount === 0 ? "Clear" : "Active",
+      percent: inTransitPct,
+      ringColor: "#f59e0b",
+      barColorClass: "bg-amber-500",
+      primaryLabel: "On route",
+      primaryValue: `${inTransitCount}`,
+      secondaryLabel: "Trips",
+      secondaryValue: `${totalCount}`,
+      tooltip: `${inTransitCount} trucks currently in transit out of ${totalCount} trips`,
     },
     {
-      title: "Completed",
-      value: completedCount.toString(),
-      fullValue: null,
-      icon: CheckCircle2,
-      iconColor: "text-emerald-600",
-      valueColor: "text-emerald-600",
+      key: "completed",
+      title: "Completion Rate",
+      badge: badgeFor(completedPct),
+      percent: completedPct,
+      ringColor: "#10b981",
+      barColorClass: "bg-emerald-500",
+      primaryLabel: "Completed",
+      primaryValue: `${completedCount}`,
+      secondaryLabel: "Remaining",
+      secondaryValue: `${Math.max(0, totalCount - completedCount)}`,
+      tooltip: `${completedCount} completed trips out of ${totalCount}`,
     },
     {
-      title: "Volume Carried",
-      value: `${totalVolume.toLocaleString()} L`,
-      fullValue: `${totalVolume.toLocaleString()} Liters`,
-      icon: Droplets,
-      iconColor: "text-blue-600",
-      valueColor: "text-blue-600",
+      key: "cancelled",
+      title: "Cancellation Rate",
+      badge: cancelledCount === 0 ? "Clean" : cancelledPct > 20 ? "High" : "Fair",
+      percent: cancelledPct,
+      ringColor: "#f43f5e",
+      barColorClass: "bg-rose-500",
+      primaryLabel: "Cancelled",
+      primaryValue: `${cancelledCount}`,
+      secondaryLabel: "Active",
+      secondaryValue: `${Math.max(0, totalCount - cancelledCount)}`,
+      tooltip: `${cancelledCount} cancelled trips out of ${totalCount}`,
     },
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <DataTableToolbar
         title="Transports"
         description="Manage active and completed truck dispatch trips."
@@ -179,120 +211,59 @@ export default async function TransportsPage({
       />
 
       <TooltipProvider delayDuration={200}>
-        <Card className="p-0 shadow-xs border-border/40">
-          <CardContent className="flex items-center w-full lg:flex-nowrap flex-wrap px-0">
-            {statCards.map((item, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "w-full md:flex-1 min-w-[150px] border-border",
-                  index === statCards.length - 1 ? "border-b-0" : "border-b",
-                  "md:border-b-0",
-                  index === statCards.length - 1 ? "md:border-e-0" : "md:border-e"
-                )}
-              >
-                {item.fullValue ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="p-4 flex items-start justify-between cursor-default hover:bg-muted/30 transition-colors h-full">
-                        <div className="flex flex-col gap-2">
-                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                          <div>
-                            <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                              {item.value}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                          <item.icon
-                            size={14}
-                            className={cn("text-muted-foreground", item.iconColor)}
-                          />
-                        </div>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent className="font-mono text-sm tracking-tight px-3 py-1.5">
-                      {item.fullValue}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <div className="p-4 flex items-start justify-between h-full">
-                    <div className="flex flex-col gap-2">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                      <div>
-                        <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                          {item.value}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                      <item.icon
-                        size={14}
-                        className={cn("text-muted-foreground", item.iconColor)}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <ProRingStatsGrid items={ringStats} />
       </TooltipProvider>
 
-
-
-      <div>
-        <TransportsTable
-          data={allRows}
-          serverPagination={{
-            page,
-            pageSize: take,
-            totalCount,
-            totalPages,
-            hasNextPage: page < totalPages,
-            hasPreviousPage: page > 1,
-          }}
-          filterNode={
-            <DataTableFilterDrawer
-              filters={[
-                {
-                  type: "select",
-                  paramName: "status",
-                  label: "Status",
-                  options: [
-                    { value: "IN_TRANSIT", label: "In Transit" },
-                    { value: "COMPLETED", label: "Completed" },
-                    { value: "CANCELLED", label: "Cancelled" },
-                  ],
-                },
-                {
-                  type: "select",
-                  paramName: "productType",
-                  label: "Product Type",
-                  options: [
-                    { value: "PMS", label: "PMS (Petrol)" },
-                    { value: "AGO", label: "AGO (Diesel)" },
-                    { value: "DPK", label: "DPK (Kerosene)" },
-                    { value: "LPG", label: "LPG (Gas)" },
-                  ],
-                },
-                {
-                  type: "number-range",
-                  label: "Volume Range (Liters)",
-                  fromParam: "minVol",
-                  toParam: "maxVol",
-                },
-                {
-                  type: "date-range",
-                  label: "Date Range",
-                  fromParam: "from",
-                  toParam: "to",
-                },
-              ]}
-            />
-          }
-        />
-      </div>
+      <TransportsTable
+        data={allRows}
+        serverPagination={{
+          page,
+          pageSize: take,
+          totalCount,
+          totalPages,
+          hasNextPage: page < totalPages,
+          hasPreviousPage: page > 1,
+        }}
+        filterNode={
+          <DataTableFilterDrawer
+            filters={[
+              {
+                type: "select",
+                paramName: "status",
+                label: "Status",
+                options: [
+                  { value: "IN_TRANSIT", label: "In Transit" },
+                  { value: "COMPLETED", label: "Completed" },
+                  { value: "CANCELLED", label: "Cancelled" },
+                ],
+              },
+              {
+                type: "select",
+                paramName: "productType",
+                label: "Product Type",
+                options: [
+                  { value: "PMS", label: "PMS (Petrol)" },
+                  { value: "AGO", label: "AGO (Diesel)" },
+                  { value: "DPK", label: "DPK (Kerosene)" },
+                  { value: "LPG", label: "LPG (Gas)" },
+                ],
+              },
+              {
+                type: "number-range",
+                label: "Volume Range (Liters)",
+                fromParam: "minVol",
+                toParam: "maxVol",
+              },
+              {
+                type: "date-range",
+                label: "Date Range",
+                fromParam: "from",
+                toParam: "to",
+              },
+            ]}
+          />
+        }
+      />
     </div>
   );
 }

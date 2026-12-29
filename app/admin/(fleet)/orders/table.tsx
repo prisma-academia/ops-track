@@ -545,7 +545,6 @@ export function OrdersTable({
         title="Orders Ledger"
         columns={columns}
         data={data}
-        enableRowSelection
         rowHref={(s) => `/admin/orders/${s.id}`}
         filterColumnId="reference"
         searchPlaceholder="Search by reference…"

@@ -27,6 +27,13 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -154,7 +161,6 @@ export function ProLedgerTable<TData, TValue>({
               />
             </div>
           )}
-          {filterNode ? <div key="filter-node">{filterNode}</div> : null}
           {title && (
             <span className="hidden items-center rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums md:inline-flex">
               {countLabel ?? `${loadedCount} of ${totalCount.toLocaleString()}`}
@@ -198,6 +204,7 @@ export function ProLedgerTable<TData, TValue>({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {filterNode ? <div key="filter-node">{filterNode}</div> : null}
           {headerActions ? <div key="header-actions">{headerActions}</div> : null}
         </div>
       </div>
@@ -297,13 +304,40 @@ export function ProLedgerTable<TData, TValue>({
 
       {/* Summary & Pagination Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-2.5 text-xs text-muted-foreground shadow-xs">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {summaryLeft ?? (
             <span>
               Showing <span className="font-semibold text-foreground tabular-nums">{loadedCount}</span> of{" "}
               <span className="font-semibold text-foreground tabular-nums">{totalCount.toLocaleString()}</span> records
             </span>
           )}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px]">Rows per page</span>
+            <Select
+              value={String(
+                serverPagination ? serverPagination.pageSize : table.getState().pagination.pageSize
+              )}
+              onValueChange={(value) => {
+                const nextSize = Number(value);
+                if (serverPagination?.onPageSizeChange) {
+                  serverPagination.onPageSizeChange(nextSize);
+                } else {
+                  table.setPageSize(nextSize);
+                }
+              }}
+            >
+              <SelectTrigger className="h-7 w-[68px] rounded-lg border-border/70 bg-background px-2 text-xs tabular-nums">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent side="top" align="start">
+                {[10, 25, 50, 100].map((size) => (
+                  <SelectItem key={size} value={String(size)} className="text-xs tabular-nums">
+                    {size}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">

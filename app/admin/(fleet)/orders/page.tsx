@@ -238,6 +238,7 @@ export default async function OrdersPage({
         }}
         filterNode={
           <DataTableFilterDrawer
+            triggerVariant="default"
             filters={[
               {
                 type: "select",

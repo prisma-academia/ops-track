@@ -226,6 +226,7 @@ export default async function TransportsPage({
         }}
         filterNode={
           <DataTableFilterDrawer
+            triggerVariant="default"
             filters={[
               {
                 type: "select",

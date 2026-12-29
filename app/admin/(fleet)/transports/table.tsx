@@ -268,7 +268,6 @@ export function TransportsTable({
         title="Transports Ledger"
         columns={columns}
         data={data}
-        enableRowSelection
         rowHref={(s) => `/admin/transports/${s.id}`}
         filterColumnId="destination"
         searchPlaceholder="Search by destination…"

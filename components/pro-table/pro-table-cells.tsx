@@ -56,11 +56,13 @@ const BADGE_TONES: Record<ProBadgeTone, { wrap: string; dot: string }> = {
 export function ProStatusBadge({
   label,
   tone = "neutral",
+  icon,
   className,
   showDot = true,
 }: {
   label: string;
   tone?: ProBadgeTone;
+  icon?: ReactNode;
   className?: string;
   showDot?: boolean;
 }) {
@@ -73,8 +75,12 @@ export function ProStatusBadge({
         className
       )}
     >
-      {showDot && (
-        <span className={cn("size-1.5 shrink-0 rounded-full", styles.dot)} aria-hidden />
+      {icon ? (
+        <span className="shrink-0 flex items-center">{icon}</span>
+      ) : (
+        showDot && (
+          <span className={cn("size-1.5 shrink-0 rounded-full", styles.dot)} aria-hidden />
+        )
       )}
       {label}
     </span>
@@ -219,6 +225,43 @@ export function ProSignalProgress({
           {valueLabel}
         </span>
       )}
+    </div>
+  );
+}
+
+export function ProWaitlistProgress({
+  label,
+  percent,
+  valueLabel,
+  dotClassName = "bg-emerald-500",
+  barClassName = "bg-foreground",
+  className,
+}: {
+  label: string;
+  percent: number;
+  valueLabel?: string;
+  dotClassName?: string;
+  barClassName?: string;
+  className?: string;
+}) {
+  const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+  return (
+    <div className={cn("flex min-w-[120px] flex-col gap-1.5 py-0.5", className)}>
+      <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className={cn("size-1.5 shrink-0 rounded-full", dotClassName)} aria-hidden />
+        <span className="text-xs font-medium text-foreground">{label}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn("h-full rounded-full transition-all duration-300", barClassName)}
+            style={{ width: `${clamped}%` }}
+          />
+        </div>
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground whitespace-nowrap">
+          {valueLabel ?? `${clamped}%`}
+        </span>
+      </div>
     </div>
   );
 }

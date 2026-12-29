@@ -3,6 +3,7 @@ export {
   ProEntityCell,
   ProProgressCell,
   ProSignalProgress,
+  ProWaitlistProgress,
   ProMetricCell,
   ProCountPill,
   ProDateCell,
@@ -20,3 +21,7 @@ export {
   ProStatsBreakdown,
   type ProBreakdownSegment,
 } from "./pro-stats-breakdown";
+export {
+  ProRingStatsGrid,
+  type ProRingStatItem,
+} from "./pro-ring-stats";

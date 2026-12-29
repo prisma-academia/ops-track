@@ -5,7 +5,7 @@ import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { OrdersTable } from "./table";
 import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ProStatsBreakdown, type ProBreakdownSegment } from "@/components/pro-table";
+import { ProRingStatsGrid, type ProRingStatItem } from "@/components/pro-table";
 import {
   soldVolumeBreakdown,
   sumLitersSoldFromTransports,
@@ -152,40 +152,64 @@ export default async function OrdersPage({
   const liftedPct = totalVolume > 0 ? (totalLifted / totalVolume) * 100 : 0;
   const remainingPct = totalVolume > 0 ? (totalRemaining / totalVolume) * 100 : 0;
   const pendingPct = totalOrdersCount > 0 ? (pendingOrders / totalOrdersCount) * 100 : 0;
+  const activePct = totalOrdersCount > 0 ? (activeOrders / totalOrdersCount) * 100 : 0;
   const completedPct = totalOrdersCount > 0 ? (completedOrders / totalOrdersCount) * 100 : 0;
 
-  const breakdownSegments: ProBreakdownSegment[] = [
+  const badgeFor = (pct: number) =>
+    pct >= 80 ? "Excellent" : pct >= 50 ? "Good" : pct >= 25 ? "Fair" : "Low";
+
+  const ringStats: ProRingStatItem[] = [
     {
-      key: "lifted",
-      label: "Volume lifted",
+      key: "volume",
+      title: "Lift Progress",
+      badge: badgeFor(liftedPct),
       percent: liftedPct,
-      valueLabel: `${totalLifted.toLocaleString()} L`,
-      colorClass: "bg-teal-600 dark:bg-teal-500",
-      tooltip: `${totalLifted.toLocaleString()} L lifted out of ${totalVolume.toLocaleString()} L ordered`,
-    },
-    {
-      key: "remaining",
-      label: "Remaining to lift",
-      percent: remainingPct,
-      valueLabel: `${totalRemaining.toLocaleString()} L`,
-      colorClass: "bg-orange-500 dark:bg-orange-400",
-      tooltip: `${totalRemaining.toLocaleString()} L remaining to be lifted`,
+      ringColor: "#0d9488",
+      barColorClass: "bg-teal-600",
+      primaryLabel: "Lifted",
+      primaryValue: `${liftedPct.toFixed(1)}%`,
+      secondaryLabel: "Remaining",
+      secondaryValue: `${remainingPct.toFixed(1)}%`,
+      tooltip: `${totalLifted.toLocaleString()} L lifted of ${totalVolume.toLocaleString()} L ordered`,
     },
     {
       key: "pending",
-      label: "Pending orders",
+      title: "Pending Rate",
+      badge: pendingOrders === 0 ? "Clear" : pendingPct > 40 ? "High" : "Good",
       percent: pendingPct,
-      valueLabel: `${pendingOrders} (${pendingVolume.toLocaleString()} L)`,
-      colorClass: "bg-amber-400 dark:bg-amber-400",
-      tooltip: `${pendingOrders} pending orders totaling ${pendingVolume.toLocaleString()} L`,
+      ringColor: "#f59e0b",
+      barColorClass: "bg-amber-500",
+      primaryLabel: "Pending",
+      primaryValue: `${pendingPct.toFixed(1)}%`,
+      secondaryLabel: "Orders",
+      secondaryValue: `${pendingOrders}`,
+      tooltip: `${pendingOrders} pending orders (${pendingVolume.toLocaleString()} L)`,
+    },
+    {
+      key: "active",
+      title: "Active Orders",
+      badge: badgeFor(activePct),
+      percent: activePct,
+      ringColor: "#ea580c",
+      barColorClass: "bg-orange-500",
+      primaryLabel: "Active",
+      primaryValue: `${activePct.toFixed(1)}%`,
+      secondaryLabel: "Count",
+      secondaryValue: `${activeOrders}`,
+      tooltip: `${activeOrders} active orders out of ${totalOrdersCount}`,
     },
     {
       key: "completed",
-      label: "Completed orders",
+      title: "Completion Rate",
+      badge: badgeFor(completedPct),
       percent: completedPct,
-      valueLabel: `${completedOrders} of ${totalOrdersCount}`,
-      colorClass: "bg-slate-800 dark:bg-slate-300",
-      tooltip: `${completedOrders} completed orders (${activeOrders} active)`,
+      ringColor: "#10b981",
+      barColorClass: "bg-emerald-500",
+      primaryLabel: "Completed",
+      primaryValue: `${completedPct.toFixed(1)}%`,
+      secondaryLabel: "Orders",
+      secondaryValue: `${completedOrders}`,
+      tooltip: `${completedOrders} completed orders out of ${totalOrdersCount}`,
     },
   ];
 
@@ -199,12 +223,7 @@ export default async function OrdersPage({
       />
 
       <TooltipProvider delayDuration={200}>
-        <ProStatsBreakdown
-          title="Order volume breakdown"
-          totalValue={`${totalVolume.toLocaleString()} L`}
-          distributionLabel="Volume & order status distribution"
-          segments={breakdownSegments}
-        />
+        <ProRingStatsGrid items={ringStats} />
       </TooltipProvider>
 
       <OrdersTable

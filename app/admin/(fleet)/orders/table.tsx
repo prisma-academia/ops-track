@@ -3,8 +3,18 @@
 import type { ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { TankerTruckIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  FileEditIcon,
+  PackageDeliveredIcon,
+  TankerTruckIcon,
+  TaskDone01Icon,
+  TruckDeliveryIcon,
+  UserCheck01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -20,8 +30,8 @@ import {
   ProEntityCell,
   ProLedgerTable,
   ProMetricCell,
-  ProSignalProgress,
   ProStatusBadge,
+  ProWaitlistProgress,
   type ProBadgeTone,
 } from "@/components/pro-table";
 import { cn } from "@/lib/utils";
@@ -306,16 +316,19 @@ function soldVolumeFootnote(
   return { text: "Not yet sold", className: "text-muted-foreground" };
 }
 
-const STATUS_BADGE_TONE: Record<string, { label: string; tone: ProBadgeTone; bar: string }> = {
-  DRAFT: { label: "Draft", tone: "warning", bar: "bg-amber-500" },
-  PENDING: { label: "Pending", tone: "neutral", bar: "bg-stone-500" },
-  CONFIRMED: { label: "Confirmed", tone: "info", bar: "bg-blue-500" },
-  ASSIGNED: { label: "Assigned", tone: "purple", bar: "bg-violet-500" },
-  IN_TRANSIT: { label: "In transit", tone: "indigo", bar: "bg-indigo-500" },
-  DELIVERED: { label: "Delivered", tone: "sky", bar: "bg-sky-500" },
-  COMPLETED: { label: "Completed", tone: "success", bar: "bg-emerald-500" },
-  CANCELLED: { label: "Cancelled", tone: "danger", bar: "bg-rose-500" },
-  REJECTED: { label: "Rejected", tone: "danger", bar: "bg-rose-600" },
+const STATUS_BADGE_TONE: Record<
+  string,
+  { label: string; tone: ProBadgeTone; bar: string; icon: IconSvgElement }
+> = {
+  DRAFT: { label: "Draft", tone: "warning", bar: "bg-amber-500", icon: FileEditIcon },
+  PENDING: { label: "Pending", tone: "neutral", bar: "bg-stone-500", icon: Clock01Icon },
+  CONFIRMED: { label: "Confirmed", tone: "info", bar: "bg-blue-500", icon: TaskDone01Icon },
+  ASSIGNED: { label: "Assigned", tone: "purple", bar: "bg-violet-500", icon: UserCheck01Icon },
+  IN_TRANSIT: { label: "In transit", tone: "indigo", bar: "bg-indigo-500", icon: TruckDeliveryIcon },
+  DELIVERED: { label: "Delivered", tone: "sky", bar: "bg-sky-500", icon: PackageDeliveredIcon },
+  COMPLETED: { label: "Completed", tone: "success", bar: "bg-emerald-500", icon: CheckmarkCircle02Icon },
+  CANCELLED: { label: "Cancelled", tone: "danger", bar: "bg-rose-500", icon: CancelCircleIcon },
+  REJECTED: { label: "Rejected", tone: "danger", bar: "bg-rose-600", icon: CancelCircleIcon },
 };
 
 function orderStatusMeta(status: string) {
@@ -324,6 +337,7 @@ function orderStatusMeta(status: string) {
       label: status.replace(/_/g, " ").toLowerCase(),
       tone: "neutral" as ProBadgeTone,
       bar: "bg-primary",
+      icon: Clock01Icon,
     }
   );
 }
@@ -369,13 +383,7 @@ const columns: ColumnDef<OrderRow>[] = [
     cell: ({ row }) => {
       const { litersOrdered, litersLifted, litersRemaining, fulfillmentProgress } =
         row.original;
-      const barClass =
-        fulfillmentProgress >= 100
-          ? "bg-emerald-500"
-          : fulfillmentProgress >= 50
-            ? "bg-amber-500"
-            : "bg-orange-500";
-
+      const isDone = fulfillmentProgress >= 100;
       return (
         <OrderVolumeBarTooltip
           title="Lift volume"
@@ -390,10 +398,12 @@ const columns: ColumnDef<OrderRow>[] = [
             { label: "Lift progress", value: `${fulfillmentProgress}%`, tone: "muted" },
           ]}
         >
-          <ProSignalProgress
+          <ProWaitlistProgress
+            label={isDone ? "Fully lifted" : "Lifted"}
             percent={fulfillmentProgress}
-            valueLabel={formatLiters(litersOrdered)}
-            activeBarClassName={barClass}
+            valueLabel={`${fulfillmentProgress}%`}
+            dotClassName={isDone ? "bg-emerald-500" : "bg-foreground"}
+            barClassName={isDone ? "bg-emerald-500" : "bg-foreground"}
           />
         </OrderVolumeBarTooltip>
       );
@@ -410,12 +420,8 @@ const columns: ColumnDef<OrderRow>[] = [
         soldRemaining,
         soldProgress,
       } = row.original;
-      const barClass =
-        soldProgress >= 100
-          ? "bg-emerald-500"
-          : litersLost > 0
-            ? "bg-rose-500"
-            : "bg-teal-500";
+      const isDone = soldProgress >= 100;
+      const hasLoss = litersLost > 0;
 
       const soldTooltipLines: VolumeTooltipLine[] = [
         { label: "Ordered", value: formatLiters(litersOrdered) },
@@ -423,7 +429,7 @@ const columns: ColumnDef<OrderRow>[] = [
         {
           label: "Loss / shortage",
           value: formatLiters(litersLost),
-          tone: litersLost > 0 ? "loss" : "muted",
+          tone: hasLoss ? "loss" : "muted",
         },
         {
           label: "Remaining to sell",
@@ -435,10 +441,12 @@ const columns: ColumnDef<OrderRow>[] = [
 
       return (
         <OrderVolumeBarTooltip title="Sales volume" lines={soldTooltipLines}>
-          <ProSignalProgress
+          <ProWaitlistProgress
+            label={isDone ? "Fully sold" : hasLoss ? "Sold · loss" : "Sold"}
             percent={soldProgress}
-            valueLabel={formatLiters(litersSold)}
-            activeBarClassName={barClass}
+            valueLabel={`${soldProgress}%`}
+            dotClassName={isDone ? "bg-emerald-500" : hasLoss ? "bg-rose-500" : "bg-teal-500"}
+            barClassName={isDone ? "bg-emerald-500" : hasLoss ? "bg-rose-500" : "bg-foreground"}
           />
         </OrderVolumeBarTooltip>
       );
@@ -463,7 +471,13 @@ const columns: ColumnDef<OrderRow>[] = [
     header: "Status",
     cell: ({ row }) => {
       const meta = orderStatusMeta(row.original.status);
-      return <ProStatusBadge label={meta.label} tone={meta.tone} />;
+      return (
+        <ProStatusBadge
+          label={meta.label}
+          tone={meta.tone}
+          icon={<HugeiconsIcon icon={meta.icon} size={13} strokeWidth={2} />}
+        />
+      );
     },
   },
   {

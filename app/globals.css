@@ -223,6 +223,30 @@
   }
 }
 
+@keyframes tank-wave {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-tank-wave {
+  animation: tank-wave 6s linear infinite;
+}
+
+.animate-tank-wave-slow {
+  animation: tank-wave 9.5s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tank-wave,
+  .animate-tank-wave-slow {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

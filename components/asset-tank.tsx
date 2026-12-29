@@ -179,92 +179,157 @@ export const AssetTank: React.FC<AssetTankProps> = ({
   const stationHull = "M 58 36 A 52 14 0 0 1 162 36 L 162 186 A 52 14 0 0 1 58 186 Z";
   const fleetHull = "M 56 40 H 280 A 48 48 0 0 1 280 136 H 56 A 48 48 0 0 1 56 40 Z";
 
+  const stationFillColor =
+    percentage <= 20
+      ? "from-rose-400 via-rose-500 to-rose-700"
+      : percentage <= 50
+        ? "from-amber-300 via-amber-500 to-amber-700"
+        : "from-emerald-400 via-emerald-500 to-emerald-700";
+
+  const stationWaveHex =
+    percentage <= 20 ? "#fb7185" : percentage <= 50 ? "#fbbf24" : "#34d399";
+
   const StationSvg = (
-    <svg viewBox="0 0 220 210" className={cn("w-full drop-shadow-md", isCompact ? "max-h-40" : "max-h-44")} aria-hidden>
-      {defs}
-      <clipPath id={`tank-clip-${uid}`}>
-        <path d={stationHull} />
-      </clipPath>
-
-      <path d={stationHull} fill={`url(#shell-v-${uid})`} stroke="#64748b" strokeWidth="1.8" />
-      <path d={stationHull} fill={`url(#shell-inner-${uid})`} />
-
-      {percentage > 0 && (
-        <g clipPath={`url(#tank-clip-${uid})`}>
-          <g style={{ transform: `translateY(${((100 - percentage) / 100) * 150}px)` }}>
-            <rect x="0" y="6" width="220" height="220" fill={liquidColor} />
-            <path
-              d="M0 10 C 30 7, 60 13, 90 10 S 150 7, 180 10 S 220 13, 250 10 V 16 H 0 Z"
-              fill="#ffffff"
-              fillOpacity="0.22"
-            />
-          </g>
-        </g>
+    <div
+      className={cn(
+        "relative mx-auto w-[108px] overflow-hidden rounded-[26px] border border-border/80 bg-muted/40 shadow-inner",
+        isCompact ? "h-40" : "h-44"
       )}
+    >
+      {/* Glass highlight sheen */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-2 left-2 z-20 w-2 rounded-full bg-gradient-to-b from-white/55 via-white/15 to-transparent"
+      />
 
-      <path d={stationHull} fill="none" stroke="#64748b" strokeWidth="1.8" />
+      {/* Top icon badge (Cofra jar style) */}
+      <div className="pointer-events-none absolute top-3.5 left-1/2 z-20 flex size-8 -translate-x-1/2 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm ring-1 ring-black/5">
+        {type === "gas" ? (
+          <Gauge className="size-4" />
+        ) : (
+          <Droplets className="size-4" />
+        )}
+      </div>
 
-      {[25, 50, 75, 100].map((tick) => {
-        const y = 186 - (tick / 100) * 150;
-        return (
-          <g key={tick}>
-            <line x1="166" y1={y} x2="180" y2={y} stroke="#94a3b8" strokeWidth="1.4" />
-            <text x="184" y={y + 3} fontSize="8" fill="#94a3b8">{tick}</text>
-          </g>
-        );
-      })}
-    </svg>
+      {/* Animated liquid fill with dual SVG waves */}
+      <div
+        className="absolute inset-x-0 bottom-0 transition-all duration-1000 ease-out"
+        style={{ height: `${percentage}%` }}
+      >
+        {percentage > 0 && (
+          <>
+            {/* Back translucent wave */}
+            <svg
+              aria-hidden
+              viewBox="0 0 240 20"
+              preserveAspectRatio="none"
+              className="animate-tank-wave-slow pointer-events-none absolute -top-[10px] left-0 h-3 w-[200%]"
+            >
+              <path
+                d="M0 10 Q 30 0, 60 10 T 120 10 T 180 10 T 240 10 V 20 H 0 Z"
+                fill={stationWaveHex}
+                fillOpacity="0.45"
+              />
+            </svg>
+            {/* Front wave */}
+            <svg
+              aria-hidden
+              viewBox="0 0 240 20"
+              preserveAspectRatio="none"
+              className="animate-tank-wave pointer-events-none absolute -top-[8px] left-0 h-3 w-[200%]"
+            >
+              <path
+                d="M0 10 Q 30 18, 60 10 T 120 10 T 180 10 T 240 10 V 20 H 0 Z"
+                fill={stationWaveHex}
+                fillOpacity="0.95"
+              />
+            </svg>
+            {/* Solid liquid body */}
+            <div className={cn("size-full bg-gradient-to-b", stationFillColor)} />
+          </>
+        )}
+      </div>
+
+      {/* Bottom centered percentage pill (Cofra jar style) */}
+      <div className="pointer-events-none absolute bottom-3.5 left-1/2 z-20 -translate-x-1/2 rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-900 shadow-sm ring-1 ring-black/5 tabular-nums">
+        {percentage.toFixed(0)}%
+      </div>
+    </div>
   );
 
-  const fleetInnerLeft = 8;
-  const fleetInnerWidth = 312;
-  const fillWidth = (percentage / 100) * fleetInnerWidth;
-  const tickLeft = 56;
-  const tickWidth = 224;
+  const fleetFillColor =
+    percentage <= 20
+      ? "from-rose-400 via-rose-500 to-rose-700"
+      : percentage <= 50
+        ? "from-amber-300 via-amber-500 to-amber-700"
+        : "from-emerald-400 via-emerald-500 to-emerald-700";
+
+  const fleetWaveHex =
+    percentage <= 20 ? "#fb7185" : percentage <= 50 ? "#fbbf24" : "#34d399";
 
   const FleetSvg = (
-    <svg viewBox="0 0 360 190" className="w-full max-h-44 drop-shadow-md" aria-hidden>
-      {defs}
-      <clipPath id={`tank-clip-${uid}`}>
-        <path d={fleetHull} />
-      </clipPath>
+    <div className="relative mx-auto w-full max-w-[320px]">
+      <div className="relative h-[108px] w-full overflow-hidden rounded-[54px] border border-border/80 bg-muted/40 shadow-inner">
+        {/* Glass top sheen */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-8 top-2 z-20 h-2 rounded-full bg-gradient-to-r from-transparent via-white/45 to-transparent"
+        />
 
-      <path d={fleetHull} fill={`url(#shell-${uid})`} stroke="#64748b" strokeWidth="1.8" />
-      <path d={fleetHull} fill={`url(#shell-inner-${uid})`} />
+        {/* Animated liquid fill dropping vertically */}
+        <div
+          className="absolute inset-x-0 bottom-0 transition-all duration-1000 ease-out"
+          style={{ height: `${percentage}%` }}
+        >
+          {percentage > 0 && (
+            <>
+              {/* Back translucent wave */}
+              <svg
+                aria-hidden
+                viewBox="0 0 240 20"
+                preserveAspectRatio="none"
+                className="animate-tank-wave-slow pointer-events-none absolute -top-[10px] left-0 h-3 w-[200%]"
+              >
+                <path
+                  d="M0 10 Q 30 0, 60 10 T 120 10 T 180 10 T 240 10 V 20 H 0 Z"
+                  fill={fleetWaveHex}
+                  fillOpacity="0.45"
+                />
+              </svg>
+              {/* Front wave */}
+              <svg
+                aria-hidden
+                viewBox="0 0 240 20"
+                preserveAspectRatio="none"
+                className="animate-tank-wave pointer-events-none absolute -top-[8px] left-0 h-3 w-[200%]"
+              >
+                <path
+                  d="M0 10 Q 30 18, 60 10 T 120 10 T 180 10 T 240 10 V 20 H 0 Z"
+                  fill={fleetWaveHex}
+                  fillOpacity="0.95"
+                />
+              </svg>
+              {/* Solid liquid body */}
+              <div className={cn("size-full bg-gradient-to-b", fleetFillColor)} />
+            </>
+          )}
+        </div>
 
-      {percentage > 0 && (
-        <g clipPath={`url(#tank-clip-${uid})`}>
-          <rect x={fleetInnerLeft} y="40" width={Math.max(fillWidth, 48)} height="96" fill={liquidColor} />
-          <path
-            d={`M ${fleetInnerLeft + fillWidth} 40 C ${fleetInnerLeft + fillWidth + 5} 64, ${fleetInnerLeft + fillWidth - 4} 88, ${fleetInnerLeft + fillWidth + 5} 112 C ${fleetInnerLeft + fillWidth} 124, ${fleetInnerLeft + fillWidth} 136, ${fleetInnerLeft + fillWidth} 136`}
-            fill="none"
-            stroke="#ffffff"
-            strokeOpacity="0.28"
-            strokeWidth="2"
-          />
-        </g>
-      )}
+        {/* Centered percentage pill */}
+        <div className="pointer-events-none absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-slate-900 shadow-sm ring-1 ring-black/5 tabular-nums">
+          {percentage.toFixed(0)}%
+        </div>
+      </div>
 
-      <path d={fleetHull} fill="none" stroke="#64748b" strokeWidth="1.8" />
-
-      {[25, 50, 75, 100].map((tick) => {
-        const x = tickLeft + (tick / 100) * tickWidth;
-        return (
-          <g key={tick}>
-            <line x1={x} y1="140" x2={x} y2="152" stroke="#94a3b8" strokeWidth="1.4" />
-            <text
-              x={tick === 100 ? x - 2 : x}
-              y="164"
-              fontSize="8"
-              fill="#94a3b8"
-              textAnchor={tick === 100 ? "end" : "middle"}
-            >
-              {tick}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+      {/* Vertical level ticks along the right edge */}
+      <div className="mt-2 flex items-center justify-between px-6 font-mono text-[10px] text-muted-foreground tabular-nums">
+        <span>0%</span>
+        <span>25%</span>
+        <span>50%</span>
+        <span>75%</span>
+        <span>100%</span>
+      </div>
+    </div>
   );
 
   return (

@@ -5,12 +5,14 @@ export {
   ProSignalProgress,
   ProWaitlistProgress,
   ProRouteProgress,
+  ProStepProgress,
   ProMetricCell,
   ProCountPill,
   ProDateCell,
   ProStatsGrid,
   type ProBadgeTone,
   type ProProgressSegment,
+  type ProStepItem,
   type ProStatItem,
 } from "./pro-table-cells";
 export {

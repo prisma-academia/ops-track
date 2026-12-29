@@ -1,11 +1,31 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
+import { formatDistanceToNow } from "date-fns";
 import Image from "next/image";
-import { AlertCircle, CheckCircle2, Eye } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  AlertCircleIcon,
+  CheckmarkCircle02Icon,
+  PackageDeliveredIcon,
+  TruckDeliveryIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  ProDateCell,
+  ProEntityCell,
+  ProLedgerTable,
+  ProMetricCell,
+  ProStatusBadge,
+  ProStepProgress,
+  type ProBadgeTone,
+  type ProStepItem,
+} from "@/components/pro-table";
 
 export type WaybillRow = {
   id: string;
@@ -30,12 +50,43 @@ export type WaybillRow = {
   oneTimeDriverName?: string | null;
 };
 
+const WAYBILL_STATUS_META: Record<
+  string,
+  { label: string; tone: ProBadgeTone; icon: IconSvgElement }
+> = {
+  DISPATCHED: {
+    label: "Dispatched",
+    tone: "warning",
+    icon: TruckDeliveryIcon,
+  },
+  DELIVERED: {
+    label: "Delivered",
+    tone: "sky",
+    icon: PackageDeliveredIcon,
+  },
+  COMPLETED: {
+    label: "Completed",
+    tone: "success",
+    icon: CheckmarkCircle02Icon,
+  },
+};
+
+function waybillStepsFor(status: WaybillRow["status"]): ProStepItem[] {
+  const isDelivered = status === "DELIVERED" || status === "COMPLETED";
+  const isCompleted = status === "COMPLETED";
+
+  return [
+    { label: "Dispatched", state: isDelivered ? "done" : "active" },
+    { label: "Delivered", state: isCompleted ? "done" : isDelivered ? "active" : "todo" },
+    { label: "Completed", state: isCompleted ? "done" : "todo" },
+  ];
+}
+
 export function WaybillsTable({
   data,
   filterNode,
   headerAction,
   serverPagination,
-  isLoading,
 }: {
   data: WaybillRow[];
   filterNode?: React.ReactNode;
@@ -49,36 +100,102 @@ export function WaybillsTable({
       header: "Waybill / Stations",
       cell: ({ row }) => {
         const w = row.original;
-        const stationNames = w.stations?.map(s => s.name).join(", ") || "No stations";
-        const stationCodes = w.stations?.map(s => s.code).join(", ") || "";
-        const plate = (w.isOneTime ? (w.oneTimeTruckPlate || w.truckPlate) : w.truckPlate)?.replace(/^N\/A$/, "");
-        const driver = (w.isOneTime ? (w.oneTimeDriverName || w.driverName) : w.driverName)?.replace(/^Unknown Driver$/, "");
+        const stationNames = w.stations?.map((s) => s.name).join(", ") || "No stations";
+        const plate = (w.isOneTime ? w.oneTimeTruckPlate || w.truckPlate : w.truckPlate)?.replace(
+          /^N\/A$/,
+          ""
+        );
+        const driver = (
+          w.isOneTime ? w.oneTimeDriverName || w.driverName : w.driverName
+        )?.replace(/^Unknown Driver$/, "");
+        const subtitle = [stationNames, plate, driver].filter(Boolean).join(" • ");
 
         return (
-          <div className="flex items-center gap-3 py-1">
-            <div className="size-10 flex items-center justify-center shrink-0">
+          <ProEntityCell
+            title={w.number}
+            subtitle={subtitle}
+            leading={
               <Image
                 src="/assets/icons/gas-truck.png"
                 alt="Waybill"
-                width={40}
-                height={40}
-                className="object-contain"
+                width={36}
+                height={36}
+                className="size-full object-contain p-1.5"
               />
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold text-foreground">{w.number}</span>
-              </div>
-              <span className="text-xs text-muted-foreground font-mono truncate max-w-[200px]" title={`${stationNames} · ${stationCodes}`}>
-                {stationNames}
-              </span>
-              {(plate || driver) && (
-                <span className="text-[11px] text-muted-foreground">
-                  {[plate, driver].filter(Boolean).join(" · ")}
+            }
+            badge={
+              w.productType ? (
+                <ProStatusBadge
+                  label={w.productType}
+                  tone="neutral"
+                  showDot={false}
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              ) : undefined
+            }
+          />
+        );
+      },
+    },
+    {
+      id: "progress",
+      header: "Progress",
+      cell: ({ row }) => <ProStepProgress steps={waybillStepsFor(row.original.status)} />,
+    },
+    {
+      accessorKey: "litersLoaded",
+      header: "Loaded",
+      cell: ({ row }) => (
+        <ProMetricCell value={`${Number(row.original.litersLoaded).toLocaleString()} L`} />
+      ),
+    },
+    {
+      accessorKey: "litersReceived",
+      header: "Received",
+      cell: ({ row }) => {
+        const w = row.original;
+        if (w.litersReceived == null) {
+          return <span className="text-xs text-muted-foreground">—</span>;
+        }
+        const variance = Number(w.litersReceived) - Number(w.litersLoaded);
+        const tone: ProBadgeTone =
+          variance < 0 ? "danger" : variance > 0 ? "warning" : "success";
+        const tooltipText =
+          variance < 0
+            ? `Shortage of ${Math.abs(variance).toLocaleString()} L`
+            : variance > 0
+              ? `Addition of ${variance.toLocaleString()} L`
+              : "Exact match";
+
+        return (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                className="flex flex-col items-start gap-1 w-fit cursor-help"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {Number(w.litersReceived).toLocaleString()} L
                 </span>
-              )}
-            </div>
-          </div>
+                <ProStatusBadge
+                  label={`${variance > 0 ? "+" : ""}${variance.toLocaleString()} L`}
+                  tone={tone}
+                  icon={
+                    <HugeiconsIcon
+                      icon={variance === 0 ? CheckmarkCircle02Icon : AlertCircleIcon}
+                      size={11}
+                      strokeWidth={2}
+                    />
+                  }
+                  className="px-1.5 py-0 text-[10px]"
+                />
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p className="text-xs">{tooltipText}</p>
+            </TooltipContent>
+          </Tooltip>
         );
       },
     },
@@ -86,100 +203,61 @@ export function WaybillsTable({
       accessorKey: "status",
       header: "Status",
       cell: ({ row }) => {
-        const pending = row.original.status === "DISPATCHED";
+        const meta = WAYBILL_STATUS_META[row.original.status] ?? {
+          label: row.original.status,
+          tone: "neutral" as ProBadgeTone,
+          icon: TruckDeliveryIcon,
+        };
         return (
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-              pending
-                ? "bg-amber-100 text-amber-800"
-                : "bg-emerald-100 text-emerald-800"
-            }`}
-          >
-            {row.original.status}
-          </span>
-        );
-      },
-    },
-    {
-      accessorKey: "productType",
-      header: "Product",
-      cell: ({ row }) => (
-        <span className="text-xs font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded">
-          {row.original.productType}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "litersLoaded",
-      header: "Loaded (L)",
-      cell: ({ row }) => Number(row.original.litersLoaded).toLocaleString(),
-    },
-    {
-      accessorKey: "litersReceived",
-      header: "Received (L)",
-      cell: ({ row }) => {
-        const w = row.original;
-        if (w.litersReceived == null) return <span className="text-muted-foreground">—</span>;
-        const variance = Number(w.litersReceived) - Number(w.litersLoaded);
-        
-        const tooltipText = variance < 0 
-          ? `Shortage of ${Math.abs(variance).toLocaleString()} L`
-          : variance > 0 
-          ? `Addition of ${variance.toLocaleString()} L`
-          : "Exact match";
-
-        return (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="flex flex-col gap-0.5 w-fit cursor-help">
-                <span className="font-medium text-emerald-600">
-                  {Number(w.litersReceived).toLocaleString()}
-                </span>
-                <span
-                  className={`flex items-center gap-1 text-[10px] font-bold ${
-                    variance < 0 ? "text-rose-600" : variance > 0 ? "text-amber-500" : "text-emerald-600"
-                  }`}
-                >
-                  {variance === 0 ? (
-                    <CheckCircle2 size={10} />
-                  ) : (
-                    <AlertCircle size={10} />
-                  )}
-                  Var: {variance > 0 ? '+' : ''}{variance.toLocaleString()} L
-                </span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{tooltipText}</p>
-            </TooltipContent>
-          </Tooltip>
+          <ProStatusBadge
+            label={meta.label}
+            tone={meta.tone}
+            icon={<HugeiconsIcon icon={meta.icon} size={13} strokeWidth={2} />}
+          />
         );
       },
     },
     {
       accessorKey: "dispatchedAt",
       header: "Dispatched",
-      cell: ({ row }) =>
-        new Date(row.original.dispatchedAt).toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
+      cell: ({ row }) => {
+        const date = new Date(row.original.dispatchedAt);
+        return (
+          <ProDateCell
+            date={date.toLocaleDateString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })}
+            relative={formatDistanceToNow(date, { addSuffix: true })}
+          />
+        );
+      },
     },
   ];
 
+  const loadedVolume = data.reduce((sum, w) => sum + Number(w.litersLoaded || 0), 0);
+
   return (
-    <TooltipProvider>
-      <DataTable
+    <TooltipProvider delayDuration={200}>
+      <ProLedgerTable
+        title="Waybills Ledger"
         columns={columns}
         data={data}
         filterColumnId="number"
         searchPlaceholder="Search by waybill number…"
         rowHref={(row) => `/admin/station/waybills/${row.id}`}
         filterNode={filterNode}
-        headerAction={headerAction}
+        headerActions={headerAction}
         serverPagination={serverPagination}
-        isLoading={isLoading}
+        summaryRight={
+          <span className="text-[11px]">
+            Page loaded{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {loadedVolume.toLocaleString()} L
+            </span>
+          </span>
+        }
       />
     </TooltipProvider>
   );

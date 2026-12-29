@@ -312,6 +312,80 @@ export function ProRouteProgress({
   );
 }
 
+export type ProStepItem = {
+  label: string;
+  state: "done" | "active" | "todo";
+};
+
+export function ProStepProgress({
+  steps,
+  className,
+}: {
+  steps: ProStepItem[];
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-[210px] items-start py-0.5", className)}>
+      {steps.map((step, idx) => {
+        const nextState = idx < steps.length - 1 ? steps[idx + 1].state : null;
+        const isLineComplete = nextState === "done";
+        const isLineActive = nextState === "active";
+
+        return (
+          <div key={step.label} className="relative flex flex-1 flex-col items-center gap-1.5">
+            {idx < steps.length - 1 && (
+              <div className="absolute top-[7px] left-1/2 h-[2px] w-full bg-muted">
+                <div
+                  className={cn(
+                    "h-full transition-all duration-300",
+                    isLineComplete
+                      ? "w-full bg-emerald-500"
+                      : isLineActive
+                        ? "w-1/2 bg-sky-500"
+                        : "w-0"
+                  )}
+                />
+              </div>
+            )}
+
+            <span
+              className={cn(
+                "relative z-10 flex size-4 items-center justify-center rounded-full text-[9px] font-bold transition-colors",
+                step.state === "done" && "bg-emerald-500 text-white",
+                step.state === "active" && "bg-sky-500 text-white",
+                step.state === "todo" && "bg-muted text-muted-foreground ring-1 ring-border/70"
+              )}
+            >
+              {step.state === "done" ? (
+                <svg viewBox="0 0 12 12" className="size-2.5" fill="none" aria-hidden>
+                  <path
+                    d="M2.5 6.2 4.8 8.5 9.5 3.5"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <span className="size-1.5 rounded-full bg-current" />
+              )}
+            </span>
+
+            <span
+              className={cn(
+                "text-[10px] leading-none font-medium whitespace-nowrap",
+                step.state === "todo" ? "text-muted-foreground" : "text-foreground"
+              )}
+            >
+              {step.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ProMetricCell({
   value,
   sublabel,

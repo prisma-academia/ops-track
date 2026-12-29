@@ -70,29 +70,31 @@ export function LedgerReportTable<TData>({
     <div className="flex flex-col gap-4">
       <TableInsightCards stats={insightStats} breakdownTitle={breakdownTitle} />
 
-      <DataTable
-        columns={columns}
-        data={data}
-        tableId={tableId}
-        searchPlaceholder={searchPlaceholder}
-        toolbarActions={
-          filters?.length ? (
-            <DataTableFilterDrawer filters={filters} />
-          ) : undefined
-        }
-        hideToolbar={false}
-        emptyMessage={emptyMessage}
-        serverPagination={{
-          page: currentPage,
-          pageSize,
-          totalCount,
-          totalPages,
-          hasNextPage: currentPage < totalPages,
-          hasPreviousPage: currentPage > 1,
-          onPageChange: handlePageChange,
-          onPageSizeChange: handlePageSizeChange,
-        }}
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={data}
+          tableId={tableId}
+          searchPlaceholder={searchPlaceholder}
+          toolbarActions={
+            filters?.length ? (
+              <DataTableFilterDrawer filters={filters} />
+            ) : undefined
+          }
+          hideToolbar={false}
+          emptyMessage={emptyMessage}
+          serverPagination={{
+            page: currentPage,
+            pageSize,
+            totalCount,
+            totalPages,
+            hasNextPage: currentPage < totalPages,
+            hasPreviousPage: currentPage > 1,
+            onPageChange: handlePageChange,
+            onPageSizeChange: handlePageSizeChange,
+          }}
+        />
+      </div>
     </div>
   );
 }

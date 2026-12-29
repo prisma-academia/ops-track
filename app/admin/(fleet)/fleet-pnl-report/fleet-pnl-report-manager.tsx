@@ -335,34 +335,36 @@ export function FleetPnlReportManager({
 
       <TableInsightCards stats={insightStats} />
 
-      <DataTable
-        columns={columns}
-        data={filteredRows}
-        tableId="fleet-pnl-report-v3"
-        pageSize={100}
-        filterFields={filterFields}
-        searchPlaceholder="Search order, depot, product, truck..."
-        globalFilterFn={globalFilterFn}
-        dateRange={dateRange}
-        onDateRangeChange={setDateRange}
-        hasExternalFilters={hasExternalFilters}
-        onFiltersReset={clearFilters}
-        onFilteredRowsChange={setVisibleRows}
-        filtersResetKey={filtersResetKey}
-        toolbarActions={
-          <FleetPnlFilterSheet
-            isOpen={isOpen}
-            onOpenChange={setIsOpen}
-            trucks={trucks}
-            draftSelectedTruckIds={draftSelectedTruckIds}
-            setDraftSelectedTruckIds={setDraftSelectedTruckIds}
-            onApply={applyFilters}
-            onClear={clearFilters}
-          />
-        }
-        rowHref={(row) => `/admin/fleet-pnl-report/${row.id}`}
-        emptyMessage="No orders found for the selected filters."
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={filteredRows}
+          tableId="fleet-pnl-report-v3"
+          pageSize={100}
+          filterFields={filterFields}
+          searchPlaceholder="Search order, depot, product, truck..."
+          globalFilterFn={globalFilterFn}
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          hasExternalFilters={hasExternalFilters}
+          onFiltersReset={clearFilters}
+          onFilteredRowsChange={setVisibleRows}
+          filtersResetKey={filtersResetKey}
+          toolbarActions={
+            <FleetPnlFilterSheet
+              isOpen={isOpen}
+              onOpenChange={setIsOpen}
+              trucks={trucks}
+              draftSelectedTruckIds={draftSelectedTruckIds}
+              setDraftSelectedTruckIds={setDraftSelectedTruckIds}
+              onApply={applyFilters}
+              onClear={clearFilters}
+            />
+          }
+          rowHref={(row) => `/admin/fleet-pnl-report/${row.id}`}
+          emptyMessage="No orders found for the selected filters."
+        />
+      </div>
     </div>
   );
 }

@@ -240,9 +240,23 @@
   animation: tank-wave 9.5s linear infinite reverse;
 }
 
+@keyframes tracker-flow {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-tracker-flow {
+  animation: tracker-flow 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tank-wave,
-  .animate-tank-wave-slow {
+  .animate-tank-wave-slow,
+  .animate-tracker-flow {
     animation: none;
   }
 }

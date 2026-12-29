@@ -138,6 +138,7 @@ export function WaybillsManager({
         }}
         filterNode={
           <DataTableFilterDrawer
+            triggerVariant="default"
             filters={[
               {
                 type: "combobox",

@@ -135,10 +135,10 @@ const Navbar: React.FC<NavbarProps> = ({ navData }) => {
                 <Button
                   size={"lg"}
                   onClick={() => setNavbarOpen(!navbarOpen)}
-                  className={`flex items-center gap-3 px-5 py-2.5 rounded-full hover:cursor-pointer border text-sm font-medium h-auto ${sticky
-                    ? 'text-dark dark:text-white bg-background dark:hover:text-white dark:hover:bg-background hover:text-dark hover:bg-white border-dark dark:border-white'
-                    : 'text-black bg-white dark:text-dark hover:bg-transparent hover:text-white border-white'
-                    }`}
+                  className={cn(
+                    "flex items-center gap-3 px-5 py-2.5 rounded-full hover:cursor-pointer border text-sm font-medium h-auto text-white dark:bg-[image:var(--primary-hero-gradient)] dark:hover:brightness-110",
+                    sticky ? "border-transparent" : "border-white"
+                  )}
                   aria-label='Toggle mobile menu'>
                   <Menu size={16} />
                   Menu

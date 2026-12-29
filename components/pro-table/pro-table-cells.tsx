@@ -1,0 +1,368 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+export type ProBadgeTone =
+  | "neutral"
+  | "info"
+  | "purple"
+  | "indigo"
+  | "sky"
+  | "success"
+  | "warning"
+  | "danger";
+
+const BADGE_TONES: Record<ProBadgeTone, { wrap: string; dot: string }> = {
+  neutral: {
+    wrap: "bg-stone-500/10 text-stone-700 ring-stone-500/20 dark:text-stone-300",
+    dot: "bg-stone-500 dark:bg-stone-400",
+  },
+  info: {
+    wrap: "bg-blue-500/10 text-blue-700 ring-blue-500/20 dark:text-blue-300",
+    dot: "bg-blue-600 dark:bg-blue-400",
+  },
+  purple: {
+    wrap: "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:text-violet-300",
+    dot: "bg-violet-600 dark:bg-violet-400",
+  },
+  indigo: {
+    wrap: "bg-indigo-500/10 text-indigo-700 ring-indigo-500/20 dark:text-indigo-300",
+    dot: "bg-indigo-600 dark:bg-indigo-400",
+  },
+  sky: {
+    wrap: "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300",
+    dot: "bg-sky-600 dark:bg-sky-400",
+  },
+  success: {
+    wrap: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
+    dot: "bg-emerald-600 dark:bg-emerald-400",
+  },
+  warning: {
+    wrap: "bg-amber-500/10 text-amber-700 ring-amber-500/25 dark:text-amber-300",
+    dot: "bg-amber-500 dark:bg-amber-400",
+  },
+  danger: {
+    wrap: "bg-rose-500/10 text-rose-700 ring-rose-500/25 dark:text-rose-300",
+    dot: "bg-rose-600 dark:bg-rose-400",
+  },
+};
+
+export function ProStatusBadge({
+  label,
+  tone = "neutral",
+  className,
+  showDot = true,
+}: {
+  label: string;
+  tone?: ProBadgeTone;
+  className?: string;
+  showDot?: boolean;
+}) {
+  const styles = BADGE_TONES[tone];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset whitespace-nowrap",
+        styles.wrap,
+        className
+      )}
+    >
+      {showDot && (
+        <span className={cn("size-1.5 shrink-0 rounded-full", styles.dot)} aria-hidden />
+      )}
+      {label}
+    </span>
+  );
+}
+
+export function ProEntityCell({
+  title,
+  subtitle,
+  leading,
+  badge,
+  className,
+}: {
+  title: string;
+  subtitle?: string;
+  leading?: ReactNode;
+  badge?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-3 py-0.5 min-w-0 max-w-[260px]", className)}>
+      {leading && (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted/40 overflow-hidden">
+          {leading}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="truncate text-sm font-semibold text-foreground" title={title}>
+            {title}
+          </span>
+          {badge}
+        </div>
+        {subtitle && (
+          <span
+            className="truncate text-[11px] uppercase tracking-wide text-muted-foreground"
+            title={subtitle}
+          >
+            {subtitle}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type ProProgressSegment = {
+  percent: number;
+  className: string;
+};
+
+export function ProProgressCell({
+  value,
+  percent,
+  segments,
+  footnote,
+  footnoteClassName,
+  barClassName = "bg-[image:var(--primary-gradient)]",
+  className,
+}: {
+  value: string;
+  percent: number;
+  segments?: ProProgressSegment[];
+  footnote?: string;
+  footnoteClassName?: string;
+  barClassName?: string;
+  className?: string;
+}) {
+  const clamped = Math.min(100, Math.max(0, percent));
+  const resolvedSegments: ProProgressSegment[] =
+    segments && segments.length > 0
+      ? segments.filter((s) => s.percent > 0)
+      : clamped > 0
+        ? [{ percent: clamped, className: barClassName }]
+        : [];
+
+  return (
+    <div className={cn("flex min-w-[140px] flex-col gap-1 py-0.5", className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+          {value}
+        </span>
+        <span className="font-mono text-[10px] font-semibold tabular-nums text-muted-foreground">
+          {clamped}%
+        </span>
+      </div>
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        {resolvedSegments.map((seg, i) => (
+          <div
+            key={i}
+            className={cn("h-full transition-all duration-300", seg.className)}
+            style={{ width: `${Math.min(100, Math.max(0, seg.percent))}%` }}
+          />
+        ))}
+      </div>
+      {footnote && (
+        <span className={cn("truncate text-[10px] leading-tight text-muted-foreground", footnoteClassName)}>
+          {footnote}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ProMetricCell({
+  value,
+  sublabel,
+  align = "left",
+  className,
+}: {
+  value: string;
+  sublabel?: string;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-0.5 py-0.5",
+        align === "right" && "items-end text-right",
+        className
+      )}
+    >
+      <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+        {value}
+      </span>
+      {sublabel && (
+        <span className="text-[11px] text-muted-foreground">{sublabel}</span>
+      )}
+    </div>
+  );
+}
+
+export function ProCountPill({
+  icon,
+  count,
+  label,
+  className,
+}: {
+  icon?: ReactNode;
+  count: number | string;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 text-[11px] font-semibold text-foreground whitespace-nowrap",
+        className
+      )}
+    >
+      {icon}
+      <span className="tabular-nums">{count}</span>
+      {label && <span className="font-normal text-muted-foreground">{label}</span>}
+    </span>
+  );
+}
+
+export function ProDateCell({
+  date,
+  relative,
+  className,
+}: {
+  date: string;
+  relative?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-0.5 py-0.5 whitespace-nowrap", className)}>
+      <span className="text-xs font-medium text-foreground tabular-nums">{date}</span>
+      {relative && <span className="text-[11px] text-muted-foreground">{relative}</span>}
+    </div>
+  );
+}
+
+export type ProStatItem = {
+  title: string;
+  value: string;
+  subtext?: string;
+  tooltip?: string;
+  icon: ReactNode;
+  iconWrapClassName?: string;
+  progress?: number;
+  progressClassName?: string;
+  featured?: boolean;
+};
+
+export function ProStatsGrid({
+  items,
+  className,
+}: {
+  items: ProStatItem[];
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5",
+        className
+      )}
+    >
+      {items.map((item) => {
+        const card = (
+          <div
+            className={cn(
+              "group relative flex h-full flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 transition-all duration-200",
+              item.featured
+                ? "border-transparent bg-[image:var(--primary-hero-gradient)] text-primary-foreground shadow-sm"
+                : "border-border/70 bg-card text-card-foreground shadow-xs hover:border-border"
+            )}
+          >
+            {item.featured && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_70%_at_100%_100%,rgba(255,255,255,0.18),transparent_60%)]"
+              />
+            )}
+            <div className="relative flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold uppercase tracking-wider",
+                    item.featured ? "text-primary-foreground/80" : "text-muted-foreground"
+                  )}
+                >
+                  {item.title}
+                </span>
+                <span className="truncate font-mono text-xl font-bold tracking-tight tabular-nums">
+                  {item.value}
+                </span>
+              </div>
+              <div
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                  item.featured
+                    ? "bg-white/15 text-primary-foreground ring-1 ring-white/20"
+                    : item.iconWrapClassName ?? "bg-muted text-muted-foreground ring-1 ring-border/60"
+                )}
+              >
+                {item.icon}
+              </div>
+            </div>
+
+            {(item.subtext || item.progress !== undefined) && (
+              <div className="relative flex flex-col gap-1.5">
+                {item.progress !== undefined && (
+                  <div
+                    className={cn(
+                      "h-1.5 w-full overflow-hidden rounded-full",
+                      item.featured ? "bg-white/20" : "bg-muted"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        item.featured ? "bg-white/90" : item.progressClassName ?? "bg-primary"
+                      )}
+                      style={{ width: `${Math.min(100, Math.max(0, item.progress))}%` }}
+                    />
+                  </div>
+                )}
+                {item.subtext && (
+                  <span
+                    className={cn(
+                      "truncate text-[11px] tabular-nums",
+                      item.featured ? "text-primary-foreground/80" : "text-muted-foreground"
+                    )}
+                  >
+                    {item.subtext}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+
+        if (!item.tooltip) return <div key={item.title}>{card}</div>;
+        return (
+          <Tooltip key={item.title}>
+            <TooltipTrigger asChild>
+              <div className="cursor-default">{card}</div>
+            </TooltipTrigger>
+            <TooltipContent className="font-mono text-xs px-3 py-1.5">
+              {item.tooltip}
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}

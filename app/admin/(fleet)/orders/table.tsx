@@ -14,6 +14,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  ProCountPill,
+  ProDateCell,
+  ProEntityCell,
+  ProMetricCell,
+  ProProgressCell,
+  ProStatusBadge,
+  type ProBadgeTone,
+  type ProProgressSegment,
+} from "@/components/pro-table";
 import { cn } from "@/lib/utils";
 
 export type OrderRow = {
@@ -296,6 +306,28 @@ function soldVolumeFootnote(
   return { text: "Not yet sold", className: "text-muted-foreground" };
 }
 
+const STATUS_BADGE_TONE: Record<string, { label: string; tone: ProBadgeTone; bar: string }> = {
+  DRAFT: { label: "Draft", tone: "warning", bar: "bg-amber-500" },
+  PENDING: { label: "Pending", tone: "neutral", bar: "bg-stone-500" },
+  CONFIRMED: { label: "Confirmed", tone: "info", bar: "bg-blue-500" },
+  ASSIGNED: { label: "Assigned", tone: "purple", bar: "bg-violet-500" },
+  IN_TRANSIT: { label: "In transit", tone: "indigo", bar: "bg-indigo-500" },
+  DELIVERED: { label: "Delivered", tone: "sky", bar: "bg-sky-500" },
+  COMPLETED: { label: "Completed", tone: "success", bar: "bg-emerald-500" },
+  CANCELLED: { label: "Cancelled", tone: "danger", bar: "bg-rose-500" },
+  REJECTED: { label: "Rejected", tone: "danger", bar: "bg-rose-600" },
+};
+
+function orderStatusMeta(status: string) {
+  return (
+    STATUS_BADGE_TONE[status.toUpperCase()] ?? {
+      label: status.replace(/_/g, " ").toLowerCase(),
+      tone: "neutral" as ProBadgeTone,
+      bar: "bg-primary",
+    }
+  );
+}
+
 const columns: ColumnDef<OrderRow>[] = [
   {
     accessorKey: "reference",
@@ -309,22 +341,25 @@ const columns: ColumnDef<OrderRow>[] = [
           ? `${depot} • ${supplier}`
           : depot || supplier || row.original.productType;
       return (
-        <div className="flex items-center gap-3 py-1 min-w-0 max-w-[200px] sm:max-w-[250px]">
-          <div className="size-10 flex items-center justify-center shrink-0 rounded-md border">
-            <img src="/assets/icons/supplier.png" alt="" className="size-full object-contain p-1.5" />
-          </div>
-          <div className="flex flex-col min-w-0 overflow-hidden">
-            <span className="font-semibold text-foreground truncate" title={ref}>
-              {ref}
-            </span>
-            <span
-              className="text-xs text-muted-foreground uppercase truncate"
-              title={subtitle}
-            >
-              {subtitle}
-            </span>
-          </div>
-        </div>
+        <ProEntityCell
+          title={ref}
+          subtitle={subtitle}
+          leading={
+            <img
+              src="/assets/icons/supplier.png"
+              alt=""
+              className="size-full object-contain p-1.5"
+            />
+          }
+          badge={
+            <ProStatusBadge
+              label={row.original.productType}
+              tone="neutral"
+              showDot={false}
+              className="px-1.5 py-0 text-[10px]"
+            />
+          }
+        />
       );
     },
   },
@@ -336,8 +371,12 @@ const columns: ColumnDef<OrderRow>[] = [
         row.original;
       const liftNote =
         litersRemaining > 0
-          ? `${formatLiters(litersRemaining)} remaining to lift`
+          ? `${formatLiters(litersRemaining)} left to lift`
           : "Fully lifted";
+      const barClass =
+        fulfillmentProgress >= 100
+          ? "bg-emerald-500"
+          : orderStatusMeta(status).bar;
 
       return (
         <OrderVolumeBarTooltip
@@ -353,22 +392,12 @@ const columns: ColumnDef<OrderRow>[] = [
             { label: "Lift progress", value: `${fulfillmentProgress}%`, tone: "muted" },
           ]}
         >
-          <div className="flex flex-col gap-1 py-1 min-w-[130px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold font-mono tabular-nums text-foreground">
-                {formatLiters(litersOrdered)}
-              </span>
-              <span className="text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
-                {fulfillmentProgress}%
-              </span>
-            </div>
-            <CellularVolumeBarFromPercent
-              percent={fulfillmentProgress}
-              status={status}
-              remainderColor={litersRemaining > 0 ? REMAINING_BAR_COLOR : "bg-muted"}
-            />
-            <span className="text-[10px] leading-tight text-muted-foreground">{liftNote}</span>
-          </div>
+          <ProProgressCell
+            value={formatLiters(litersOrdered)}
+            percent={fulfillmentProgress}
+            barClassName={barClass}
+            footnote={liftNote}
+          />
         </OrderVolumeBarTooltip>
       );
     },
@@ -387,15 +416,18 @@ const columns: ColumnDef<OrderRow>[] = [
         remainingToSellProgress,
       } = row.original;
       const footnote = soldVolumeFootnote(litersSold, litersLost, soldRemaining);
-      const barSegments: BarSegment[] = [];
+      const segments: ProProgressSegment[] = [];
       if (soldProgress > 0) {
-        barSegments.push({ percent: soldProgress, color: "bg-emerald-500" });
+        segments.push({ percent: soldProgress, className: "bg-emerald-500" });
       }
       if (lossProgress > 0) {
-        barSegments.push({ percent: lossProgress, color: LOSS_BAR_COLOR });
+        segments.push({ percent: lossProgress, className: "bg-rose-600 dark:bg-rose-500" });
       }
       if (remainingToSellProgress > 0) {
-        barSegments.push({ percent: remainingToSellProgress, color: REMAINING_BAR_COLOR });
+        segments.push({
+          percent: remainingToSellProgress,
+          className: "bg-stone-300/80 dark:bg-stone-600/80",
+        });
       }
 
       const soldTooltipLines: VolumeTooltipLine[] = [
@@ -416,81 +448,66 @@ const columns: ColumnDef<OrderRow>[] = [
 
       return (
         <OrderVolumeBarTooltip title="Sales volume" lines={soldTooltipLines}>
-          <div className="flex flex-col gap-1 py-1 min-w-[118px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold font-mono tabular-nums text-foreground">
-                {formatLiters(litersSold)}
-              </span>
-              <span className="text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
-                {soldProgress}%
-              </span>
-            </div>
-            <CellularVolumeBar
-              segments={barSegments}
-              remainderColor={soldRemaining > 0 ? REMAINING_BAR_EMPTY : "bg-muted"}
-            />
-            <span className={cn("text-[10px] leading-tight", footnote.className)}>
-              {footnote.text}
-            </span>
-          </div>
+          <ProProgressCell
+            value={formatLiters(litersSold)}
+            percent={soldProgress}
+            segments={segments}
+            footnote={footnote.text}
+            footnoteClassName={footnote.className}
+          />
         </OrderVolumeBarTooltip>
       );
     },
   },
   {
     accessorKey: "pricePerLitre",
-    header: "Rate/L",
+    header: "Cost / Rate",
     cell: ({ row }) => {
       const rate = row.original.pricePerLitre;
-      return rate > 0 ? `₦${rate.toLocaleString()}` : "—";
-    },
-  },
-  {
-    accessorKey: "totalCost",
-    header: "Est. Cost",
-    cell: ({ row }) => {
       const cost = row.original.totalCost;
-      return cost > 0 ? `₦${cost.toLocaleString()}` : "—";
+      return (
+        <ProMetricCell
+          value={cost > 0 ? `₦${cost.toLocaleString()}` : "—"}
+          sublabel={rate > 0 ? `₦${rate.toLocaleString()}/L` : undefined}
+        />
+      );
     },
   },
   {
     accessorKey: "status",
     header: "Status",
-    cell: ({ row }) => <OrderStatusLabel status={row.original.status} />,
+    cell: ({ row }) => {
+      const meta = orderStatusMeta(row.original.status);
+      return <ProStatusBadge label={meta.label} tone={meta.tone} />;
+    },
   },
   {
     accessorKey: "transportCount",
     header: "Trips",
-    cell: ({ row }) => {
-      const count = row.original.transportCount;
-      return (
-        <span
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-transparent px-2 text-[11px] font-semibold text-foreground"
-        >
+    cell: ({ row }) => (
+      <ProCountPill
+        icon={
           <HugeiconsIcon
             icon={TankerTruckIcon}
-            size={14}
+            size={13}
             strokeWidth={2}
             className="shrink-0 text-muted-foreground"
           />
-          <span className="tabular-nums">{count}</span>
-        </span>
-      );
-    },
+        }
+        count={row.original.transportCount}
+      />
+    ),
   },
   {
     accessorKey: "createdAt",
     header: "Date",
     cell: ({ row }) => {
-      const dateStr = row.original.createdAt;
-      const date = new Date(dateStr);
+      const date = new Date(row.original.createdAt);
       return (
-        <div className="flex flex-col">
-          <span>{date.toLocaleDateString()}</span>
-          <span className="text-xs text-muted-foreground">
-            {formatDistanceToNow(date, { addSuffix: true })}
-          </span>
-        </div>
+        <ProDateCell
+          date={date.toLocaleDateString()}
+          relative={formatDistanceToNow(date, { addSuffix: true })}
+        />
       );
     },
   },

@@ -4,15 +4,9 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { OrdersTable } from "./table";
 import { DataTableFilterDrawer } from "@/components/data-table-filter-drawer";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { Box, Droplet, Clock, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ProStatsGrid, type ProStatItem } from "@/components/pro-table";
+import { Droplet, Clock, CheckCircle2, Layers } from "lucide-react";
 import {
   soldVolumeBreakdown,
   sumLitersSoldFromTransports,
@@ -154,51 +148,66 @@ export default async function OrdersPage({
 
   const totalPages = Math.ceil(totalCount / take);
 
-  const statCards = [
+  const totalOrdersCount = allOrdersSummary.length;
+  const totalLifted = Math.max(0, totalVolume - totalRemaining);
+  const liftedPct = totalVolume > 0 ? Math.round((totalLifted / totalVolume) * 100) : 0;
+  const remainingPct = totalVolume > 0 ? Math.round((totalRemaining / totalVolume) * 100) : 0;
+  const pendingPct = totalOrdersCount > 0 ? Math.round((pendingOrders / totalOrdersCount) * 100) : 0;
+  const activePct = totalOrdersCount > 0 ? Math.round((activeOrders / totalOrdersCount) * 100) : 0;
+  const completedPct = totalOrdersCount > 0 ? Math.round((completedOrders / totalOrdersCount) * 100) : 0;
+
+  const statItems: ProStatItem[] = [
     {
       title: "Total Volume",
       value: `${totalVolume.toLocaleString()} L`,
-      fullValue: `${totalVolume.toLocaleString()} Liters`,
-      icon: Droplet,
-      iconColor: "text-blue-600",
-      valueColor: "text-blue-600",
+      subtext: `${liftedPct}% lifted · ${totalOrdersCount} orders`,
+      tooltip: `${totalVolume.toLocaleString()} Liters ordered (${totalLifted.toLocaleString()} L lifted)`,
+      icon: <Droplet className="size-4" />,
+      progress: liftedPct,
+      featured: true,
     },
     {
-      title: "Total Remaining",
+      title: "Remaining",
       value: `${totalRemaining.toLocaleString()} L`,
-      fullValue: `${totalRemaining.toLocaleString()} Liters remaining to be lifted`,
-      icon: Droplet,
-      iconColor: "text-rose-600",
-      valueColor: "text-rose-600",
+      subtext: `${remainingPct}% left to lift`,
+      tooltip: `${totalRemaining.toLocaleString()} Liters remaining to be lifted`,
+      icon: <Droplet className="size-4" />,
+      iconWrapClassName: "bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-400",
+      progress: remainingPct,
+      progressClassName: "bg-rose-500",
     },
     {
       title: "Pending",
       value: pendingOrders.toString(),
-      fullValue: `${pendingOrders} Pending Orders (${pendingVolume.toLocaleString()} L)`,
-      icon: Clock,
-      iconColor: "text-amber-600",
-      valueColor: "text-amber-600",
+      subtext: `${pendingVolume.toLocaleString()} L awaiting`,
+      tooltip: `${pendingOrders} Pending Orders (${pendingVolume.toLocaleString()} L)`,
+      icon: <Clock className="size-4" />,
+      iconWrapClassName: "bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20 dark:text-amber-400",
+      progress: pendingPct,
+      progressClassName: "bg-amber-500",
     },
     {
       title: "Active Orders",
       value: activeOrders.toString(),
-      fullValue: null,
-      icon: Clock,
-      iconColor: "text-indigo-600",
-      valueColor: "text-indigo-600",
+      subtext: `${activePct}% of all orders`,
+      icon: <Layers className="size-4" />,
+      iconWrapClassName: "bg-indigo-500/10 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-400",
+      progress: activePct,
+      progressClassName: "bg-indigo-500",
     },
     {
       title: "Completed",
       value: completedOrders.toString(),
-      fullValue: null,
-      icon: CheckCircle2,
-      iconColor: "text-emerald-600",
-      valueColor: "text-emerald-600",
+      subtext: `${completedPct}% completion rate`,
+      icon: <CheckCircle2 className="size-4" />,
+      iconWrapClassName: "bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20 dark:text-emerald-400",
+      progress: completedPct,
+      progressClassName: "bg-emerald-500",
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <DataTableToolbar
         title="Procurement Orders"
         createHref="/admin/orders/new"
@@ -207,64 +216,7 @@ export default async function OrdersPage({
       />
 
       <TooltipProvider delayDuration={200}>
-        <Card className="p-0 shadow-xs border-border/40">
-          <CardContent className="flex items-center w-full lg:flex-nowrap flex-wrap px-0">
-            {statCards.map((item, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "w-full md:flex-1 min-w-[150px] border-border",
-                  index === statCards.length - 1 ? "border-b-0" : "border-b",
-                  "md:border-b-0",
-                  index === statCards.length - 1 ? "md:border-e-0" : "md:border-e"
-                )}
-              >
-                {item.fullValue ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="p-4 flex items-start justify-between cursor-default hover:bg-muted/30 transition-colors h-full">
-                        <div className="flex flex-col gap-2">
-                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                          <div>
-                            <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                              {item.value}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                          <item.icon
-                            size={14}
-                            className={cn("text-muted-foreground", item.iconColor)}
-                          />
-                        </div>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent className="font-mono text-sm tracking-tight px-3 py-1.5">
-                      {item.fullValue}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <div className="p-4 flex items-start justify-between h-full">
-                    <div className="flex flex-col gap-2">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{item.title}</p>
-                      <div>
-                        <p className={cn("text-md font-semibold text-card-foreground", item.valueColor)}>
-                          {item.value}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-full bg-muted/30 outline outline-1 outline-border/50">
-                      <item.icon
-                        size={14}
-                        className={cn("text-muted-foreground", item.iconColor)}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <ProStatsGrid items={statItems} />
       </TooltipProvider>
 
       <OrdersTable

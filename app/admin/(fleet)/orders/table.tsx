@@ -18,6 +18,7 @@ import {
   ProCountPill,
   ProDateCell,
   ProEntityCell,
+  ProLedgerTable,
   ProMetricCell,
   ProProgressCell,
   ProStatusBadge,
@@ -538,15 +539,27 @@ export function OrdersTable({
     router.push(`?${params.toString()}`);
   };
 
+  const loadedVolume = data.reduce((sum, row) => sum + row.litersOrdered, 0);
+
   return (
     <TooltipProvider delayDuration={200}>
-      <DataTable
+      <ProLedgerTable
+        title="Orders Ledger"
         columns={columns}
         data={data}
+        enableRowSelection
         rowHref={(s) => `/admin/orders/${s.id}`}
         filterColumnId="reference"
         searchPlaceholder="Search by reference…"
         filterNode={filterNode}
+        summaryRight={
+          <span className="text-[11px]">
+            Page volume{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {loadedVolume.toLocaleString()} L
+            </span>
+          </span>
+        }
         {...(serverPagination
           ? {
               serverPagination: {

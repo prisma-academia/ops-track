@@ -10,3 +10,8 @@ export {
   type ProProgressSegment,
   type ProStatItem,
 } from "./pro-table-cells";
+export {
+  ProLedgerTable,
+  type ProLedgerTableProps,
+  type ProLedgerServerPagination,
+} from "./pro-ledger-table";

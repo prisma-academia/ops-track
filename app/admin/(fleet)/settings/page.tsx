@@ -17,6 +17,10 @@ import { POPULAR_CURRENCIES, POPULAR_TIMEZONES, POPULAR_LOCALES } from "@/compon
 import { Suspense } from "react";
 import { SettingsPageTabs } from "./settings-page-tabs";
 import { FleetSettingsSection } from "./fleet-settings-section";
+import { PageVisibilityForm } from "./page-visibility-form";
+import { FLEET_NAV } from "@/lib/navigation/fleet-nav";
+import { STATION_NAV } from "@/lib/navigation/station-nav";
+import { listTogglePages } from "@/lib/navigation/page-visibility";
 
 function textOrFallback(value: string | null | undefined) {
   const trimmed = value?.trim();
@@ -46,7 +50,7 @@ export default async function TenantSettingsProfilePage({
   const { tab } = await searchParams;
   const actor = await requireTenantPage(PERMISSIONS.TENANT_FLEET_SETTINGS_READ.key);
   const canManageFleetAccounting = actor.isOwner;
-  if (tab === "fleet" && !canManageFleetAccounting) {
+  if ((tab === "fleet" || tab === "visibility") && !canManageFleetAccounting) {
     redirect("/admin/settings");
   }
   const tenant = await prisma.tenant.findUnique({
@@ -295,7 +299,7 @@ export default async function TenantSettingsProfilePage({
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {canManageFleetAccounting
-            ? "Company profile, branding, and fleet accounting rules (owner only)."
+            ? "Company profile, branding, fleet accounting rules, and page visibility."
             : "Company profile and branding."}
         </p>
       </div>
@@ -304,6 +308,16 @@ export default async function TenantSettingsProfilePage({
           header={profileHeader}
           general={generalProfile}
           showFleetTab={canManageFleetAccounting}
+          visibility={
+            canManageFleetAccounting ? (
+              <PageVisibilityForm
+                fleetPages={listTogglePages(FLEET_NAV)}
+                stationPages={listTogglePages(STATION_NAV)}
+                initialHiddenFleet={settings.hiddenFleetPages}
+                initialHiddenStation={settings.hiddenStationPages}
+              />
+            ) : null
+          }
           fleet={
             canManageFleetAccounting ? (
               <FleetSettingsSection initialFleet={settings.fleet} />

@@ -43,6 +43,9 @@ export const tenantSettingsSchema = z.object({
   locale: z.string().min(2).max(10).default("en"),
   currency: z.string().length(3).default("USD"),
   enabledModules: z.array(z.enum(MODULE_KEYS)).default([...MODULE_KEYS]),
+  /** Nav pages (by href) the owner has switched off */
+  hiddenFleetPages: z.array(z.string().max(100)).max(100).default([]),
+  hiddenStationPages: z.array(z.string().max(100)).max(100).default([]),
   varianceThreshold: z.number().min(0).default(0),
   blockOnUnresolvedVariance: z.boolean().default(false),
   /** Flat fee (tenant currency) for origin-to-depot transport leg payouts */

@@ -81,8 +81,19 @@ export async function PATCH(request: Request) {
     const actor = await requireTenantActor(
       PERMISSIONS.TENANT_FLEET_SETTINGS_WRITE.key,
     );
-    const body = PatchBody.parse(await request.json());
+    const raw = await request.json();
+    const body = PatchBody.parse(raw);
     const meta = requestMeta(request);
+
+    if (
+      raw.settings?.hiddenFleetPages !== undefined ||
+      raw.settings?.hiddenStationPages !== undefined
+    ) {
+      assertTenantOwner(
+        actor,
+        "Only the workspace owner can change page visibility."
+      );
+    }
 
     if (body.settings?.fleet !== undefined) {
       assertTenantOwner(
@@ -98,7 +109,11 @@ export async function PATCH(request: Request) {
 
     const current = parseTenantSettings(before.settingsJson);
     // Merge patch over current, then re-validate the full object.
-    const patch = body.settings ?? {};
+    // Zod applies field defaults even on a partial schema, so keep only the
+    // keys the client sent. Otherwise defaults would overwrite stored values.
+    const patch = Object.fromEntries(
+      Object.entries(body.settings ?? {}).filter(([key]) => key in raw.settings),
+    ) as NonNullable<typeof body.settings>;
     const merged = tenantSettingsSchema.parse({
       ...current,
       ...patch,
@@ -137,7 +152,11 @@ export async function PATCH(request: Request) {
           ? { postalCode: body.postalCode }
           : {}),
         ...(body.country !== undefined ? { country: body.country } : {}),
-        settingsJson: merged as object,
+        // Keep keys outside this schema (e.g. payroll), which parsing strips.
+        settingsJson: {
+          ...(before.settingsJson as Record<string, unknown> | null),
+          ...merged,
+        } as object,
       },
     });
     await audit({

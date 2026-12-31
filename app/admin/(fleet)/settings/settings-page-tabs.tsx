@@ -3,28 +3,34 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Building02Icon, Calculator01Icon } from "@hugeicons/core-free-icons";
+import { Building02Icon, Calculator01Icon, ViewIcon } from "@hugeicons/core-free-icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function SettingsPageTabs({
   header,
   general,
   fleet,
+  visibility,
   showFleetTab = false,
 }: {
   header: ReactNode;
   general: ReactNode;
   fleet: ReactNode;
+  visibility: ReactNode;
   showFleetTab?: boolean;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  // showFleetTab marks the owner, who gets both owner-only tabs.
+  const requested = searchParams.get("tab");
   const tab =
-    showFleetTab && searchParams.get("tab") === "fleet" ? "fleet" : "general";
+    showFleetTab && (requested === "fleet" || requested === "visibility")
+      ? requested
+      : "general";
 
   const onTabChange = (value: string) => {
-    if (value === "fleet" && !showFleetTab) return;
+    if (value !== "general" && !showFleetTab) return;
     const params = new URLSearchParams(searchParams.toString());
     if (value === "general") {
       params.delete("tab");
@@ -57,6 +63,15 @@ export function SettingsPageTabs({
                 Fleet accounting
               </TabsTrigger>
             ) : null}
+            {showFleetTab ? (
+              <TabsTrigger
+                value="visibility"
+                className="h-11 gap-2 rounded-none px-4 text-sm font-medium"
+              >
+                <HugeiconsIcon icon={ViewIcon} size={16} />
+                Page visibility
+              </TabsTrigger>
+            ) : null}
           </TabsList>
         </div>
       </section>
@@ -66,6 +81,11 @@ export function SettingsPageTabs({
       {showFleetTab ? (
         <TabsContent value="fleet" className="mt-6 focus-visible:outline-none">
           {fleet}
+        </TabsContent>
+      ) : null}
+      {showFleetTab ? (
+        <TabsContent value="visibility" className="mt-6 focus-visible:outline-none">
+          {visibility}
         </TabsContent>
       ) : null}
     </Tabs>

@@ -5,217 +5,11 @@ import { requireTenantPage } from "@/lib/auth/page-guards";
 import { parseTenantSettings } from "@/lib/tenant/settings";
 import { trialWorkspaceNotice } from "@/lib/tenant/workspace-state";
 import { DashboardLayoutShell } from "@/components/dashboard-layout-shell";
-import { PERMISSIONS } from "@/lib/auth/permissions";
 import { publicUrlForKey, s3Configured } from "@/lib/storage/s3";
 import { UnauthorizedToast } from "@/components/unauthorized-toast";
-
-const FLEET_NAV = [
-  {
-    href: "/admin",
-    key: "overview",
-    title: "Overview",
-    icon: "DashboardSquare01Icon",
-    permission: PERMISSIONS.TENANT_FLEET_READ.key,
-  },
-  {
-    href: "/admin/orders",
-    key: "orders",
-    title: "Orders",
-    icon: "ShoppingCart01Icon",
-    permission: PERMISSIONS.TENANT_FLEET_ORDERS_READ.key,
-  },
-  {
-    href: "/admin/transports",
-    key: "transports",
-    title: "Transports",
-    icon: "TankerTruckIcon",
-    permission: PERMISSIONS.TENANT_FLEET_TRANSPORTS_READ.key,
-  },
-  {
-    href: "/admin/deliveries",
-    key: "deliveries",
-    title: "Sales Deliveries",
-    icon: "ReceiptDollarIcon",
-    permission: PERMISSIONS.TENANT_FLEET_SALES_READ.key,
-  },
-  {
-    href: "/admin/payments",
-    key: "payments",
-    title: "Payments",
-    icon: "CreditCardIcon",
-    permission: PERMISSIONS.TENANT_FLEET_PAYMENTS_READ.key,
-  },
-  {
-    key: "reportsAndAnalytics",
-    title: "Reports",
-    icon: "Analytics01Icon",
-    permission: PERMISSIONS.TENANT_FLEET_REPORTS_READ.key,
-    children: [
-      {
-        href: "/admin/fleet-pnl-report",
-        key: "fleetPnlReport",
-        title: "Profit & Loss",
-        icon: "FileTextIcon",
-        permission: PERMISSIONS.TENANT_FLEET_REPORTS_READ.key,
-      },
-      {
-        href: "/admin/station-performance",
-        key: "stationPerformance",
-        title: "Station Performance",
-        icon: "Store01Icon",
-        permission: PERMISSIONS.TENANT_FLEET_REPORTS_READ.key,
-      },
-      {
-        href: "/admin/reports/transport",
-        key: "transportReport",
-        title: "Transport Report",
-        icon: "TruckDeliveryIcon",
-        permission: PERMISSIONS.TENANT_FLEET_REPORTS_READ.key,
-      },
-    ],
-  },
-  {
-    key: "transactions",
-    title: "Ledgers",
-    icon: "Wallet01Icon",
-    permission: PERMISSIONS.TENANT_FLEET_LEDGER_READ.key,
-    children: [
-      {
-        href: "/admin/ledger/deliveries",
-        key: "deliveriesLedger",
-        title: "Deliveries Ledger",
-        icon: "ReceiptDollarIcon",
-        permission: PERMISSIONS.TENANT_FLEET_LEDGER_READ.key,
-      },
-      {
-        href: "/admin/ledger/transports",
-        key: "transportsLedger",
-        title: "Transport Ledger",
-        icon: "TruckDeliveryIcon",
-        permission: PERMISSIONS.TENANT_FLEET_LEDGER_READ.key,
-      },
-      {
-        href: "/admin/ledger/expenses",
-        key: "expensesLedger",
-        title: "Expenses Ledger",
-        icon: "Wallet02Icon",
-        permission: PERMISSIONS.TENANT_FLEET_LEDGER_READ.key,
-      },
-    ],
-  },
-  {
-    href: "/admin/bank-accounts",
-    key: "bankAccounts",
-    title: "Bank Accounts",
-    icon: "BankIcon",
-    permission: PERMISSIONS.TENANT_FLEET_BANK_ACCOUNTS_READ.key,
-  },
-  {
-    key: "management",
-    title: "Management",
-    icon: "Building01Icon",
-    children: [
-      {
-        href: "/admin/organizations",
-        key: "organizations",
-        title: "Organizations",
-        icon: "FuelStationIcon",
-        permission: PERMISSIONS.TENANT_FLEET_ORGANIZATIONS_READ.key,
-      },
-      {
-        href: "/admin/customers",
-        key: "clients",
-        title: "B2B Clients",
-        icon: "Contact01Icon",
-        permission: PERMISSIONS.TENANT_FLEET_CUSTOMERS_READ.key,
-      },
-      {
-        href: "/admin/suppliers",
-        key: "suppliers",
-        title: "Suppliers",
-        icon: "DistributionIcon",
-        permission: PERMISSIONS.TENANT_FLEET_SUPPLIERS_READ.key,
-      },
-      {
-        href: "/admin/depots",
-        key: "depots",
-        title: "Depots",
-        icon: "Factory01Icon",
-        permission: PERMISSIONS.TENANT_FLEET_READ.key,
-      },
-      {
-        href: "/admin/transporters",
-        key: "transporters",
-        title: "Transporters",
-        icon: "Building02Icon",
-        permission: PERMISSIONS.TENANT_FLEET_TRUCKS_READ.key,
-      },
-      {
-        href: "/admin/trucks",
-        key: "trucks",
-        title: "Trucks",
-        icon: "TruckIcon",
-        permission: PERMISSIONS.TENANT_FLEET_TRUCKS_READ.key,
-      },
-      {
-        href: "/admin/drivers",
-        key: "drivers",
-        title: "Drivers",
-        icon: "SteeringIcon",
-        permission: PERMISSIONS.TENANT_FLEET_DRIVERS_READ.key,
-      },
-    ],
-  },
-  {
-    key: "system",
-    title: "System",
-    icon: "Settings01Icon",
-    children: [
-      {
-        href: "/admin/users",
-        key: "users",
-        title: "Users",
-        icon: "UserAccountIcon",
-        permission: PERMISSIONS.TENANT_USERS_READ.key,
-      },
-      {
-        href: "/admin/role-templates",
-        key: "roles",
-        title: "Roles & Permissions",
-        icon: "Shield01Icon",
-        permission: PERMISSIONS.TENANT_ROLES_READ.key,
-      },
-      {
-        href: "/admin/activity",
-        key: "activity",
-        title: "Activity",
-        icon: "Activity01Icon",
-        permission: PERMISSIONS.TENANT_FLEET_ACTIVITY_READ.key,
-      },
-      // {
-      //   href: "/admin/templates",
-      //   key: "templates",
-      //   title: "Templates",
-      //   icon: "IconFileText",
-      //   permission: PERMISSIONS.TENANT_FLEET_TEMPLATES_READ.key,
-      // },
-      {
-        href: "/admin/notifications",
-        key: "notifications",
-        title: "Notifications",
-        icon: "IconBell",
-        permission: PERMISSIONS.TENANT_FLEET_NOTIFICATIONS_READ.key,
-      },
-      {
-        href: "/admin/settings",
-        key: "settings",
-        title: "Settings",
-        icon: "IconSettings",
-        permission: PERMISSIONS.TENANT_FLEET_SETTINGS_READ.key,
-      },
-    ],
-  },
-];
+import { HiddenPageGuard } from "@/components/hidden-page-guard";
+import { FLEET_NAV } from "@/lib/navigation/fleet-nav";
+import { filterHiddenNav } from "@/lib/navigation/page-visibility";
 
 export default async function FleetDashboardLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireTenantPage(undefined, "FLEET");
@@ -377,13 +171,14 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       children: children?.length ? children : undefined,
     };
   }).filter(Boolean) as any[];
+  const visibleNav = filterHiddenNav(nav, settings.hiddenFleetPages);
 
   const label = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email;
   return (
     <DashboardLayoutShell
       title={tenant.name ?? "Tenant"}
       logoUrl={logoUrl}
-      navItems={nav}
+      navItems={visibleNav}
       user={{ name: label, email: user.email }}
       roleLabel="Fleet Manager"
       logoutEndpoint="/api/auth/logout"
@@ -411,7 +206,9 @@ export default async function FleetDashboardLayout({ children }: { children: Rea
       notices={trialNotice ? [trialNotice] : undefined}
     >
       <UnauthorizedToast />
-      {children}
+      <HiddenPageGuard hidden={settings.hiddenFleetPages} home="/admin">
+        {children}
+      </HiddenPageGuard>
     </DashboardLayoutShell>
   );
 }

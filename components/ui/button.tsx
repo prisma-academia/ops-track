@@ -9,7 +9,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default:
+          "bg-[image:var(--primary-gradient)] text-primary-foreground hover:bg-[image:var(--primary-gradient-hover)] shadow-xs",
         outline:
           "border-border bg-background shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
@@ -46,12 +47,15 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  render,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    render?: React.ReactElement
   }) {
-  const Comp = asChild ? Slot.Root : "button"
+  const Comp = asChild || render ? Slot.Root : "button"
 
   return (
     <Comp
@@ -60,7 +64,9 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {render ? React.cloneElement(render, undefined, children) : children}
+    </Comp>
   )
 }
 

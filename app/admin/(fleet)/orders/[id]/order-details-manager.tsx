@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -108,15 +107,6 @@ const EditOrderSchema = z.object({
 
 type LookupItem = { id: string; name: string };
 type DepotLookup = LookupItem & { latitude: number | null; longitude: number | null };
-
-const OrderTransportsMap = dynamic(() => import("./order-transports-map"), {
-  ssr: false,
-  loading: () => (
-    <div className="h-[320px] w-full flex items-center justify-center bg-stone-100 rounded-xl border">
-      <SpinnerEllipsis />
-    </div>
-  ),
-});
 
 export function OrderDetailsManager({
   order,
@@ -552,26 +542,6 @@ export function OrderDetailsManager({
         />
         */}
 
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <Truck className="h-5 w-5 text-primary" />
-              Dispatched Transports
-            </h3>
-            <Button variant="outline" size="sm" className="gap-2" asChild>
-              <Link href={`/admin/transports/new?orderId=${order.id}`}>
-                <Truck className="h-4 w-4" />
-                Assign Trucks
-              </Link>
-            </Button>
-          </div>
-
-          <OrderDispatchedTransportsTable
-            transports={transports}
-            sourceDepot={order.sourceDepot}
-            originToDepotFee={originToDepotFee}
-          />
-        </div>
         </div>
 
         <div className="lg:col-span-1 flex flex-col gap-6">
@@ -599,13 +569,24 @@ export function OrderDetailsManager({
           </CardContent>
         </Card>
 
-        <OrderTransportsMap
-          sourceDepot={order.sourceDepot}
-          depots={lookups.depots}
-          transports={transports}
-        />
         </div>
       </div>
+
+      {/* ---------------- DISPATCHED TRANSPORTS (full width) ---------------- */}
+      <OrderDispatchedTransportsTable
+        transports={transports}
+        sourceDepot={order.sourceDepot}
+        originToDepotFee={originToDepotFee}
+        depots={lookups.depots}
+        actions={
+          <Button size="sm" className="gap-2 rounded-full" asChild>
+            <Link href={`/admin/transports/new?orderId=${order.id}`}>
+              <Truck className="h-4 w-4" />
+              Assign Trucks
+            </Link>
+          </Button>
+        }
+      />
 
       {/* ---------------- EDIT MODAL ---------------- */}
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>

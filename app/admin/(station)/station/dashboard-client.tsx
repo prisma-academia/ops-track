@@ -12,8 +12,11 @@ import {
   Analytics01Icon,
   AlertCircleIcon,
 } from "@hugeicons/core-free-icons"
+import { RevealGroup, RevealItem } from "@/components/motion/reveal"
 import { SalesOverviewChartCard, type SalesOverviewChartPoint } from "@/components/charts/sales-overview"
-import { SegmentBreakdownChartCard, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
+import { SalesHeatmapCard } from "@/components/charts/sales-heatmap"
+import { TimeOfDaySalesCard, type TimeOfDaySales } from "@/components/charts/time-of-day-sales"
+import { SegmentBreakdownChartCard, buildSalesStats, type SegmentBreakdownPoint } from "@/components/charts/earn-report"
 
 export type TopStatMetric = {
   value: number;
@@ -49,6 +52,10 @@ interface DashboardClientProps {
   monthlyData: MonthlyData[];
   productVolumeTotals: ProductVolumeTotals;
   period?: string;
+  heatmapData: { date: string; value: number }[];
+  heatmapFrom: string;
+  heatmapTo: string;
+  timeOfDay: TimeOfDaySales;
 }
 
 function formatCurrency(value: number) {
@@ -61,7 +68,7 @@ function formatCurrency(value: number) {
   return '₦' + value.toLocaleString();
 }
 
-export function DashboardClient({ topStats, monthlyData, productVolumeTotals, period = "Last 30 days" }: DashboardClientProps) {
+export function DashboardClient({ topStats, monthlyData, productVolumeTotals, period = "Last 30 days", heatmapData, heatmapFrom, heatmapTo, timeOfDay }: DashboardClientProps) {
   const statsCardsData = [
     {
       title: "Total Stations",
@@ -112,41 +119,56 @@ export function DashboardClient({ topStats, monthlyData, productVolumeTotals, pe
   return (
     <div className="space-y-6">
       {/* Top Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <RevealGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {statsCardsData.map((item, index) => (
-          <DashboardOverviewCardV3
-            key={index}
-            data={{
-              formattedValue: item.formattedValue,
-              percentageChange: item.percentageChange,
-            }}
-            title={item.title}
-            icon={item.icon}
-            period={period}
-          />
+          <RevealItem key={index}>
+            <DashboardOverviewCardV3
+              data={{
+                formattedValue: item.formattedValue,
+                percentageChange: item.percentageChange,
+              }}
+              title={item.title}
+              icon={item.icon}
+              period={period}
+              className="h-full"
+            />
+          </RevealItem>
         ))}
-      </div>
+      </RevealGroup>
 
       {/* Cards Stats Row 2: Charts */}
-      <div className="grid gap-6 lg:grid-cols-3 items-start">
-        <div className="lg:col-span-2">
+      <div className="grid gap-6 lg:grid-cols-3 items-stretch">
+        <RevealItem standalone delay={0.3} className="lg:col-span-2 h-full">
           <SalesOverviewChartCard
-            title="Sales Overview"
+            title="Revenue, Costs & Profit"
             chartData={salesChartData}
-            revenue={topStats.totalRevenue.value}
-            expense={topStats.totalExpenses.value}
-            loss={topStats.totalFuelCost.value}
             lossLabel="Fuel Cost"
-            profit={topStats.netProfit.value}
           />
-        </div>
-        <div>
+        </RevealItem>
+        <RevealItem standalone delay={0.38} className="h-full">
           <SegmentBreakdownChartCard
-            title="Volume by Product"
+            title="Revenue Breakdown"
             segments={volumeSegments}
             unitSuffix="L"
+            stats={buildSalesStats({
+              revenue: topStats.totalRevenue.value,
+              profit: topStats.netProfit.value,
+              expense: topStats.totalExpenses.value,
+              loss: topStats.totalFuelCost.value,
+              lossLabel: "Fuel Cost",
+            })}
           />
-        </div>
+        </RevealItem>
+      </div>
+
+      {/* Row 3: sales heatmap (left) + peak sales day (right) */}
+      <div className="grid gap-6 lg:grid-cols-3 items-stretch">
+        <RevealItem standalone delay={0.46} className="lg:col-span-2 h-full">
+          <SalesHeatmapCard data={heatmapData} from={heatmapFrom} to={heatmapTo} />
+        </RevealItem>
+        <RevealItem standalone delay={0.54} className="h-full">
+          <TimeOfDaySalesCard data={timeOfDay} />
+        </RevealItem>
       </div>
     </div>
   )

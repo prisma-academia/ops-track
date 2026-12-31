@@ -21,7 +21,7 @@ type DepotLookup = {
 
 type MapTransport = {
   id: string;
-  destination: string;
+  destination?: string | null;
   status: string;
   truck?: { plateNumber?: string | null; name?: string | null } | null;
   transporter?: { name?: string | null } | null;
@@ -90,13 +90,13 @@ export default function OrderTransportsMap({
 
       markers.push({
         id: transport.id,
-        label: station?.name || transport.destination,
+        label: station?.name || transport.destination || "Destination",
         longitude: lng!,
         latitude: lat!,
         transportLabel:
           transport.truck?.plateNumber ||
           transport.truck?.name ||
-          transport.destination,
+          transport.destination || "Transport",
       });
     }
 

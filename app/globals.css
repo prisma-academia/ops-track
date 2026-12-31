@@ -28,6 +28,13 @@
   --popover-foreground: oklch(0.18 0.012 240);
   --primary: oklch(0.62 0.14 175);
   --primary-foreground: oklch(0.985 0.005 175);
+  --primary-from: oklch(0.62 0.14 175);
+  --primary-to: oklch(0.42 0.11 175);
+  --primary-from-hover: oklch(0.68 0.14 175);
+  --primary-to-hover: oklch(0.48 0.12 175);
+  --primary-gradient: linear-gradient(180deg, var(--primary-from), var(--primary-to));
+  --primary-gradient-hover: linear-gradient(180deg, var(--primary-from-hover), var(--primary-to-hover));
+  --primary-hero-gradient: linear-gradient(135deg, oklch(0.48 0.12 175) 0%, oklch(0.32 0.09 175) 100%);
   --secondary: oklch(0.96 0.004 240);
   --secondary-foreground: oklch(0.18 0.012 240);
   --muted: oklch(0.96 0.004 240);
@@ -89,6 +96,13 @@
   --popover-foreground: oklch(0.94 0.004 240);
   --primary: oklch(0.78 0.15 175);
   --primary-foreground: oklch(0.14 0.02 175);
+  --primary-from: oklch(0.78 0.15 175);
+  --primary-to: oklch(0.58 0.13 175);
+  --primary-from-hover: oklch(0.82 0.15 175);
+  --primary-to-hover: oklch(0.64 0.14 175);
+  --primary-gradient: linear-gradient(180deg, var(--primary-from), var(--primary-to));
+  --primary-gradient-hover: linear-gradient(180deg, var(--primary-from-hover), var(--primary-to-hover));
+  --primary-hero-gradient: linear-gradient(135deg, oklch(0.64 0.14 175) 0%, oklch(0.42 0.11 175) 100%);
   --secondary: oklch(0.26 0.012 240);
   --secondary-foreground: oklch(0.94 0.004 240);
   --muted: oklch(0.24 0.012 240);
@@ -137,6 +151,9 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --background-image-primary-gradient: var(--primary-gradient);
+  --background-image-primary-gradient-hover: var(--primary-gradient-hover);
+  --background-image-primary-hero-gradient: var(--primary-hero-gradient);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -184,6 +201,64 @@
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
   --shadow-2xl: var(--shadow-2xl);
+
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(calc(-100% - var(--gap)));
+    }
+  }
+  @keyframes marquee-vertical {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(calc(-100% - var(--gap)));
+    }
+  }
+}
+
+@keyframes tank-wave {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-tank-wave {
+  animation: tank-wave 6s linear infinite;
+}
+
+.animate-tank-wave-slow {
+  animation: tank-wave 9.5s linear infinite reverse;
+}
+
+@keyframes tracker-flow {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-tracker-flow {
+  animation: tracker-flow 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tank-wave,
+  .animate-tank-wave-slow,
+  .animate-tracker-flow {
+    animation: none;
+  }
 }
 
 @layer base {
@@ -244,5 +319,105 @@
   .status-dot--critical {
     background-color: var(--destructive);
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 25%, transparent);
+  }
+}
+
+/* Admin motion kit — see components/motion */
+@keyframes status-breathe {
+  50% {
+    transform: scale(1.25);
+    opacity: 0.8;
+  }
+}
+
+@keyframes value-flash {
+  0% {
+    background-color: color-mix(in oklch, var(--primary) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@layer utilities {
+  .animate-value-flash {
+    animation: value-flash 900ms ease-out;
+    border-radius: 0.25rem;
+  }
+  .status-dot--breathe {
+    animation: status-breathe 2.4s ease-in-out infinite;
+  }
+  .card-hover {
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms ease,
+      border-color 200ms ease;
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px -8px color-mix(in oklch, var(--foreground) 22%, transparent);
+  }
+  .press-scale {
+    transition: transform 120ms ease;
+  }
+  .press-scale:active {
+    transform: scale(0.98);
+  }
+}
+
+@keyframes top-loading-grow {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(0.94);
+  }
+}
+
+@keyframes top-loading-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.top-loading-bar__fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background-color: var(--primary);
+  box-shadow: 0 0 10px color-mix(in oklch, var(--primary) 55%, transparent);
+  animation: top-loading-grow 10s cubic-bezier(0.05, 0.85, 0.15, 1) forwards;
+}
+
+.top-loading-bar[data-state="done"] .top-loading-bar__fill {
+  animation: none;
+  transform: scaleX(1);
+  transition: transform 180ms ease-out;
+}
+
+.top-loading-bar[data-state="done"] {
+  animation: top-loading-fade 180ms ease 160ms forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-value-flash,
+  .status-dot--breathe {
+    animation: none;
+  }
+  .card-hover,
+  .card-hover:hover,
+  .press-scale:active {
+    transform: none;
+    transition: none;
+  }
+
+  .top-loading-bar__fill {
+    animation: none;
+    transform: scaleX(1);
+  }
+
+  .top-loading-bar[data-state="done"] {
+    animation: none;
+    opacity: 0;
   }
 }

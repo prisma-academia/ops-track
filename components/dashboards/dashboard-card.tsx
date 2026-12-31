@@ -5,6 +5,7 @@ import type { VariantProps } from "class-variance-authority"
 import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { CountUp } from "@/components/motion/count-up"
 
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardDescription, CardTitle } from "@/components/ui/card"
@@ -119,7 +120,7 @@ export function DashboardOverviewCardV3({
   return (
     <Card
       className={cn(
-        "[--card-spacing:0px] rounded-2xl bg-card text-card-foreground p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-border transition-colors",
+        "[--card-spacing:0px] rounded-2xl bg-card text-card-foreground p-5 sm:p-6 flex flex-col justify-between shadow-2xs hover:border-border card-hover",
         className
       )}
       {...props}
@@ -167,7 +168,7 @@ export function DashboardOverviewCardV3({
           {/* Metric value & title */}
           <div className="mt-3">
             <p className="text-xl font-semibold tracking-tight text-foreground break-all">
-              {data.formattedValue}
+              <CountUp value={data.formattedValue} />
             </p>
             {icon ? (
               <p className="text-sm font-medium text-muted-foreground mt-1">

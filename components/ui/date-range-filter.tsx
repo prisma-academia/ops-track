@@ -32,6 +32,8 @@ interface DateRangeFilterProps {
   tooltip?: string | null;
   /** Trigger button size — defaults to `lg` to match other toolbar buttons. */
   size?: VariantProps<typeof buttonVariants>["size"];
+  /** Shown on the trigger when no range is selected. */
+  emptyLabel?: string;
 }
 
 export function DateRangeFilter({
@@ -41,6 +43,7 @@ export function DateRangeFilter({
   setDate,
   tooltip = "Filter by date range",
   size = "lg",
+  emptyLabel = "Date range",
 }: DateRangeFilterProps) {
   const [isOpen, setIsOpen] = React.useState(false);
 
@@ -128,7 +131,7 @@ export function DateRangeFilter({
             format(date.from, "MMM dd, yyyy")
           )
         ) : (
-          <span>Date range</span>
+          <span>{emptyLabel}</span>
         )}
       </Button>
     </PopoverTrigger>

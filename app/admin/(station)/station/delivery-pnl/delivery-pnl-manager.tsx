@@ -742,15 +742,17 @@ export function DeliveryPnlManager({
         breakdownTitle="Financial Overview"
       />
 
-      <DataTable
-        columns={columns}
-        data={filteredRows}
-        tableId="station-delivery-pnl-v10"
-        searchPlaceholder="Search station, truck, waybill..."
-        rowHref={(row) => `/admin/station/delivery-pnl/${row.id}`}
-        toolbarActions={filterSheet}
-        emptyMessage="No delivery records found for the selected filters."
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={filteredRows}
+          tableId="station-delivery-pnl-v10"
+          searchPlaceholder="Search station, truck, waybill..."
+          rowHref={(row) => `/admin/station/delivery-pnl/${row.id}`}
+          toolbarActions={filterSheet}
+          emptyMessage="No delivery records found for the selected filters."
+        />
+      </div>
     </div>
   );
 }

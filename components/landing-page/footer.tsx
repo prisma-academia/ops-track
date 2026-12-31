@@ -15,7 +15,7 @@ export default function Footer() {
     { label: "Platform sign in", href: "/auth/login" },
     { label: "Fleet", href: "/auth/login" },
     { label: "Stations", href: "/auth/login" },
-    { label: "Download app", href: "/#download" },
+    { label: "Download app", href: "/mobile-app" },
   ];
 
   return (

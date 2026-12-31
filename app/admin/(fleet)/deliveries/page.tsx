@@ -96,7 +96,8 @@ export default async function SalesPage({
       ...(maxVol ? { lte: Number(maxVol) } : {}),
     };
   }
-  where.createdAt = resolveDeliveryCreatedAtFilter(from, to);
+  // No date filter selected = all deliveries (matches the "All deliveries" label).
+  if (from || to) where.createdAt = resolveDeliveryCreatedAtFilter(from, to);
 
   const audienceWhere =
     view === "stations"

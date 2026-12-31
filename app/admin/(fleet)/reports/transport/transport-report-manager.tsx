@@ -540,16 +540,18 @@ export function TransportReportManager({
 
       <TableInsightCards stats={insightStats} />
 
-      <DataTable
-        columns={columns}
-        data={filteredRows}
-        tableId="fleet-transport-report-v4"
-        filterFields={filterFields}
-        searchPlaceholder="Search order, truck, driver, transporter..."
-        toolbarActions={filterSheet}
-        emptyMessage="No transport records found for the selected filters."
-        rowHref={(row) => `/admin/reports/transport/${row.id}`}
-      />
+      <div className="rounded-xl border border-border/40 bg-card p-4 shadow-xs">
+        <DataTable
+          columns={columns}
+          data={filteredRows}
+          tableId="fleet-transport-report-v4"
+          filterFields={filterFields}
+          searchPlaceholder="Search order, truck, driver, transporter..."
+          toolbarActions={filterSheet}
+          emptyMessage="No transport records found for the selected filters."
+          rowHref={(row) => `/admin/reports/transport/${row.id}`}
+        />
+      </div>
     </div>
   );
 }

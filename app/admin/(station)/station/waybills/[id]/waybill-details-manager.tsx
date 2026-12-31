@@ -7,24 +7,26 @@ import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   Calendar,
-  User,
   Clock,
-  MapPin,
   Truck,
-  Phone,
   Building2,
-  Droplet,
   CheckCircle2,
-  AlertCircle,
   TrendingDown,
   TrendingUp,
-  Package,
-  Fuel,
+  ShieldCheck,
+  Camera,
+  Wallet,
 } from "lucide-react";
+import { motion } from "motion/react";
+import { RevealGroup, RevealItem } from "@/components/motion/reveal";
+import { CountUp } from "@/components/motion/count-up";
+import { EvilPieChart } from "@/components/evilcharts/charts/recharts-pie-chart";
+import { EvilComposedChart } from "@/components/evilcharts/charts/recharts-composed-chart";
+import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Tooltip,
   TooltipContent,
@@ -71,6 +73,40 @@ interface WaybillDetailsManagerProps {
   waybill: WaybillDetailsData;
   compatibleTanks: CompatibleTank[];
   canEditDippings: boolean;
+}
+
+const PRODUCT_LABELS: Record<string, string> = {
+  PMS: "Petrol (PMS)",
+  AGO: "Diesel (AGO)",
+  DPK: "Kerosene (DPK)",
+  LPG: "Gas (LPG)",
+};
+
+function Field({
+  label,
+  value,
+  mono,
+  small,
+}: {
+  label: string;
+  value: React.ReactNode;
+  mono?: boolean;
+  small?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "truncate font-semibold text-foreground",
+          small ? "text-xs" : "text-sm",
+          mono && "font-mono tabular-nums",
+        )}
+      >
+        {value}
+      </dd>
+    </div>
+  );
 }
 
 export function WaybillDetailsManager({
@@ -142,620 +178,565 @@ export function WaybillDetailsManager({
       ? Array.from(new Set(waybill.allocations.map((a) => a.station?.name).filter(Boolean))).join(", ")
       : "No Station Assigned";
 
-  const assignedStationCode =
-    waybill.allocations.length === 1 ? waybill.allocations[0].station?.code : null;
-
   const createdByName = waybill.recordedBy
     ? `${waybill.recordedBy.firstName ?? ""} ${waybill.recordedBy.lastName ?? ""}`.trim() || "—"
     : "—";
 
-  const statCards = [
+  const overall = allDelivered
+    ? { label: "Delivered", dot: "bg-emerald-500", pill: "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10" }
+    : anyDelivered
+    ? { label: "Partially delivered", dot: "bg-amber-500", pill: "text-amber-700 dark:text-amber-400 bg-amber-500/10" }
+    : { label: "In transit", dot: "bg-sky-500", pill: "text-sky-700 dark:text-sky-400 bg-sky-500/10" };
+
+  const varianceText =
+    variance === null
+      ? "text-muted-foreground"
+      : variance < 0
+      ? "text-rose-600 dark:text-rose-400"
+      : variance > 0
+      ? "text-amber-600 dark:text-amber-400"
+      : "text-emerald-600 dark:text-emerald-400";
+
+  const kpis = [
     {
-      title: waybill.supplier || "Company Dispatched",
-      value: createdByName,
-      fullValue: `Waybill dispatched by ${waybill.supplier || "—"}, recorded by ${createdByName}`,
-      icon: Building2,
-      valueColor: "text-foreground",
-      iconColor: "text-violet-600 dark:text-violet-400",
-      bgColor: "bg-violet-500/10",
+      title: "Product",
+      value: waybill.productType,
+      hint: PRODUCT_LABELS[waybill.productType] || "Fuel product",
+      full: `Product type: ${PRODUCT_LABELS[waybill.productType] || waybill.productType}`,
+      text: "text-foreground",
     },
     {
-      title: "Allocated Volume",
+      title: "Allocated",
       value: `${totalAllocated.toLocaleString()} L`,
-      fullValue: `${waybill.allocations.length} station allocation${waybill.allocations.length === 1 ? "" : "s"} scheduled`,
-      icon: MapPin,
-      valueColor: "text-foreground",
-      iconColor: "text-indigo-600 dark:text-indigo-400",
-      bgColor: "bg-indigo-500/10",
+      hint: `${waybill.allocations.length} station${waybill.allocations.length === 1 ? "" : "s"}`,
+      full: `${waybill.allocations.length} station allocation${waybill.allocations.length === 1 ? "" : "s"} scheduled`,
+      text: "text-foreground",
     },
     {
-      title: "Confirmed Received",
+      title: "Received",
       value: hasReceivedFigure ? `${totalReceived.toLocaleString()} L` : "Pending",
-      fullValue:
-        hasReceivedFigure
-          ? `Confirmed delivered: ${totalReceived.toLocaleString()} L · Physical discharge logged: ${totalDischarged.toLocaleString()} L`
-          : totalDischarged > 0
-          ? `Physical discharge logged: ${totalDischarged.toLocaleString()} L (Awaiting delivery confirmation)`
-          : "Awaiting station delivery confirmation",
-      icon: Droplet,
-      valueColor:
-        hasReceivedFigure
-          ? "text-emerald-600 dark:text-emerald-400"
-          : "text-amber-600 dark:text-amber-400",
-      iconColor:
-        hasReceivedFigure
-          ? "text-emerald-600 dark:text-emerald-400"
-          : "text-amber-600 dark:text-amber-400",
-      bgColor: hasReceivedFigure ? "bg-emerald-500/10" : "bg-amber-500/10",
+      hint: totalDischarged > 0 ? `${totalDischarged.toLocaleString()} L discharged` : "Awaiting confirmation",
+      full: hasReceivedFigure
+        ? `Confirmed delivered: ${totalReceived.toLocaleString()} L · Physical discharge logged: ${totalDischarged.toLocaleString()} L`
+        : totalDischarged > 0
+        ? `Physical discharge logged: ${totalDischarged.toLocaleString()} L (Awaiting delivery confirmation)`
+        : "Awaiting station delivery confirmation",
+      text: hasReceivedFigure ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400",
     },
     {
-      title: "Overall Variance",
-      value:
+      title: "Variance",
+      value: variance !== null ? `${variance > 0 ? "+" : ""}${variance.toLocaleString()} L` : "—",
+      hint: variance === null ? "Pending completion" : variance === 0 ? "Reconciled" : variance < 0 ? "Shortage" : "Excess",
+      full:
         variance !== null
-          ? `${variance > 0 ? "+" : ""}${variance.toLocaleString()} L`
-          : "—",
-      fullValue:
-        variance !== null
-          ? `Variance against loaded volume: ${variance.toLocaleString()} L`
+          ? `Variance against allocated volume: ${variance.toLocaleString()} L`
           : "Pending delivery completion",
-      icon:
-        variance === null
-          ? AlertCircle
-          : variance === 0
-          ? CheckCircle2
-          : variance < 0
-          ? TrendingDown
-          : TrendingUp,
-      valueColor:
-        variance === null
-          ? "text-muted-foreground"
-          : variance < 0
-          ? "text-rose-600 dark:text-rose-400"
-          : variance > 0
-          ? "text-amber-600 dark:text-amber-400"
-          : "text-emerald-600 dark:text-emerald-400",
-      iconColor:
-        variance === null
-          ? "text-muted-foreground"
-          : variance < 0
-          ? "text-rose-600 dark:text-rose-400"
-          : variance > 0
-          ? "text-amber-600 dark:text-amber-400"
-          : "text-emerald-600 dark:text-emerald-400",
-      bgColor:
-        variance === null
-          ? "bg-muted"
-          : variance < 0
-          ? "bg-rose-500/10"
-          : variance > 0
-          ? "bg-amber-500/10"
-          : "bg-emerald-500/10",
+      text: varianceText,
     },
   ];
 
+  // ---- Charts ----
+  const awaitingLiters = waybill.allocations
+    .filter((a) => !["DELIVERED", "COMPLETED"].includes(a.status))
+    .reduce((s, a) => s + Number(a.litersToDispense), 0);
+  const shortageLiters = waybill.allocations
+    .filter((a) => a.litersReceived != null)
+    .reduce((s, a) => s + Math.max(0, Number(a.litersToDispense) - Number(a.litersReceived)), 0);
+  const volumeSlices = [
+    { key: "received", value: totalReceived },
+    { key: "awaiting", value: awaitingLiters },
+    { key: "shortage", value: shortageLiters },
+  ].filter((s) => s.value > 0);
+  const volumeConfig = {
+    received: { label: "Received", colors: { light: ["#10b981"], dark: ["#34d399"] } },
+    awaiting: { label: "Awaiting delivery", colors: { light: ["#0ea5e9"], dark: ["#38bdf8"] } },
+    shortage: { label: "Shortage", colors: { light: ["#f43f5e"], dark: ["#fb7185"] } },
+  } satisfies ChartConfig;
+  const sliceTotal = volumeSlices.reduce((s, x) => s + x.value, 0);
+
+  const dropChartData = waybill.allocations.map((a) => ({
+    station: a.station.code || a.station.name,
+    allocated: Number(a.litersToDispense),
+    received: a.litersReceived != null ? Number(a.litersReceived) : 0,
+    variance: a.litersReceived != null ? Number(a.litersReceived) - Number(a.litersToDispense) : 0,
+  }));
+  const dropChartConfig = {
+    allocated: { label: "Allocated", colors: { light: ["#6366f1"], dark: ["#818cf8"] } },
+    received: { label: "Received", colors: { light: ["#10b981"], dark: ["#34d399"] } },
+    variance: { label: "Variance", colors: { light: ["#f59e0b"], dark: ["#fbbf24"] } },
+  } satisfies ChartConfig;
+
+  const allCompleted =
+    waybill.allocations.length > 0 && waybill.allocations.every((a) => a.status === "COMPLETED");
+  const progressIndex = allCompleted ? 2 : anyDelivered ? 1 : 0;
+  const progressSteps = [
+    { label: "Dispatched", sub: formatHumanReadableDate(waybill.dispatchedAt), icon: Calendar },
+    {
+      label: "Arrived",
+      sub: anyDelivered ? `${waybill.allocations.filter((a) => ["DELIVERED", "COMPLETED"].includes(a.status)).length}/${waybill.allocations.length} stations` : "Awaiting arrival",
+      icon: Truck,
+    },
+    { label: "Completed", sub: allCompleted ? "All drops closed" : "Awaiting discharge", icon: CheckCircle2 },
+  ];
+
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-10">
-      {/* 1. Top Header Card */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card text-card-foreground p-4 sm:p-5 rounded-xl border border-border/40 shadow-xs">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <Button variant="outline" size="icon" asChild className="shrink-0 h-9 w-9">
-            <Link href="/admin/station/waybills">
-              <ChevronLeft className="size-4" />
-            </Link>
-          </Button>
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
-                Waybill {waybill.number}
-              </h1>
-              <Badge variant="secondary" className="font-mono text-xs uppercase">
-                {waybill.productType}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-x-4 gap-y-1 text-xs text-muted-foreground flex-wrap pt-0.5">
-              <span className="flex items-center gap-1.5">
-                <Calendar className="size-3.5 text-muted-foreground/80" />
-                Dispatched {formatHumanReadableDate(waybill.dispatchedAt)}
-              </span>
-              {waybill.deliveryDatetime && (
-                <span className="flex items-center gap-1.5">
-                  <Clock className="size-3.5 text-muted-foreground/80" />
-                  Expected {formatHumanReadableDate(waybill.deliveryDatetime)}
+    <div className="w-full space-y-4 pb-10">
+      {/* Header */}
+      <RevealItem standalone>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="icon" asChild className="size-9 rounded-full">
+              <Link href="/admin/station/waybills" aria-label="Back to waybills">
+                <ChevronLeft className="size-4" />
+              </Link>
+            </Button>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-mono text-xl font-bold tracking-tight">{waybill.number}</h1>
+                <Badge variant="secondary" className="font-mono text-[10px] uppercase">{waybill.productType}</Badge>
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold", overall.pill)}>
+                  <span className="relative flex size-1.5">
+                    {!allDelivered && (
+                      <span className={cn("absolute inline-flex size-full animate-ping rounded-full opacity-60", overall.dot)} />
+                    )}
+                    <span className={cn("relative inline-flex size-1.5 rounded-full", overall.dot)} />
+                  </span>
+                  {overall.label}
                 </span>
-              )}
+              </div>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1"><Calendar className="size-3" /> Dispatched {formatHumanReadableDate(waybill.dispatchedAt)}</span>
+                {waybill.deliveryDatetime && (
+                  <span className="flex items-center gap-1"><Clock className="size-3" /> Expected {formatHumanReadableDate(waybill.deliveryDatetime)}</span>
+                )}
+                <span>Recorded by {createdByName}</span>
+              </p>
             </div>
           </div>
         </div>
+      </RevealItem>
 
-        {variance !== null && (
-          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-lg border border-border/50 bg-muted/30 self-stretch sm:self-auto justify-between sm:justify-end">
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-              Overall Variance:
-            </span>
-            <span
-              className={cn(
-                "flex items-center gap-1 font-bold text-sm tabular-nums",
-                variance < 0
-                  ? "text-rose-600 dark:text-rose-400"
-                  : variance > 0
-                  ? "text-amber-600 dark:text-amber-400"
-                  : "text-emerald-600 dark:text-emerald-400"
-              )}
-            >
-              {variance === 0 ? (
-                <CheckCircle2 className="size-4" />
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Left: route + KPIs + drops chart */}
+        <RevealItem standalone delay={0.05} className="lg:col-span-2">
+          <Card className="h-full gap-0 overflow-hidden border-border/60 p-0 shadow-xs">
+            {/* Route */}
+            <div className="flex items-center gap-3 px-5 py-4">
+              <div className="min-w-0 max-w-[30%]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dispatched</p>
+                <p className="truncate text-sm font-semibold">{formatHumanReadableDate(waybill.dispatchedAt)}</p>
+              </div>
+              <div className="relative h-6 flex-1">
+                <div className={cn("absolute inset-x-0 top-1/2 border-t-2", allDelivered ? "border-emerald-500" : "border-dashed border-border")} />
+                <span className="absolute left-0 top-1/2 size-2 -translate-y-1/2 rounded-full bg-foreground" />
+                <span className={cn("absolute right-0 top-1/2 size-2 -translate-y-1/2 rounded-full", allDelivered ? "bg-emerald-500" : "bg-muted-foreground/50")} />
+                <motion.div
+                  className="absolute top-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-foreground text-background"
+                  initial={{ left: "0%" }}
+                  animate={allDelivered ? { left: "100%" } : { left: ["6%", "94%"] }}
+                  transition={
+                    allDelivered
+                      ? { duration: 1, ease: [0.22, 1, 0.36, 1] }
+                      : { duration: 4, ease: "easeInOut", repeat: Infinity, repeatType: "reverse" }
+                  }
+                >
+                  <Truck className="size-3" />
+                </motion.div>
+              </div>
+              <div className="min-w-0 max-w-[30%] text-right">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  To{waybill.allocations.length > 1 ? ` (${waybill.allocations.length})` : ""}
+                </p>
+                <p className="truncate text-sm font-semibold" title={assignedStationName}>{assignedStationName}</p>
+              </div>
+            </div>
+
+            {/* KPI strip */}
+            <TooltipProvider delayDuration={200}>
+              <RevealGroup className="grid grid-cols-2 border-t border-border/60 sm:grid-cols-4 sm:divide-x sm:divide-border/60">
+                {kpis.map((item) => (
+                  <RevealItem key={item.title} className="border-b border-border/60 sm:border-b-0">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="cursor-default px-5 py-3.5 transition-colors hover:bg-muted/30">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.title}</p>
+                          <p className={cn("mt-1 font-mono text-lg font-bold tracking-tight tabular-nums", item.text)}>
+                            <CountUp value={item.value} />
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground">{item.hint}</p>
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent className="px-3 py-1.5 font-mono text-xs tracking-tight">{item.full}</TooltipContent>
+                    </Tooltip>
+                  </RevealItem>
+                ))}
+              </RevealGroup>
+            </TooltipProvider>
+
+            {/* Per-station chart */}
+            {waybill.allocations.length > 1 && (
+              <div className="border-t border-border/60 p-4">
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Allocated vs received by station
+                </p>
+                <EvilComposedChart
+                  className="h-[220px] w-full"
+                  xDataKey="station"
+                  data={dropChartData}
+                  config={dropChartConfig}
+                  barGap={4}
+                  curveType="monotone"
+                >
+                  <EvilComposedChart.Grid />
+                  <EvilComposedChart.XAxis dataKey="station" />
+                  <EvilComposedChart.YAxis tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`} />
+                  <EvilComposedChart.Legend isClickable />
+                  <EvilComposedChart.Tooltip />
+                  <EvilComposedChart.Bar dataKey="allocated" variant="gradient" isClickable />
+                  <EvilComposedChart.Bar dataKey="received" variant="gradient" isClickable />
+                  <EvilComposedChart.Line dataKey="variance" isClickable>
+                    <EvilComposedChart.ActiveDot variant="colored-border" />
+                    <EvilComposedChart.Dot variant="default" />
+                  </EvilComposedChart.Line>
+                </EvilComposedChart>
+              </div>
+            )}
+          </Card>
+        </RevealItem>
+
+        {/* Right: volume donut */}
+        <RevealItem standalone delay={0.1} className="h-full">
+          <Card className="h-full gap-3 border-border/60 p-5 shadow-xs">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Volume breakdown</p>
+            <div className="relative mx-auto aspect-square w-full max-w-[200px]">
+              {volumeSlices.length > 0 ? (
+                <EvilPieChart className="h-full w-full" data={volumeSlices} dataKey="value" nameKey="key" config={volumeConfig}>
+                  <EvilPieChart.Tooltip />
+                  <EvilPieChart.Pie innerRadius="68%" outerRadius="94%" cornerRadius={5} paddingAngle={3} isClickable />
+                </EvilPieChart>
               ) : (
-                <AlertCircle className="size-4" />
+                <div className="absolute inset-3 rounded-full border-[14px] border-muted" />
               )}
-              {variance > 0 ? "+" : ""}
-              {variance.toLocaleString()} L
-            </span>
-          </div>
-        )}
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Allocated</span>
+                <span className="font-mono text-lg font-bold tabular-nums">{totalAllocated.toLocaleString()}</span>
+                <span className="text-[10px] text-muted-foreground">litres</span>
+              </div>
+            </div>
+            <ul className="space-y-1.5">
+              {volumeSlices.map((s) => (
+                <li key={s.key} className="flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: volumeConfig[s.key as keyof typeof volumeConfig].colors.light[0] }}
+                    />
+                    {volumeConfig[s.key as keyof typeof volumeConfig].label}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {s.value.toLocaleString()} L
+                    <span className="ml-1.5 font-sans font-normal text-muted-foreground">
+                      {sliceTotal > 0 ? ((s.value / sliceTotal) * 100).toFixed(0) : 0}%
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </RevealItem>
       </div>
 
-      {/* 2. Unified KPI Metrics Strip */}
-      <TooltipProvider delayDuration={200}>
-        <Card className="p-0 shadow-xs border-border/40 rounded-xl overflow-hidden bg-card">
-          <CardContent className="flex items-center w-full lg:flex-nowrap flex-wrap px-0">
-            {statCards.map((item, index) => (
-              <div
-                key={item.title}
-                className={cn(
-                  "w-full sm:w-1/2 lg:w-1/4 border-border/40",
-                  index < statCards.length - 1 ? "border-b sm:border-b lg:border-b-0" : "border-b-0",
-                  index % 2 === 0 ? "sm:border-r" : "sm:border-r-0",
-                  index < 3 ? "lg:border-r" : "lg:border-r-0"
-                )}
-              >
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="p-4 sm:p-5 flex items-start justify-between cursor-default hover:bg-muted/20 transition-colors h-full">
-                      <div className="flex flex-col gap-1.5">
-                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                          {item.title}
-                        </p>
-                        <p
-                          className={cn(
-                            "text-md font-bold tracking-tight tabular-nums",
-                            item.valueColor
-                          )}
-                        >
-                          {item.value}
-                        </p>
-                      </div>
-                      <div className={cn("p-2.5 rounded-xl outline outline-1 outline-border/50", item.bgColor)}>
-                        <item.icon className={cn("size-4", item.iconColor)} />
-                      </div>
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent className="font-mono text-xs tracking-tight px-3 py-1.5">
-                    {item.fullValue}
-                  </TooltipContent>
-                </Tooltip>
+      {/* Fleet + overall progress */}
+      <RevealItem standalone delay={0.15}>
+        <Card className="gap-0 overflow-hidden border-border/60 p-0 shadow-xs">
+          <div className="grid grid-cols-1 divide-y divide-border/60 md:grid-cols-2 md:divide-x md:divide-y-0">
+            {/* Fleet */}
+            <div className="p-5">
+              <p className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <Truck className="size-3.5" /> Fleet
+              </p>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                <span className="rounded-md border-2 border-slate-800 bg-amber-300 px-3 py-1 font-mono text-sm font-black tracking-[0.16em] text-slate-900 dark:border-slate-200">
+                  {displayTruckPlate}
+                </span>
+                <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                  <Field label="Driver" value={displayDriverName} />
+                  <div className="min-w-0">
+                    <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Phone</dt>
+                    <dd className="truncate text-sm font-semibold">
+                      {waybill.driverPhone ? (
+                        <a href={`tel:${waybill.driverPhone}`} className="text-primary hover:underline">{waybill.driverPhone}</a>
+                      ) : (
+                        "—"
+                      )}
+                    </dd>
+                  </div>
+                  <Field label="Carrier" value={displayTransportCompany} />
+                </dl>
               </div>
-            ))}
-          </CardContent>
-        </Card>
-      </TooltipProvider>
+              {waybill.pictures && waybill.pictures.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                  <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Manifest ({waybill.pictures.length})
+                  </span>
+                  {waybill.pictures.map((pic, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedImage(pic)}
+                      className="relative size-11 overflow-hidden rounded-lg border border-border/60 transition-transform hover:scale-105"
+                    >
+                      <Image src={pic} alt={`Manifest ${idx + 1}`} fill className="object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-      {/* 3. Merged Waybill Delivery & Operations Hub */}
-      <div className="space-y-6">
+            {/* Progress */}
+            <div className="p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Progress</p>
+                <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
+                  {Math.round((progressIndex / 2) * 100)}%
+                </span>
+              </div>
+              <div className="relative mx-4 mb-9 mt-2">
+                {/* track */}
+                <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-muted">
+                  <motion.div
+                    className="h-full rounded-full bg-emerald-500"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(progressIndex / 2) * 100}%` }}
+                    transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+                  />
+                </div>
+                {/* nodes */}
+                <div className="relative flex items-center justify-between">
+                  {progressSteps.map((step, idx) => {
+                    const reached = idx <= progressIndex;
+                    const current = idx === Math.min(progressIndex + 1, 2) && !allCompleted;
+                    return (
+                      <div key={step.label} className="relative flex flex-col items-center">
+                        <div className="relative flex size-9 items-center justify-center">
+                          {current && (
+                            <span
+                              aria-hidden
+                              className="absolute -inset-1.5 animate-spin rounded-full border-2 border-dotted border-sky-500 [animation-duration:4s]"
+                            />
+                          )}
+                          <motion.span
+                            initial={{ scale: 0.5, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.1 + idx * 0.15 }}
+                            className={cn(
+                              "flex size-9 items-center justify-center rounded-full border-2",
+                              reached
+                                ? "border-emerald-500 bg-emerald-500 text-white"
+                                : current
+                                ? "border-sky-500 bg-background text-sky-500"
+                                : "border-border bg-background text-muted-foreground",
+                            )}
+                          >
+                            {reached ? <CheckCircle2 className="size-4" /> : <step.icon className="size-4" />}
+                          </motion.span>
+                        </div>
+                        <div className="absolute top-full mt-2 w-28 text-center">
+                          <p className={cn("text-xs font-semibold", reached || current ? "text-foreground" : "text-muted-foreground")}>
+                            {step.label}
+                          </p>
+                          <p className="truncate text-[10px] text-muted-foreground">{step.sub}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </RevealItem>
+
+      {/* Delivery drops */}
+      <RevealGroup className="space-y-4">
         {waybill.allocations.map((a, index) => {
           const expected = Number(a.litersToDispense);
           const received = a.litersReceived != null ? Number(a.litersReceived) : null;
           const allocationVariance = received !== null ? received - expected : null;
           const isDelivered = a.status === "DELIVERED" || a.status === "COMPLETED";
           const verifiedCount = [a.truckNumberVerified, a.driverVerified, a.waybillVerified].filter(Boolean).length;
+          const receivedPct = received !== null && expected > 0 ? Math.min(100, (received / expected) * 100) : 0;
+          const steps = [
+            { key: "DISPATCHED", label: "Dispatched", state: "done" as const },
+            { key: "IN_TRANSIT", label: "In transit", state: isDelivered ? ("done" as const) : ("active" as const) },
+            { key: "DELIVERED", label: "Delivered", state: isDelivered ? ("done" as const) : ("todo" as const) },
+          ];
 
           return (
-            <Card key={a.id} className="shadow-xs border-border/40 bg-card p-0 overflow-hidden rounded-xl">
-              {/* Header Bar: Station Identity & Status */}
-              <div className="px-5 py-4 border-b border-border/40 bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-                    <Building2 className="size-4" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-foreground">{a.station.name}</h2>
-                      {a.station.code && (
-                        <Badge variant="outline" className="font-mono text-[10px] uppercase">
-                          {a.station.code}
-                        </Badge>
-                      )}
-                      {waybill.allocations.length > 1 && (
-                        <span className="text-xs text-muted-foreground font-medium">
-                          (Drop {index + 1} of {waybill.allocations.length})
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Waybill Logistics, Transport Fleet &amp; Delivery Fulfillment
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "font-semibold text-xs px-2.5 py-0.5",
-                      isDelivered
-                        ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20"
-                        : "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20"
-                    )}
-                  >
-                    {a.status}
-                  </Badge>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border/50">
-                    {verifiedCount}/3 Verified
-                  </span>
-                </div>
-              </div>
-
-              {/* 2-Column Balanced Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-border/40">
-                {/* LEFT COLUMN: Origin, Transit & Carrier Logistics */}
-                <div className="p-5 space-y-6">
-                  {/* Subsection 1: Supply & Dispatch Information */}
-                  <div>
-                    <div className="flex items-center justify-between mb-3.5">
-                      <div className="flex items-center gap-2">
-                        <Package className="size-4 text-primary" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                          Supply &amp; Dispatch Information
-                        </h3>
-                      </div>
-                      <Badge variant="secondary" className="font-mono text-[10px] uppercase">
-                        {waybill.productType}
-                      </Badge>
-                    </div>
-
-                    <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Product Type
-                        </dt>
-                        <dd className="font-bold text-sm text-foreground flex items-center gap-1.5">
-                          <Fuel className="size-3.5 text-muted-foreground" />
-                          {waybill.productType}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Total Volume Loaded
-                        </dt>
-                        <dd className="font-bold text-sm text-foreground tabular-nums">
-                          {waybill.litersLoaded.toLocaleString()} L
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Supplier
-                        </dt>
-                        <dd className="font-medium text-sm text-foreground flex items-center gap-1.5">
-                          <Building2 className="size-3.5 text-muted-foreground shrink-0" />
-                          <span className="truncate">{waybill.supplier || "—"}</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Loading Depot
-                        </dt>
-                        <dd className="font-medium text-sm text-foreground flex items-center gap-1.5">
-                          <MapPin className="size-3.5 text-muted-foreground shrink-0" />
-                          <span className="truncate">{waybill.depot || "—"}</span>
-                        </dd>
-                      </div>
-                      <div className="border-t border-border/40 pt-3">
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Dispatched At
-                        </dt>
-                        <dd className="font-medium text-xs text-foreground flex items-center gap-1.5">
-                          <Calendar className="size-3.5 text-muted-foreground shrink-0" />
-                          <span>{formatHumanReadableDate(waybill.dispatchedAt)}</span>
-                        </dd>
-                      </div>
-                      <div className="border-t border-border/40 pt-3">
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Expected Delivery
-                        </dt>
-                        <dd className="font-medium text-xs text-foreground flex items-center gap-1.5">
-                          <Clock className="size-3.5 text-muted-foreground shrink-0" />
-                          <span>{formatHumanReadableDate(waybill.deliveryDatetime)}</span>
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-
-                  {/* Subsection 2: Transport & Fleet Details */}
-                  <div className="border-t border-border/40 pt-5">
-                    <div className="flex items-center justify-between mb-3.5">
-                      <div className="flex items-center gap-2">
-                        <Truck className="size-4 text-primary" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                          Transport &amp; Fleet Details
-                        </h3>
-                      </div>
-                      <span className="font-mono text-xs font-bold bg-muted px-2 py-0.5 rounded border border-border/60 text-foreground">
-                        {displayTruckPlate}
-                      </span>
-                    </div>
-
-                    <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Truck Plate Number
-                        </dt>
-                        <dd className="font-bold text-sm text-foreground tracking-wide font-mono">
-                          {displayTruckPlate}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Driver Name
-                        </dt>
-                        <dd className="font-bold text-sm text-foreground flex items-center gap-1.5">
-                          <User className="size-3.5 text-muted-foreground" />
-                          {displayDriverName}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Driver Phone
-                        </dt>
-                        <dd className="font-medium text-sm text-foreground">
-                          {waybill.driverPhone ? (
-                            <a
-                              href={`tel:${waybill.driverPhone}`}
-                              className="flex items-center gap-1.5 text-primary hover:underline"
-                            >
-                              <Phone className="size-3.5 text-muted-foreground" />
-                              {waybill.driverPhone}
-                            </a>
-                          ) : (
-                            "—"
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                          Transport Company
-                        </dt>
-                        <dd className="font-medium text-sm text-foreground">
-                          {displayTransportCompany}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    {/* Manifest Documentation Photos */}
-                    {waybill.pictures && waybill.pictures.length > 0 && (
-                      <div className="mt-4 pt-3 border-t border-border/40">
-                        <dt className="text-muted-foreground mb-2 text-[11px] uppercase tracking-wider font-semibold">
-                          Manifest Documents ({waybill.pictures.length})
-                        </dt>
-                        <dd className="flex items-center gap-2 flex-wrap">
-                          {waybill.pictures.map((pic, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setSelectedImage(pic)}
-                              className="relative size-12 rounded-lg border border-border/60 overflow-hidden hover:opacity-80 transition-opacity shadow-2xs"
-                            >
-                              <Image
-                                src={pic}
-                                alt={`Manifest ${idx + 1}`}
-                                fill
-                                className="object-cover"
-                              />
-                            </button>
-                          ))}
-                        </dd>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* RIGHT COLUMN: Station Allocation, Verification & Actions */}
-                <div className="p-5 space-y-6 bg-muted/5 flex flex-col justify-between">
-                  <div className="space-y-6">
-                    {/* Subsection 3: Station Allocation & Financials */}
-                    <div>
-                      <div className="flex items-center justify-between mb-3.5">
-                        <div className="flex items-center gap-2">
-                          <MapPin className="size-4 text-indigo-600 dark:text-indigo-400" />
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Station Allocation &amp; Financials
-                          </h3>
-                        </div>
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          ₦{Number(a.costPerLiter).toFixed(2)} / L
-                        </Badge>
-                      </div>
-
-                      <dl className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
-                        <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                            Expected Volume
-                          </dt>
-                          <dd className="font-bold text-sm text-foreground tabular-nums">
-                            {expected.toLocaleString()} L
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                            Received Volume
-                          </dt>
-                          <dd className="font-bold text-sm tabular-nums">
-                            {received !== null ? (
-                              <span className="text-emerald-600 dark:text-emerald-400">{received.toLocaleString()} L</span>
-                            ) : (
-                              <span className="text-muted-foreground italic font-normal">Pending</span>
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                            Cost / Liter
-                          </dt>
-                          <dd className="font-semibold text-sm text-foreground tabular-nums">
-                            ₦{Number(a.costPerLiter).toFixed(2)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground mb-0.5 text-[11px] uppercase tracking-wider font-semibold">
-                            Transport Cost
-                          </dt>
-                          <dd className="font-semibold text-sm text-foreground tabular-nums">
-                            ₦{Number(a.transportationCost).toLocaleString()}
-                          </dd>
-                        </div>
-                        {allocationVariance !== null && (
-                          <div className="col-span-2 pt-3 border-t border-border/40 flex items-center justify-between">
-                            <dt className="text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
-                              Station Variance
-                            </dt>
-                            <dd className={cn(
-                              "font-bold text-sm tabular-nums flex items-center gap-1",
-                              allocationVariance < 0 ? "text-rose-600 dark:text-rose-400" : allocationVariance > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
-                            )}>
-                              {allocationVariance === 0 ? <CheckCircle2 className="size-3.5" /> : <AlertCircle className="size-3.5" />}
-                              {allocationVariance > 0 ? "+" : ""}{allocationVariance.toLocaleString()} L
-                            </dd>
-                          </div>
+            <RevealItem key={a.id}>
+              <Card className="gap-0 overflow-hidden border-border/60 p-0 shadow-xs">
+                {/* Header + inline timeline */}
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border/60 px-5 py-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Building2 className="size-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-base font-semibold tracking-tight">{a.station.name}</h2>
+                        {a.station.code && (
+                          <Badge variant="outline" className="font-mono text-[10px] uppercase">{a.station.code}</Badge>
                         )}
-                      </dl>
-                    </div>
-
-                    {/* Subsection 4: Delivery Progress Stepper */}
-                    <div className="border-t border-border/40 pt-5">
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <Clock className="size-4 text-emerald-600 dark:text-emerald-400" />
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Delivery Progress
-                          </h3>
-                        </div>
-                        {isDelivered && a.deliveredAt && (
-                          <span className="text-[11px] text-muted-foreground font-medium">
-                            Arrived {formatHumanReadableDate(a.deliveredAt)}
+                        {waybill.allocations.length > 1 && (
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            Drop {index + 1}/{waybill.allocations.length}
                           </span>
                         )}
                       </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {["DISPATCHED", "IN_TRANSIT", "DELIVERED"].map((step, idx) => {
-                          const stepDone =
-                            step === "DISPATCHED" ? true :
-                            step === "IN_TRANSIT" ? isDelivered :
-                            isDelivered;
-                          return (
-                            <React.Fragment key={step}>
-                              <div className={cn(
-                                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors",
-                                stepDone
-                                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                                  : "bg-muted text-muted-foreground"
-                              )}>
-                                {step === "DISPATCHED" && <Package className="size-3" />}
-                                {step === "IN_TRANSIT" && <Truck className="size-3" />}
-                                {step === "DELIVERED" && <MapPin className="size-3" />}
-                                {step === "DISPATCHED" ? "Dispatched" : step === "IN_TRANSIT" ? "In Transit" : "Delivered"}
-                              </div>
-                              {idx < 2 && (
-                                <div className={cn("flex-1 h-[2px] rounded", stepDone ? "bg-slate-900 dark:bg-slate-100" : "bg-muted")} />
-                              )}
-                            </React.Fragment>
-                          );
-                        })}
-                      </div>
+                      {isDelivered && a.deliveredAt && (
+                        <p className="text-[11px] text-muted-foreground">Arrived {formatHumanReadableDate(a.deliveredAt)}</p>
+                      )}
                     </div>
+                  </div>
 
-                    {/* Subsection 5: Arrival Verification Checklist */}
-                    <div className="border-t border-border/40 pt-5">
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Arrival Verification Checklist
-                          </h3>
-                        </div>
-                        <span className="text-[11px] font-semibold text-muted-foreground">
-                          {verifiedCount}/3 Completed
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {[
-                          { label: "Truck plate verified", checked: a.truckNumberVerified },
-                          { label: "Driver verified", checked: a.driverVerified },
-                          { label: "Waybill manifest verified", checked: a.waybillVerified },
-                        ].map((check) => (
-                          <div
-                            key={check.label}
+                  <div className="flex items-center gap-1.5">
+                    {steps.map((step, idx) => (
+                      <React.Fragment key={step.key}>
+                        <span className="flex items-center gap-1.5">
+                          <span
                             className={cn(
-                              "flex items-center gap-2 p-2.5 rounded-lg border text-xs transition-colors",
-                              check.checked
-                                ? "bg-emerald-500/5 border-emerald-500/20 text-foreground font-medium"
-                                : "bg-muted/30 border-border/50 text-muted-foreground"
+                              "relative flex size-4 items-center justify-center rounded-full",
+                              step.state === "done" && "bg-emerald-500 text-white",
+                              step.state === "active" && "bg-sky-500 text-white",
+                              step.state === "todo" && "bg-muted",
                             )}
                           >
-                            <div className={cn(
-                              "size-4 rounded-full flex items-center justify-center shrink-0",
-                              check.checked
-                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                : "bg-muted text-muted-foreground/40"
-                            )}>
-                              <CheckCircle2 className="size-3" />
-                            </div>
-                            <span className="truncate">{check.label}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Subsection 6: Physical Arrival Photos */}
-                    <div className="border-t border-border/40 pt-5">
-                      <div className="flex items-center justify-between mb-2.5">
-                        <dt className="text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
-                          Arrival Photos
-                        </dt>
-                        {a.arrivalPictures && a.arrivalPictures.length > 0 && (
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            {a.arrivalPictures.length} captured
+                            {step.state === "active" && <span className="absolute inset-0 animate-ping rounded-full bg-sky-500/50" />}
+                            {step.state === "done" && <CheckCircle2 className="relative size-2.5" />}
+                          </span>
+                          <span className={cn("text-[11px] font-semibold", step.state === "todo" ? "text-muted-foreground" : "text-foreground")}>
+                            {step.label}
+                          </span>
+                        </span>
+                        {idx < steps.length - 1 && (
+                          <span className="relative h-0.5 w-6 overflow-hidden rounded bg-muted sm:w-10">
+                            <motion.span
+                              className="absolute inset-y-0 left-0 bg-emerald-500"
+                              initial={{ width: 0 }}
+                              animate={{ width: steps[idx + 1].state === "todo" ? "0%" : steps[idx + 1].state === "active" ? "50%" : "100%" }}
+                              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.2 + idx * 0.2 }}
+                            />
                           </span>
                         )}
-                      </div>
-                      {a.arrivalPictures && a.arrivalPictures.length > 0 ? (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {a.arrivalPictures.map((pic, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setSelectedImage(pic)}
-                              className="relative size-14 rounded-lg border border-border/60 overflow-hidden hover:opacity-80 transition-opacity shadow-2xs"
-                            >
-                              <Image
-                                src={pic}
-                                alt={`Arrival ${idx + 1}`}
-                                fill
-                                className="object-cover"
-                              />
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-center h-14 rounded-lg border border-dashed border-border/60 bg-muted/20">
-                          <span className="text-xs text-muted-foreground">No arrival photos captured yet</span>
-                        </div>
-                      )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Body */}
+                <div className="grid grid-cols-1 divide-y divide-border/60 lg:grid-cols-[1.1fr_1fr_1fr] lg:divide-x lg:divide-y-0">
+                  {/* Volume */}
+                  <div className="space-y-3 p-5">
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-mono text-xl font-bold tabular-nums">
+                        {received !== null ? received.toLocaleString() : "—"}
+                        <span className="text-xs font-medium text-muted-foreground"> / {expected.toLocaleString()} L</span>
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                        {received !== null ? `${receivedPct.toFixed(0)}%` : "Pending"}
+                      </span>
                     </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <motion.div
+                        className="h-full rounded-full bg-emerald-500"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${receivedPct}%` }}
+                        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.25 }}
+                      />
+                    </div>
+                    {allocationVariance !== null && (
+                      <div
+                        className={cn(
+                          "flex items-center justify-between rounded-lg px-3 py-2 text-xs",
+                          allocationVariance < 0
+                            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                            : allocationVariance > 0
+                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                        )}
+                      >
+                        <span className="font-semibold uppercase tracking-wider">Variance</span>
+                        <span className="flex items-center gap-1 font-mono font-bold tabular-nums">
+                          {allocationVariance === 0 ? <CheckCircle2 className="size-3.5" /> : allocationVariance < 0 ? <TrendingDown className="size-3.5" /> : <TrendingUp className="size-3.5" />}
+                          {allocationVariance > 0 ? "+" : ""}
+                          {allocationVariance.toLocaleString()} L
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Subsection 7: Operational Action Button */}
+                  {/* Financials */}
+                  <div className="p-5">
+                    <p className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <Wallet className="size-3.5" /> Financials
+                    </p>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                      <Field label="Expected" value={`${expected.toLocaleString()} L`} mono />
+                      <Field label="Cost / litre" value={`₦${Number(a.costPerLiter).toFixed(2)}`} mono />
+                      <Field label="Transport" value={`₦${Number(a.transportationCost).toLocaleString()}`} mono />
+                      <Field label="Product cost" value={`₦${(expected * Number(a.costPerLiter)).toLocaleString(undefined, { maximumFractionDigits: 0 })}`} mono />
+                    </dl>
+                  </div>
+
+                  {/* Verification */}
+                  <div className="p-5">
+                    <p className="mb-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <span className="flex items-center gap-2"><ShieldCheck className="size-3.5" /> Verification</span>
+                      <span className="tabular-nums">{verifiedCount}/3</span>
+                    </p>
+                    <ul className="space-y-1.5">
+                      {[
+                        { label: "Truck plate", checked: a.truckNumberVerified },
+                        { label: "Driver", checked: a.driverVerified },
+                        { label: "Waybill manifest", checked: a.waybillVerified },
+                      ].map((check) => (
+                        <li key={check.label} className="flex items-center gap-2 text-xs">
+                          <span
+                            className={cn(
+                              "flex size-4 items-center justify-center rounded-full",
+                              check.checked ? "bg-emerald-500 text-white" : "bg-muted text-transparent",
+                            )}
+                          >
+                            <CheckCircle2 className="size-2.5" />
+                          </span>
+                          <span className={check.checked ? "font-medium text-foreground" : "text-muted-foreground"}>{check.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* Footer: photos + action */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-5 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Camera className="size-3.5" /> Arrival photos
+                    </span>
+                    {a.arrivalPictures && a.arrivalPictures.length > 0 ? (
+                      a.arrivalPictures.map((pic, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedImage(pic)}
+                          className="relative size-10 overflow-hidden rounded-lg border border-border/60 transition-transform hover:scale-105"
+                        >
+                          <Image src={pic} alt={`Arrival ${idx + 1}`} fill className="object-cover" />
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">None captured yet</span>
+                    )}
+                  </div>
                   {(a.status === "DISPATCHED" || a.status === "DELIVERED") && (
-                    <div className="pt-4 border-t border-border/40 mt-6">
+                    <div>
                       {a.status === "DISPATCHED" && (
                         <ConfirmArrivalModal allocation={a} onSuccess={() => router.refresh()} />
                       )}
@@ -765,18 +746,18 @@ export function WaybillDetailsManager({
                     </div>
                   )}
                 </div>
-              </div>
-            </Card>
+              </Card>
+            </RevealItem>
           );
         })}
-      </div>
+      </RevealGroup>
 
       {/* 5. Discharge Dippings Section */}
       {waybill.dippings.length > 0 && (
         <DischargeDippingsTable
           waybillId={waybill.id}
           waybillNumber={waybill.number}
-          litersLoaded={waybill.litersLoaded}
+          litersLoaded={totalAllocated}
           dippings={waybill.dippings}
           compatibleTanks={compatibleTanks}
           canEdit={canEditDippings}

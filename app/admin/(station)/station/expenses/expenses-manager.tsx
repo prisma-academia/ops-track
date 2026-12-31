@@ -71,7 +71,7 @@ interface ExpenseRow {
   id: string;
   tenantId: string;
   stationId: string;
-  category: "FUEL_FOR_GEN" | "MAINTENANCE" | "UTILITIES" | "STATIONERY" | "OTHER";
+  category: "FUEL_FOR_GEN" | "MAINTENANCE" | "UTILITIES" | "STATIONERY" | "OTHER" | "SALARY";
   paymentMethod: string;
   amount: number;
   description: string;
@@ -84,6 +84,7 @@ interface ExpenseRow {
   station: ExpenseStation;
   recordedBy: ExpenseUser | null;
   approvedBy: ExpenseUser | null;
+  payeeUser?: ExpenseUser | null;
   ticket?: { id: string; title: string; status: string; category: string } | null;
 }
 
@@ -132,7 +133,6 @@ export function ExpensesManager({
 
   const [openStationSelect, setOpenStationSelect] = useState(false);
   const [openBankSelect, setOpenBankSelect] = useState(false);
-
   const selectedStation = stations.find((s) => s.id === createStationId);
   const selectedBank = bankAccounts.find((b) => b.id === createBankAccountId);
 

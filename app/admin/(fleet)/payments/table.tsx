@@ -6,7 +6,7 @@ import { CreditCard, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatTransactionCategoryLabel } from "@/lib/finance/transaction-labels";
+import { PaymentCategoryBadge } from "./payment-category";
 
 export type PaymentRow = {
   id: string;
@@ -63,9 +63,7 @@ const columns: ColumnDef<PaymentRow>[] = [
   { 
     accessorKey: "category", 
     header: "Category",
-    cell: ({ row }) => (
-      <span>{formatTransactionCategoryLabel(row.original.category)}</span>
-    )
+    cell: ({ row }) => <PaymentCategoryBadge category={row.original.category} />
   },
   { 
     accessorKey: "amount", 

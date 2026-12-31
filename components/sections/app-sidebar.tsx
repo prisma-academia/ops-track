@@ -83,10 +83,13 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
   }, [stations, explicitInternalOrgs]);
 
   return (
-    <Sidebar className="px-0 h-full [&_[data-slot=sidebar-inner]]:h-full">
+    <Sidebar
+      variant="floating"
+      className="h-full p-0 [&_[data-slot=sidebar-inner]]:h-full [&_[data-slot=sidebar-inner]]:rounded-none [&_[data-slot=sidebar-inner]]:rounded-r-[26px] [&_[data-slot=sidebar-inner]]:border-0 [&_[data-slot=sidebar-inner]]:shadow-sm"
+    >
       <div className="flex flex-col gap-4">
         {/* ---------------- Header ---------------- */}
-        <SidebarHeader>
+        <SidebarHeader className="px-3 pt-3 pb-1">
           <SidebarMenu>
             <SidebarMenuItem>
               {showDropdown ? (
@@ -94,26 +97,28 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
                   <SidebarMenuButton
                     size="lg"
                     onClick={() => setOpenCommand(true)}
-                    className="bg-muted/40 hover:bg-muted/60 dark:bg-muted/20 dark:hover:bg-muted/30 border border-border/50 transition-colors"
+                    className="h-14 gap-3 rounded-[18px] border border-sidebar-border/80 bg-sidebar-accent/60 px-2.5 text-sidebar-foreground shadow-xs transition-all duration-200 hover:bg-sidebar-accent"
                   >
                     {logoUrl ? (
-                      <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-md border border-border/40 bg-background">
+                      <div className="flex aspect-square size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs ring-1 ring-black/5">
                         <img
                           src={logoUrl}
                           alt={`${title} Logo`}
-                          className="size-8 object-contain"
+                          className="size-full object-contain"
                         />
                       </div>
                     ) : (
-                      <div className="flex aspect-square size-8 items-center justify-center rounded-md border border-border/40 bg-primary/10 text-primary">
-                        <HugeiconsIcon icon={Building01Icon} size={16} strokeWidth={2} className="size-4" />
+                      <div className="flex aspect-square size-10 shrink-0 items-center justify-center rounded-full bg-[image:var(--primary-gradient)] text-primary-foreground shadow-xs">
+                        <HugeiconsIcon icon={Building01Icon} size={18} strokeWidth={2} className="size-[18px]" />
                       </div>
                     )}
                     <div className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-bold">{title}</span>
-                      <span className="truncate text-xs text-muted-foreground">{moduleName}</span>
+                      <span className="truncate font-semibold tracking-tight text-sidebar-foreground">{title}</span>
+                      <span className="truncate text-xs text-sidebar-foreground/60">{moduleName}</span>
                     </div>
-                    <HugeiconsIcon icon={ArrowUpDownIcon} size={16} strokeWidth={2} className="ml-auto size-4" />
+                    <span className="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-sidebar-foreground/75">
+                      <HugeiconsIcon icon={ArrowUpDownIcon} size={14} strokeWidth={2} className="size-3.5" />
+                    </span>
                   </SidebarMenuButton>
 
                   <CommandDialog open={openCommand} onOpenChange={setOpenCommand} title="Switch Module" description="Select a module or organization">
@@ -182,20 +187,20 @@ export function AppSidebar({ items, title, logoUrl, roleLabel, userLabel, contex
               ) : (
                 <SidebarMenuButton
                   size="lg"
-                  className="bg-muted/40 hover:bg-muted/60 dark:bg-muted/20 dark:hover:bg-muted/30 border border-border/50 transition-colors"
+                  className="h-14 gap-3 rounded-[18px] border border-sidebar-border/80 bg-sidebar-accent/60 px-2.5 text-sidebar-foreground shadow-xs transition-all duration-200 hover:bg-sidebar-accent"
                 >
                   {logoUrl && (
-                    <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-md">
+                    <div className="flex aspect-square size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs ring-1 ring-black/5">
                       <img
                         src={logoUrl}
                         alt={`${title} Logo`}
-                        className="size-8 object-contain"
+                        className="size-full object-contain"
                       />
                     </div>
                   )}
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{title}</span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span className="truncate font-semibold tracking-tight text-sidebar-foreground">{title}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/60">
                       {context === "platform" ? "Platform Administration" : moduleName}
                     </span>
                   </div>

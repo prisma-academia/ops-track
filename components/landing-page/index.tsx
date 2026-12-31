@@ -3,23 +3,26 @@ import Navbar from "@/components/landing-page/navbar";
 import { NavLinkItem } from "@/components/landing-page/navbar";
 import { DownloadAppSection } from "@/components/landing-page/download-app";
 import Feature01 from "@/components/landing-page/features";
+import Features from "@/components/features";
 import Testimonial01 from "@/components/landing-page/testimonials";
-import PricingSection from "@/components/landing-page/pricing";
+import type { SuccessStoryLogo } from "@/components/testimonials";
+import Pricing from "@/components/pricing";
 import Faq from "@/components/landing-page/faq";
+import Contact from "@/components/landing-page/contact";
 import Footer from "@/components/landing-page/footer";
-import type { BrandList } from "@/components/landing-page/testimonials/brand-slider";
 
 const Hero02Page = ({
   stats,
-  partnerLogos,
+  clientLogos = [],
 }: {
   stats: LandingStats;
-  partnerLogos: BrandList[];
+  clientLogos?: SuccessStoryLogo[];
 }) => {
   const navData: NavLinkItem[] = [
     { name: "Home", href: "/", isActive: true },
     { name: "Pricing", href: "/#pricing", isActive: false },
     { name: "FAQs", href: "/#faq", isActive: false },
+    { name: "Contact", href: "/#contact", isActive: false },
     { name: "Register", href: "/auth/register", isActive: false },
   ];
   return (
@@ -28,10 +31,14 @@ const Hero02Page = ({
       <main className="-mt-20 overflow-x-clip">
         <HeroSection stats={stats} />
         <Feature01 />
-        <Testimonial01 partnerLogos={partnerLogos} />
-        <DownloadAppSection />
-        <PricingSection />
+        <Features stats={stats} />
+        <Testimonial01 clientLogos={clientLogos} />
+        <div id="pricing">
+          <Pricing />
+        </div>
         <Faq />
+        <Contact />
+        <DownloadAppSection />
       </main>
       <Footer />
     </>

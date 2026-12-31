@@ -1,9 +1,12 @@
+import { PageLoadingSignal } from "@/components/page-loading-signal";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { TableSkeleton } from "@/components/table-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CustomersLoading() {
   return (
+    <>
+      <PageLoadingSignal />
     <div className="space-y-6">
       <DataTableToolbar
         title="B2B Clients"
@@ -22,5 +25,6 @@ export default function CustomersLoading() {
         rows={8}
       />
     </div>
+  </>
   );
 }

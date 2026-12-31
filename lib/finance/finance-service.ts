@@ -3,6 +3,7 @@ import {
   Prisma,
   TransactionType,
   TransactionCategory,
+  type ExpenseCategory,
 } from "@/lib/generated/prisma/client";
 
 export const FinanceService = {
@@ -120,14 +121,25 @@ export const FinanceService = {
       tenantId: string;
       expenseId: string;
       context: "STATION" | "FLEET";
+      expenseCategory?: ExpenseCategory | null;
       stationId?: string | null;
       truckId?: string | null;
       amount: Prisma.Decimal | number;
       bankAccountId?: string | null;
+      paymentMethod?: string | null;
+      reference?: string | null;
+      receiptUrl?: string | null;
       description?: string;
     },
   ) {
     if (Number(params.amount) <= 0) return null;
+
+    const isSalary = params.expenseCategory === "SALARY";
+    const ledgerCategory = isSalary
+      ? TransactionCategory.SALARY_PAYMENT
+      : params.context === "STATION"
+        ? TransactionCategory.STATION_EXPENSE
+        : TransactionCategory.FLEET_EXPENSE;
 
     return tx.transaction.create({
       data: {
@@ -136,19 +148,20 @@ export const FinanceService = {
         stationId: params.stationId || null,
         truckId: params.truckId || null,
         type: TransactionType.OUTFLOW,
-        category:
-          params.context === "STATION"
-            ? TransactionCategory.STATION_EXPENSE
-            : TransactionCategory.FLEET_EXPENSE,
+        category: ledgerCategory,
         amount: params.amount,
-        paymentPurpose:
-          params.context === "STATION"
+        paymentPurpose: isSalary
+          ? "Salary Payment"
+          : params.context === "STATION"
             ? "Station Expense Payment"
             : "Fleet Expense Payment",
         description:
           params.description ||
           `Payment for ${params.context.toLowerCase()} expense`,
         bankAccountId: params.bankAccountId || null,
+        paymentMethod: params.paymentMethod as any,
+        reference: params.reference ?? null,
+        receiptUrl: params.receiptUrl ?? null,
       },
     });
   },

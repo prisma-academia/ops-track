@@ -93,6 +93,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 
@@ -314,7 +315,7 @@ export function NavMain({ items }: { items: NavItem[] }) {
   }, [pathname, searchParams, items]);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       {items.map((item, index) => (
         <NavMainItem
           key={item.title || item.label || index}
@@ -326,6 +327,19 @@ export function NavMain({ items }: { items: NavItem[] }) {
         />
       ))}
     </div>
+  );
+}
+
+/** Shared-layout pill that slides between nav items when the active one changes. */
+function NavActivePill({ layoutId, className }: { layoutId: string; className: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.span
+      layoutId={layoutId}
+      aria-hidden
+      className={cn("pointer-events-none absolute inset-0 -z-10 rounded-full", className)}
+      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+    />
   );
 }
 
@@ -345,23 +359,23 @@ function NavIconBadge({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg transition-all duration-200",
-        isSubItem ? "size-6" : "size-7",
+        "flex shrink-0 items-center justify-center rounded-full transition-all duration-300",
+        isSubItem ? "size-6" : "size-9",
         isActive
           ? isSubItem
-            ? "bg-primary text-primary-foreground shadow-xs border border-primary/40"
-            : "bg-primary-foreground/20 text-primary-foreground border border-primary-foreground/20 shadow-xs"
+            ? "bg-transparent border border-foreground/30 text-foreground"
+            : "bg-transparent border border-white/40 text-white"
           : isSubItem
-            ? "bg-sidebar-accent/50 text-sidebar-foreground/60 border border-sidebar-border/40 group-hover:bg-sidebar-accent group-hover:text-sidebar-foreground"
-            : "bg-sidebar-accent/80 text-sidebar-foreground/70 border border-sidebar-border/60 group-hover/menu-button:bg-sidebar-accent group-hover/menu-button:text-sidebar-foreground group-hover/menu-button:border-sidebar-border",
+            ? "bg-sidebar-accent/60 text-sidebar-foreground/70 border border-sidebar-border/50 group-hover/menu-sub-item:bg-sidebar-accent group-hover/menu-sub-item:text-sidebar-foreground"
+            : "bg-sidebar-accent/60 text-sidebar-foreground/75 border border-sidebar-border/60 group-hover/menu-button:bg-sidebar-accent group-hover/menu-button:text-sidebar-foreground",
         className
       )}
     >
       <Icon
-        size={isSubItem ? 14 : 17}
+        size={isSubItem ? 14 : 18}
         className={cn(
           "shrink-0 text-current",
-          isSubItem ? "size-3.5" : "size-[17px]"
+          isSubItem ? "size-3.5" : "size-[18px]"
         )}
       />
     </span>
@@ -423,22 +437,26 @@ function NavMainItem({
                     setIsOpen(!isOpen);
                   }}
                   className={cn(
-                    "rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer gap-2.5",
-                    isParentActive ? "bg-primary! text-primary-foreground!" : ""
+                    "relative isolate w-full h-12 pl-1.5 pr-3.5 gap-3 rounded-full text-sm font-medium transition-all duration-300 cursor-pointer flex items-center group-data-[collapsible=icon]:size-12! group-data-[collapsible=icon]:p-1.5! active:scale-[0.98] data-active:bg-transparent!",
+                    isParentActive
+                      ? "text-primary-foreground! font-semibold data-open:hover:bg-transparent! hover:bg-transparent!"
+                      : "text-sidebar-foreground/80 hover:text-sidebar-foreground! hover:bg-sidebar-accent!"
                   )}
                 >
+                  {isParentActive && <NavActivePill layoutId="nav-main-pill" className="bg-[image:var(--primary-gradient)] shadow-md" />}
                   <NavIconBadge icon={Icon} isActive={isParentActive} />
-                  <span>{item.title}</span>
+                  <span className="truncate flex-1 text-start">{item.title}</span>
                   <ChevronRight
                     className={cn(
-                      "ml-auto transition-transform duration-200 size-4",
+                      "ml-auto transition-transform duration-200 size-4.5 shrink-0",
+                      isParentActive ? "text-primary-foreground/80" : "text-sidebar-foreground/50",
                       isOpen && "rotate-90"
                     )}
                   />
                 </SidebarMenuButton>
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <SidebarMenuSub className="me-0 pe-0">
+                <SidebarMenuSub className="me-0 pe-0 ml-4 border-l border-sidebar-border pl-2 my-1 flex flex-col gap-1">
                   {item.children!.map((child, index) => (
                     <NavMainSubItem
                       key={child.title || index}
@@ -475,13 +493,16 @@ function NavMainItem({
                 setActiveChild(null);
               }}
               className={cn(
-                "rounded-full text-sm font-medium px-2 py-4 h-10 transition-colors cursor-pointer",
-                isParentActive ? "bg-primary! text-primary-foreground!" : ""
+                "relative isolate w-full h-12 pl-1.5 pr-3.5 gap-3 rounded-full text-sm font-medium transition-all duration-300 cursor-pointer flex items-center group-data-[collapsible=icon]:size-12! group-data-[collapsible=icon]:p-1.5! active:scale-[0.98] data-active:bg-transparent!",
+                isParentActive
+                  ? "text-primary-foreground! font-semibold hover:bg-transparent!"
+                  : "text-sidebar-foreground/80 hover:text-sidebar-foreground! hover:bg-sidebar-accent!"
               )}
             >
-              <Link href={item.href || "#"} className="flex items-center gap-2.5">
+              <Link href={item.href || "#"}>
+                {isParentActive && <NavActivePill layoutId="nav-main-pill" className="bg-[image:var(--primary-gradient)] shadow-md" />}
                 <NavIconBadge icon={Icon} isActive={isParentActive} />
-                <span>{item.title}</span>
+                <span className="truncate flex-1">{item.title}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -520,20 +541,20 @@ function NavMainSubItem({
           <CollapsibleTrigger asChild>
             <SidebarMenuSubButton
               id={`nav-sub-trigger-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
-              className="rounded-full text-sm font-medium px-3 py-2 h-9 gap-2.5"
+              className="w-full rounded-full text-sm font-medium h-9 pl-1.5 pr-3 gap-2.5 flex items-center transition-all duration-300 text-sidebar-foreground/70 hover:text-sidebar-foreground! hover:bg-sidebar-accent!"
             >
               <NavIconBadge icon={Icon} isActive={false} isSubItem />
-              <span>{item.title}</span>
+              <span className="truncate flex-1">{item.title}</span>
               <ChevronRight
                 className={cn(
-                  "ml-auto transition-transform duration-200 size-4",
+                  "ml-auto transition-transform duration-200 size-4 shrink-0 text-sidebar-foreground/50",
                   isOpen && "rotate-90"
                 )}
               />
             </SidebarMenuSubButton>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <SidebarMenuSub className="me-0 pe-0">
+            <SidebarMenuSub className="me-0 pe-0 ml-4 border-l border-sidebar-border pl-2 my-1 flex flex-col gap-1">
               {item.children!.map((child, index) => (
                 <NavMainSubItem
                   key={child.title || index}
@@ -560,8 +581,10 @@ function NavMainSubItem({
           asChild
           id={`nav-sub-button-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
           className={cn(
-            "w-full rounded-full py-5 h-10 transition-colors",
-            isSubActive ? "bg-muted! text-foreground!" : ""
+            "relative isolate w-full rounded-full h-9 pl-1.5 pr-3 gap-2.5 text-sm font-medium flex items-center transition-all duration-300 active:scale-[0.98] data-active:bg-transparent!",
+            isSubActive
+              ? "text-foreground! font-semibold hover:bg-transparent!"
+              : "text-sidebar-foreground/70 hover:text-sidebar-foreground! hover:bg-sidebar-accent!"
           )}
           isActive={isSubActive}
           onClick={() => {
@@ -569,9 +592,10 @@ function NavMainSubItem({
             setActiveChild(item.title!);
           }}
         >
-          <Link href={item.href || "#"} className="flex items-center w-full px-2 gap-2.5">
+          <Link href={item.href || "#"}>
+            {isSubActive && <NavActivePill layoutId="nav-sub-pill" className="bg-muted" />}
             <NavIconBadge icon={Icon} isActive={isSubActive} isSubItem />
-            <span>{item.title}</span>
+            <span className="truncate flex-1">{item.title}</span>
           </Link>
         </SidebarMenuSubButton>
       </SidebarMenuSubItem>

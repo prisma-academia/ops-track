@@ -15,6 +15,7 @@ import {
 import { Card } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { CountUp } from "@/components/motion/count-up"
 import type {
   FleetStatAccent,
   FleetStatGroup,
@@ -72,7 +73,7 @@ export function FleetStatGroupCard({ group }: { group: FleetStatGroup }) {
   const HeaderIcon = HEADER_ICONS[group.headerIcon]
 
   return (
-    <Card className="border-border/60 p-3 shadow-xs gap-0">
+    <Card className="border-border/60 p-3 shadow-xs gap-0 card-hover">
       <div
         className={cn(
           "rounded-xl bg-gradient-to-br px-4 py-3.5",
@@ -130,7 +131,7 @@ export function FleetStatGroupCard({ group }: { group: FleetStatGroup }) {
                     className="text-sm font-semibold tabular-nums text-foreground text-right cursor-default shrink-0 max-w-[58%] break-all leading-snug"
                     tabIndex={0}
                   >
-                    {row.value}
+                    <CountUp value={row.value} />
                   </span>
                 </TooltipTrigger>
                 <TooltipContent

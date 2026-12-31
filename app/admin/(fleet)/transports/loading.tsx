@@ -1,3 +1,4 @@
+import { PageLoadingSignal } from "@/components/page-loading-signal";
 import { DataTableToolbar } from "@/components/data-table-toolbar";
 import { KpiStatCardsSkeleton } from "@/components/kpi-stat-cards-skeleton";
 import { TableSkeleton } from "@/components/table-skeleton";
@@ -5,6 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function TransportsLoading() {
   return (
+    <>
+      <PageLoadingSignal />
     <div className="space-y-6">
       <DataTableToolbar
         title="Transports"
@@ -28,5 +31,6 @@ export default function TransportsLoading() {
         rows={8}
       />
     </div>
+  </>
   );
 }

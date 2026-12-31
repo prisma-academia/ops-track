@@ -14,6 +14,8 @@ export const COMPANY_LOGO = {
   /** Wordmark lockup with a filled background — use on light surfaces */
   bannerImage: "/assets/images/ops-track-banner-image.png",
   favicon: "/assets/images/favicon.png",
+  /** Opaque square, iOS home screen (iOS rounds the corners itself) */
+  appleTouchIcon: "/assets/images/apple-touch-icon.png",
 } as const;
 
 export const STORE_ICONS = {

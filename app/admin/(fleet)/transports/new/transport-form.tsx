@@ -296,35 +296,27 @@ export function CreateTransportForm({
 
                   {/* Single Stacked Bar Chart with Colors for Each Status */}
                   <div className="space-y-1.5">
-                    <div className="h-4 w-full bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden flex p-0.5 shadow-inner border border-stone-200 dark:border-stone-700 gap-0.5">
-                      {priorPercent > 0 && (
-                        <div 
-                          className="h-full bg-blue-500 rounded-xs transition-all duration-500" 
-                          style={{ width: `${priorPercent}%` }}
-                          title={`Prior Dispatched: ${previouslyTransported.toLocaleString()} L (${Math.round((previouslyTransported / (targetVolume || 1)) * 100)}%)`}
-                        />
-                      )}
-                      {currentPercent > 0 && (
-                        <div 
-                          className="h-full bg-amber-500 rounded-xs transition-all duration-500" 
-                          style={{ width: `${currentPercent}%` }}
-                          title={`Assigned: ${currentlyAllocated.toLocaleString()} L (${Math.round((currentlyAllocated / (targetVolume || 1)) * 100)}%)`}
-                        />
-                      )}
-                      {remainingPercent > 0 && (
-                        <div 
-                          className="h-full bg-stone-200 dark:bg-stone-700/60 rounded-xs transition-all duration-500" 
-                          style={{ width: `${remainingPercent}%` }}
-                          title={`Remaining: ${remainingVolume.toLocaleString()} L (${Math.round((remainingVolume / (targetVolume || 1)) * 100)}%)`}
-                        />
-                      )}
-                      {overPercent > 0 && (
-                        <div 
-                          className="h-full bg-rose-500 rounded-xs transition-all duration-500 animate-pulse" 
-                          style={{ width: `${overPercent}%` }}
-                          title={`Over-allocated: ${overVolume.toLocaleString()} L`}
-                        />
-                      )}
+                    <div className="flex items-center gap-1" role="img" aria-label={`${allocationPercentage}% allocated`}>
+                      {(() => {
+                        const N = 16
+                        const segs: { pct: number; cls: string; title: string }[] = [
+                          { pct: priorPercent, cls: "bg-blue-500", title: `Prior Dispatched: ${previouslyTransported.toLocaleString()} L` },
+                          { pct: currentPercent, cls: "bg-amber-500", title: `Assigned: ${currentlyAllocated.toLocaleString()} L` },
+                          { pct: overPercent, cls: "bg-rose-500", title: `Over-allocated: ${overVolume.toLocaleString()} L` },
+                          { pct: remainingPercent, cls: "bg-muted", title: `Remaining: ${remainingVolume.toLocaleString()} L` },
+                        ]
+                        const pills: { cls: string; title: string }[] = []
+                        let cum = 0
+                        for (const seg of segs) {
+                          cum += seg.pct
+                          const upto = Math.min(N, Math.round((cum / 100) * N))
+                          while (pills.length < upto) pills.push({ cls: seg.cls, title: seg.title })
+                        }
+                        while (pills.length < N) pills.push({ cls: "bg-muted", title: "Remaining" })
+                        return pills.map((pill, i) => (
+                          <span key={i} title={pill.title} className={`h-2 flex-1 rounded-full transition-colors duration-300 ${pill.cls}`} />
+                        ))
+                      })()}
                     </div>
                   </div>
                 </CardContent>

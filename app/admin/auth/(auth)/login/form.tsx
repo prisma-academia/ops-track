@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -11,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/form-field";
-import { Field, FieldSeparator, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 
@@ -39,50 +38,13 @@ export function AdminLoginForm() {
 
   return (
     <form onSubmit={onSubmit}>
-      <FieldGroup className="gap-6">
-        {/* <Field className="grid md:grid-cols-2 md:gap-6 gap-3">
-          <Button
-            variant="outline"
-            type="button"
-            disabled
-            className="text-sm text-medium text-card-foreground gap-2 dark:bg-background rounded-lg h-9 shadow-xs"
-          >
-            <img
-              src="https://images.shadcnspace.com/assets/svgs/icon-google.svg"
-              alt="google icon"
-              className="h-4 w-4 opacity-50"
-            />
-            Google (Coming soon)
-          </Button>
-          <Button
-            variant="outline"
-            type="button"
-            disabled
-            className="text-sm text-medium text-card-foreground gap-2 dark:bg-background rounded-lg h-9 shadow-xs"
-          >
-            <img
-              src="https://images.shadcnspace.com/assets/svgs/icon-facebook.svg"
-              alt="facebook icon"
-              className="dark:hidden h-4 w-4 opacity-50"
-            />
-            <img
-              src="https://images.shadcnspace.com/assets/svgs/icon-facebook-white.svg"
-              alt="facebook icon"
-              className="hidden dark:block h-4 w-4 opacity-50"
-            />
-            Facebook (Coming soon)
-          </Button>
-        </Field>
-        <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card text-sm text-muted-foreground bg-transparent">
-          <span className="px-4">or sign in with</span>
-        </FieldSeparator> */}
-
-        <div className="flex flex-col gap-4">
+      <FieldGroup className="gap-5">
+<div className="flex flex-col gap-4">
           <FormField label={t("email")} htmlFor="email" required error={formState.errors.email?.message}>
-            <Input id="email" type="email" placeholder="example@shadcnspace.com" autoComplete="email" className="dark:bg-background h-9 shadow-xs" {...register("email")} />
+            <Input id="email" type="email" placeholder="you@company.com" autoComplete="email" className="h-10" {...register("email")} />
           </FormField>
           <FormField label={t("password")} htmlFor="password" required error={formState.errors.password?.message}>
-            <PasswordInput id="password" placeholder="Enter your password" autoComplete="current-password" className="dark:bg-background h-9 shadow-xs" {...register("password")} />
+            <PasswordInput id="password" placeholder="Enter your password" autoComplete="current-password" className="h-10" {...register("password")} />
           </FormField>
         </div>
 
@@ -109,7 +71,7 @@ export function AdminLoginForm() {
         </Field>
         
         <Field className="gap-4">
-          <Button type="submit" size="lg" disabled={formState.isSubmitting} className="rounded-lg h-10 hover:bg-primary/80 cursor-pointer w-full">
+          <Button type="submit" size="lg" disabled={formState.isSubmitting} className="h-10 w-full cursor-pointer">
             {formState.isSubmitting ? t("signingIn") : t("signIn")}
           </Button>
         </Field>

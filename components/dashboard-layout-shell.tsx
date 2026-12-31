@@ -124,7 +124,7 @@ export function DashboardLayoutShell({
             profileHref={profileHref}
           />
 
-          <main className="flex-1 p-4 md:p-8 bg-white dark:bg-black h-full">
+          <main className="flex-1 p-4 md:p-8 bg-background h-full">
             <PrintCompanyProvider
               value={
                 printCompany ?? {

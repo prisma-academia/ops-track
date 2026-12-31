@@ -1,23 +1,20 @@
 "use client";
 
 import * as React from "react";
-import { Label, Pie, PieChart } from "recharts";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  ChartConfig,
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart";
-import { cn } from "@/lib/utils";
+import { EvilPieChart } from "@/components/evilcharts/charts/recharts-pie-chart";
+import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
+import { cn, formatShortCurrency } from "@/lib/utils";
 import type { FleetOverviewData } from "@/app/admin/(fleet)/types";
 
 const SEGMENT_COLORS = [
-  { fill: "var(--color-blue-500)", border: "bg-blue-500" },
-  { fill: "var(--color-sky-400)", border: "bg-sky-400" },
-  { fill: "rgba(56, 189, 248, 0.5)", border: "bg-sky-400/50" },
-  { fill: "rgba(56, 189, 248, 0.2)", border: "bg-sky-400/20" },
+  { light: "#3b82f6", dark: "#60a5fa" },
+  { light: "#10b981", dark: "#34d399" },
+  { light: "#f59e0b", dark: "#fbbf24" },
+  { light: "#8b5cf6", dark: "#a78bfa" },
+  { light: "#ef4444", dark: "#f87171" },
+  { light: "#06b6d4", dark: "#22d3ee" },
 ];
 
 export interface SegmentBreakdownPoint {
@@ -25,11 +22,38 @@ export interface SegmentBreakdownPoint {
   value: number;
 }
 
+export interface SegmentStat {
+  label: string;
+  value: number;
+  /** Dot color — matches the series color in the Sales Overview chart. */
+  color: string;
+}
+
+/** Revenue / profit / expense / loss stats, colored like the Sales Overview series. */
+export function buildSalesStats(input: {
+  revenue: number;
+  profit: number;
+  expense: number;
+  loss?: number;
+  lossLabel?: string;
+}): SegmentStat[] {
+  return [
+    { label: "Revenue", value: input.revenue, color: "#38bdf8" },
+    { label: "Profit", value: input.profit, color: "#10b981" },
+    { label: "Expense", value: input.expense, color: "#eab308" },
+    ...(input.loss !== undefined
+      ? [{ label: input.lossLabel ?? "Loss", value: input.loss, color: "#ef4444" }]
+      : []),
+  ];
+}
+
 export interface SegmentBreakdownChartCardProps {
   title?: string;
   segments: SegmentBreakdownPoint[];
   /** Unit suffix shown next to each segment's value, e.g. "L" */
   unitSuffix?: string;
+  /** When given, these stats replace the per-segment list under the chart. */
+  stats?: SegmentStat[];
 }
 
 /**
@@ -40,31 +64,32 @@ export function SegmentBreakdownChartCard({
   title = "Breakdown",
   segments,
   unitSuffix = "",
+  stats,
 }: SegmentBreakdownChartCardProps) {
-  const chartData = segments.map((item, index) => ({
-    browser: item.label,
-    visitors: item.value,
-    fill: SEGMENT_COLORS[index % SEGMENT_COLORS.length].fill,
-  }));
+  // When stats are given, the donut plots them (colored like their indicator dots).
+  const slices = stats
+    ? stats.map((stat) => ({ label: stat.label, value: Math.max(stat.value, 0), light: stat.color, dark: stat.color }))
+    : segments.map((item, index) => ({
+        label: item.label,
+        value: item.value,
+        ...SEGMENT_COLORS[index % SEGMENT_COLORS.length],
+      }));
 
-  const chartConfig = segments.reduce((acc, item, index) => {
-    acc[item.label] = {
-      label: item.label,
-      color: SEGMENT_COLORS[index % SEGMENT_COLORS.length].fill,
-    };
+  // Chart keys become CSS variable names, so they must not contain spaces
+  // (e.g. "Fuel Cost" would silently lose its colour). Use safe keys + labels.
+  const chartData = slices.map((item, index) => ({ name: `slice-${index}`, label: item.label, value: item.value }));
+
+  const chartConfig = slices.reduce((acc, item, index) => {
+    acc[`slice-${index}`] = { label: item.label, colors: { light: [item.light], dark: [item.dark] } };
     return acc;
-  }, {
-    visitors: { label: "Total" },
-  } as ChartConfig);
+  }, {} as ChartConfig);
 
-  const total = React.useMemo(() => {
-    return chartData.reduce((acc, curr) => acc + curr.visitors, 0);
-  }, [chartData]);
+  const total = chartData.reduce((acc, curr) => acc + curr.value, 0);
 
   const breakdown = segments.map((item, index) => ({
     id: index,
     label: item.label,
-    borderColor: SEGMENT_COLORS[index % SEGMENT_COLORS.length].border,
+    color: SEGMENT_COLORS[index % SEGMENT_COLORS.length].light,
     value: item.value,
   }));
 
@@ -76,82 +101,76 @@ export function SegmentBreakdownChartCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col justify-between gap-2 flex-1 px-6">
-        <ChartContainer
-          config={chartConfig}
-          className="aspect-square max-h-[200px]"
-        >
-          <PieChart>
-            <ChartTooltip
-              cursor={false}
-              content={<ChartTooltipContent hideLabel />}
-            />
-            <Pie
-              data={chartData}
-              dataKey="visitors"
-              nameKey="browser"
-              innerRadius={65}
-              strokeWidth={60}
-            >
-              <Label
-                content={({ viewBox }) => {
-                  if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                    return (
-                      <text
-                        x={viewBox.cx}
-                        y={viewBox.cy}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                      >
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy || 0) - 10}
-                          className="fill-muted-foreground text-sm"
-                        >
-                          Total
-                        </tspan>
-                        <tspan
-                          x={viewBox.cx}
-                          y={(viewBox.cy || 0) + 15}
-                          className="fill-foreground text-lg font-medium"
-                        >
-                          {total.toLocaleString()}
-                        </tspan>
-                      </text>
-                    );
-                  }
-                }}
-              />
-            </Pie>
-          </PieChart>
-        </ChartContainer>
-        <div className="flex flex-col gap-3">
-          {breakdown.map((item) => (
-            <div key={item.id} className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div
-                  className={cn(item.borderColor, "w-1 h-4 rounded-full")}
-                ></div>
-                <h6 className={cn("text-sm font-medium leading-tight")}>
-                  {item.label}
-                </h6>
-              </div>
-              <div className="flex items-center gap-1">
-                <h6 className="text-sm font-medium">
-                  {item.value.toLocaleString()}{unitSuffix ? ` ${unitSuffix}` : ""}
-                </h6>
-                <Badge
-                  className={cn(
-                    "bg-teal-400/10",
-                    "text-muted-foreground",
-                    "shadow-none",
-                  )}
-                >
-                  {total > 0 ? ((item.value / total) * 100).toFixed(1) : 0}%
-                </Badge>
-              </div>
-            </div>
-          ))}
+        <div className="relative mx-auto h-[220px] w-full max-w-[260px]">
+          <EvilPieChart
+            className="h-full w-full"
+            data={chartData}
+            dataKey="value"
+            nameKey="name"
+            config={chartConfig}
+          >
+            <EvilPieChart.Tooltip />
+            <EvilPieChart.Pie innerRadius="62%" outerRadius="92%" cornerRadius={6} paddingAngle={3} isClickable />
+          </EvilPieChart>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-xs text-muted-foreground">{stats ? "Gross" : "Total"}</span>
+            <span className="text-lg font-semibold tabular-nums">{stats ? formatShortCurrency(total) : total.toLocaleString()}</span>
+          </div>
         </div>
+        {stats ? (
+          <div className="grid grid-cols-2 gap-3">
+            {stats.map((stat) => (
+              <div
+                key={stat.label}
+                className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/20 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{stat.label}</span>
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: stat.color }}
+                  />
+                </div>
+                <span
+                  className="text-sm font-bold tracking-tight sm:text-base"
+                  title={`₦${stat.value.toLocaleString()}`}
+                >
+                  {formatShortCurrency(stat.value)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+        <div className="flex flex-col gap-3">
+            {breakdown.map((item) => (
+              <div key={item.id} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div
+                    className="w-1 h-4 rounded-full"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <h6 className={cn("text-sm font-medium leading-tight")}>
+                    {item.label}
+                  </h6>
+                </div>
+                <div className="flex items-center gap-1">
+                  <h6 className="text-sm font-medium">
+                    {item.value.toLocaleString()}{unitSuffix ? ` ${unitSuffix}` : ""}
+                  </h6>
+                  <Badge
+                    className={cn(
+                      "bg-teal-400/10",
+                      "text-muted-foreground",
+                      "shadow-none",
+                    )}
+                  >
+                    {total > 0 ? ((item.value / total) * 100).toFixed(1) : 0}%
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -165,9 +184,15 @@ export default function EarningReportChart({ data }: { data: FleetOverviewData }
 
   return (
     <SegmentBreakdownChartCard
-      title="Volume by Product"
+      title="Revenue Breakdown"
       segments={segments}
       unitSuffix="L"
+      stats={buildSalesStats({
+        revenue: data.salesOverview.revenue,
+        profit: data.salesOverview.profit,
+        expense: data.salesOverview.expense,
+        loss: data.salesOverview.loss,
+      })}
     />
   );
 }

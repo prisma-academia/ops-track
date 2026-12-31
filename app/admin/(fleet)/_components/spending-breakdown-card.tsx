@@ -1,17 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { LabelList, Pie, PieChart } from "recharts";
-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
+import { EChartsPieChart, type ChartConfig } from "@/components/evilcharts/charts/echarts-pie-chart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatShortCurrency } from "@/lib/utils";
 import type { SpendingBreakdownPoint } from "../types";
@@ -19,6 +9,15 @@ import type { SpendingBreakdownPoint } from "../types";
 function formatFullCurrency(value: number) {
   return `₦${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+const PALETTE = [
+  { light: "#3b82f6", dark: "#60a5fa" },
+  { light: "#10b981", dark: "#34d399" },
+  { light: "#f59e0b", dark: "#fbbf24" },
+  { light: "#8b5cf6", dark: "#a78bfa" },
+  { light: "#e11d48", dark: "#fb7185" },
+  { light: "#06b6d4", dark: "#22d3ee" },
+];
 
 function segmentKey(index: number) {
   return `segment-${index}`;
@@ -31,33 +30,20 @@ export function SpendingBreakdownCard({
 }) {
   const total = segments.reduce((sum, item) => sum + item.amount, 0);
 
-  const chartConfig = useMemo(() => {
-    const config: ChartConfig = {
-      amount: { label: "Amount" },
-    };
+  const chartConfig = (() => {
+    const config: ChartConfig = {};
     segments.forEach((item, index) => {
-      const key = segmentKey(index);
-      config[key] = {
-        label: item.label,
-        color: `var(--chart-${(index % 5) + 1})`,
-      };
+      const c = PALETTE[index % PALETTE.length];
+      config[segmentKey(index)] = { label: item.label, colors: { light: [c.light], dark: [c.dark] } };
     });
     return config;
-  }, [segments]);
+  })();
 
-  const chartData = useMemo(
-    () =>
-      segments.map((item, index) => {
-        const key = segmentKey(index);
-        return {
-          key,
-          label: item.label,
-          amount: item.amount,
-          fill: `var(--color-${key})`,
-        };
-      }),
-    [segments],
-  );
+  const chartData = segments.map((item, index) => ({
+    key: segmentKey(index),
+    label: item.label,
+    amount: item.amount,
+  }));
 
   return (
     <Card className="h-full border-border/40 shadow-xs py-0 gap-0">
@@ -71,37 +57,43 @@ export function SpendingBreakdownCard({
           </div>
         ) : (
           <div className="space-y-5">
-            <ChartContainer
-              config={chartConfig}
-              className="mx-auto aspect-square max-h-[260px] w-full [&_.recharts-text]:fill-background"
-            >
-              <PieChart>
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      nameKey="label"
-                      formatter={(value) => formatFullCurrency(Number(value))}
-                    />
-                  }
+            <div className="relative mx-auto aspect-square w-full max-w-[240px]">
+              <EChartsPieChart
+                data={chartData}
+                config={chartConfig}
+                dataKey="amount"
+                nameKey="key"
+                className="h-full w-full"
+              >
+                <EChartsPieChart.Pie
+                  innerRadius="74%"
+                  outerRadius="94%"
+                  paddingAngle={6}
+                  cornerRadius={10}
+                  startAngle={-30}
+                  endAngle={210}
                 />
-                <Pie data={chartData} dataKey="amount" nameKey="label">
-                  <LabelList
-                    dataKey="label"
-                    className="fill-background"
-                    stroke="none"
-                    fontSize={11}
-                  />
-                </Pie>
-                <ChartLegend content={<ChartLegendContent nameKey="label" />} />
-              </PieChart>
-            </ChartContainer>
+              </EChartsPieChart>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xs text-muted-foreground">Total spend</span>
+                <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                  {formatShortCurrency(total)}
+                </span>
+              </div>
+            </div>
 
             <div className="space-y-2 border-t border-border/40 pt-3">
               {segments.map((item, index) => {
                 const pct = total > 0 ? (item.amount / total) * 100 : 0;
                 return (
                   <div key={item.label} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="truncate font-medium text-foreground">{item.label}</span>
+                    <span className="flex items-center gap-2 truncate font-medium text-foreground">
+                      <span
+                        className="h-4 w-1 shrink-0 rounded-full"
+                        style={{ backgroundColor: PALETTE[index % PALETTE.length].light }}
+                      />
+                      {item.label}
+                    </span>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <span className="shrink-0 font-semibold tabular-nums cursor-default">

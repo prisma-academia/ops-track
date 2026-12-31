@@ -6,16 +6,44 @@ import { ok } from "@/lib/api/respond";
 import { handleError, DomainError } from "@/lib/api/errors";
 import { requireCsrf } from "@/lib/api/csrf-guard";
 import { parsePagination, buildPageMeta, parseOffsetPagination, buildOffsetPageMeta } from "@/lib/api/pagination";
+import { assertStationPayrollPayee } from "@/lib/finance/payroll-payee";
 
-const CreateExpenseSchema = z.object({
-  stationId: z.string().min(1, "Station is required"),
-  category: z.enum(["FUEL_FOR_GEN", "MAINTENANCE", "UTILITIES", "STATIONERY", "OTHER"]),
-  paymentMethod: z.enum(["CASH", "POS", "BANK_TRANSFER", "CHEQUE", "DEPOSIT"]),
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
-  description: z.string().min(1, "Description is required").max(500),
-  receiptUrl: z.string().optional().nullable(),
-  bankAccountId: z.string().optional().nullable(),
-});
+const expenseCategories = [
+  "FUEL_FOR_GEN",
+  "MAINTENANCE",
+  "UTILITIES",
+  "STATIONERY",
+  "OTHER",
+  "SALARY",
+] as const;
+
+const CreateExpenseSchema = z
+  .object({
+    stationId: z.string().min(1, "Station is required"),
+    category: z.enum(expenseCategories),
+    paymentMethod: z.enum(["CASH", "POS", "BANK_TRANSFER", "CHEQUE", "DEPOSIT"]),
+    amount: z.coerce.number().positive("Amount must be greater than 0"),
+    description: z.string().min(1, "Description is required").max(500),
+    receiptUrl: z.string().optional().nullable(),
+    bankAccountId: z.string().optional().nullable(),
+    payeeUserId: z.string().optional().nullable(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.category === "SALARY" && !body.payeeUserId?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Staff member is required for payroll.",
+        path: ["payeeUserId"],
+      });
+    }
+    if (body.category !== "SALARY" && body.payeeUserId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Payee can only be set for payroll expenses.",
+        path: ["payeeUserId"],
+      });
+    }
+  });
 
 export async function GET(request: Request) {
   try {
@@ -89,13 +117,23 @@ export async function GET(request: Request) {
       ticket: {
         select: { id: true, title: true, status: true, category: true },
       },
+      payeeUser: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+        },
+      },
     };
 
     const where: any = {
       tenantId: actor.tenantId,
       context: "STATION",
       ...(stationId ? { stationId } : {}),
-      ...(category && category !== "ALL" ? { category: category as any } : {}),
+      ...(category && category !== "ALL"
+        ? { category: category as any }
+        : { category: { not: "SALARY" } }),
       ...(paymentMethod && paymentMethod !== "ALL" ? { paymentMethod: paymentMethod as any } : {}),
       ...(status && status !== "ALL" ? { status: status as any } : {}),
       ...amountFilter,
@@ -140,10 +178,19 @@ export async function POST(request: Request) {
     const body = CreateExpenseSchema.parse(await request.json());
     const meta = requestMeta(request);
 
-    // Verify station ownership
+  // Verify station ownership
     const station = await prisma.station.findUnique({ where: { id: body.stationId } });
     if (!station || station.tenantId !== actor.tenantId) {
       throw new DomainError(404, "not_found", "Station not found.");
+    }
+
+    if (body.category === "SALARY") {
+      await assertStationPayrollPayee({
+        tenantId: actor.tenantId,
+        stationId: body.stationId,
+        payeeUserId: body.payeeUserId!,
+        actor,
+      });
     }
 
     if (body.paymentMethod !== "CASH" && !body.bankAccountId) {
@@ -161,6 +208,7 @@ export async function POST(request: Request) {
         description: body.description,
         receiptUrl: body.receiptUrl ?? null,
         bankAccountId: body.paymentMethod === "CASH" ? null : body.bankAccountId,
+        payeeUserId: body.category === "SALARY" ? body.payeeUserId : null,
         status: "PENDING",
         recordedById: actor.userId,
       },
@@ -189,6 +237,14 @@ export async function POST(request: Request) {
           },
         },
         approvedBy: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+        payeeUser: {
           select: {
             id: true,
             email: true,

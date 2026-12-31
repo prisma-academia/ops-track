@@ -1,7 +1,6 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable, type DataTableProps } from "@/components/data-table";
+import type { DataTableProps } from "@/components/data-table";
 import {
   DataTableFilterDrawer,
   type FilterConfig,
@@ -17,9 +16,15 @@ import {
   Pencil,
   Printer,
   AlertTriangle,
+  ArrowUpRight,
+  Banknote,
+  CalendarClock,
   CheckCircle2,
-  CircleHelp,
+  CircleDot,
   Clock,
+  Scale,
+  Search,
+  Wallet,
 } from "lucide-react";
 export type DeliveriesListView = "all" | "stations" | "b2b";
 import { DeliveryCollectionProgressRing } from "@/components/fleet/delivery-collection-progress-ring";
@@ -36,14 +41,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -539,305 +539,186 @@ function DeliveryRowActions({ row }: { row: SaleRow }) {
   );
 }
 
-const customerColumn: ColumnDef<SaleRow> = {
-  accessorKey: "customerName",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Customer</span>,
-    cell: ({ row }) => {
-      const name = row.original.customerName;
-      const details = row.original.transportDetails;
-      return (
-        <div className="flex items-center gap-2.5 py-0.5 min-w-0 max-w-[220px] sm:max-w-[280px]">
-          <div className="size-9 flex items-center justify-center shrink-0 rounded-lg border border-primary/15 bg-primary/5 text-primary">
-            <HugeiconsIcon icon={BadgePercentIcon} size={18} strokeWidth={2} />
-          </div>
-          <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-            <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>
-              {name}
-            </span>
-            <span className="text-[11px] text-muted-foreground truncate leading-snug" title={details}>
-              {details}
-            </span>
-          </div>
-        </div>
-      );
-    },
-};
+function Meta({
+  icon: Icon,
+  children,
+  className,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-2 text-sm", className)}>
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{children}</span>
+    </div>
+  );
+}
 
-const stationColumn: ColumnDef<SaleRow> = {
-  accessorKey: "customerName",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Station</span>,
-  cell: ({ row }) => {
-    const name = row.original.customerName;
-    const details = row.original.transportDetails;
+function VarianceMeta({ row }: { row: SaleRow }) {
+  const variance = row.variance;
+  const unit = row.volumeUnit || "L";
+  if (variance === null) {
     return (
-      <div className="flex items-center gap-2.5 py-0.5 min-w-0 max-w-[220px] sm:max-w-[280px]">
-        <div className="size-9 flex items-center justify-center shrink-0 rounded-lg border border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-400">
-          <Building2 className="size-4" strokeWidth={2} />
-        </div>
-        <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-          <span className="text-[13px] font-medium text-foreground truncate leading-tight" title={name}>
-            {name}
-          </span>
-          <span className="text-[11px] text-muted-foreground truncate leading-snug" title={details}>
-            {details}
-          </span>
-        </div>
-      </div>
+      <Meta icon={Scale} className="text-muted-foreground">
+        Variance pending
+      </Meta>
     );
-  },
-};
-
-const receivedColumn: ColumnDef<SaleRow> = {
-  accessorKey: "litersReceived",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Received</span>,
-    cell: ({ row }) => {
-      const vol = row.original.litersReceived;
-      const unit = row.original.volumeUnit || "L";
-      if (vol == null) {
-        return (
-          <Badge
-            variant="outline"
-            className="h-[22px] gap-1.5 rounded-md border-border/80 bg-muted/30 px-2 text-[11px] font-medium text-muted-foreground shadow-none"
-          >
-            <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/70" aria-hidden />
-            Pending
-          </Badge>
-        );
-      }
-      return (
-        <span className="font-mono text-xs tabular-nums text-foreground">
-          {vol.toLocaleString()}
-          <span className="ml-0.5 text-[10px] font-sans text-muted-foreground">{unit}</span>
-        </span>
-      );
-    },
-};
-
-const dispatchedColumn: ColumnDef<SaleRow> = {
-  accessorKey: "litersDespatched",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Dispatched</span>,
-  cell: ({ row }) => {
-    const unit = row.original.volumeUnit || "L";
+  }
+  if (variance === 0) {
     return (
-      <span className="font-mono text-xs tabular-nums text-foreground">
-        {row.original.litersDespatched.toLocaleString()}
-        <span className="ml-0.5 text-[10px] font-sans text-muted-foreground">{unit}</span>
-      </span>
+      <Meta icon={Scale} className="text-emerald-600 dark:text-emerald-400">
+        Balanced
+      </Meta>
     );
-  },
-};
+  }
+  const shortage = variance > 0;
+  return (
+    <Meta
+      icon={Scale}
+      className={cn(
+        "font-mono tabular-nums",
+        shortage ? "text-rose-600 dark:text-rose-400" : "text-sky-600 dark:text-sky-400"
+      )}
+    >
+      {shortage ? "−" : "+"}
+      {Math.abs(variance).toLocaleString()} {unit} {shortage ? "short" : "over"}
+    </Meta>
+  );
+}
 
-const varianceColumn: ColumnDef<SaleRow> = {
-  accessorKey: "variance",
-    header: () => <span className="text-xs font-medium text-muted-foreground">Variance</span>,
-    cell: ({ row }) => {
-      const variance = row.original.variance;
-      const unit = row.original.volumeUnit || "L";
-      if (variance === null) {
-        return <span className="text-xs text-muted-foreground/60">—</span>;
-      }
-      const isShortage = variance > 0;
-      const isBalanced = variance === 0;
-      const display = isShortage
-        ? `−${variance.toLocaleString()}`
-        : variance < 0
-          ? `+${Math.abs(variance).toLocaleString()}`
-          : "0";
+function PaymentStateIcon({ status }: { status: string }) {
+  if (status === "CLEARED") return <CheckCircle2 className="size-4 shrink-0 text-emerald-500" aria-hidden />;
+  if (status === "OVERDUE") return <AlertTriangle className="size-4 shrink-0 text-rose-500" aria-hidden />;
+  if (status === "PART_PAID") return <CircleDot className="size-4 shrink-0 text-amber-500" aria-hidden />;
+  return <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+}
 
-      if (isBalanced) {
-        return (
-          <Badge
-            variant="outline"
-            className="h-[22px] gap-1.5 rounded-md border-emerald-200/80 bg-emerald-50/60 px-2 text-[11px] font-medium text-emerald-700 shadow-none dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-400"
-          >
-            <span className="size-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden />
-            Balanced
-          </Badge>
-        );
-      }
-
-      return (
-        <span
-          className={cn(
-            "font-mono text-xs tabular-nums font-medium",
-            isShortage ? "text-rose-600 dark:text-rose-400" : "text-sky-600 dark:text-sky-400"
-          )}
-        >
-          {display}
-          <span className="ml-0.5 text-[10px] font-sans font-normal text-muted-foreground">{unit}</span>
-        </span>
-      );
-    },
-};
-
-const rateColumn: ColumnDef<SaleRow> = {
-  accessorKey: "amountPerLiter",
-    header: () => <span className="text-xs font-medium text-muted-foreground">Rate</span>,
-    cell: ({ row }) => (
-      <span className="font-mono text-xs tabular-nums text-muted-foreground">
-        {formatDeliveryNaira(row.original.amountPerLiter)}
-        <span className="text-[10px] font-sans">/L</span>
-      </span>
-    ),
-};
-
-const expectedColumn: ColumnDef<SaleRow> = {
-  accessorKey: "totalExpectedAmount",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Fleet sale</span>,
-    cell: ({ row }) => (
-      <span className="font-mono text-xs tabular-nums font-medium text-foreground">
-        {formatDeliveryNaira(row.original.totalExpectedAmount)}
-      </span>
-    ),
-};
-
-const fleetExpectedB2bColumn: ColumnDef<SaleRow> = {
-  ...expectedColumn,
-  header: () => <span className="text-xs font-medium text-muted-foreground">Expected</span>,
-};
-
-const stationCollectionColumn: ColumnDef<SaleRow> = {
-  id: "stationCollection",
-  header: () => (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-      Retail coverage
-      <TooltipProvider delayDuration={200}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex text-muted-foreground/80 hover:text-foreground"
-              aria-label="What retail coverage means"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <CircleHelp className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
-            <p className="font-medium">Per waybill, from the waybill profit report</p>
-            <p className="mt-1 text-muted-foreground">
-              The ring is this waybill only. It is the received amount as a percentage of that
-              waybill&apos;s expected revenue. Received amount is the retail sales recognised on
-              this waybill. When the ring reaches 100% the waybill is balanced, which means the
-              station has received enough on this load to pay for the order. Other waybills are
-              not included.
-            </p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </span>
-  ),
-  cell: ({ row }) => {
-    const waybills = row.original.stationWaybills ?? [];
-    if (waybills.length === 0) {
-      return <span className="text-xs text-muted-foreground/60">—</span>;
-    }
-    return (
-      <div className="flex flex-col gap-2">
-        {waybills.map((waybill) => {
-          const expected = waybill.expectedRevenue ?? 0;
-          const percent =
-            waybill.collectionStatus === "balanced"
-              ? 100
-              : expected > 0
-                ? Math.min(100, (waybill.receivedAmount / expected) * 100)
-                : 0;
-          return (
-            <div key={waybill.id} className="flex flex-col gap-1">
-              <DeliveryCollectionProgressRing
-                collected={waybill.receivedAmount}
-                remaining={waybill.balanceDue}
-                percent={percent}
-              />
+function DeliveryTrackerRow({ row, view }: { row: SaleRow; view: DeliveriesListView }) {
+  const unit = row.volumeUnit || "L";
+  const date = new Date(row.createdAt);
+  const isStation = !!row.stationId;
+  const waybills = row.stationWaybills ?? [];
+  return (
+    <li>
+      <div className="grid items-center gap-x-6 gap-y-3 px-2 py-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto]">
+        {/* Customer / station + route */}
+        <div className="flex min-w-0 gap-3">
+          <div className="flex flex-col items-center gap-1 pt-0.5">
+            <PaymentStateIcon status={row.status} />
+            <span className="h-full min-h-3 w-px border-l border-dashed border-border" />
+            {isStation ? (
+              <Building2 className="size-4 text-muted-foreground" />
+            ) : (
+              <HugeiconsIcon icon={BadgePercentIcon} size={16} strokeWidth={2} className="text-muted-foreground" />
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Link
+                href={`/admin/deliveries/${row.id}`}
+                className="truncate text-sm font-semibold hover:underline"
+                title={row.customerName}
+              >
+                {row.customerName}
+              </Link>
+              <DeliveryPaymentStatusBadge status={row.status} />
             </div>
-          );
-        })}
-      </div>
-    );
-  },
-};
-
-const paymentReceivedColumn: ColumnDef<SaleRow> = {
-  accessorKey: "paymentReceived",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Collected</span>,
-    cell: ({ row }) => {
-      const paid = row.original.paymentReceived;
-      const expected = row.original.totalExpectedAmount;
-      const isFullyPaid = expected > 0 && paid >= expected;
-      return (
-        <span
-          className={cn(
-            "font-mono text-xs tabular-nums",
-            isFullyPaid
-              ? "font-medium text-emerald-600 dark:text-emerald-400"
-              : paid > 0
-                ? "font-medium text-foreground"
-                : "text-muted-foreground"
-          )}
-        >
-          {formatDeliveryNaira(paid)}
-        </span>
-      );
-    },
-};
-
-const statusColumn: ColumnDef<SaleRow> = {
-  accessorKey: "status",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Payment</span>,
-  cell: ({ row }) => <DeliveryPaymentStatusBadge status={row.original.status} />,
-};
-
-const dateColumn: ColumnDef<SaleRow> = {
-  accessorKey: "createdAt",
-  header: () => <span className="text-xs font-medium text-muted-foreground">Date</span>,
-    cell: ({ row }) => {
-      const dateStr = row.original.createdAt;
-      const date = new Date(dateStr);
-      return (
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-foreground tabular-nums">
-            {format(date, "MMM d, yyyy")}
-          </span>
-          <span suppressHydrationWarning className="text-[11px] text-muted-foreground">
-            {formatDistanceToNow(date, { addSuffix: true })}
-          </span>
+            <span className="truncate text-sm text-muted-foreground" title={row.transportDetails}>
+              {row.transportDetails}
+            </span>
+          </div>
         </div>
-      );
-    },
-};
 
-const actionsColumn: ColumnDef<SaleRow> = {
-  id: "actions",
-    header: () => <span className="text-right block pr-2">Actions</span>,
-    cell: ({ row }) => (
-      <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
-        <DeliveryRowActions row={row.original} />
+        {/* Volumes */}
+        <div className="flex flex-col gap-1.5">
+          <Meta icon={Droplet} className="font-mono tabular-nums">
+            {row.litersDespatched.toLocaleString()} {unit}{" "}
+            <span className="font-sans text-muted-foreground">dispatched</span>
+          </Meta>
+          {row.litersReceived == null ? (
+            <Meta icon={PackageCheck} className="text-muted-foreground">
+              Receipt pending
+            </Meta>
+          ) : (
+            <Meta icon={PackageCheck} className="font-mono tabular-nums">
+              {row.litersReceived.toLocaleString()} {unit}{" "}
+              <span className="font-sans text-muted-foreground">received</span>
+            </Meta>
+          )}
+        </div>
+
+        {/* Date + variance */}
+        <div className="flex flex-col gap-1.5">
+          <Meta icon={CalendarClock}>
+            {format(date, "MMM d, yyyy")}{" "}
+            <span suppressHydrationWarning className="text-muted-foreground">
+              {formatDistanceToNow(date, { addSuffix: true })}
+            </span>
+          </Meta>
+          <VarianceMeta row={row} />
+        </div>
+
+        {/* Money */}
+        <div className="flex flex-col gap-1.5">
+          <Meta icon={Banknote} className="font-mono tabular-nums">
+            {formatDeliveryNaira(row.totalExpectedAmount)}{" "}
+            <span className="font-sans text-muted-foreground">
+              {view === "stations" || isStation ? "fleet sale" : "expected"}
+            </span>
+          </Meta>
+          {isStation && waybills.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              {waybills.map((waybill) => {
+                const expected = waybill.expectedRevenue ?? 0;
+                const percent =
+                  waybill.collectionStatus === "balanced"
+                    ? 100
+                    : expected > 0
+                      ? Math.min(100, (waybill.receivedAmount / expected) * 100)
+                      : 0;
+                return (
+                  <DeliveryCollectionProgressRing
+                    key={waybill.id}
+                    collected={waybill.receivedAmount}
+                    remaining={waybill.balanceDue}
+                    percent={percent}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <Meta
+              icon={Wallet}
+              className={cn(
+                "font-mono tabular-nums",
+                row.totalExpectedAmount > 0 && row.paymentReceived >= row.totalExpectedAmount
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : row.paymentReceived > 0
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+              )}
+            >
+              {formatDeliveryNaira(row.paymentReceived)}{" "}
+              <span className="font-sans text-muted-foreground">collected</span>
+            </Meta>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1.5 md:justify-end">
+          <DeliveryRowActions row={row} />
+          <Button asChild variant="outline" size="icon" className="size-8 rounded-full">
+            <Link href={`/admin/deliveries/${row.id}`} aria-label="Open delivery">
+              <ArrowUpRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
-    ),
-};
-
-const b2bColumns: ColumnDef<SaleRow>[] = [
-  customerColumn,
-  receivedColumn,
-  varianceColumn,
-  rateColumn,
-  fleetExpectedB2bColumn,
-  paymentReceivedColumn,
-  statusColumn,
-  dateColumn,
-  actionsColumn,
-];
-
-const stationColumns: ColumnDef<SaleRow>[] = [
-  stationColumn,
-  dispatchedColumn,
-  receivedColumn,
-  expectedColumn,
-  stationCollectionColumn,
-  statusColumn,
-  dateColumn,
-  actionsColumn,
-];
+    </li>
+  );
+}
 
 type DeliveriesTabCounts = { all: number; stations: number; b2b: number };
 
@@ -850,6 +731,8 @@ function DeliveriesViewTabs({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pillId = useId();
+  const reduce = useReducedMotion();
 
   const setView = (next: DeliveriesListView) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -885,37 +768,43 @@ function DeliveriesViewTabs({
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-border/80 px-1">
+    <div
+      role="tablist"
+      className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border border-border/60 bg-muted/60 p-1.5 shadow-xs backdrop-blur"
+    >
       {tabs.map((tab) => {
         const active = view === tab.id;
         return (
           <button
             key={tab.id}
+            role="tab"
             type="button"
+            aria-selected={active}
             onClick={() => setView(tab.id)}
             className={cn(
-              "relative flex items-center gap-2 rounded-t-md px-3 py-2.5 text-sm transition-colors",
-              active
-                ? "font-semibold text-foreground"
-                : "font-medium text-muted-foreground hover:text-foreground"
+              "relative isolate inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-bold tracking-tight transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
             )}
           >
+            {active ? (
+              <motion.span
+                layoutId={`${pillId}-pill`}
+                className="absolute inset-0 -z-10 rounded-full bg-primary shadow-md"
+                transition={
+                  reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }
+                }
+              />
+            ) : null}
             {tab.icon}
             <span>{tab.label}</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
-                active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-background text-muted-foreground"
               )}
             >
               {tab.count.toLocaleString()}
             </span>
-            {active ? (
-              <span
-                className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary"
-                aria-hidden
-              />
-            ) : null}
           </button>
         );
       })}
@@ -948,21 +837,14 @@ export function SalesTable({
     ) : undefined);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [query, setQuery] = useState("");
 
-  const handlePageChange = (newPage: number) => {
+  const goTo = (mutate: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("page", newPage.toString());
+    mutate(params);
     router.push(`?${params.toString()}`);
   };
 
-  const handlePageSizeChange = (newSize: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("take", newSize.toString());
-    params.delete("page");
-    router.push(`?${params.toString()}`);
-  };
-
-  const columns = view === "stations" ? stationColumns : b2bColumns;
   const searchPlaceholder =
     view === "b2b"
       ? "Filter B2B deliveries…"
@@ -970,27 +852,101 @@ export function SalesTable({
         ? "Filter managed station deliveries…"
         : "Search by customer/station…";
 
+  const q = query.trim().toLowerCase();
+  const rows = q
+    ? data.filter((r) => `${r.customerName} ${r.transportDetails}`.toLowerCase().includes(q))
+    : data;
+  const heading = view === "b2b" ? "B2B deliveries" : view === "stations" ? "Managed station deliveries" : "Sales deliveries";
+
   return (
-    <div className="space-y-0 rounded-xl border border-border/80 bg-card shadow-sm overflow-hidden">
+    <div className="space-y-4">
       {tabCounts ? <DeliveriesViewTabs view={view} counts={tabCounts} /> : null}
-      <div className="px-4 pt-3 pb-1">
-        <DataTable
-          columns={columns}
-          data={data}
-          rowHref={(s) => `/admin/deliveries/${s.id}`}
-          filterColumnId="customerName"
-          searchPlaceholder={searchPlaceholder}
-          filterNode={resolvedFilterNode}
-          toolbarSearchFirst
-      {...(serverPagination ? {
-        serverPagination: {
-          ...serverPagination,
-          onPageChange: handlePageChange,
-          onPageSizeChange: handlePageSizeChange,
-        }
-      } : {})}
-        />
-      </div>
+
+      <section className="rounded-3xl border border-border/60 bg-muted/20 p-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted/50 px-4 py-2.5">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
+            {heading}
+            <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {(serverPagination?.totalCount ?? data.length).toLocaleString()}
+            </span>
+          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label="Search deliveries"
+                className="h-9 w-64 max-w-full rounded-full border border-border bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              />
+            </div>
+            {resolvedFilterNode}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+            No deliveries found.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border/50 px-2">
+            {rows.map((row) => (
+              <DeliveryTrackerRow key={row.id} row={row} view={view} />
+            ))}
+          </ul>
+        )}
+
+        {serverPagination ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-2 pt-3 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2">
+              Rows per page
+              <select
+                value={serverPagination.pageSize}
+                onChange={(e) =>
+                  goTo((p) => {
+                    p.set("take", e.target.value);
+                    p.delete("page");
+                  })
+                }
+                className="h-8 rounded-full border border-border bg-background px-2 text-xs"
+              >
+                {[10, 25, 50, 100].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="tabular-nums">
+                Page {serverPagination.page} of {Math.max(1, serverPagination.totalPages)}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={!serverPagination.hasPreviousPage}
+                onClick={() => goTo((p) => p.set("page", String(serverPagination.page - 1)))}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={!serverPagination.hasNextPage}
+                onClick={() => goTo((p) => p.set("page", String(serverPagination.page + 1)))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

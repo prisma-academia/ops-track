@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { COMPANY_LOGO } from "@/lib/branding";
 import { loadTenantPageContext } from "@/lib/db/page-context";
 import {
   emailBrandFromTenant,
@@ -28,7 +29,7 @@ export async function resolveHostMetadata(): Promise<Metadata> {
     applicationName: brand.companyName,
     icons: {
       icon: [icon],
-      apple: [{ url: iconUrl }],
+      apple: [{ url: brand.logoUrl || COMPANY_LOGO.appleTouchIcon }],
     },
   };
 }

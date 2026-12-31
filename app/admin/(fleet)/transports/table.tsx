@@ -1,18 +1,31 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
 import { formatDistanceToNow } from "date-fns";
-import { Badge } from "@/components/ui/badge";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { formatDestination } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
-  TransportSalesLossBadges,
-  TransportStatusBadge,
-  type TransportLossBreakdownItem,
-} from "@/components/fleet/transport-sales-loss-badges";
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  Location01Icon,
+  PackageDeliveredIcon,
+  TruckDeliveryIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  ProDateCell,
+  ProEntityCell,
+  ProLedgerTable,
+  ProMetricCell,
+  ProRouteProgress,
+  ProStatusBadge,
+  ProWaitlistProgress,
+  type ProBadgeTone,
+} from "@/components/pro-table";
+import type { TransportLossBreakdownItem } from "@/components/fleet/transport-sales-loss-badges";
 
 export type TransportRow = {
   id: string;
@@ -34,77 +47,176 @@ export type TransportRow = {
   createdAt: string;
 };
 
+const TRANSPORT_STATUS_META: Record<
+  string,
+  { label: string; tone: ProBadgeTone; icon: IconSvgElement; routePercent: number }
+> = {
+  PENDING: {
+    label: "Pending",
+    tone: "neutral",
+    icon: Clock01Icon,
+    routePercent: 12,
+  },
+  IN_TRANSIT: {
+    label: "In transit",
+    tone: "warning",
+    icon: TruckDeliveryIcon,
+    routePercent: 58,
+  },
+  DELIVERED: {
+    label: "Delivered",
+    tone: "sky",
+    icon: PackageDeliveredIcon,
+    routePercent: 90,
+  },
+  COMPLETED: {
+    label: "Completed",
+    tone: "success",
+    icon: CheckmarkCircle02Icon,
+    routePercent: 100,
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    tone: "danger",
+    icon: CancelCircleIcon,
+    routePercent: 0,
+  },
+};
+
+function transportStatusMeta(status: string) {
+  return (
+    TRANSPORT_STATUS_META[status.toUpperCase()] ?? {
+      label: status.replace(/_/g, " ").toLowerCase(),
+      tone: "neutral" as ProBadgeTone,
+      icon: Clock01Icon,
+      routePercent: 20,
+    }
+  );
+}
+
 const columns: ColumnDef<TransportRow>[] = [
   {
     accessorKey: "destination",
-    header: "Destination",
+    header: "Transporter",
     cell: ({ row }) => {
-      const rawDestination = row.original.destination;
-      const dest = formatDestination(rawDestination);
-      const source = row.original.sourceDepot || "Depot";
-      const isPrimary = /\(\s*primary\s+destination\s*\)/i.test(rawDestination || "");
-      const routeLabel = `${source} to ${dest}${isPrimary ? " (Primary)" : ""}`;
-
       const transporter = row.original.transporterName?.trim();
       const hasValidTransporter =
         transporter &&
         transporter.toLowerCase() !== "unknown" &&
         transporter.toLowerCase() !== "unassigned";
       const title = hasValidTransporter ? transporter : "Unassigned Transporter";
+      const subtitle = [
+        row.original.truckName !== "Unassigned" ? row.original.truckName : null,
+        row.original.orderReference !== "Unlinked" ? row.original.orderReference : null,
+      ]
+        .filter(Boolean)
+        .join(" • ") || "Unlinked dispatch";
+      const pType = row.original.productType;
 
       return (
-        <div className="flex items-center gap-3 py-1">
-          <div className="size-10 flex items-center justify-center shrink-0">
+        <ProEntityCell
+          title={title}
+          subtitle={subtitle}
+          leading={
             <Image
               src="/assets/icons/gas-truck.png"
               alt="Transport"
-              width={40}
-              height={40}
-              className="object-contain"
+              width={36}
+              height={36}
+              className="size-full object-contain p-1.5"
             />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <span className="font-semibold text-foreground truncate">{title}</span>
-            <span className="text-xs text-muted-foreground truncate">{routeLabel}</span>
-          </div>
-        </div>
+          }
+          badge={
+            pType && pType !== "-" ? (
+              <ProStatusBadge
+                label={pType}
+                tone="neutral"
+                showDot={false}
+                className="px-1.5 py-0 text-[10px]"
+              />
+            ) : undefined
+          }
+        />
+      );
+    },
+  },
+  {
+    id: "route",
+    header: "Route progress",
+    cell: ({ row }) => {
+      const rawDestination = row.original.destination;
+      const dest = formatDestination(rawDestination);
+      const source = row.original.sourceDepot || "Depot";
+      const meta = transportStatusMeta(row.original.status);
+      const isCancelled = row.original.status.toUpperCase() === "CANCELLED";
+      const isComplete = row.original.status.toUpperCase() === "COMPLETED";
+
+      return (
+        <ProRouteProgress
+          origin={source}
+          destination={dest}
+          percent={meta.routePercent}
+          dotClassName={isCancelled ? "bg-rose-500" : isComplete ? "bg-emerald-500" : "bg-teal-500"}
+          trackFillClassName={
+            isCancelled
+              ? "bg-rose-500"
+              : isComplete
+                ? "bg-emerald-500"
+                : "bg-[image:var(--primary-gradient)]"
+          }
+          pinClassName={
+            isCancelled
+              ? "text-rose-500"
+              : isComplete
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-teal-600 dark:text-teal-400"
+          }
+          statusIcon={<HugeiconsIcon icon={Location01Icon} size={14} strokeWidth={2} />}
+        />
       );
     },
   },
   {
     accessorKey: "litersCarried",
-    header: "Volume (L)",
-    cell: ({ row }) => row.original.litersCarried.toLocaleString(),
-  },
-  {
-    id: "salesLoss",
-    header: "Sales & loss",
+    header: "Volume",
     cell: ({ row }) => (
-      <TransportSalesLossBadges
-        summary={{
-          status: row.original.status,
-          litersSold: row.original.litersSold,
-          litersLost: row.original.litersLost,
-          lossBreakdown: row.original.lossBreakdown,
-          pendingDeliveries: row.original.pendingDeliveries,
-        }}
+      <ProMetricCell
+        value={`${row.original.litersCarried.toLocaleString()} L`}
+        sublabel={row.original.driverName ?? undefined}
       />
     ),
   },
   {
-    accessorKey: "status",
-    header: "Status",
-    cell: ({ row }) => <TransportStatusBadge status={row.original.status} />,
+    id: "salesLoss",
+    header: "Sold progress",
+    cell: ({ row }) => {
+      const { litersCarried, litersSold, litersLost } = row.original;
+      const pct = litersCarried > 0 ? Math.min(100, Math.round((litersSold / litersCarried) * 100)) : 0;
+      const isDone = pct >= 100;
+      const hasLoss = litersLost > 0;
+
+      return (
+        <ProWaitlistProgress
+          label={isDone ? "Fully sold" : hasLoss ? "Sold · loss" : "Sold"}
+          percent={pct}
+          valueLabel={`${pct}%`}
+          dotClassName={isDone ? "bg-emerald-500" : hasLoss ? "bg-rose-500" : "bg-teal-500"}
+          barClassName={isDone ? "bg-emerald-500" : hasLoss ? "bg-rose-500" : "bg-foreground"}
+        />
+      );
+    },
   },
   {
-    accessorKey: "productType",
-    header: "Product",
+    accessorKey: "status",
+    header: "Status",
     cell: ({ row }) => {
-      const pType = row.original.productType;
+      const meta = transportStatusMeta(row.original.status);
       return (
-        <Badge variant={pType && pType !== "-" ? "outline" : "default"}>
-          {pType && pType !== "-" ? pType : "N/A"}
-        </Badge>
+        <ProStatusBadge
+          label={meta.label}
+          tone={meta.tone}
+          icon={<HugeiconsIcon icon={meta.icon} size={13} strokeWidth={2} />}
+        />
       );
     },
   },
@@ -112,15 +224,12 @@ const columns: ColumnDef<TransportRow>[] = [
     accessorKey: "createdAt",
     header: "Date",
     cell: ({ row }) => {
-      const dateStr = row.original.createdAt;
-      const date = new Date(dateStr);
+      const date = new Date(row.original.createdAt);
       return (
-        <div className="flex flex-col">
-          <span>{date.toLocaleDateString()}</span>
-          <span className="text-xs text-muted-foreground">
-            {formatDistanceToNow(date, { addSuffix: true })}
-          </span>
-        </div>
+        <ProDateCell
+          date={date.toLocaleDateString()}
+          relative={formatDistanceToNow(date, { addSuffix: true })}
+        />
       );
     },
   },
@@ -151,15 +260,26 @@ export function TransportsTable({
     router.push(`?${params.toString()}`);
   };
 
+  const loadedVolume = data.reduce((sum, row) => sum + row.litersCarried, 0);
+
   return (
     <TooltipProvider delayDuration={200}>
-      <DataTable
+      <ProLedgerTable
+        title="Transports Ledger"
         columns={columns}
         data={data}
         rowHref={(s) => `/admin/transports/${s.id}`}
         filterColumnId="destination"
         searchPlaceholder="Search by destination…"
         filterNode={filterNode}
+        summaryRight={
+          <span className="text-[11px]">
+            Page volume{" "}
+            <span className="font-mono font-semibold text-foreground tabular-nums">
+              {loadedVolume.toLocaleString()} L
+            </span>
+          </span>
+        }
         {...(serverPagination
           ? {
               serverPagination: {

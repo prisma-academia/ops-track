@@ -2,15 +2,7 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  format,
-  subDays,
-  startOfMonth,
-  endOfMonth,
-  subMonths,
-  startOfWeek,
-  endOfWeek,
-} from "date-fns";
+import { format, subDays } from "date-fns";
 import { type DateRange } from "react-day-picker";
 import {
   Bar,
@@ -24,21 +16,15 @@ import {
 } from "recharts";
 import {
   Fuel,
-  Receipt,
   Building2,
   Calendar,
-  ExternalLink,
-  SlidersHorizontal,
   Trophy,
   Medal,
   Award,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import {
   Select,
@@ -47,13 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
 import {
   ChartContainer,
   ChartTooltip,
@@ -193,13 +172,6 @@ export function SalesPnlManager({
     to: new Date(),
   }));
 
-  // Benchmark / What-if cost override
-  const [useBenchmarkCost, setUseBenchmarkCost] = React.useState(false);
-  const [benchmarkCost, setBenchmarkCost] = React.useState<string>("950");
-
-  // Expense Inspection Sheet
-  const [isExpenseSheetOpen, setIsExpenseSheetOpen] = React.useState(false);
-
   // Pre-index allocations for fast cost resolution
   const sortedAllocations = React.useMemo(
     () => sortAllocationsNewestFirst(allocations),
@@ -213,13 +185,9 @@ export function SalesPnlManager({
         stationId,
         productType,
         saleDate,
-        sellingPrice,
-        {
-          useBenchmarkCost,
-          benchmarkCost: parseFloat(benchmarkCost),
-        }
+        sellingPrice
       ),
-    [sortedAllocations, useBenchmarkCost, benchmarkCost]
+    [sortedAllocations]
   );
 
   // Filter Sales Logs
@@ -641,55 +609,30 @@ export function SalesPnlManager({
     [stations]
   );
 
-  // Grouped expenses by category for Sheet
-  const expensesByCategory = React.useMemo(() => {
-    const map = new Map<string, number>();
-    for (const exp of filteredExpenses) {
-      map.set(exp.category, (map.get(exp.category) || 0) + Number(exp.amount || 0));
-    }
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [filteredExpenses]);
-
   return (
     <div className="space-y-6">
       {/* Top Header Bar */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b pb-4">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Daily Sales Profit Report</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Real-time financial performance, product sales ranking, and net profit distribution.
-          </p>
-        </div>
-
-        {/* Action button to open Expense Drawer directly */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsExpenseSheetOpen(true)}
-            className="flex items-center gap-1.5"
-          >
-            <Receipt className="w-4 h-4 text-amber-500" />
-            <span>Audit Expenses ({filteredExpenses.length})</span>
-          </Button>
-        </div>
+      <div className="border-b pb-4">
+        <h1 className="text-xl font-semibold text-foreground">Daily Sales Profit Report</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Real-time financial performance, product sales ranking, and net profit distribution.
+        </p>
       </div>
 
-      {/* Clean Multi-Filter Bar without DateRange button clutter */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-xl border bg-card/60 shadow-xs">
+      <div className="grid grid-cols-1 gap-3 p-4 rounded-xl border bg-card/60 shadow-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.35fr)]">
         {/* Station Filter */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground font-medium flex items-center gap-1">
             <Building2 className="w-3.5 h-3.5" /> Station
           </Label>
           <Select value={selectedStationId} onValueChange={setSelectedStationId}>
-            <SelectTrigger className="h-9 w-full">
+            <SelectTrigger className="h-9 w-full min-w-0">
               <SelectValue placeholder="All Stations" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper" align="start">
               <SelectItem value="ALL">All Stations ({stations.length})</SelectItem>
               {stations.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
+                <SelectItem key={s.id} value={s.id} className="truncate">
                   {s.name}
                 </SelectItem>
               ))}
@@ -698,15 +641,15 @@ export function SalesPnlManager({
         </div>
 
         {/* Product Filter */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-            <Fuel className="w-3.5 h-3.5" /> Fuel Product
+            <Fuel className="w-3.5 h-3.5" /> Product
           </Label>
           <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-            <SelectTrigger className="h-9 w-full">
+            <SelectTrigger className="h-9 w-full min-w-0">
               <SelectValue placeholder="All Products" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper" align="start">
               <SelectItem value="ALL">All Products</SelectItem>
               <SelectItem value="PMS">PMS (Petrol)</SelectItem>
               <SelectItem value="AGO">AGO (Diesel)</SelectItem>
@@ -716,63 +659,19 @@ export function SalesPnlManager({
           </Select>
         </div>
 
-        {/* Timeframe DateRangeFilter (Custom range with Last 7 days, Last 30 days, etc.) */}
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5" /> Timeframe
+            <Calendar className="w-3.5 h-3.5" /> Date Range
           </Label>
           <DateRangeFilter
+            className="w-full"
             date={dateRange}
             setDate={setDateRange}
             tooltip={null}
-            buttonClassName="h-9 w-full justify-between text-xs font-normal"
+            size="default"
+            buttonClassName="h-9 w-full min-w-0 justify-start gap-2 text-xs font-normal"
+            emptyLabel="Date Range"
           />
-        </div>
-
-        {/* Costing Engine Mode Popover */}
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Purchase Price Logic
-          </Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" className="h-9 w-full justify-between text-xs font-normal">
-                <span>{useBenchmarkCost ? `Override: ₦${benchmarkCost}/L` : "Auto (Waybill Deliveries)"}</span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-72 p-3 space-y-3" align="end">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-foreground">Purchase Cost (COGS) Sourcing</p>
-                <p className="text-[11px] text-muted-foreground">
-                  By default, the cost is automatically derived from actual waybill delivery invoices for each station.
-                </p>
-              </div>
-              <div className="flex items-center justify-between pt-1">
-                <Label htmlFor="benchmark-toggle" className="text-xs font-medium cursor-pointer">
-                  Simulation Override
-                </Label>
-                <input
-                  id="benchmark-toggle"
-                  type="checkbox"
-                  checked={useBenchmarkCost}
-                  onChange={(e) => setUseBenchmarkCost(e.target.checked)}
-                  className="rounded border-gray-300 text-primary"
-                />
-              </div>
-              {useBenchmarkCost && (
-                <div className="space-y-1 pt-1 border-t">
-                  <Label className="text-[11px] text-muted-foreground">Fixed Purchase Cost (₦/L)</Label>
-                  <Input
-                    type="number"
-                    value={benchmarkCost}
-                    onChange={(e) => setBenchmarkCost(e.target.value)}
-                    placeholder="e.g. 950"
-                    className="h-8 text-xs"
-                  />
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
         </div>
       </div>
 
@@ -949,19 +848,12 @@ export function SalesPnlManager({
                 </div>
 
                 {/* Operating Expenses */}
-                <div
-                  className="flex items-start gap-2 cursor-pointer hover:opacity-85 transition-opacity"
-                  onClick={() => setIsExpenseSheetOpen(true)}
-                  title="Click to view itemized expenses"
-                >
+                <div className="flex items-start gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-amber-500 mt-1 shrink-0" />
                   <div>
-                    <div className="flex items-center gap-1">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
-                        Operating Expenses
-                      </p>
-                      <ExternalLink className="w-2.5 h-2.5 text-muted-foreground" />
-                    </div>
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold leading-none">
+                      Operating Expenses
+                    </p>
                     <p className="text-sm font-bold text-foreground leading-tight mt-0.5">
                       {fmtMoney(totalExpenses)}
                     </p>
@@ -1021,83 +913,6 @@ export function SalesPnlManager({
           />
         </div>
       </div>
-
-      {/* Slide-over Drawer: Itemized Expense Breakdown */}
-      <Sheet open={isExpenseSheetOpen} onOpenChange={setIsExpenseSheetOpen}>
-        <SheetContent side="right" className="flex w-[420px] flex-col sm:w-[560px]">
-          <SheetHeader className="border-b pb-4">
-            <SheetTitle className="flex items-center gap-2">
-              <Receipt className="w-5 h-5 text-amber-500" />
-              <span>Station Operating Expenses</span>
-            </SheetTitle>
-            <SheetDescription>
-              Itemized audit of cash & bank outflows incurred during the selected period.
-            </SheetDescription>
-          </SheetHeader>
-
-          {/* Category Summary Chips */}
-          <div className="p-4 border-b bg-muted/30 space-y-2">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-muted-foreground">Total Incurred:</span>
-              <span className="font-bold text-amber-600 dark:text-amber-500 text-sm">
-                {fmtMoney(totalExpenses)}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {expensesByCategory.map(([cat, amt]) => (
-                <Badge key={cat} variant="secondary" className="text-[11px] font-normal py-0.5">
-                  <span className="font-medium mr-1">{cat.replace(/_/g, " ")}:</span>
-                  <span className="font-mono font-semibold">{fmtMoney(amt)}</span>
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          {/* List of individual expense vouchers */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {filteredExpenses.length === 0 ? (
-              <div className="text-center py-12 text-sm text-muted-foreground">
-                No expense receipts recorded in this timeframe.
-              </div>
-            ) : (
-              filteredExpenses.map((e) => (
-                <div key={e.id} className="p-3 rounded-lg border bg-card shadow-2xs space-y-2 text-xs">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-semibold text-foreground">{e.description || "Station Expense"}</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {e.station?.name || "Station"} • {format(new Date(e.createdAt), "LLL dd, yyyy")}
-                      </p>
-                    </div>
-                    <span className="font-mono font-bold text-amber-600 dark:text-amber-500 text-sm">
-                      {fmtMoney(Number(e.amount))}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t text-muted-foreground">
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                      {e.category.replace(/_/g, " ")}
-                    </Badge>
-                    <div className="flex items-center gap-2">
-                      <span className="uppercase">{e.paymentMethod}</span>
-                      {e.receiptUrl && (
-                        <a
-                          href={e.receiptUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-primary hover:underline flex items-center gap-0.5 font-medium"
-                        >
-                          Receipt <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

@@ -38,10 +38,12 @@ export async function applyExpenseStatus(
         tenantId: params.tenantId,
         expenseId: updated.id,
         context: updated.context,
+        expenseCategory: updated.category,
         stationId: updated.stationId,
         truckId: updated.truckId,
         amount: updated.amount,
         bankAccountId: updated.bankAccountId,
+        paymentMethod: updated.paymentMethod,
         description: `Expense Payment: ${updated.description}`,
       });
     }

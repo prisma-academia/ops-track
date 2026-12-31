@@ -1,4 +1,3 @@
-import { PageHeader, Card } from "@/components/shell";
 import { requireTenantPage } from "@/lib/auth/page-guards";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/client";
@@ -20,14 +19,8 @@ export default async function NewClientPage() {
   });
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
-      <PageHeader
-        title="Register Corporate Client"
-        backHref="/admin/station/clients"
-      />
-      <Card>
-        <CreateClientForm stations={stations} />
-      </Card>
+    <div className="space-y-6">
+      <CreateClientForm stations={stations} />
     </div>
   );
 }

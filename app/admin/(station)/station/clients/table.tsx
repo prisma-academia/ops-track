@@ -4,7 +4,7 @@ import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { usePaginatedQuery } from "@/hooks/use-paginated-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Building2, Car, Fuel, Users } from "lucide-react";
+import { Car, Fuel, Users } from "lucide-react";
 import { useEffect } from "react";
 
 export type ClientRow = {
@@ -32,18 +32,27 @@ const columns: ColumnDef<ClientRow>[] = [
     accessorFn: (r) => r.companyName || r.email,
     cell: ({ row }) => {
       const c = row.original;
+      const name = c.companyName || "Unnamed Organization";
+      const initials = name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase();
       return (
-        <div className="flex flex-col">
-          <span className="flex items-center gap-1.5 font-semibold text-foreground">
-            <Building2 className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{c.companyName || "Unnamed Organization"}</span>
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-semibold text-primary"
+          >
+            {initials}
           </span>
-          <span className="mt-0.5 text-xs text-muted-foreground">{c.email}</span>
-          {(c.contactPerson || c.phone) && (
-            <span className="mt-1 text-xs text-muted-foreground">
-              {[c.contactPerson, c.phone].filter(Boolean).join(" · ")}
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate font-semibold text-foreground">{name}</span>
+            <span className="text-xs text-muted-foreground">
+              {[c.email, c.contactPerson, c.phone].filter(Boolean).join(" · ")}
             </span>
-          )}
+          </div>
         </div>
       );
     },
@@ -54,8 +63,8 @@ const columns: ColumnDef<ClientRow>[] = [
     cell: ({ row }) => {
       const model = row.original.billingModel;
       return (
-        <Badge variant={model === "PREPAID" ? "default" : "secondary"}>
-          {model}
+        <Badge variant="outline">
+          {model === "PREPAID" ? "Prepaid" : "Postpaid"}
         </Badge>
       );
     },
@@ -128,8 +137,15 @@ const columns: ColumnDef<ClientRow>[] = [
     cell: ({ row }) => {
       const status = row.original.status;
       return (
-        <Badge variant={status === "ACTIVE" ? "default" : "secondary"}>
-          {status}
+        <Badge
+          variant="secondary"
+          className={
+            status === "ACTIVE"
+              ? "bg-emerald-600/12 capitalize text-emerald-700 dark:text-emerald-300"
+              : "capitalize"
+          }
+        >
+          {status.toLowerCase().replace(/_/g, " ")}
         </Badge>
       );
     },
@@ -170,7 +186,8 @@ export function ClientsTable({
       }}
       rowHref={(c) => `/admin/station/clients/${c.id}`}
       filterColumnId="company"
-      searchPlaceholder="Search clients by name or email…"
+      searchPlaceholder="Search clients by name…"
+      empty="No clients registered yet."
     />
   );
 }

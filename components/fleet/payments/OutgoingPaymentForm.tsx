@@ -66,8 +66,7 @@ type ExpenseCategory =
   | "PERSONAL_EXPENSE"
   | "FLEET_EXPENSE"
   | "SUPPLIER_PAYMENT"
-  | "TRANSPORT_FEE"
-  | "PAYROLL";
+  | "TRANSPORT_FEE";
 
 function orderHasSupplierBalance(order: { balance?: unknown } | null | undefined) {
   return Number(order?.balance ?? 0) > 0.001;
@@ -165,12 +164,6 @@ const CATEGORY_OPTIONS: Array<{
     description: "Payout to a transporter for a completed delivery leg.",
     icon: Route03Icon,
   },
-  {
-    value: "PAYROLL",
-    title: "Station Payroll",
-    description: "Salary payment to station staff (recorded as station payroll).",
-    icon: BuildingIcon,
-  },
 ];
 
 function getDeliveryVolumeAndFee(d: any) {
@@ -255,8 +248,6 @@ export default function OutgoingPaymentForm({
   const [supplierOpen, setSupplierOpen] = useState(false);
   const [supplierOrderOpen, setSupplierOrderOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
-  const [stationOpen, setStationOpen] = useState(false);
-  const [payeeOpen, setPayeeOpen] = useState(false);
   const [feeLegOpen, setFeeLegOpen] = useState(false);
   const [feeLeg, setFeeLeg] = useState<TransportFeeLeg | "">("");
   const [deliveryId, setDeliveryId] = useState("");
@@ -281,8 +272,6 @@ export default function OutgoingPaymentForm({
     supplierId: initialSupplierLink?.supplierId ?? "",
     supplierOrderId: initialSupplierLink?.supplierOrderId || "none",
     paymentType: "ADVANCE_DEPOSIT",
-    stationId: "",
-    payeeUserId: "",
   });
 
   const maxSizeMB = 5;
@@ -482,50 +471,7 @@ export default function OutgoingPaymentForm({
 
   const showPaymentForm = Boolean(category) && !categoryFormLoading && !loading;
 
-  const payrollStation = useMemo(
-    () => metadata?.stations?.find((s: any) => s.id === formData.stationId) ?? null,
-    [metadata?.stations, formData.stationId],
-  );
-
-  const payrollStaff = payrollStation?.staff ?? [];
-
-  const payrollBankAccounts = useMemo(() => {
-    if (!formData.stationId) return [];
-    return (metadata?.stationBankAssignments ?? [])
-      .filter((row: any) => row.stationId === formData.stationId)
-      .map((row: any) => row.bankAccount)
-      .filter(Boolean);
-  }, [formData.stationId, metadata?.stationBankAssignments]);
-
-  const activeBankAccounts =
-    category === "PAYROLL" ? payrollBankAccounts : metadata?.bankAccounts ?? [];
-
-  const selectedPayrollStaff = payrollStaff.find((u: any) => u.id === formData.payeeUserId);
-
-  function payrollStaffLabel(user: {
-    firstName?: string | null;
-    lastName?: string | null;
-    email: string;
-  }) {
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
-    return name || user.email;
-  }
-
-  useEffect(() => {
-    if (category !== "PAYROLL") return;
-    if (
-      formData.payeeUserId &&
-      !payrollStaff.some((u: any) => u.id === formData.payeeUserId)
-    ) {
-      setFormData((prev) => ({ ...prev, payeeUserId: "" }));
-    }
-    if (
-      formData.bankAccountId &&
-      !payrollBankAccounts.some((a: any) => a.id === formData.bankAccountId)
-    ) {
-      setFormData((prev) => ({ ...prev, bankAccountId: "" }));
-    }
-  }, [category, formData.stationId, payrollStaff, payrollBankAccounts, formData.payeeUserId, formData.bankAccountId]);
+  const activeBankAccounts = metadata?.bankAccounts ?? [];
 
   const handleSelectCategory = (value: ExpenseCategory) => {
     setCategory(value);
@@ -571,28 +517,6 @@ export default function OutgoingPaymentForm({
         Number(formData.amount) > Number(selectedSupplier.depositBalance || 0)
       ) {
         toast.error("Insufficient supplier deposit balance.");
-        return false;
-      }
-    }
-    if (category === "PAYROLL") {
-      if (!formData.stationId) {
-        toast.error("Select a station.");
-        return false;
-      }
-      if (!formData.payeeUserId) {
-        toast.error("Select the staff member receiving payroll.");
-        return false;
-      }
-      if (!formData.amount || Number(formData.amount) <= 0) {
-        toast.error("Enter a valid amount.");
-        return false;
-      }
-      if (
-        formData.paymentMethod !== "CASH" &&
-        formData.paymentMethod !== "DEPOSIT" &&
-        !formData.bankAccountId
-      ) {
-        toast.error("Select the station bank account for this payment.");
         return false;
       }
     }
@@ -660,21 +584,7 @@ export default function OutgoingPaymentForm({
           description: formData.description || undefined,
           bankAccountId: formData.paymentMethod !== "CASH" ? formData.bankAccountId : undefined,
         };
-      } else if (category === "PAYROLL") {
-        endpoint = `/api/tenant/fleet/payments/outflow/payroll`;
-        payload = {
-          stationId: formData.stationId,
-          payeeUserId: formData.payeeUserId,
-          amount: Number(formData.amount),
-          paymentMethod: formData.paymentMethod,
-          reference: formData.reference || undefined,
-          receiptUrl: formData.receiptUrl || undefined,
-          description: formData.description || undefined,
-          bankAccountId:
-            formData.paymentMethod !== "CASH" && formData.paymentMethod !== "DEPOSIT"
-              ? formData.bankAccountId
-              : undefined,
-        };
+
       }
 
       const res = await apiPost<any>(endpoint, payload);
@@ -758,21 +668,6 @@ export default function OutgoingPaymentForm({
             value:
               availableFeeLegs.find((l) => (l.deliveryId ? `${l.feeLeg}:${l.deliveryId}` : l.feeLeg) === feeLegSelectionKey)?.label ||
               "—",
-          },
-        ]
-      : []),
-    ...(category === "PAYROLL"
-      ? [
-          {
-            label: "Station",
-            value: payrollStation
-              ? `${payrollStation.name}${payrollStation.code ? ` (${payrollStation.code})` : ""}`
-              : "—",
-          },
-          {
-            label: "Payee",
-            value: selectedPayrollStaff ? payrollStaffLabel(selectedPayrollStaff) : "—",
-            emphasis: true,
           },
         ]
       : []),
@@ -925,107 +820,6 @@ export default function OutgoingPaymentForm({
             {showPaymentForm && (
             <form onSubmit={handleSubmit} className="space-y-6 animate-in fade-in duration-300">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        {category === "PAYROLL" && (
-          <>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Station *</Label>
-              <Popover open={stationOpen} onOpenChange={setStationOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between font-normal">
-                    {payrollStation
-                      ? `${payrollStation.name}${payrollStation.code ? ` (${payrollStation.code})` : ""}`
-                      : "Select station..."}
-                    <ChevronsUpDown className="h-4 w-4 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search station..." />
-                    <CommandList>
-                      <CommandEmpty>No station found.</CommandEmpty>
-                      <CommandGroup>
-                        {(metadata?.stations || []).map((s: any) => (
-                          <CommandItem
-                            key={s.id}
-                            value={`${s.name} ${s.code || ""}`}
-                            onSelect={() => {
-                              setFormData({
-                                ...formData,
-                                stationId: s.id,
-                                payeeUserId: "",
-                                bankAccountId: "",
-                              });
-                              setStationOpen(false);
-                            }}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4",
-                                formData.stationId === s.id ? "opacity-100" : "opacity-0",
-                              )}
-                            />
-                            {s.name}
-                            {s.code ? ` (${s.code})` : ""}
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Staff member (payee) *</Label>
-              <Popover open={payeeOpen} onOpenChange={setPayeeOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className="w-full justify-between font-normal"
-                    disabled={!formData.stationId || payrollStaff.length === 0}
-                  >
-                    {selectedPayrollStaff
-                      ? payrollStaffLabel(selectedPayrollStaff)
-                      : !formData.stationId
-                        ? "Select a station first"
-                        : payrollStaff.length === 0
-                          ? "No staff on this station"
-                          : "Select staff member..."}
-                    <ChevronsUpDown className="h-4 w-4 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search staff..." />
-                    <CommandList>
-                      <CommandEmpty>No staff on this station.</CommandEmpty>
-                      <CommandGroup>
-                        {payrollStaff.map((u: any) => (
-                          <CommandItem
-                            key={u.id}
-                            value={`${payrollStaffLabel(u)} ${u.email}`}
-                            onSelect={() => {
-                              setFormData({ ...formData, payeeUserId: u.id });
-                              setPayeeOpen(false);
-                            }}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4",
-                                formData.payeeUserId === u.id ? "opacity-100" : "opacity-0",
-                              )}
-                            />
-                            {payrollStaffLabel(u)}
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </>
-        )}
 
         {category === "SUPPLIER_PAYMENT" && (
           <>
@@ -1514,11 +1308,10 @@ export default function OutgoingPaymentForm({
           </Select>
         </div>
 
-        {formData.paymentMethod !== "CASH" &&
-          (category !== "PAYROLL" || formData.paymentMethod !== "DEPOSIT") && (
+        {formData.paymentMethod !== "CASH" && (
           <div className="space-y-2">
             <Label>
-              {category === "PAYROLL" ? "Station bank account *" : "Paying Bank Account *"}
+              Paying Bank Account *
             </Label>
             <Popover open={bankOpen} onOpenChange={setBankOpen}>
               <PopoverTrigger asChild className="w-full">
@@ -1538,9 +1331,7 @@ export default function OutgoingPaymentForm({
                             ? `${account.accountName ? account.accountName + " - " : ""}${account.bankName}`
                             : "Select Bank Account...";
                         })()
-                      : category === "PAYROLL" && formData.stationId && activeBankAccounts.length === 0
-                        ? "No bank accounts assigned to station"
-                        : "Select Bank Account..."}
+                      : "Select Bank Account..."}
                     </span>
                   </span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
